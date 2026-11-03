@@ -84,6 +84,10 @@ namespace moris::gen
 
         // Tell each geometry its position in the decomposition order
         this->reset_decomposition_order();
+        for ( uint iGeometryIndex = 0; iGeometryIndex < mGeometries.size(); iGeometryIndex++ )
+        {
+            mGeometries( iGeometryIndex )->start_field_evaluation_log( iGeometryIndex );
+        }
 
         // Set requested PDVs
         Vector< std::string > tRequestedPDVNames = aParameterLists( 0 )( 0 ).get_vector< std::string >( "PDV_types" );
@@ -126,6 +130,10 @@ namespace moris::gen
 
         // Tell each geometry its position in the decomposition order
         this->reset_decomposition_order();
+        for ( uint iGeometryIndex = 0; iGeometryIndex < mGeometries.size(); iGeometryIndex++ )
+        {
+            mGeometries( iGeometryIndex )->start_field_evaluation_log( iGeometryIndex );
+        }
 
         // Create integration mesh
         mtk::Integration_Mesh* tIntegrationMesh = create_integration_mesh_from_interpolation_mesh(
