@@ -1,0 +1,316 @@
+"""Tests that need no Moris build. Names are checked against the checkout this file is in."""
+
+import copy
+import json
+import math
+from itertools import product
+from pathlib import Path
+
+import pytest
+
+from moris_cad.cases import CaseError, build_case, create_case
+from moris_cad.cases.__main__ import main
+from moris_cad.cases.cpp_writer import cpp_value, write_cpp
+from moris_cad.cases.design import load_design
+from moris_cad.cases.geometry import build_geometry, identifier, phase_table
+from moris_cad.cases.materials import get_material
+from moris_cad.cases.model import Enum, Pair, Vec, check_references
+from moris_cad.cases.regions import triangle_area, triangle_distance
+from moris_cad.cases.schema import check_names, find_moris_root, load_schema
+from moris_cad.cases.tools import TOOLS
+
+EXAMPLES = Path(__file__).parents[1] / "examples"
+CASES = [("linear_elasticity", "cantilever"), ("heat_conduction", "heated_bar"),
+         ("compliance_minimization", "short_cantilever"), ("compliance_minimization", "plate_with_hole")]
+ROOT = find_moris_root()
+
+
+@pytest.fixture(scope="module")
+def schema():
+    if ROOT is None:
+        pytest.skip("no Moris checkout")
+    return load_schema(ROOT)
+
+
+def example(name):
+    return json.loads((EXAMPLES / f"{name}.json").read_text())
+
+
+def parameters(case, module, submodule=None):
+    return [block.parameters for block in case.find(module, submodule)]
+
+
+@pytest.mark.parametrize("template, name", CASES)
+def test_every_parameter_name_exists_in_moris(schema, template, name):
+    case = create_case(template, EXAMPLES / f"{name}.json", schema=schema)
+    assert check_names(case, schema) == []
+    assert check_references(case) == []
+    # The same check by plain text search, so that a parser mistake cannot hide a wrong name.
+    text = "\n".join(path.read_text() for path in (ROOT / "projects/PRM/src").glob("fn_PRM_*"))
+    assert [key for block in case.blocks for key in block.parameters if f'"{key}"' not in text] == []
+
+
+def test_wrong_names_types_and_enum_values_are_found(schema):
+    case = create_case("linear_elasticity", EXAMPLES / "cantilever.json")
+    case.find("XTK")[0].parameters["ghost_stabilisation"] = True
+    case.find("FEM", "IWG")[0].parameters["IWG_type"] = Enum("fem::IWG_Type", "STRUC_LINEAR_BULKY")
+    case.find("SOL", "LINEAR_ALGORITHMS")[0].parameters["AZ_solver"] = 1
+    problems = check_names(case, schema)
+    assert len(problems) == 3
+    assert "ghost_stabilisation" in problems[0] and "BULKY" in problems[1] and "AZ_solver" in problems[2]
+
+
+def test_schema_reads_type_specific_parameters(schema):
+    level_set = "create_level_set_geometry_parameter_list"
+    assert "radius" in schema.names(level_set, "SPHERE")
+    assert "radius" not in schema.names(level_set, "PLANE")
+    assert "isocontour_threshold" in schema.names(level_set, "PLANE")
+    assert "number_of_fields_x" in schema.names("create_field_array_parameter_list", "SPHERE")
+    assert schema.has_case("create_optimization_algorithm_parameter_list", "GCMMA")
+
+
+def test_undefined_references_are_found():
+    case = create_case("linear_elasticity", EXAMPLES / "cantilever.json")
+    case.find("FEM", "IWG")[0].parameters["leader_constitutive_models"] = "CMMissing,ElastLinIso"
+    case.find("SOL", "TIME_SOLVERS")[0].parameters["TSA_Output_Criteria"] = "Missing_Function"
+    assert len(check_references(case)) == 2
+
+
+def test_phase_table_has_geometry_zero_as_highest_bit():
+    design = example("cantilever")
+    geometry = build_geometry(load_design(design))
+    # The clamped end is the domain boundary, so five faces are left.
+    assert [level_set.name for level_set in geometry.level_sets] == ["beam_x+", "beam_y-", "beam_y+", "beam_z-", "beam_z+"]
+    assert phase_table(geometry, "beam") == [1] + [0] * 31
+
+
+def test_csg_agrees_with_the_shape_itself():
+    design = example("cantilever")
+    design["solids"] += [
+        {"id": "shelf", "kind": "box", "material": "steel", "params": {"center": [0.5, 0.0, 0.06], "size": [0.4, 0.1, 0.02]}},
+        {"id": "hole", "kind": "cylinder", "params": {"center": [0.5, 0, 0], "axis": [0, 0, 2], "radius": 0.03, "height": 1}}]
+    design["csg"] = {"op": "difference", "args": [{"op": "union", "args": ["beam", "shelf"]}, "hole"]}
+    loaded = load_design(design)
+    geometry = build_geometry(loaded)
+    names = [level_set.name for level_set in geometry.level_sets]
+    # The shelf stands on the beam: its bottom is the beam's top from the other side, and its y faces are shared.
+    assert "shelf_z-" not in names and "shelf_y+" not in names
+
+    def inside(x, y, z):
+        beam = 0 < x < 1 and abs(y) < 0.05 and abs(z) < 0.05
+        shelf = 0.3 < x < 0.7 and abs(y) < 0.05 and 0.05 < z < 0.07
+        return (beam or shelf) and math.hypot(x - 0.5, y) > 0.03
+
+    table = phase_table(geometry, loaded.csg)
+    for point in product([0.013 + 0.049 * i for i in range(22)], [-0.0761 + 0.021 * i for i in range(8)],
+                         [-0.0763 + 0.0171 * i for i in range(9)]):
+        index = 0
+        for level_set in geometry.level_sets:
+            index = 2 * index + (level_set.value(point) > 0)
+        assert (table[index] == 1) == inside(*point), point
+
+
+@pytest.mark.parametrize("solid, inside, outside", [
+    ({"kind": "cylinder", "params": {"center": [0, 0, 0], "axis": [1, 0, 0], "radius": 1, "height": 4}}, (1.9, 0.9, 0), (2.1, 0, 0)),
+    ({"kind": "capsule", "params": {"center": [0, 0, 0], "radius": 1, "height": 4}}, (0, 0, 1.9), (0.9, 0, 1.9)),
+    ({"kind": "cone", "params": {"center": [0, 0, 0], "radius": 1, "height": 2}}, (0.9, 0, -0.95), (0.6, 0, 0)),
+    ({"kind": "torus", "params": {"center": [0, 0, 0], "major_radius": 2, "minor_radius": 0.5}}, (0, 2.4, 0), (0, 0, 0)),
+    ({"kind": "ellipsoid", "params": {"center": [0, 0, 0], "size": [4, 2, 2]}}, (1.9, 0, 0), (0, 1.1, 0)),
+    ({"kind": "sphere", "params": {"center": [1, 0, 0], "radius": 1}}, (1.9, 0, 0), (-0.1, 0, 0)),
+])
+def test_solids(solid, inside, outside):
+    design = {"schema": "moris-cad/1", "name": "s", "units": "m", "dimension": 3, "solids": [{"id": "s", **solid}],
+              "domain": {"origin": [-3, -3, -3], "size": [6, 6, 6], "elements": [6, 6, 6]}}
+    loaded = load_design(design)
+    geometry = build_geometry(loaded)
+    assert geometry.solid_at("s", inside) and not geometry.solid_at("s", outside)
+
+
+def test_regions_use_grid_sides_or_masks():
+    case = create_case("linear_elasticity", EXAMPLES / "cantilever.json")
+    clamp, tip = case.regions
+    assert clamp["mesh_set_names"] == ["SideSet_4_n_p1", "SideSet_4_c_p1"] and not clamp["position_mask"]
+    assert tip["mesh_set_names"] == ["iside_b0_1_b1_0"] and tip["position_mask"]
+    assert tip["area_criterion"] == "IQIArea_tip" and case.criteria[-1] == "IQIArea_tip"
+
+
+def test_plane_that_misses_the_material_is_refused():
+    design = example("cantilever")
+    design["regions"][1]["selector"]["point"] = [1.05, 0, 0]
+    with pytest.raises(CaseError, match="no surface"):
+        create_case("linear_elasticity", design)
+
+
+def test_mesh_with_painted_faces(tmp_path):
+    corners = list(product((-0.2, 1.0), (-0.05, 0.05), (-0.05, 0.05)))
+    faces = [(5, 7, 8), (5, 8, 6), (1, 2, 4), (1, 4, 3)]
+    (tmp_path / "beam.obj").write_text("".join("v %g %g %g\n" % c for c in corners) + "".join("f %d %d %d\n" % f for f in faces))
+    design = example("cantilever")
+    design["solids"] = [{"id": "beam", "kind": "mesh", "file": "beam.obj", "material": "steel"}]
+    design["regions"][1]["selector"] = {"type": "face_ids", "ids": [0, 1], "tol": 1e-4}
+    (tmp_path / "design.json").write_text(json.dumps(design))
+    manifest = build_case("linear_elasticity", tmp_path / "design.json", tmp_path / "out")
+    assert manifest["files"] == ["beam.obj"] and (tmp_path / "out/beam.obj").is_file()
+    assert manifest["regions"][1]["expected_area"] == pytest.approx(0.01)
+    assert "expected_area" in manifest["warnings"][0]
+    design["regions"][1]["selector"]["ids"] = [4]
+    with pytest.raises(CaseError, match="between 0 and 3"):
+        create_case("linear_elasticity", load_design(design, tmp_path))
+
+
+def test_triangle_distance_and_area():
+    triangle = ((0, 0, 0), (1, 0, 0), (0, 1, 0))
+    assert triangle_distance((0.2, 0.2, 0.5), triangle) == pytest.approx(0.5)
+    assert triangle_distance((-3, 0, 4), triangle) == pytest.approx(5)
+    assert triangle_distance((1, 1, 0), triangle) == pytest.approx(math.sqrt(0.5))
+    assert triangle_area(triangle) == pytest.approx(0.5)
+
+
+def test_supports_can_leave_directions_free():
+    design = example("cantilever")
+    design["regions"][0]["value"] = [0, None, 0.5]
+    case = create_case("linear_elasticity", design)
+    fixed = next(p for p in parameters(case, "FEM", "PROPERTIES") if p["property_name"] == "PropFixed_clamp")
+    assert fixed["function_parameters"] == "0.0;0.0;0.5"
+    select = next(code for code in case.functions if "Func_Select_clamp" in code)
+    assert "( 0, 0 ) = 1.0" in select and "( 2, 2 ) = 1.0" in select and "( 1, 1 )" not in select
+
+
+def test_pressure_pushes():
+    design = example("cantilever")
+    design["regions"][1].update(kind="pressure", value=3.0)
+    case = create_case("linear_elasticity", design)
+    pressure = next(p for p in parameters(case, "FEM", "PROPERTIES") if p["property_name"] == "PropPressure_tip")
+    assert pressure["function_parameters"] == "-3.0"
+
+
+def test_optimizer_follows_the_checkout(schema):
+    class WithMMA:
+        def enum_values(self, name):
+            return {"GCMMA", "MMA"}
+
+        def names(self, factory, kind=None):
+            return set()
+
+    design = EXAMPLES / "short_cantilever.json"
+    assert create_case("compliance_minimization", design, schema=WithMMA()).find("OPT", "ALGORITHMS")[0].type.value == "MMA"
+    old = create_case("compliance_minimization", design)
+    assert old.find("OPT", "ALGORITHMS")[0].type.value == "GCMMA" and "GCMMA" in old.warnings[0]
+
+
+def test_optimization_keeps_pads_and_removes_the_rest():
+    case = create_case("compliance_minimization", EXAMPLES / "short_cantilever.json")
+    # Bits: pads, then material field; 1 is outside the pads or solid.
+    assert case.find("GEN")[0].parameters["phase_table"] == "1;1;2;1"
+    assert [entry["name"] for entry in parameters(case, "GEN", "GEOMETRIES")] == ["pads", "material"]
+    assert case.criteria == ["IQIStrainEnergy", "IQIVolume", "IQIVolumeRemoved", "IQIPerimeter"]
+
+
+def _design_field(design, schema=None, **options):
+    case = create_case("compliance_minimization", design, options, schema=schema)
+    return case, parameters(case, "GEN", "GEOMETRIES")[-1]
+
+
+def test_optimized_boundary_is_smoothed_by_default():
+    case, field = _design_field(EXAMPLES / "short_cantilever.json")
+    assert field["adv_filter_radius"] == pytest.approx(4 * 0.025) and field["use_cell_order_intersection"] is True
+    assert [mesh["orders"].values for mesh in parameters(case, "HMR", "BSPLINE_MESHES")] == [(2,), (1,)]
+    assert "adv_filter_radius" not in _design_field(EXAMPLES / "short_cantilever.json", filter_radius=0)[1]
+
+    coarse = example("short_cantilever")
+    coarse["domain"]["elements"] = [40, 20]
+    assert _design_field(coarse)[1]["adv_filter_radius"] == pytest.approx(2 * 0.05)
+    with pytest.raises(CaseError):
+        _design_field(coarse, filter_radius=-1)
+
+
+def test_filter_leaves_the_cad_shape_alone():
+    case, _ = _design_field(EXAMPLES / "plate_with_hole.json")
+    shape = parameters(case, "GEN", "GEOMETRIES")[:-1]
+    assert len(shape) > 2
+    assert not any({"adv_filter_radius", "discretization_mesh_index"} & set(entry) for entry in shape)
+
+
+def test_3d_optimization_has_its_own_settings():
+    design = example("short_cantilever")
+    design.update(dimension=3, domain={"origin": [0, 0, 0], "size": [2, 1, 0.5], "elements": [24, 12, 6]})
+    design["solids"][0]["params"] = {"center": [1, 0.5, 0.25], "size": [2, 1, 0.5]}
+    design["regions"][0]["selector"] = {"type": "plane", "point": [0, 0, 0], "normal": [-1, 0, 0]}
+    design["regions"][1].update(value=[0, -1, 0], selector={"type": "box", "min": [2, 0.4, 0], "max": [2, 0.6, 0.5]})
+    case, field = _design_field(design)
+    assert field["adv_filter_radius"] == pytest.approx(2 / 12) and "use_cell_order_intersection" not in field
+    optimizer = case.find("OPT", "ALGORITHMS")[0].parameters
+    assert optimizer["step_size"] == 0.03 and optimizer["max_its"] == 50
+    assert "tPerimeterPenalty = 0.05" in "".join(case.functions)
+
+
+def test_a_checkout_without_the_filter_is_reported():
+    class Old:
+        def enum_values(self, name):
+            return {"MMA"}
+
+        def names(self, factory, kind=None):
+            return {"name"}
+
+    case, field = _design_field(EXAMPLES / "short_cantilever.json", Old())
+    assert "adv_filter_radius" not in field and "adv_filter_radius" in case.warnings[0]
+
+
+def test_materials_are_converted_from_si():
+    assert get_material("steel", "mm").youngs_modulus == pytest.approx(210e3)
+    assert get_material("steel", "mm").conductivity == pytest.approx(0.05)
+    assert get_material("steel", "mm", {"steel": {"youngs_modulus": 200e9}}).youngs_modulus == pytest.approx(200e3)
+    assert get_material("goo", "m", {"goo": {"density": 5, "color": "red"}}).density == 5
+    for name, custom in (("unobtainium", None), ("goo", {"goo": {"poisson_ratio": 0.5}}), ("goo", {"goo": {"density": 0}})):
+        with pytest.raises(CaseError):
+            get_material(name, "m", custom)
+
+
+@pytest.mark.parametrize("change, message", [
+    (lambda d: d.pop("domain"), "domain"),
+    (lambda d: d["regions"].pop(0), "fixed"),
+    (lambda d: d["regions"][1].update(value=[1]), "3 numbers"),
+    (lambda d: d["solids"][0].pop("material"), "no material"),
+    (lambda d: d["solids"][0]["params"].update(size=[{"$param": "nope"}, 1, 1]), "unknown parameter"),
+    (lambda d: d.update(csg="nope"), "unknown solid"),
+    (lambda d: d["regions"].append(copy.deepcopy(d["regions"][0])), "unique"),
+])
+def test_clear_errors(change, message):
+    design = example("cantilever")
+    change(design)
+    with pytest.raises(CaseError, match=message):
+        create_case("linear_elasticity", design)
+
+
+def test_unknown_options_are_refused():
+    for options in ({"ordre": 2}, {"order": 9}, {"volume_fraction": 1.5}, {"algorithm": "magic"}):
+        with pytest.raises(CaseError):
+            create_case("linear_elasticity", EXAMPLES / "cantilever.json", options)
+
+
+def test_region_without_effect_is_reported():
+    design = example("cantilever")
+    design["regions"].append({**design["regions"][1], "id": "warm", "kind": "temperature", "value": 5})
+    assert "warm" in create_case("linear_elasticity", design).warnings[0]
+
+
+def test_cpp_values_and_names():
+    assert cpp_value(True) == "true"
+    assert cpp_value('a"b\\') == '"a\\"b\\\\"'
+    assert cpp_value(Vec("uint", (1, 2))) == "Vector< uint >{ 1, 2 }"
+    assert cpp_value(Pair("a", "b")) == 'std::pair< std::string, std::string >( "a", "b" )'
+    assert identifier("tip") == "tip" and identifier("a b") != identifier("a-b")
+    source = write_cpp(create_case("linear_elasticity", EXAMPLES / "cantilever.json"))
+    assert source.count("{") == source.count("}")
+
+
+def test_command_line_and_tools(tmp_path, capsys):
+    design = str(EXAMPLES / "cantilever.json")
+    assert main([design, "--template", "linear_elasticity", "--out", str(tmp_path / "a"), "--option", "order=1"]) == 0
+    assert json.loads(capsys.readouterr().out)["run"] == ["moris", "./cantilever.so"]
+    assert '"order", 1' in (tmp_path / "a/cantilever.cpp").read_text()
+    assert main([design, "--template", "heat_conduction", "--out", str(tmp_path / "b")]) == 1
+    assert "temperature" in capsys.readouterr().err
+    assert json.dumps(TOOLS["list_case_templates"]())
+    result = TOOLS["build_analysis_case"]("linear_elasticity", design, str(tmp_path / "c"), '{"order": 1}')
+    assert json.dumps(result) and (tmp_path / "c/case.json").is_file()

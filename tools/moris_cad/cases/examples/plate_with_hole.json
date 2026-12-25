@@ -1,0 +1,18 @@
+{
+  "schema": "moris-cad/1",
+  "name": "plate_with_hole",
+  "units": "m",
+  "dimension": 2,
+  "solids": [
+    {"id": "plate", "kind": "box", "material": "aluminum", "params": {"center": [1.0, 0.5], "size": [1.93, 0.93]}},
+    {"id": "bore", "kind": "cylinder", "params": {"center": [0.62, 0.5], "radius": 0.171}}
+  ],
+  "csg": {"op": "difference", "args": ["plate", "bore"]},
+  "regions": [
+    {"id": "wall", "kind": "fixed", "solid": "plate",
+     "selector": {"type": "plane", "point": [0.035, 0], "normal": [-1, 0]}},
+    {"id": "load", "kind": "traction", "solid": "plate", "value": [0, -1000000.0],
+     "selector": {"type": "box", "min": [1.965, 0.4], "max": [1.965, 0.6]}}
+  ],
+  "domain": {"origin": [0.0, 0.0], "size": [2.0, 1.0], "elements": [80, 40]}
+}

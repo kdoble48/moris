@@ -1,0 +1,22 @@
+{
+  "schema": "moris-cad/1",
+  "name": "cantilever",
+  "units": "m",
+  "dimension": 3,
+  "parameters": {
+    "length": {"value": 1.0, "min": 0.5, "max": 1.5, "design_variable": false}
+  },
+  "solids": [
+    {"id": "beam", "kind": "box", "material": "steel",
+     "params": {"center": [0.5, 0.0, 0.0], "size": [{"$param": "length"}, 0.1, 0.1]}}
+  ],
+  "csg": "beam",
+  "regions": [
+    {"id": "clamp", "kind": "fixed", "solid": "beam",
+     "selector": {"type": "plane", "point": [0, 0, 0], "normal": [-1, 0, 0]}},
+    {"id": "tip", "kind": "traction", "solid": "beam", "value": [0, 0, -100000.0],
+     "selector": {"type": "plane", "point": [{"$param": "length"}, 0, 0], "normal": [1, 0, 0]}}
+  ],
+  "domain": {"origin": [0.0, -0.08, -0.08], "size": [1.12, 0.16, 0.16], "elements": [21, 3, 3],
+             "initial_refinement": 0, "interface_refinement": 0}
+}
