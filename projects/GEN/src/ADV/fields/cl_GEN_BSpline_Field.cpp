@@ -73,7 +73,7 @@ namespace moris::gen
 
     //--------------------------------------------------------------------------------------------------------------
 
-    // Greville coordinates of the coefficients (coordinate fields mapped to B-splines) and their ADV IDs
+    // Greville coordinates of the owned coefficients (coordinate fields mapped to B-splines) and their ADV IDs
     void
     BSpline_Field::get_coefficient_coordinates(
             Matrix< DDRMat >& aCoordinates,
@@ -83,6 +83,9 @@ namespace moris::gen
         uint                     tNumNodes   = tMesh->get_num_nodes();
         uint                     tDimensions = tMesh->get_spatial_dim();
         mtk::Mapper              tMapper;
+
+        // coefficients this processor owns (in serial: all)
+        Vector< uint > tOwnedCoefficients;
 
         for ( uint iDimension = 0; iDimension < tDimensions; iDimension++ )
         {
@@ -100,21 +103,28 @@ namespace moris::gen
 
             if ( iDimension == 0 )
             {
-                aCoordinates.set_size( tCoefficients.numel(), tDimensions );
+                for ( uint iCoefficient = 0; iCoefficient < tCoefficients.numel(); iCoefficient++ )
+                {
+                    if ( (uint)par_rank() == tMesh->get_entity_owner( iCoefficient, mtk::EntityRank::BSPLINE, mDiscretizationIndex ) )
+                    {
+                        tOwnedCoefficients.push_back( iCoefficient );
+                    }
+                }
+                aCoordinates.set_size( tOwnedCoefficients.size(), tDimensions );
             }
-            for ( uint iCoefficient = 0; iCoefficient < tCoefficients.numel(); iCoefficient++ )
+            for ( uint iOwned = 0; iOwned < tOwnedCoefficients.size(); iOwned++ )
             {
-                aCoordinates( iCoefficient, iDimension ) = tCoefficients( iCoefficient );
+                aCoordinates( iOwned, iDimension ) = tCoefficients( tOwnedCoefficients( iOwned ) );
             }
             delete tCoordinateField;
         }
 
         // global ADV IDs, as in distribute_coeffs()
-        aADVIds.resize( aCoordinates.n_rows() );
-        for ( uint iCoefficient = 0; iCoefficient < aCoordinates.n_rows(); iCoefficient++ )
+        aADVIds.resize( tOwnedCoefficients.size() );
+        for ( uint iOwned = 0; iOwned < tOwnedCoefficients.size(); iOwned++ )
         {
-            aADVIds( iCoefficient ) = mADVOffsetID
-                                    + tMesh->get_glb_entity_id_from_entity_loc_index( iCoefficient, mtk::EntityRank::BSPLINE, mDiscretizationIndex );
+            aADVIds( iOwned ) = mADVOffsetID
+                              + tMesh->get_glb_entity_id_from_entity_loc_index( tOwnedCoefficients( iOwned ), mtk::EntityRank::BSPLINE, mDiscretizationIndex );
         }
     }
 

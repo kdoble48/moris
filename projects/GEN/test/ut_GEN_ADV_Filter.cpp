@@ -8,7 +8,8 @@
  *
  * Kreissl-Maute linear filter of level-set B-spline coefficients (level-set key adv_filter_radius): the fields use
  * F * psi with F_ij = max( 0, r - |x_i - x_j| ) / sum_j, on the Greville points of the coefficients; the optimizer
- * keeps psi, and the criteria sensitivities are F^T times the coefficient sensitivities.
+ * keeps psi, and the criteria sensitivities are F^T times the coefficient sensitivities. In parallel, the full ADV
+ * vector and F live on processor 0; the vectors of the other processors are empty.
  *
  */
 
@@ -37,17 +38,18 @@ namespace moris::gen
     static Submodule_Parameter_Lists
     create_level_set_parameters(
             bool aLinear,
-            real aFilterRadius )
+            real aFilterRadius,
+            uint aDirection = 0 )
     {
         Submodule_Parameter_Lists tFieldParameterLists( "FIELDS" );
         if ( aLinear )
         {
-            // phi = x - 0.1: its B-spline coefficients are the Greville abscissae minus 0.1
+            // phi = x - 0.1 (y - 0.1 for direction 1): its B-spline coefficients are the Greville abscissae minus 0.1
             tFieldParameterLists.add_parameter_list( prm::create_level_set_geometry_parameter_list( gen::Field_Type::LINE ) );
-            tFieldParameterLists.set( "center_x", 0.1 );
-            tFieldParameterLists.set( "center_y", 0.0 );
-            tFieldParameterLists.set( "normal_x", 1.0 );
-            tFieldParameterLists.set( "normal_y", 0.0 );
+            tFieldParameterLists.set( "center_x", aDirection == 0 ? 0.1 : 0.0 );
+            tFieldParameterLists.set( "center_y", aDirection == 1 ? 0.1 : 0.0 );
+            tFieldParameterLists.set( "normal_x", aDirection == 0 ? 1.0 : 0.0 );
+            tFieldParameterLists.set( "normal_y", aDirection == 1 ? 1.0 : 0.0 );
         }
         else
         {
@@ -99,7 +101,7 @@ namespace moris::gen
 
     TEST_CASE( "ADV Filter", "[gen], [adv_filter]" )
     {
-        if ( par_size() == 1 )
+        if ( par_size() <= 4 )
         {
             Derived_Node::clear_override_linear_interpolation();
             mtk::Interpolation_Mesh* tMesh = create_simple_mesh( tNumElements, tNumElements, 2, 2 );
@@ -161,7 +163,10 @@ namespace moris::gen
                 {
                     tChange = std::max( tChange, std::abs( tFilteredA( iADV ) - tA( iADV ) ) );
                 }
-                CHECK( tChange > 0.1 );
+                if ( par_rank() == 0 )
+                {
+                    CHECK( tChange > 0.1 );
+                }
 
                 // set_advs keeps psi for get_advs, and the field evaluates F psi: compare with an unfiltered engine
                 // given F psi directly
@@ -222,8 +227,59 @@ namespace moris::gen
                     }
                 }
                 std::printf( "ADV filter: linear field reproduced on %u of %u coefficients off the outermost columns\n", tNumReproduced, tNumInterior );
-                CHECK( tNumInterior > 0 );
+                if ( par_rank() == 0 )
+                {
+                    CHECK( tNumInterior > 0 );
+                }
                 CHECK( tNumReproduced == tNumInterior );
+            }
+
+            SECTION( "F is the definition on the lattice of all coefficients, on any number of processors" )
+            {
+                // fields phi = x - 0.1 and phi = y - 0.1: their initial ADVs are the coordinates of the coefficients
+                Vector< Vector< real > > tCoordinates( 2 );
+                for ( uint iDimension = 0; iDimension < 2; iDimension++ )
+                {
+                    Submodule_Parameter_Lists tLineParameterLists = create_level_set_parameters( true, 0.0, iDimension );
+                    Geometry_Engine_Parameters tLineParameters;
+                    ADV_Manager                tLineADVManager;
+                    Design_Factory             tLineDesignFactory( tLineParameterLists, tLineADVManager );
+                    tLineParameters.mGeometries = tLineDesignFactory.get_geometries();
+                    Geometry_Engine_Test tLineEngine( tMesh, tLineParameters );
+                    tCoordinates( iDimension ) = tLineEngine.get_advs();
+                }
+
+                // a radius that reaches across the processor boundaries
+                const real                 tRadius              = 2.3 * tSpacing;
+                Submodule_Parameter_Lists  tFieldParameterLists = create_level_set_parameters( false, tRadius );
+                Geometry_Engine_Parameters tGeometryEngineParameters;
+                ADV_Manager                tADVManager;
+                Design_Factory             tDesignFactory( tFieldParameterLists, tADVManager );
+                tGeometryEngineParameters.mGeometries = tDesignFactory.get_geometries();
+                Geometry_Engine_Test tGeometryEngine( tMesh, tGeometryEngineParameters );
+                CHECK( tGeometryEngine.has_adv_filter() );
+
+                // every coefficient of the mesh is an ADV on processor 0
+                const uint tNumADVs = tGeometryEngine.get_advs().size();
+                CHECK( tNumADVs == ( par_rank() == 0 ? ( tNumElements + 2 ) * ( tNumElements + 2 ) : 0 ) );
+
+                // compare with the sum over all pairs of coefficients
+                Vector< real > tPsi      = random_vector( tNumADVs, 4 );
+                Vector< real > tFiltered = tGeometryEngine.apply_adv_filter( tPsi );
+                for ( uint iRow = 0; iRow < tNumADVs; iRow++ )
+                {
+                    real tWeightSum = 0.0;
+                    real tValue     = 0.0;
+                    for ( uint iColumn = 0; iColumn < tNumADVs; iColumn++ )
+                    {
+                        real tDistance = std::hypot( tCoordinates( 0 )( iRow ) - tCoordinates( 0 )( iColumn ),
+                                tCoordinates( 1 )( iRow ) - tCoordinates( 1 )( iColumn ) );
+                        real tWeight = std::max( 0.0, tRadius - tDistance );
+                        tWeightSum += tWeight;
+                        tValue += tWeight * tPsi( iColumn );
+                    }
+                    CHECK( tFiltered( iRow ) == Approx( tValue / tWeightSum ).margin( 1e-10 ) );
+                }
             }
 
             delete tMesh;

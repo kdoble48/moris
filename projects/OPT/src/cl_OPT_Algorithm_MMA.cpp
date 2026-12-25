@@ -104,6 +104,21 @@ namespace moris::opt
                     mMoveGate ? "gated on move-bound hits" : "ungated" );
         }
 
+        // settled-design stop
+        mSettledWindow      = aParameterList.get< sint >( "settled_window" );
+        mSettledObjective   = aParameterList.get< real >( "settled_objective_change" );
+        mSettledDesign      = aParameterList.get< real >( "settled_design_change" );
+        mSettledFeasibility = aParameterList.get< real >( "settled_feasibility" );
+        MORIS_ERROR( mSettledWindow >= 0, "Native MMA: settled_window must be >= 0 (0 = off)." );
+        MORIS_ERROR( mSettledWindow == 0 || ( mSettledObjective > 0.0 && mSettledDesign > 0.0 ),
+                "Native MMA: settled_window needs settled_objective_change > 0 and settled_design_change > 0." );
+        if ( mSettledWindow > 0 )
+        {
+            MORIS_LOG_INFO( "Native MMA: stops when the design has settled (over %d steps: objective within %.3g relative, "
+                            "mean ADV change per step below %.3g of the range, constraints below %.3g)",
+                    (int)mSettledWindow, mSettledObjective, mSettledDesign, mSettledFeasibility );
+        }
+
         MORIS_LOG_INFO( "Native MMA initialized: max_its=%d, step_size=%.6f, penalty=%.2f%s%s%s",
                 (int)mMaxIterations, mStepSize, mPenalty, mReinitHook ? ", in-place reinit hook ON" : "",
                 mReinitHook && mReinitOnAcceptOnly ? ", redistance on accepted iterates only" : "",
@@ -866,6 +881,75 @@ namespace moris::opt
 
     //------------------------------------------------------------------------------
 
+    bool
+    Algorithm_MMA::has_settled(
+            const std::vector< double >& aObjectives,
+            const std::vector< double >& aSteps,
+            real                         aViolation,
+            uint                         aWindow,
+            real                         aObjectiveTolerance,
+            real                         aStepTolerance,
+            real                         aFeasibility )
+    {
+        if ( aWindow == 0 || aSteps.size() < aWindow || aObjectives.size() < aWindow + 1 || aViolation > aFeasibility )
+        {
+            return false;
+        }
+
+        // spread of the window's objectives (not the change per step: a slow steady descent is not settled)
+        const auto   tMinMax = std::minmax_element( aObjectives.end() - ( aWindow + 1 ), aObjectives.end() );
+        const double tSpread = *tMinMax.second - *tMinMax.first;
+
+        return tSpread <= aObjectiveTolerance * std::abs( aObjectives.back() )
+            && *std::max_element( aSteps.end() - aWindow, aSteps.end() ) <= aStepTolerance;
+    }
+
+    //------------------------------------------------------------------------------
+
+    bool
+    Algorithm_MMA::check_settled( int aIter, bool aCapped )
+    {
+        // the step to the committed design (in in-place redistance mode xold1 is shifted by the redistance, so this is the
+        // subproblem's own step)
+        double tStep = 0.0;
+        for ( int i = 0; i < mNumVar; ++i )
+        {
+            tStep += std::abs( xval[ i ] - xold1[ i ] ) / ( xmax[ i ] - xmin[ i ] ) / mNumVar;
+        }
+
+        if ( aCapped )
+        {
+            mSettledObjectives.clear();
+            mSettledSteps.clear();
+        }
+        else
+        {
+            mSettledSteps.push_back( tStep );
+        }
+        mSettledObjectives.push_back( f0val / mObjScale );
+
+        // what the window looks like now, also before it is full
+        const std::size_t tNumSteps  = std::min( (std::size_t)mSettledWindow, mSettledSteps.size() );
+        const auto        tMinMax    = std::minmax_element( mSettledObjectives.end() - ( tNumSteps + 1 ), mSettledObjectives.end() );
+        const double      tViolation = fval.empty() ? 0.0 : *std::max_element( fval.begin(), fval.end() );
+        MORIS_LOG_INFO( "MMA settled check iter %d: over %d of %d steps, relative objective spread %.3e (limit %.3e), "
+                        "largest mean ADV change %.3e of range (limit %.3e); largest constraint %.3e (limit %.3e)%s",
+                aIter,
+                (int)tNumSteps,
+                (int)mSettledWindow,
+                ( *tMinMax.second - *tMinMax.first ) / std::max( std::abs( mSettledObjectives.back() ), MORIS_REAL_EPS ),
+                mSettledObjective,
+                tNumSteps > 0 ? *std::max_element( mSettledSteps.end() - tNumSteps, mSettledSteps.end() ) : tStep,
+                mSettledDesign,
+                tViolation,
+                mSettledFeasibility,
+                aCapped ? ", restarted at the inner-loop cap" : "" );
+
+        return has_settled( mSettledObjectives, mSettledSteps, tViolation, mSettledWindow, mSettledObjective, mSettledDesign, mSettledFeasibility );
+    }
+
+    //------------------------------------------------------------------------------
+
     void
     Algorithm_MMA::solve_dense( std::vector< double >& A, std::vector< double >& X,
             const std::vector< double >& B, int n )
@@ -1314,6 +1398,10 @@ namespace moris::opt
         this->grad( xval.data() );
         nfunc++; nsens++;
 
+        // settled-design stop: count from this design
+        mSettledObjectives.assign( 1, f0val / mObjScale );
+        mSettledSteps.clear();
+
         // initialize raa0, raa and the constraint penalties c_j (a warm solve keeps them from the kept state)
         if ( !mWarmSolve )
         {
@@ -1450,6 +1538,8 @@ namespace moris::opt
                 {
                     return istop;    // restart requested
                 }
+                mSettledObjectives.assign( 1, f0val / mObjScale );    // no step was taken: count again from this design
+                mSettledSteps.clear();
                 MORIS_LOG_INFO( "Native MMA iter %d: holding previous design and continuing.", (int)iter );
                 continue;
             }
@@ -1612,6 +1702,13 @@ namespace moris::opt
             }
 
             istop = this->kktcheck( mKKTRef );
+
+            // settled-design stop (settled_window > 0)
+            if ( mSettledWindow > 0 && this->check_settled( iter, mMaxInnerIter > 0 && !tConservative ) )
+            {
+                MORIS_LOG_INFO( "Native MMA iter %d: the design has settled; stopping.", (int)iter );
+                istop = 1;
+            }
 
             // restart_keep_state: the state a restart from this committed design continues with, in memory and next to
             // the design's ADV file (same iteration index)

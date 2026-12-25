@@ -53,7 +53,7 @@ the filter (radius 1.5 h). Documentation with figures: doc/examples/exa/optimiza
   (the filter is their Eq. 1; radius 1.5 h in 2D, 1.8 h in 3D).
 
 # Developer Notes
-- The filter is serial only, and is incompatible with the in-place SDF reinitialization, which writes coefficient space
+- The filter runs on any number of processors, and is incompatible with the in-place SDF reinitialization, which writes coefficient space
   (the workflow stops with an error if both are set).
 - Unit tests: `GEN-test.exe "[adv_filter]"`.
 

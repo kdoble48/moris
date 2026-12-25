@@ -57,10 +57,10 @@ namespace moris::gen
       ~BSpline_Field() override;
 
       /**
-       * Greville coordinates of this field's B-spline coefficients and their global ADV IDs, in local coefficient
-       * order. The coordinate fields x, y (, z) are mapped NODE -> BSPLINE with this field's own mapper; B-splines
-       * reproduce linear functions, so the mapped coefficients are the Greville abscissae. Used by the geometry
-       * engine's ADV filter (adv_filter_radius).
+       * Greville coordinates of the B-spline coefficients of this field that this processor owns and their global ADV
+       * IDs, in local coefficient order. The coordinate fields x, y (, z) are mapped NODE -> BSPLINE with this field's
+       * own mapper; B-splines reproduce linear functions, so the mapped coefficients are the Greville abscissae.
+       * Collective, as each mapping is a parallel solve. Used by the geometry engine's ADV filter (adv_filter_radius).
        *
        * @param aCoordinates Coordinates, one row per coefficient
        * @param aADVIds Global ADV ID of each coefficient
