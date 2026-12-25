@@ -1,0 +1,66 @@
+#
+# Copyright (c) 2022 University of Colorado
+# Licensed under the MIT license. See LICENSE.txt file in the MORIS root for details.
+#
+#------------------------------------------------------------------------------------
+#
+
+namespace moris {
+
+/** \page EXA_Structure_Linear_Embedded_Plate_Bracket Embedded Plate Bracket
+
+# Problem Description
+A solid steel block is held at a wall and carries a thin steel plate, which is rotated about all three axes. The plate is not
+meshed through its thickness. Its stretch, bending and shear stiffness are integrated over a surface that cuts the background
+grid. No new element type is needed: the weak forms are defined in the input file with <em>IWG_Type::USER_DEFINED</em>.
+
+<div style="text-align: center; margin: 10px 0px 10px 0px"><img src="embedded_plate_bracket.png" width="80%" />
+<p>Deformed bracket with the plate as a surface (left) and as an ordinary solid on the same grid (right)</p></div>
+
+<table>
+<caption id="embedded_plate_bracket_features">Main Features of Example</caption>
+<tr><th>Feature</th>                        <th> Value</th>                       <th> Comment</th></tr>
+<tr><td>Dimensionality</td>                 <td> 3D</td>                          <td> mm, N, MPa</td></tr>
+<tr><td>Plate</td>                          <td> 80 x 150 x 6</td>                <td> yaw 0.20, pitch 0.35, roll 0.15 rad</td></tr>
+<tr><td>Physics</td>                        <td> linear elastic, static</td>      <td> E = 210000, Poisson 0.3</td></tr>
+<tr><td>Load</td>                           <td> 1000 N straight down</td>        <td> spread evenly over the plate</td></tr>
+<tr><td>Discretization</td>                 <td> quadratic B-splines</td>         <td> bending needs second derivatives</td></tr>
+</table>
+
+# Method
+The displacement on the plate surface is the 3D displacement field \f$ u \f$. The rotation of the plate is the normal derivative
+\f$ \partial_n u \f$, so there are no rotation unknowns. The plate energy per area is
+
+\f[ \tfrac{1}{2} \left( t \, \varepsilon : C : \varepsilon + \tfrac{t^3}{12} \, \kappa : C : \kappa + \tfrac{5}{6} \, G \, t \, r \, | \gamma |^2 \right) \f]
+
+with the in-plane strain \f$ \varepsilon \f$ of \f$ u \f$, the in-plane strain \f$ \kappa \f$ of \f$ \partial_n u \f$, the plane
+stress stiffness \f$ C \f$, and the transverse shear \f$ \gamma \f$. The factor \f$ r = t^2 / ( t^2 + 0.3 h^2 ) \f$ avoids shear
+locking.
+
+The surface needs grid functions on one side. A thin layer below the plate, 0.3 cells deep, provides them. It has only a very
+soft stiffness, which keeps the field steady. The block and this layer have the same phase index, so they share one displacement
+field, and the joint carries force and moment.
+
+# Results
+Average downward movement of the plate. The reference is the same part, with the full 6 mm plate, meshed with body-fitted
+quadratic tetrahedra outside Moris: 0.457, 0.460 mm on its two finest meshes.
+
+<table>
+<tr><th>Cell size along x (14 across, 10 through)</th> <th>Plate as a surface</th> <th>Plate as a solid</th></tr>
+<tr><td>10</td>  <td>0.365</td> <td></td></tr>
+<tr><td>5 (default)</td>   <td>0.400</td> <td>0.347</td></tr>
+<tr><td>3.5</td> <td>0.406</td> <td></td></tr>
+</table>
+
+Both models are too stiff on these grids: 13% for the surface and 25% for the solid. The error comes from the joint, where the
+smooth grid functions cannot follow the sudden change from block to plate. The other two cell sizes matter as well.
+
+# Limits
+- Do not make the cells at the joint much smaller than the plate thickness. The plate meets the block in a line without
+  thickness, so the joint then becomes too soft. This was seen in a small prototype outside Moris, not in this example.
+- Refining only the joint with HMR can give a singular matrix. Coarse and fine B-splines then describe the same motion inside the
+  thin layer, and KLU stops. This is why the example uses cells that are short along the plate instead.
+
+Set <em>BRACKET_SOLID=1</em> to solve with the ordinary solid plate, and <em>BRACKET_CELL</em> to change the cell size along x.
+*/
+}
