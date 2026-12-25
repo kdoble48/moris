@@ -135,6 +135,16 @@ namespace moris::gen
         }
 
         /**
+         * Sets distributed ADVs. Fields which depend on other fields need to pass these on.
+         *
+         * @param aADVs Distributed ADVs
+         */
+        virtual void set_advs( sol::Dist_Vector* aADVs )
+        {
+            mADVHandler.set_advs( aADVs );
+        }
+
+        /**
          * Imports the local ADVs required from the full owned ADV distributed vector.
          *
          * @param aOwnedADVs Full owned distributed ADV vector

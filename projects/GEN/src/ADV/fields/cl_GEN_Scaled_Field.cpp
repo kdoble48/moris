@@ -110,6 +110,29 @@ namespace moris::gen
 
     //--------------------------------------------------------------------------------------------------------------
 
+    bool Scaled_Field::has_advs()
+    {
+        return Field::has_advs() or mField->has_advs();
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    void Scaled_Field::set_advs( sol::Dist_Vector* aADVs )
+    {
+        Field::set_advs( aADVs );
+        mField->set_advs( aADVs );
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    void Scaled_Field::import_advs( sol::Dist_Vector* aOwnedADVs )
+    {
+        Field::import_advs( aOwnedADVs );
+        mField->import_advs( aOwnedADVs );
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
     void Scaled_Field::update_dependencies( const Vector< std::shared_ptr< Field > >& aUpdatedFields )
     {
         for ( const auto& iField : aUpdatedFields )

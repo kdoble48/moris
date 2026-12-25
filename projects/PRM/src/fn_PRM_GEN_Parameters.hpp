@@ -207,6 +207,7 @@ namespace moris::prm
                 {
                     aParameterList.insert( "dependencies", Vector< std::string >() );
                     aParameterList.insert( "use_minimum", true );
+                    aParameterList.insert( "blend_radius", 0.0, 0.0, MORIS_REAL_MAX );    // Size of the fillet-like transition between fields (0 = sharp)
                     break;
                 }
                 case gen::Field_Type::NODAL_FROM_FILE:
