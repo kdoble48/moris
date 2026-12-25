@@ -76,8 +76,20 @@ respect to the lattice variables is unaffected, because the weights only depend 
 3. `test/ut_GEN_Surface_Mesh_Deformation.cpp` also builds and passes standalone (g++ 13, only Catch and the new
    header).
 
-Not run: `Design_Factory` with a surface mesh that has design variables (compiled only; the tests create the ADVs
-the same way by hand), a debug build with assertions, anything in parallel, and any optimization.
+4. **One end-to-end optimization**, in a scratch build of this branch with feature 18 (pull request 108) merged
+   in and `this->invalidate_bvh();` added at the end of `update_vertex_coordinates()`. The case is a 2 x 1
+   plate (40 x 20 elements), fixed on the left and loaded on the right, with an octagonal hole imported from an
+   OBJ file whose `translation_x` and `translation_y` are design variables. This goes through `Design_Factory`,
+   `Geometry_Engine`, XTK and the PDV host manager.
+   - Gradient check with the OPT sweep at two hole positions: the analytic gradient of the strain energy matches
+     central finite differences to 6 digits (for example -4.129057e-02 against -4.129051e-02, and 2.2247185e-01
+     against 2.2247189e-01).
+   - 40 MMA iterations: the strain energy drops from 12.60 to about 11.85 in the first 8 iterations, with the
+     hole moving by about 0.2 in both directions, to near the mid-height of the plate. After that the optimizer
+     oscillates within about 0.2 % of the objective and does not settle (see item 5 below).
+
+Not run: a debug build with assertions, a 3D optimization, lattice variables in an optimization, and anything in
+parallel. `Design_Factory` with lattice ADVs is compiled but has not been run.
 
 ## Found on the way (not fixed here, feature 18 owns the function)
 
@@ -98,14 +110,16 @@ through the raycast and the intersection node, with edges that run from outside 
    `Surface_Mesh_Geometry::update_vertex_coordinates()` (marked with a NOTE), switch the 3D test sections to the
    raycast, and let the raycast return the facet index and barycentric weights so that
    `find_intersected_facet()` (a loop over all facets per intersection node) can go.
-2. **End-to-end sensitivity check** in a real build: `Geometry_Engine` plus `PDV_Host_Manager` with a surface mesh
+2. **End-to-end sensitivity check as a unit test** (done once by hand in 2D, see above): `Geometry_Engine` plus `PDV_Host_Manager` with a surface mesh
    that has ADVs, dIQI/dADV against finite differences (the level-set tests in
    `ut_GEN_Intersection_Level_Set.cpp` are the template). This also covers `Design_Factory`.
 3. **Background nodes on the surface.** `Geometric_Region::INTERFACE` nodes and parents on the interface get no
    sensitivity; decide whether to perturb or to treat them like the level-set path does.
 4. **Several intersections on one edge** (thin features): only the first one is used, and the FIXME in the
    raycast about three or more intersections is still open.
-5. **Non-smoothness in practice.** A gradient optimizer will see kinks at every facet boundary crossing. Options:
+5. **Non-smoothness in practice.** A gradient optimizer will see kinks at every facet boundary crossing, and
+   whenever the surface crosses a background node. The hole optimization above shows it: after the first 8
+   iterations the objective jitters by about 0.2 % and MMA keeps stepping back and forth. Options:
    move limits tied to the facet size, or averaging the two one-sided derivatives when the status is
    `ON_FACET_BOUNDARY`. Needs experiments.
 6. **Keeping the shape valid.** Lattice displacements can fold the surface onto itself; bounds are the only
@@ -126,4 +140,5 @@ through the raycast and the intersection node, with edges that run from outside 
 ## Continue?
 
 Yes. The math is small, exact and cheap, and the hook into the existing sensitivity path needed no change to the
-PDV code. The real risk is item 5, which only an end-to-end run can answer, so items 1 and 2 are next.
+PDV code, and a first end-to-end optimization moves an imported hole the right way with correct gradients. The
+real risk is item 5: convergence stalls on the noise of the cut mesh, so items 1 and 5 are next.
