@@ -1,0 +1,23 @@
+{
+ "comment": "Target layers for MORIS modules, lowest first. A module may include headers from its own layer and from any layer below it. Includes that point upward are violations; the ones that exist today are recorded in baseline.json and listed in share/doc/architecture/Module_Dependencies.md.",
+ "layers": [
+  {"name": "base",       "modules": ["COR", "ASR", "EXC"]},
+  {"name": "core",       "modules": ["CNT", "COM", "CHR", "ENM"]},
+  {"name": "kernel",     "modules": ["LINALG", "ALG", "IOS", "PRM", "TOL", "MOD"]},
+  {"name": "mesh",       "modules": ["MTK"]},
+  {"name": "background", "modules": ["HMR", "SDF"]},
+  {"name": "geometry",   "modules": ["GEN"]},
+  {"name": "cut",        "modules": ["XTK", "MIG"]},
+  {"name": "solver",     "modules": ["SOL_CORE", "DLA", "NLA", "TSA"]},
+  {"name": "fem",        "modules": ["MSI", "INT", "MDL", "VIS", "MAP"]},
+  {"name": "optimizer",  "modules": ["OPT"]},
+  {"name": "workflow",   "modules": ["WRK"]},
+  {"name": "apps",       "modules": ["MAIN", "GUI", "PYBIND", "EXA"]}
+ ],
+ "meshgen": {
+  "comment": "The geometry-only target may use the layers up to 'cut', plus the three WRK helpers below until they move down.",
+  "top_layer": "cut",
+  "roots": ["projects/mains/meshgen_main.cpp"],
+  "forbidden": ["SOL_CORE", "DLA", "NLA", "TSA", "MSI", "INT", "MDL", "VIS", "MAP", "OPT"]
+ }
+}

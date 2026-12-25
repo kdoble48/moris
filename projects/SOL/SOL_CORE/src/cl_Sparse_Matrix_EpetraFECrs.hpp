@@ -28,15 +28,10 @@ namespace moris
 class Sparse_Matrix_EpetraFECrs : public sol::Dist_Matrix
 {
 private:
-    moris::Matrix< DDUMat > mDirichletBCVec;
-
     Epetra_FECrsGraph * mEpetraGraph = nullptr;
 
     const bool mMatBuildWithPointMap =  false;
     const bool mBuildGraph =  false;
-
-    void dirichlet_BC_vector(       moris::Matrix< DDUMat > & aDirichletBCVec,
-                              const moris::Matrix< DDUMat > & aMyConstraintDofs ) override;
 
 protected:
 

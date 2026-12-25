@@ -61,6 +61,34 @@ target_link_libraries(moris ${MAIN_DEPENDENCIES})
 target_link_libraries(moris ${MORIS}::trilinos)
 list(APPEND MAIN_EXECUTABLES moris)
 
+# Geometry-only executable: background mesh, geometry, cut mesh and mesh output.
+# It drives HMR, GEN and XTK directly (meshgen_main.cpp) and does not use the
+# workflow, FEM model or optimizer classes. WRK-lib is still on the link line
+# for three small helpers (refinement, GEN performer, mesh data base); with
+# static libraries the linker takes only those objects. GEN, HMR and MTK still
+# pull in the mapper and the distributed vectors, see
+# share/doc/architecture/Module_Dependencies.md for the remaining cuts.
+option(BUILD_MESHGEN_MAIN "Build the geometry-only moris_meshgen executable." ON)
+if(BUILD_MESHGEN_MAIN)
+    include_directories(../${HMR}/src ../${GEN}/src ../${XTK}/src ../${MTK}/src)
+
+    # GEN-lib does not export its sub-folders, so name them as WRK does
+    foreach(GEN_INCLUDE "ADV" "ADV/fields" "PDV")
+        include_directories(${MORIS_PACKAGE_DIR}/GEN/src/${GEN_INCLUDE})
+    endforeach()
+
+    # Same library list and order as moris. The libraries are static and
+    # depend on each other in cycles (MTK <-> HMR, MTK -> MAP -> INT -> MTK), so
+    # the order decides whether the link resolves: naming XTK, MIG and MTK
+    # first left INT's references to MTK unresolved.
+    set(MESHGEN_DEPENDENCIES ${MAIN_DEPENDENCIES})
+
+    add_executable(moris_meshgen meshgen_main.cpp)
+    target_link_libraries(moris_meshgen ${MESHGEN_DEPENDENCIES})
+    target_link_libraries(moris_meshgen ${MORIS}::trilinos)
+    list(APPEND MAIN_EXECUTABLES moris_meshgen)
+endif()
+
 # Install executables
 install(TARGETS ${MAIN_EXECUTABLES}
     DESTINATION ${EXE_INSTALL_DIR} )

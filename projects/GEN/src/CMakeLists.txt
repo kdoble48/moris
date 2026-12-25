@@ -24,9 +24,6 @@ foreach(GEN_INCLUDES ${GEN_INCLUDES})
 	list(APPEND CMAKE_CURRENT_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/${GEN_INCLUDES}")
 endforeach()
 
-# Include WRK directory
-include_directories(${MORIS_PACKAGE_DIR}/WRK/src)
-
 # - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 # Geometry Engine Library
 set(HEADERS

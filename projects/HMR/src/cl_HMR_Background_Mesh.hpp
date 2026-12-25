@@ -10,6 +10,7 @@
 
 #pragma once
 
+#include <cmath>
 #include <string>
 
 #include "cl_HMR_Background_Edge.hpp"            //HMR/src
@@ -21,6 +22,7 @@
 #include "cl_HMR_Parameters.hpp"                 //HMR/src
 #include "HMR_Globals.hpp"                       //HMR/src
 #include "HMR_Tools.hpp"                         //HMR/src
+#include "fn_HMR_balanced_decomposition.hpp"     //HMR/src
 #include "assert.hpp"
 #include "cl_Communication_Tools.hpp"      //COM/src
 #include "cl_Communication_Manager.hpp"    //COM/src
@@ -620,6 +622,77 @@ namespace moris::hmr
 
         //--------------------------------------------------------------------------------
         /**
+         * Determines the processor grid and its cuts from the user-defined estimate of the element loads.
+         * This function is called for the balanced load decomposition method only (mProcDecompMethod = 3).
+         *
+         * @param[in] aNumberOfElementsPerDimension   the dimensions of the mesh, without padding
+         *
+         * @return elements that each processor owns, per dimension
+         */
+        Vector< Vector< uint > >
+        create_balanced_proc_cuts( const Vector< uint >& aNumberOfElementsPerDimension )
+        {
+            const Processor_Load_Function tLoadFunction = mParameters->get_processor_load_function();
+
+            MORIS_ERROR( tLoadFunction != nullptr,
+                    "hmr::Background_Mesh::decompose_mesh() - "
+                    "Processor decomposition method 3 needs a processor_load_function." );
+
+            const Vector< real >& tDomainDimensions = mParameters->get_domain_dimensions();
+            const Vector< real >& tDomainOffset     = mParameters->get_domain_offset();
+
+            uint tNumElements = 1;
+            for ( uint iDim = 0; iDim < N; ++iDim )
+            {
+                tNumElements *= aNumberOfElementsPerDimension( iDim );
+            }
+
+            // each processor evaluates every par_size()-th element
+            Matrix< DDRMat > tMyLoads( tNumElements, 1, 0.0 );
+            Matrix< DDRMat > tCenter( 1, N );
+            for ( uint iElement = par_rank(); iElement < tNumElements; iElement += par_size() )
+            {
+                uint tRemainder = iElement;
+                for ( uint iDim = 0; iDim < N; ++iDim )
+                {
+                    const uint tPosition = tRemainder % aNumberOfElementsPerDimension( iDim );
+                    tRemainder /= aNumberOfElementsPerDimension( iDim );
+
+                    tCenter( iDim ) = ( tDomainOffset.size() > 0 ? tDomainOffset( iDim ) : 0.0 )    //
+                                    + ( tPosition + 0.5 ) * tDomainDimensions( iDim ) / aNumberOfElementsPerDimension( iDim );
+                }
+                tMyLoads( iElement ) = tLoadFunction( tCenter );
+
+                MORIS_ERROR( tMyLoads( iElement ) >= 0.0 && std::isfinite( tMyLoads( iElement ) ),
+                        "hmr::Background_Mesh::decompose_mesh() - "
+                        "The processor_load_function must return a finite value that is not negative." );
+            }
+            const Matrix< DDRMat > tAllLoads = sum_all_matrix( tMyLoads );
+
+            Vector< real > tLoads( tNumElements );
+            std::copy_n( tAllLoads.data(), tNumElements, tLoads.begin() );
+
+            // smallest subdomain for which the auras of the processors on both sides stay apart
+            const uint tMinElements = mParameters->use_number_aura() ? 2 * mPaddingSize + 1 : mPaddingSize;
+
+            const Balanced_Decomposition tDecomposition =
+                    compute_balanced_decomposition( aNumberOfElementsPerDimension, tLoads, par_size(), tMinElements, mPaddingSize );
+
+            MORIS_ERROR( tDecomposition.mProcessorDimensions.size() == N,
+                    "hmr::Background_Mesh::decompose_mesh() - "
+                    "Mesh too coarse for %d processors: each needs at least %u elements in every split direction.",
+                    par_size(),
+                    tMinElements );
+
+            MORIS_LOG_INFO( "Balanced decomposition: estimated parallel efficiency %.0f%%", 100.0 * tDecomposition.mEfficiency );
+
+            mProcessorDimensions = tDecomposition.mProcessorDimensions;
+
+            return tDecomposition.mCuts;
+        }
+
+        //--------------------------------------------------------------------------------
+        /**
          * Calculates ijk lookup table for current proc.
          *
          * @return  void
@@ -630,11 +703,14 @@ namespace moris::hmr
             // print output info
             MORIS_LOG_INFO( "Decomposing the mesh over %u processor(s).", (unsigned int)par_size() );
 
-            // Processor decomposition method 0=UserDefined, 1=MPI (original) 2=min mesh interface 3=manual
+            // Processor decomposition method 0=UserDefined, 1=MPI (original) 2=min mesh interface 3=balanced load
             uint tDecompMethod = mParameters->get_processor_decomp_method();
 
             // Pulling mesh dimensions from parameters
             Vector< uint > tNumberOfElementsPerDimension = mParameters->get_number_of_elements_per_dimension();
+
+            // elements owned by the processors along each dimension; only for the balanced decomposition
+            Vector< Vector< uint > > tCuts;
 
             switch ( tDecompMethod )
             {
@@ -682,6 +758,13 @@ namespace moris::hmr
                             N,
                             tNumberOfElementsPerDimension,
                             mProcessorDimensions );
+                    break;
+                }
+
+                // Balanced load decomposition method
+                case 3:
+                {
+                    tCuts = this->create_balanced_proc_cuts( tNumberOfElementsPerDimension );
                     break;
                 }
 
@@ -776,6 +859,15 @@ namespace moris::hmr
                 tDomainIJK( 0, k ) =
                         mPaddingSize + tNumberOfElementsPerDimensionOnProc( k ) * mMyProcCoords( k ) +    //
                         ( 1 - tRemainder( k ) ) * ( tNumberOfElementsPerDimension( k ) % mProcessorDimensions( k ) );
+
+                // the balanced decomposition brings its own cuts
+                if ( tCuts.size() > 0 )
+                {
+                    const uint tCoord = mMyProcCoords( k );
+
+                    tNumberOfElementsPerDimensionOnProc( k ) = tCuts( k )( tCoord + 1 ) - tCuts( k )( tCoord );
+                    tDomainIJK( 0, k )                       = mPaddingSize + tCuts( k )( tCoord );
+                }
 
                 tDomainIJK( 1, k ) = tDomainIJK( 0, k ) + tNumberOfElementsPerDimensionOnProc( k ) - 1;
 

@@ -33,6 +33,13 @@ include(${MORIS_DEPENDS_DIR}/LINALG_Depends.cmake)
 include(${MORIS_DEPENDS_DIR}/COM_Depends.cmake)
 include(${MORIS_DEPENDS_DIR}/ENM_Depends.cmake)
 
+# MTK-lib links HMR-lib and TOL-lib (see projects/MTK/src/CMakeLists.txt), so
+# they must be configured too; without these lines BUILD_MTK or BUILD_SDF alone
+# refer to targets that do not exist. MTK -> HMR is a known cycle, listed in
+# share/doc/architecture/Module_Dependencies.md.
+include(${MORIS_DEPENDS_DIR}/TOL_Depends.cmake)
+include(${MORIS_DEPENDS_DIR}/HMR_Depends.cmake)
+
 # for test
 include(${MORIS_DEPENDS_DIR}/ALG_Depends.cmake)
 

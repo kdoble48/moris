@@ -29,12 +29,6 @@ Sparse_Matrix_EpetraFECrs::Sparse_Matrix_EpetraFECrs(
     // BSpline_Mesh_Base::get_number_of_basis_connected_to_basis( const moris_index aIndex )
     moris::uint nonzerosRow = 5;
 
-    // FIXME insert boolean array for BC-- insert NumGlobalElements-- size
-    mDirichletBCVec.set_size( aInput->get_max_num_global_dofs(), 1, 0 );
-
-    // build BC vector
-    this->dirichlet_BC_vector( mDirichletBCVec, aInput->get_constrained_Ids() );
-
     if ( mBuildGraph )
     {
         // create matrix class
@@ -83,18 +77,6 @@ Sparse_Matrix_EpetraFECrs::~Sparse_Matrix_EpetraFECrs()
     if ( mBuildGraph && mEpetraGraph != nullptr )
     {
         delete ( mEpetraGraph );
-    }
-}
-
-// ----------------------------------------------------------------------------------------------------------------------
-void Sparse_Matrix_EpetraFECrs::dirichlet_BC_vector(
-        moris::Matrix< DDUMat >&       aDirichletBCVec,
-        const moris::Matrix< DDUMat >& aMyConstraintDofs )
-{
-    // build vector with constraint values. unconstraint=0 constraint =1. change this to true/false
-    for ( moris::uint Ik = 0; Ik < aMyConstraintDofs.n_rows(); Ik++ )
-    {
-        aDirichletBCVec( aMyConstraintDofs( Ik ) ) = 1;
     }
 }
 
