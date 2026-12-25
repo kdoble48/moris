@@ -1,0 +1,5 @@
+pytest
+# GPL-3.0, used only to cross-check the solver in the tests. Never import it from the package.
+python-solvespace==3.0.8
+# GPL, used only by sketch_bpy.py.
+bpy==5.3.1
