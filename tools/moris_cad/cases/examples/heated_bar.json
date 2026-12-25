@@ -1,0 +1,17 @@
+{
+  "schema": "moris-cad/1",
+  "name": "heated_bar",
+  "units": "m",
+  "dimension": 2,
+  "solids": [
+    {"id": "bar", "kind": "box", "material": "steel", "params": {"center": [0.5, 0.0], "size": [1.0, 0.2]}}
+  ],
+  "csg": "bar",
+  "regions": [
+    {"id": "cold", "kind": "temperature", "solid": "bar", "value": 20.0,
+     "selector": {"type": "plane", "point": [0, 0], "normal": [-1, 0]}},
+    {"id": "hot", "kind": "heat_flux", "solid": "bar", "value": 5000.0,
+     "selector": {"type": "plane", "point": [1.0, 0], "normal": [1, 0]}}
+  ],
+  "domain": {"origin": [0.0, -0.15], "size": [1.1, 0.3], "elements": [22, 7]}
+}
