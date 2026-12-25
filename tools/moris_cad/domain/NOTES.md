@@ -20,17 +20,18 @@ Checked against a real Moris (commit 1cc76be, a test build without STK or PETSc,
 | Case | Result |
 |---|---|
 | Boxes, cylinders, spheres and planes; orders 1 to 3; up to two refinement levels; up to 439,000 cells | Cut cells match one by one in all 22 runs |
-| Torus, 3 runs | 53 to 542 cells differ, and Moris loses about 10 % of the volume |
+| Torus, 3 runs on main | 53 to 542 cells differ, and Moris loses about 10 % of the volume |
+| Same 3 runs with the fix of PR 108 (commit deef5e3) | Cut cells match one by one; volume is 0.9 % low at 40 cells per side |
 | Three refinement levels | Cut cells match; Moris makes about 6 % more cells in all |
 | A mesh and a sphere with interface refinement | Moris stops with an error; `check` warns |
 | A thin plate that falls between the nodes | Moris crashes; `check` warns |
 | The contract's example grid | Runs, but with 3,592 cut cells instead of 1,990; `check` warns |
 
-The torus error fits the inside/outside bug for shapes with holes that PR 108 fixes. It was not rerun with
-that fix. Until then, do not trust Moris meshes of a single mesh with holes or hollows. Cutting a hole with a
-separate solid works.
+The torus error is the inside/outside bug for shapes with holes that PR 108 fixes. Six of the other runs were
+repeated with that fix and still match. Until it is merged, do not trust Moris meshes of a single mesh with
+holes or hollows. Cutting a hole with a separate solid works.
 
-**Recommendation: continue.** Next, rerun the torus with PR 108, and make refinement work for meshes.
+**Recommendation: continue.** Next, make refinement work for meshes.
 
 ## How the grid is chosen
 
