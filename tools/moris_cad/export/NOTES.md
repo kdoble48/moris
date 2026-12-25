@@ -1,7 +1,8 @@
 # Blender scene to Moris geometry
 
 **Continue: yes.** Blender models export to closed, correctly sized geometry that the real Moris
-loader reads. Parts with holes also need a fix in the Moris raycast (see "Bug found in Moris").
+loader reads and `moris --meshgen` meshes. Parts with holes also need the Moris raycast fix from
+pull request 108 (see "Bug found in Moris").
 
 ## Use
 
@@ -55,10 +56,26 @@ Primitive conventions follow `tools/README.md`. In addition:
 
 ## Tested against Moris
 
-No full Moris build was available, so `--meshgen` was not run. Instead, the real
-`cl_SDF_Object.cpp` and `fn_SDF_Raycast.cpp` were compiled in a scratch harness, which is not
-checked in. The loader read a drilled block, a cube with a slanted round hole and a sphere with
-the right triangle counts and with volumes that match to single precision.
+`moris --meshgen` ran without errors on three exported parts, with first-order elements, no
+refinement, and a grid shifted so that no grid plane lies on a flat face. The table shows how far
+the volume of the meshed solid is from the exported volume.
+
+| Part | Elements along longest side | `main` | With pull request 108 |
+|---|---|---|---|
+| Sphere | 10 | -2.2% | -2.2% |
+| Sphere | 24 | -0.3% | -0.3% |
+| Cube with a slanted round hole | 10 | -17.6% | -1.9% |
+| Cube with a slanted round hole | 24 | -16.4% | -0.3% |
+| Turned block with a square hole | 10 | -32.1% | -15.3% |
+| Turned block with a square hole | 24 | -25.3% | -2.8% |
+
+On `main` the loss in parts with holes stays large on the finer grid, because of the bug below. With
+the fix, the error shrinks with the grid. The block needs the finer grid because it is only 0.5
+thick, which is under 3 elements at the coarse setting, and Moris cuts off sharp edges inside an
+element.
+
+The program was a testing build without STK, PETSc and GCMMA, and with asserts off. The scripts
+for these runs are not checked in.
 
 ### Bug found in Moris
 
@@ -72,5 +89,6 @@ with a hole or a concave shape can be reported as outside:
 | Cube with a slanted round hole | 228 of 3000 | 0 |
 | Sphere | 0 of 2969 | 0 |
 
-The change is to assign only while the answer is not yet "inside". That file belongs to the
-geometry query feature, so it is not changed here.
+These points were classified by the real `cl_SDF_Object.cpp` and `fn_SDF_Raycast.cpp` in a
+standalone harness. The change is to assign only while the answer is not yet "inside". The file
+belongs to the geometry query feature, and pull request 108 has the fix.
