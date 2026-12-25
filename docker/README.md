@@ -20,6 +20,12 @@ docker run --rm --shm-size=1g -v "${PWD}:/work" moris moris.sh opt 1 myinput
 
 The arguments are the build (`opt`), the number of MPI processes, and the input file name without `.cpp`. Results (Exodus `.exo`, HDF5) are written next to the input file and open in ParaView. The same command works in PowerShell and in a Linux shell.
 
+To generate a mesh from an XML file instead:
+
+```
+docker run --rm -v "${PWD}:/work" moris moris --meshgen mymesh.xml
+```
+
 ## Develop
 
 `dev` has the libraries and compilers, and mounts this source tree at `/opt/moris`:

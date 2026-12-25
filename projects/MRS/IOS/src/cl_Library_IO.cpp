@@ -13,6 +13,7 @@
 #include "cl_XML_Parser.hpp"
 #include <cctype>
 #include <cstddef>
+#include <filesystem>
 #include <iterator>
 
 namespace moris
@@ -76,7 +77,8 @@ namespace moris
         else    // this is a relative path
         {
             // get the current absolute working directory path
-            std::string tCurrentDir = std::string( std::getenv( "PWD" ) );
+            // (not from the environment: PWD is not set when moris is started without a shell, e.g. by Docker)
+            std::string tCurrentDir = std::filesystem::current_path().string();
 
             // add the directory to the file path
             return tCurrentDir + "/" + aFilePath;

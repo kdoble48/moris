@@ -130,7 +130,8 @@ COPY --from=tpls /opt/trilinos /opt/trilinos
 COPY --from=tpls /opt/arborx /opt/arborx
 
 # The variables share/spack/make_moris_resource.sh would write to ~/.bashrc_moris.
-ENV MORISROOT=/opt/moris \
+ENV USER=moris \
+    MORISROOT=/opt/moris \
     MORISBUILDOPT=build_opt \
     MORISBUILDDBG=build_dbg \
     Trilinos_DIR=/opt/trilinos \
