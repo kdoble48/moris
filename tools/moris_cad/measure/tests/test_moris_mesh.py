@@ -1,6 +1,8 @@
-"""Comparison with Exodus meshes. The meshes are written here, they do not come from Moris."""
+"""Comparison with Exodus meshes. They are written here, except in the test that runs MORIS_BIN."""
 
 import itertools
+import os
+import subprocess
 from pathlib import Path
 
 import netCDF4
@@ -152,3 +154,64 @@ def test_files_from_the_repository():
     assert len(lost) == 1 and lost[0]["center"] == pytest.approx([6, 0, 0], abs=0.3)
     with pytest.raises(DesignError, match="3D"):
         read_blocks(root / "EXA/structure/linear/Plane_Strain/4elements.e")
+
+
+MESHGEN = """<?xml version="1.0" encoding="UTF-8"?>
+<MeshGenerationParameterList>
+  <Geometries>{geometries}</Geometries>
+  <BackgroundMeshes>
+    <BaseGrid><Size>24,16,15</Size><Dimensions>2.4,1.6,1.5</Dimensions><Origin>-0.763,-0.783,-0.733</Origin></BaseGrid>
+    <MeshGrids><MeshGrid ind="0">
+      <InitialRefinements>0</InitialRefinements><InterfaceRefinements>0</InterfaceRefinements>
+    </MeshGrid></MeshGrids>
+    <BsplineMeshes><BsplineMesh ind="0">
+      <MeshGridIndex>0</MeshGridIndex><PolynomialOrder>1</PolynomialOrder>
+    </BsplineMesh></BsplineMeshes>
+  </BackgroundMeshes>
+  <ForegroundMesh>
+    <DecompositionGrid>0</DecompositionGrid><FgPolynomialOrder>1</FgPolynomialOrder>
+    <TriangulateAllFgElems>false</TriangulateAllFgElems>
+    <OutputExtractionOperators>false</OutputExtractionOperators>
+  </ForegroundMesh>
+</MeshGenerationParameterList>
+"""
+GEOMETRY = """<Geometry field_type="object_file">
+  <FileName>{}</FileName><ObjectOrigin>0.0,0.0,0.0</ObjectOrigin><SdfShift>0.0</SdfShift>
+</Geometry>"""
+
+
+def run_moris(folder, shapes):
+    """Mesh one OBJ file per shape on a grid with cells of 0.1."""
+    names = []
+    for number, shape in enumerate(shapes):
+        mesh = shape.to_mesh64()
+        lines = ["v {:.6f} {:.6f} {:.6f}".format(*v) for v in mesh.vert_properties]
+        lines += ["f {} {} {}".format(*(int(i) + 1 for i in f)) for f in mesh.tri_verts]
+        names.append(f"part{number}.obj")
+        (folder / names[-1]).write_text("\n".join(lines) + "\n")
+    (folder / "mesh.xml").write_text(MESHGEN.format(geometries="".join(GEOMETRY.format(n) for n in names)))
+    subprocess.run(
+        [os.environ["MORIS_BIN"], "--meshgen", "mesh.xml"],
+        cwd=folder, env={**os.environ, "PWD": str(folder)}, check=True, capture_output=True, timeout=100,
+    )
+    return folder / "foreground_mesh.exo"
+
+
+@pytest.mark.skipif("MORIS_BIN" not in os.environ, reason="MORIS_BIN does not name a Moris program")
+def test_mesh_made_by_moris(tmp_path):
+    fin = design([BLOCK, ("fin", [0.9, 0, 0.021], [1, 0.6, 0.03])], domain=None)
+    result = compare(fin, run_moris(tmp_path, [fin.shape()]), tolerance=0.04)
+    assert abs(result["relative_difference"]) < 0.04  # the volume alone does not show the loss
+    assert len(result["lost_walls"]) == 1 and len(result["messages"]) == 1
+    assert result["lost_walls"][0]["thickness"] == pytest.approx(0.03, abs=1e-6)
+
+    solids = [
+        {"id": "block", "kind": "box", "params": {"size": [1, 1, 1]}},
+        {"id": "bore", "kind": "cylinder", "params": {"radius": 0.25, "height": 3}},
+    ]
+    bored = Shapes(Design({"solids": solids, "csg": {"op": "difference", "args": ["block", "bore"]}}))
+    path = run_moris(tmp_path, [bored.shape("block"), bored.shape("bore")])
+    result = compare(bored, path, tolerance=0.03)
+    assert result["status"] == "pass", result["messages"]
+    # inside the first geometry and outside the second one is phase 1
+    assert {block["name"] for block in result["blocks"] if block["solid"]} == {"HMR_dummy_c_p1", "HMR_dummy_n_p1"}

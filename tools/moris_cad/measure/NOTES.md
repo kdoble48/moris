@@ -66,10 +66,31 @@ the difference in total volume (limit 2%), and how much of the shape lies outsid
 
 Without `--blocks`, a block counts as solid if more than half of its volume is inside the shape.
 
+### Results on meshes that Moris made
+
+Run with `moris --meshgen` (main 1cc76be, test build) on a 1 m block with extra features.
+
+| Part | Cell size | Volume difference | Result |
+|---|---|---|---|
+| Block | 0.1 | -2.0% | fails the 2% limit by a hair, nothing lost |
+| Block with a 0.03 fin | 0.1 | -3.5% | the fin is reported missing, at the right place |
+| Block with a 0.03 fin | 0.025 | -0.3% | pass |
+| Block and bore, as two geometries | 0.1 | -1.8% | pass |
+| Block and bore, as two geometries | 0.05 | -0.4% | pass |
+| Block, fin and 0.03 slot, as two geometries | 0.025 | -0.1% | pass |
+| Block with a bore, as one OBJ file | 0.1 | -20.4% | the wall beside the bore is reported missing |
+
+- **The last row is a Moris bug, not a grid limit.** `check_if_node_is_inside_triangles` in
+  `fn_SDF_Raycast.cpp` keeps only the last pair of ray crossings, so material in front of a hole
+  counts as outside. Until it is fixed (see pull request 108), give holes to Moris as separate geometries.
+- Moris cuts off edges and corners inside a cell, so a coarse grid loses about 2% on this block. Use
+  a larger `--tolerance` there. Lost walls are reported whatever the tolerance is.
+- With the 0.03 slot as a separate geometry and cells of 0.1, Moris itself stopped with an error in
+  `compute_ig_cell_bulk_phase`, so there was no mesh to compare.
+- Set `MORIS_BIN` to run the test that meshes with Moris. It is skipped otherwise.
+
 ## What does not work yet
 
-- **Not run on a real Moris mesh of a design.** No Moris binary was available. The comparison was
-  tested on written Exodus files with Moris block names, and on `sandwich.e` from the repository.
 - 2D designs are refused.
 - Elements with mid-side nodes are measured by their corners, so curved elements are approximate.
 - The mesh must have the units and the position of the design.
@@ -81,5 +102,5 @@ Without `--blocks`, a block counts as solid if more than half of its volume is i
 
 ## Continue?
 
-Yes. The rules and the mesh comparison are the most useful parts. Next, run `compare` on a real mesh with a wall thinner than a cell, and run `check` before
-each Moris run and on each optimized design.
+Yes. The rules and the mesh comparison are the most useful parts. Next, run `check` before each Moris run, and
+`compare` after it.
