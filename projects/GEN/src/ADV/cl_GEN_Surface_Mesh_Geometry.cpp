@@ -608,7 +608,7 @@ namespace moris::gen
         {
             // Get vertices
             Matrix< DDRMat > tCoordinates = this->get_facet( iFacet ).get_vertex_coords();
-            Point            tVertices[ 3 ];
+            Point            tVertices[ 3 ] = {};
             for ( uint iVertex = 0; iVertex < tNumDimensions; iVertex++ )
             {
                 tVertices[ iVertex ] = { 0.0, 0.0, 0.0 };
