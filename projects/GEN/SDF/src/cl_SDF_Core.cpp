@@ -163,7 +163,10 @@ namespace moris::sdf
                     }
                     case UNSURE:
                     {
-                        mMesh.get_vertex( iNodeIndex )->flag();
+                        // the node lies on a facet. It counts as outside, which is what the cast along
+                        // the first axis gave before raycast_point() reported such nodes
+                        mMesh.get_vertex( iNodeIndex )->unset_inside_flag();
+                        mMesh.get_vertex( iNodeIndex )->unflag();
                         break;
                     }
                     default:

@@ -50,7 +50,7 @@ namespace moris::sdf
      *
      * @param aObject closed collection of facets. Surfaces with gaps are handled through the winding number
      * @param aPoint coordinate point to check
-     * @return INSIDE or OUTSIDE, never UNSURE. A point on the surface counts as outside
+     * @return INSIDE or OUTSIDE, or UNSURE if and only if the point lies on a facet (within BVH::get_surface_tolerance())
      */
     Object_Region
     raycast_point(

@@ -112,16 +112,24 @@ namespace moris::gen
             tLocalCoordinate( iIntersection ) = 2.0 * tLocalCoordinate( iIntersection ) - 1.0;
         }
 
-        if ( tLocalCoordinate.size() == 0 )
+        // count the intersections between the two parents. The intersections are sorted
+        uint tNumIntersectionsOnEdge = 0;
+        while ( tNumIntersectionsOnEdge < tLocalCoordinate.size() and tLocalCoordinate( tNumIntersectionsOnEdge ) <= 1.0 )
+        {
+            tNumIntersectionsOnEdge++;
+        }
+
+        // An edge that crosses the surface an even number of times has both parents on the same side of it:
+        // the surface enters and leaves between two nodes, like a corner or a thin wall that the grid does not resolve.
+        // Such an edge is not intersected, the same way a level set with equal signs at both parents is not.
+        // Reporting the first crossing instead would make the edge intersected while its parents are in the same region,
+        // and the decomposition cannot handle that.
+        if ( tNumIntersectionsOnEdge % 2 == 0 )
         {
             return MORIS_REAL_MAX;
         }
-        // FIXME: the case where 3 or more intersections occur between the two parents needs to be carefully considered
-        else if ( tLocalCoordinate.size() > 2 )
-        {
-            MORIS_ERROR( tLocalCoordinate( 2 ) <= 1.0, "GEN - Intersection Node Surface Mesh: Parent nodes are in different geometric regions, and multiple intersections detected along parent edge." );
-        }
 
+        // The parents are on different sides. With three or more crossings the first one is used.
         return tLocalCoordinate( 0 );
     }
 

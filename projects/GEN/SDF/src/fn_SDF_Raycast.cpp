@@ -76,9 +76,14 @@ namespace moris::sdf
             {
                 return INSIDE;
             }
+            case BVH_Region::ON_SURFACE:
+            {
+                // GEN turns this into Geometric_Region::INTERFACE. The decomposition relies on that for the nodes
+                // it creates on the surface, otherwise it assigns cells next to the surface to the wrong side.
+                return UNSURE;
+            }
             default:
             {
-                // a point on the surface counts as outside, as in the legacy 3D cast
                 return OUTSIDE;
             }
         }

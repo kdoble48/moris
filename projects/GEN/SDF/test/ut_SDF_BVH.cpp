@@ -569,6 +569,12 @@ namespace moris::sdf
 
                 // 2D: the rhombus has its vertices on the coordinate axes
                 Object tRhombus( tMorisRoot + "projects/GEN/SDF/test/data/rhombus.obj" );
+
+                // points on a facet and on a vertex are reported as unsure, which GEN reads as on the interface
+                Matrix< DDRMat > tPointOnLine   = { { 0.25 }, { 0.25 } };
+                Matrix< DDRMat > tPointOnVertex = { { 0.0 }, { -0.5 } };
+                CHECK( raycast_point( tRhombus, tPointOnLine ) == UNSURE );
+                CHECK( raycast_point( tRhombus, tPointOnVertex ) == UNSURE );
                 for ( real tCoordinate : { -0.75, -0.25, 0.0, 0.25, 0.75 } )
                 {
                     Matrix< DDRMat > tPointOnX = { { tCoordinate }, { 0.0 } };
