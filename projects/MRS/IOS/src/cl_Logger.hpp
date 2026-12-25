@@ -10,6 +10,7 @@
 
 #ifndef MORIS_IOS_CL_LOGGER_HPP_
 #define MORIS_IOS_CL_LOGGER_HPP_
+#include <array>
 #include <iostream>
 #include <fstream>
 #include <cstdio>
@@ -81,28 +82,47 @@ namespace moris
             return tProcRank;
         }
 
-        static real
-        logger_sum_all( real& aLocalInput )
+        //! largest and smallest value across all processors
+        struct Range
         {
-            real aGlobalMax;
-            MPI_Allreduce( &aLocalInput, &aGlobalMax, 1, MPI_DOUBLE, MPI_SUM, MPI_COMM_WORLD );
-            return aGlobalMax;
+            real mMax;
+            real mMin;
+        };
+
+        /**
+         * Ranges of several values across all processors, with a single reduction. Every reduction makes all processors
+         * wait for the slowest one, and the logger runs at each sign-in and sign-out.
+         */
+        template< size_t N >
+        static std::array< Range, N >
+        logger_range_all( const std::array< real, N >& aLocalInputs )
+        {
+            // the minimum is the negative maximum of the negative values
+            std::array< real, 2 * N > tLocal;
+            std::array< real, 2 * N > tGlobal;
+            for ( size_t i = 0; i < N; ++i )
+            {
+                tLocal[ i ]     = aLocalInputs[ i ];
+                tLocal[ N + i ] = -aLocalInputs[ i ];
+            }
+            MPI_Allreduce( tLocal.data(), tGlobal.data(), 2 * N, MPI_DOUBLE, MPI_MAX, MPI_COMM_WORLD );
+
+            std::array< Range, N > tRanges;
+            for ( size_t i = 0; i < N; ++i )
+            {
+                // adding zero turns a negative zero into a positive one
+                tRanges[ i ] = { tGlobal[ i ], -tGlobal[ N + i ] + 0.0 };
+            }
+            return tRanges;
         }
 
-        static real
-        logger_max_all( real& aLocalInput )
+        template< size_t N >
+        static std::array< real, N >
+        logger_sum_all( const std::array< real, N >& aLocalInputs )
         {
-            real aGlobalMax;
-            MPI_Allreduce( &aLocalInput, &aGlobalMax, 1, MPI_DOUBLE, MPI_MAX, MPI_COMM_WORLD );
-            return aGlobalMax;
-        }
-
-        static real
-        logger_min_all( real& aLocalInput )
-        {
-            real aGlobalMin;
-            MPI_Allreduce( &aLocalInput, &aGlobalMin, 1, MPI_DOUBLE, MPI_MIN, MPI_COMM_WORLD );
-            return aGlobalMin;
+            std::array< real, N > tSums;
+            MPI_Allreduce( aLocalInputs.data(), tSums.data(), N, MPI_DOUBLE, MPI_SUM, MPI_COMM_WORLD );
+            return tSums;
         }
 
       public:
