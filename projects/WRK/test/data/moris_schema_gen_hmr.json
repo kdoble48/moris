@@ -38,6 +38,11 @@
          "default": 1
         },
         {
+         "name": "processor_load_function",
+         "type": "string",
+         "default": ""
+        },
+        {
          "name": "processor_dimensions",
          "type": "uint_list",
          "default": []
@@ -394,26 +399,6 @@
          "default": 0.0
         },
         {
-         "name": "center_x",
-         "type": "design_variable",
-         "default": 0.0
-        },
-        {
-         "name": "center_y",
-         "type": "design_variable",
-         "default": 0.0
-        },
-        {
-         "name": "normal_x",
-         "type": "design_variable",
-         "default": 1.0
-        },
-        {
-         "name": "normal_y",
-         "type": "design_variable",
-         "default": 0.0
-        },
-        {
          "name": "discretization_mesh_index",
          "type": "int",
          "default": -2
@@ -457,6 +442,11 @@
          "name": "analytic_intersection_max_iterations",
          "type": "uint",
          "default": 200
+        },
+        {
+         "name": "crisp_edges",
+         "type": "bool",
+         "default": false
         },
         {
          "name": "feature_refinement_samples",
@@ -604,6 +594,11 @@
          "default": 200
         },
         {
+         "name": "crisp_edges",
+         "type": "bool",
+         "default": false
+        },
+        {
          "name": "feature_refinement_samples",
          "type": "uint",
          "default": 0
@@ -744,6 +739,11 @@
          "name": "analytic_intersection_max_iterations",
          "type": "uint",
          "default": 200
+        },
+        {
+         "name": "crisp_edges",
+         "type": "bool",
+         "default": false
         },
         {
          "name": "feature_refinement_samples",
@@ -898,6 +898,11 @@
          "name": "analytic_intersection_max_iterations",
          "type": "uint",
          "default": 200
+        },
+        {
+         "name": "crisp_edges",
+         "type": "bool",
+         "default": false
         },
         {
          "name": "feature_refinement_samples",
@@ -1055,6 +1060,11 @@
          "default": 200
         },
         {
+         "name": "crisp_edges",
+         "type": "bool",
+         "default": false
+        },
+        {
          "name": "feature_refinement_samples",
          "type": "uint",
          "default": 0
@@ -1200,6 +1210,11 @@
          "name": "analytic_intersection_max_iterations",
          "type": "uint",
          "default": 200
+        },
+        {
+         "name": "crisp_edges",
+         "type": "bool",
+         "default": false
         },
         {
          "name": "feature_refinement_samples",
@@ -1368,6 +1383,11 @@
          "default": 200
         },
         {
+         "name": "crisp_edges",
+         "type": "bool",
+         "default": false
+        },
+        {
          "name": "feature_refinement_samples",
          "type": "uint",
          "default": 0
@@ -1503,6 +1523,11 @@
          "default": 200
         },
         {
+         "name": "crisp_edges",
+         "type": "bool",
+         "default": false
+        },
+        {
          "name": "feature_refinement_samples",
          "type": "uint",
          "default": 0
@@ -1593,6 +1618,13 @@
          "default": true
         },
         {
+         "name": "blend_radius",
+         "type": "real",
+         "default": 0.0,
+         "minimum": 0.0,
+         "maximum": 1.7976931348623157e+308
+        },
+        {
          "name": "discretization_mesh_index",
          "type": "int",
          "default": -2
@@ -1636,6 +1668,11 @@
          "name": "analytic_intersection_max_iterations",
          "type": "uint",
          "default": 200
+        },
+        {
+         "name": "crisp_edges",
+         "type": "bool",
+         "default": false
         },
         {
          "name": "feature_refinement_samples",
@@ -1778,6 +1815,11 @@
          "default": 200
         },
         {
+         "name": "crisp_edges",
+         "type": "bool",
+         "default": false
+        },
+        {
          "name": "feature_refinement_samples",
          "type": "uint",
          "default": 0
@@ -1916,6 +1958,11 @@
          "name": "analytic_intersection_max_iterations",
          "type": "uint",
          "default": 200
+        },
+        {
+         "name": "crisp_edges",
+         "type": "bool",
+         "default": false
         },
         {
          "name": "feature_refinement_samples",
@@ -2078,6 +2125,11 @@
          "default": 200
         },
         {
+         "name": "crisp_edges",
+         "type": "bool",
+         "default": false
+        },
+        {
          "name": "feature_refinement_samples",
          "type": "uint",
          "default": 0
@@ -2213,6 +2265,898 @@
          "default": 200
         },
         {
+         "name": "crisp_edges",
+         "type": "bool",
+         "default": false
+        },
+        {
+         "name": "feature_refinement_samples",
+         "type": "uint",
+         "default": 0
+        },
+        {
+         "name": "feature_refinement_lipschitz",
+         "type": "real",
+         "default": 0.0
+        },
+        {
+         "name": "feature_refinement_depth_tolerance",
+         "type": "real",
+         "default": 0.02
+        },
+        {
+         "name": "isocontour_tolerance",
+         "type": "real",
+         "default": 1e-12
+        },
+        {
+         "name": "intersection_tolerance",
+         "type": "real",
+         "default": 1e-12
+        },
+        {
+         "name": "adv_filter_radius",
+         "type": "real",
+         "default": 0.0
+        }
+       ]
+      },
+      {
+       "name": "LEVEL_SET_BOX",
+       "xml_supported": true,
+       "xml_selector": {
+        "field_type": "16"
+       },
+       "parameters": [
+        {
+         "name": "design_type",
+         "type": "string",
+         "default": "geometry",
+         "locked": true
+        },
+        {
+         "name": "number_of_refinements",
+         "type": "uint_list",
+         "default": []
+        },
+        {
+         "name": "refinement_mesh_index",
+         "type": "uint_list",
+         "default": [],
+         "same_size_as": {
+          "parameter": "number_of_refinements"
+         }
+        },
+        {
+         "name": "refinement_function_index",
+         "type": "int",
+         "default": -1
+        },
+        {
+         "name": "geometry_type",
+         "type": "string",
+         "default": "level_set",
+         "locked": true
+        },
+        {
+         "name": "field_type",
+         "type": "uint",
+         "default": 16,
+         "locked": true
+        },
+        {
+         "name": "name",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "center_x",
+         "type": "design_variable",
+         "default": 0.0
+        },
+        {
+         "name": "center_y",
+         "type": "design_variable",
+         "default": 0.0
+        },
+        {
+         "name": "center_z",
+         "type": "design_variable",
+         "default": 0.0
+        },
+        {
+         "name": "axis_x",
+         "type": "design_variable",
+         "default": 0.0
+        },
+        {
+         "name": "axis_y",
+         "type": "design_variable",
+         "default": 0.0
+        },
+        {
+         "name": "axis_z",
+         "type": "design_variable",
+         "default": 1.0
+        },
+        {
+         "name": "rotation",
+         "type": "design_variable",
+         "default": 0.0
+        },
+        {
+         "name": "size_x",
+         "type": "design_variable",
+         "default": 1.0,
+         "exclusive_minimum": 0.0,
+         "exclusive_maximum": 1.7976931348623157e+308
+        },
+        {
+         "name": "size_y",
+         "type": "design_variable",
+         "default": 1.0,
+         "exclusive_minimum": 0.0,
+         "exclusive_maximum": 1.7976931348623157e+308
+        },
+        {
+         "name": "size_z",
+         "type": "design_variable",
+         "default": 1.0,
+         "exclusive_minimum": 0.0,
+         "exclusive_maximum": 1.7976931348623157e+308
+        },
+        {
+         "name": "discretization_mesh_index",
+         "type": "int",
+         "default": -2
+        },
+        {
+         "name": "discretization_lower_bound",
+         "type": "real",
+         "default": -1.0
+        },
+        {
+         "name": "discretization_upper_bound",
+         "type": "real",
+         "default": 1.0
+        },
+        {
+         "name": "use_multilinear_interpolation",
+         "type": "bool",
+         "default": false
+        },
+        {
+         "name": "use_cell_order_intersection",
+         "type": "bool",
+         "default": false
+        },
+        {
+         "name": "discretization_mode",
+         "type": "string",
+         "default": "replace"
+        },
+        {
+         "name": "isocontour_threshold",
+         "type": "real",
+         "default": 0.0
+        },
+        {
+         "name": "use_analytic_intersection",
+         "type": "bool",
+         "default": false
+        },
+        {
+         "name": "analytic_intersection_max_iterations",
+         "type": "uint",
+         "default": 200
+        },
+        {
+         "name": "crisp_edges",
+         "type": "bool",
+         "default": false
+        },
+        {
+         "name": "feature_refinement_samples",
+         "type": "uint",
+         "default": 0
+        },
+        {
+         "name": "feature_refinement_lipschitz",
+         "type": "real",
+         "default": 0.0
+        },
+        {
+         "name": "feature_refinement_depth_tolerance",
+         "type": "real",
+         "default": 0.02
+        },
+        {
+         "name": "isocontour_tolerance",
+         "type": "real",
+         "default": 1e-12
+        },
+        {
+         "name": "intersection_tolerance",
+         "type": "real",
+         "default": 1e-12
+        },
+        {
+         "name": "adv_filter_radius",
+         "type": "real",
+         "default": 0.0
+        }
+       ]
+      },
+      {
+       "name": "LEVEL_SET_CYLINDER",
+       "xml_supported": true,
+       "xml_selector": {
+        "field_type": "17"
+       },
+       "parameters": [
+        {
+         "name": "design_type",
+         "type": "string",
+         "default": "geometry",
+         "locked": true
+        },
+        {
+         "name": "number_of_refinements",
+         "type": "uint_list",
+         "default": []
+        },
+        {
+         "name": "refinement_mesh_index",
+         "type": "uint_list",
+         "default": [],
+         "same_size_as": {
+          "parameter": "number_of_refinements"
+         }
+        },
+        {
+         "name": "refinement_function_index",
+         "type": "int",
+         "default": -1
+        },
+        {
+         "name": "geometry_type",
+         "type": "string",
+         "default": "level_set",
+         "locked": true
+        },
+        {
+         "name": "field_type",
+         "type": "uint",
+         "default": 17,
+         "locked": true
+        },
+        {
+         "name": "name",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "center_x",
+         "type": "design_variable",
+         "default": 0.0
+        },
+        {
+         "name": "center_y",
+         "type": "design_variable",
+         "default": 0.0
+        },
+        {
+         "name": "center_z",
+         "type": "design_variable",
+         "default": 0.0
+        },
+        {
+         "name": "axis_x",
+         "type": "design_variable",
+         "default": 0.0
+        },
+        {
+         "name": "axis_y",
+         "type": "design_variable",
+         "default": 0.0
+        },
+        {
+         "name": "axis_z",
+         "type": "design_variable",
+         "default": 1.0
+        },
+        {
+         "name": "radius",
+         "type": "design_variable",
+         "default": 1.0,
+         "exclusive_minimum": 0.0,
+         "exclusive_maximum": 1.7976931348623157e+308
+        },
+        {
+         "name": "height",
+         "type": "design_variable",
+         "default": 1.0,
+         "exclusive_minimum": 0.0,
+         "exclusive_maximum": 1.7976931348623157e+308
+        },
+        {
+         "name": "discretization_mesh_index",
+         "type": "int",
+         "default": -2
+        },
+        {
+         "name": "discretization_lower_bound",
+         "type": "real",
+         "default": -1.0
+        },
+        {
+         "name": "discretization_upper_bound",
+         "type": "real",
+         "default": 1.0
+        },
+        {
+         "name": "use_multilinear_interpolation",
+         "type": "bool",
+         "default": false
+        },
+        {
+         "name": "use_cell_order_intersection",
+         "type": "bool",
+         "default": false
+        },
+        {
+         "name": "discretization_mode",
+         "type": "string",
+         "default": "replace"
+        },
+        {
+         "name": "isocontour_threshold",
+         "type": "real",
+         "default": 0.0
+        },
+        {
+         "name": "use_analytic_intersection",
+         "type": "bool",
+         "default": false
+        },
+        {
+         "name": "analytic_intersection_max_iterations",
+         "type": "uint",
+         "default": 200
+        },
+        {
+         "name": "crisp_edges",
+         "type": "bool",
+         "default": false
+        },
+        {
+         "name": "feature_refinement_samples",
+         "type": "uint",
+         "default": 0
+        },
+        {
+         "name": "feature_refinement_lipschitz",
+         "type": "real",
+         "default": 0.0
+        },
+        {
+         "name": "feature_refinement_depth_tolerance",
+         "type": "real",
+         "default": 0.02
+        },
+        {
+         "name": "isocontour_tolerance",
+         "type": "real",
+         "default": 1e-12
+        },
+        {
+         "name": "intersection_tolerance",
+         "type": "real",
+         "default": 1e-12
+        },
+        {
+         "name": "adv_filter_radius",
+         "type": "real",
+         "default": 0.0
+        }
+       ]
+      },
+      {
+       "name": "LEVEL_SET_CAPSULE",
+       "xml_supported": true,
+       "xml_selector": {
+        "field_type": "18"
+       },
+       "parameters": [
+        {
+         "name": "design_type",
+         "type": "string",
+         "default": "geometry",
+         "locked": true
+        },
+        {
+         "name": "number_of_refinements",
+         "type": "uint_list",
+         "default": []
+        },
+        {
+         "name": "refinement_mesh_index",
+         "type": "uint_list",
+         "default": [],
+         "same_size_as": {
+          "parameter": "number_of_refinements"
+         }
+        },
+        {
+         "name": "refinement_function_index",
+         "type": "int",
+         "default": -1
+        },
+        {
+         "name": "geometry_type",
+         "type": "string",
+         "default": "level_set",
+         "locked": true
+        },
+        {
+         "name": "field_type",
+         "type": "uint",
+         "default": 18,
+         "locked": true
+        },
+        {
+         "name": "name",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "center_x",
+         "type": "design_variable",
+         "default": 0.0
+        },
+        {
+         "name": "center_y",
+         "type": "design_variable",
+         "default": 0.0
+        },
+        {
+         "name": "center_z",
+         "type": "design_variable",
+         "default": 0.0
+        },
+        {
+         "name": "axis_x",
+         "type": "design_variable",
+         "default": 0.0
+        },
+        {
+         "name": "axis_y",
+         "type": "design_variable",
+         "default": 0.0
+        },
+        {
+         "name": "axis_z",
+         "type": "design_variable",
+         "default": 1.0
+        },
+        {
+         "name": "radius",
+         "type": "design_variable",
+         "default": 1.0,
+         "exclusive_minimum": 0.0,
+         "exclusive_maximum": 1.7976931348623157e+308
+        },
+        {
+         "name": "height",
+         "type": "design_variable",
+         "default": 3.0,
+         "exclusive_minimum": 0.0,
+         "exclusive_maximum": 1.7976931348623157e+308
+        },
+        {
+         "name": "discretization_mesh_index",
+         "type": "int",
+         "default": -2
+        },
+        {
+         "name": "discretization_lower_bound",
+         "type": "real",
+         "default": -1.0
+        },
+        {
+         "name": "discretization_upper_bound",
+         "type": "real",
+         "default": 1.0
+        },
+        {
+         "name": "use_multilinear_interpolation",
+         "type": "bool",
+         "default": false
+        },
+        {
+         "name": "use_cell_order_intersection",
+         "type": "bool",
+         "default": false
+        },
+        {
+         "name": "discretization_mode",
+         "type": "string",
+         "default": "replace"
+        },
+        {
+         "name": "isocontour_threshold",
+         "type": "real",
+         "default": 0.0
+        },
+        {
+         "name": "use_analytic_intersection",
+         "type": "bool",
+         "default": false
+        },
+        {
+         "name": "analytic_intersection_max_iterations",
+         "type": "uint",
+         "default": 200
+        },
+        {
+         "name": "crisp_edges",
+         "type": "bool",
+         "default": false
+        },
+        {
+         "name": "feature_refinement_samples",
+         "type": "uint",
+         "default": 0
+        },
+        {
+         "name": "feature_refinement_lipschitz",
+         "type": "real",
+         "default": 0.0
+        },
+        {
+         "name": "feature_refinement_depth_tolerance",
+         "type": "real",
+         "default": 0.02
+        },
+        {
+         "name": "isocontour_tolerance",
+         "type": "real",
+         "default": 1e-12
+        },
+        {
+         "name": "intersection_tolerance",
+         "type": "real",
+         "default": 1e-12
+        },
+        {
+         "name": "adv_filter_radius",
+         "type": "real",
+         "default": 0.0
+        }
+       ]
+      },
+      {
+       "name": "LEVEL_SET_CONE",
+       "xml_supported": true,
+       "xml_selector": {
+        "field_type": "19"
+       },
+       "parameters": [
+        {
+         "name": "design_type",
+         "type": "string",
+         "default": "geometry",
+         "locked": true
+        },
+        {
+         "name": "number_of_refinements",
+         "type": "uint_list",
+         "default": []
+        },
+        {
+         "name": "refinement_mesh_index",
+         "type": "uint_list",
+         "default": [],
+         "same_size_as": {
+          "parameter": "number_of_refinements"
+         }
+        },
+        {
+         "name": "refinement_function_index",
+         "type": "int",
+         "default": -1
+        },
+        {
+         "name": "geometry_type",
+         "type": "string",
+         "default": "level_set",
+         "locked": true
+        },
+        {
+         "name": "field_type",
+         "type": "uint",
+         "default": 19,
+         "locked": true
+        },
+        {
+         "name": "name",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "center_x",
+         "type": "design_variable",
+         "default": 0.0
+        },
+        {
+         "name": "center_y",
+         "type": "design_variable",
+         "default": 0.0
+        },
+        {
+         "name": "center_z",
+         "type": "design_variable",
+         "default": 0.0
+        },
+        {
+         "name": "axis_x",
+         "type": "design_variable",
+         "default": 0.0
+        },
+        {
+         "name": "axis_y",
+         "type": "design_variable",
+         "default": 0.0
+        },
+        {
+         "name": "axis_z",
+         "type": "design_variable",
+         "default": 1.0
+        },
+        {
+         "name": "radius",
+         "type": "design_variable",
+         "default": 1.0,
+         "exclusive_minimum": 0.0,
+         "exclusive_maximum": 1.7976931348623157e+308
+        },
+        {
+         "name": "height",
+         "type": "design_variable",
+         "default": 1.0,
+         "exclusive_minimum": 0.0,
+         "exclusive_maximum": 1.7976931348623157e+308
+        },
+        {
+         "name": "top_radius",
+         "type": "design_variable",
+         "default": 0.0
+        },
+        {
+         "name": "discretization_mesh_index",
+         "type": "int",
+         "default": -2
+        },
+        {
+         "name": "discretization_lower_bound",
+         "type": "real",
+         "default": -1.0
+        },
+        {
+         "name": "discretization_upper_bound",
+         "type": "real",
+         "default": 1.0
+        },
+        {
+         "name": "use_multilinear_interpolation",
+         "type": "bool",
+         "default": false
+        },
+        {
+         "name": "use_cell_order_intersection",
+         "type": "bool",
+         "default": false
+        },
+        {
+         "name": "discretization_mode",
+         "type": "string",
+         "default": "replace"
+        },
+        {
+         "name": "isocontour_threshold",
+         "type": "real",
+         "default": 0.0
+        },
+        {
+         "name": "use_analytic_intersection",
+         "type": "bool",
+         "default": false
+        },
+        {
+         "name": "analytic_intersection_max_iterations",
+         "type": "uint",
+         "default": 200
+        },
+        {
+         "name": "crisp_edges",
+         "type": "bool",
+         "default": false
+        },
+        {
+         "name": "feature_refinement_samples",
+         "type": "uint",
+         "default": 0
+        },
+        {
+         "name": "feature_refinement_lipschitz",
+         "type": "real",
+         "default": 0.0
+        },
+        {
+         "name": "feature_refinement_depth_tolerance",
+         "type": "real",
+         "default": 0.02
+        },
+        {
+         "name": "isocontour_tolerance",
+         "type": "real",
+         "default": 1e-12
+        },
+        {
+         "name": "intersection_tolerance",
+         "type": "real",
+         "default": 1e-12
+        },
+        {
+         "name": "adv_filter_radius",
+         "type": "real",
+         "default": 0.0
+        }
+       ]
+      },
+      {
+       "name": "LEVEL_SET_TORUS",
+       "xml_supported": true,
+       "xml_selector": {
+        "field_type": "20"
+       },
+       "parameters": [
+        {
+         "name": "design_type",
+         "type": "string",
+         "default": "geometry",
+         "locked": true
+        },
+        {
+         "name": "number_of_refinements",
+         "type": "uint_list",
+         "default": []
+        },
+        {
+         "name": "refinement_mesh_index",
+         "type": "uint_list",
+         "default": [],
+         "same_size_as": {
+          "parameter": "number_of_refinements"
+         }
+        },
+        {
+         "name": "refinement_function_index",
+         "type": "int",
+         "default": -1
+        },
+        {
+         "name": "geometry_type",
+         "type": "string",
+         "default": "level_set",
+         "locked": true
+        },
+        {
+         "name": "field_type",
+         "type": "uint",
+         "default": 20,
+         "locked": true
+        },
+        {
+         "name": "name",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "center_x",
+         "type": "design_variable",
+         "default": 0.0
+        },
+        {
+         "name": "center_y",
+         "type": "design_variable",
+         "default": 0.0
+        },
+        {
+         "name": "center_z",
+         "type": "design_variable",
+         "default": 0.0
+        },
+        {
+         "name": "axis_x",
+         "type": "design_variable",
+         "default": 0.0
+        },
+        {
+         "name": "axis_y",
+         "type": "design_variable",
+         "default": 0.0
+        },
+        {
+         "name": "axis_z",
+         "type": "design_variable",
+         "default": 1.0
+        },
+        {
+         "name": "major_radius",
+         "type": "design_variable",
+         "default": 1.0,
+         "exclusive_minimum": 0.0,
+         "exclusive_maximum": 1.7976931348623157e+308
+        },
+        {
+         "name": "minor_radius",
+         "type": "design_variable",
+         "default": 0.25,
+         "exclusive_minimum": 0.0,
+         "exclusive_maximum": 1.7976931348623157e+308
+        },
+        {
+         "name": "discretization_mesh_index",
+         "type": "int",
+         "default": -2
+        },
+        {
+         "name": "discretization_lower_bound",
+         "type": "real",
+         "default": -1.0
+        },
+        {
+         "name": "discretization_upper_bound",
+         "type": "real",
+         "default": 1.0
+        },
+        {
+         "name": "use_multilinear_interpolation",
+         "type": "bool",
+         "default": false
+        },
+        {
+         "name": "use_cell_order_intersection",
+         "type": "bool",
+         "default": false
+        },
+        {
+         "name": "discretization_mode",
+         "type": "string",
+         "default": "replace"
+        },
+        {
+         "name": "isocontour_threshold",
+         "type": "real",
+         "default": 0.0
+        },
+        {
+         "name": "use_analytic_intersection",
+         "type": "bool",
+         "default": false
+        },
+        {
+         "name": "analytic_intersection_max_iterations",
+         "type": "uint",
+         "default": 200
+        },
+        {
+         "name": "crisp_edges",
+         "type": "bool",
+         "default": false
+        },
+        {
          "name": "feature_refinement_samples",
          "type": "uint",
          "default": 0
@@ -2325,6 +3269,101 @@
          "name": "file_path",
          "type": "string",
          "default": ""
+        },
+        {
+         "name": "crisp_edges",
+         "type": "bool",
+         "default": false
+        },
+        {
+         "name": "crisp_edge_angle",
+         "type": "real",
+         "default": 40.0
+        },
+        {
+         "name": "translation_x",
+         "type": "design_variable",
+         "default": 0.0
+        },
+        {
+         "name": "translation_y",
+         "type": "design_variable",
+         "default": 0.0
+        },
+        {
+         "name": "translation_z",
+         "type": "design_variable",
+         "default": 0.0
+        },
+        {
+         "name": "rotation_x",
+         "type": "design_variable",
+         "default": 0.0
+        },
+        {
+         "name": "rotation_y",
+         "type": "design_variable",
+         "default": 0.0
+        },
+        {
+         "name": "rotation_z",
+         "type": "design_variable",
+         "default": 0.0
+        },
+        {
+         "name": "uniform_scale",
+         "type": "design_variable",
+         "default": 1.0
+        },
+        {
+         "name": "stretch_x",
+         "type": "design_variable",
+         "default": 1.0
+        },
+        {
+         "name": "stretch_y",
+         "type": "design_variable",
+         "default": 1.0
+        },
+        {
+         "name": "stretch_z",
+         "type": "design_variable",
+         "default": 1.0
+        },
+        {
+         "name": "deformation_center",
+         "type": "real_list",
+         "default": []
+        },
+        {
+         "name": "lattice_cells",
+         "type": "uint_list",
+         "default": []
+        },
+        {
+         "name": "lattice_min",
+         "type": "real_list",
+         "default": []
+        },
+        {
+         "name": "lattice_max",
+         "type": "real_list",
+         "default": []
+        },
+        {
+         "name": "lattice_displacements",
+         "type": "real_list",
+         "default": []
+        },
+        {
+         "name": "lattice_displacement_lower_bound",
+         "type": "real",
+         "default": 0.0
+        },
+        {
+         "name": "lattice_displacement_upper_bound",
+         "type": "real",
+         "default": 0.0
         }
        ]
       },
@@ -2491,6 +3530,11 @@
          "name": "analytic_intersection_max_iterations",
          "type": "uint",
          "default": 200
+        },
+        {
+         "name": "crisp_edges",
+         "type": "bool",
+         "default": false
         },
         {
          "name": "feature_refinement_samples",
@@ -2710,6 +3754,11 @@
          "name": "analytic_intersection_max_iterations",
          "type": "uint",
          "default": 200
+        },
+        {
+         "name": "crisp_edges",
+         "type": "bool",
+         "default": false
         },
         {
          "name": "feature_refinement_samples",
@@ -2941,6 +3990,11 @@
          "name": "analytic_intersection_max_iterations",
          "type": "uint",
          "default": 200
+        },
+        {
+         "name": "crisp_edges",
+         "type": "bool",
+         "default": false
         },
         {
          "name": "feature_refinement_samples",
@@ -3175,6 +4229,11 @@
          "default": 200
         },
         {
+         "name": "crisp_edges",
+         "type": "bool",
+         "default": false
+        },
+        {
          "name": "feature_refinement_samples",
          "type": "uint",
          "default": 0
@@ -3397,6 +4456,11 @@
          "name": "analytic_intersection_max_iterations",
          "type": "uint",
          "default": 200
+        },
+        {
+         "name": "crisp_edges",
+         "type": "bool",
+         "default": false
         },
         {
          "name": "feature_refinement_samples",
@@ -3642,6 +4706,11 @@
          "default": 200
         },
         {
+         "name": "crisp_edges",
+         "type": "bool",
+         "default": false
+        },
+        {
          "name": "feature_refinement_samples",
          "type": "uint",
          "default": 0
@@ -3804,26 +4873,6 @@
         },
         {
          "name": "constant",
-         "type": "design_variable",
-         "default": 0.0
-        },
-        {
-         "name": "center_x",
-         "type": "design_variable",
-         "default": 0.0
-        },
-        {
-         "name": "center_y",
-         "type": "design_variable",
-         "default": 0.0
-        },
-        {
-         "name": "normal_x",
-         "type": "design_variable",
-         "default": 1.0
-        },
-        {
-         "name": "normal_y",
          "type": "design_variable",
          "default": 0.0
         },
@@ -4735,6 +5784,13 @@
          "default": true
         },
         {
+         "name": "blend_radius",
+         "type": "real",
+         "default": 0.0,
+         "minimum": 0.0,
+         "maximum": 1.7976931348623157e+308
+        },
+        {
          "name": "discretization_mesh_index",
          "type": "int",
          "default": -2
@@ -5172,6 +6228,698 @@
          "name": "sensitivity_function_name",
          "type": "string",
          "default": ""
+        },
+        {
+         "name": "discretization_mesh_index",
+         "type": "int",
+         "default": -2
+        },
+        {
+         "name": "discretization_lower_bound",
+         "type": "real",
+         "default": -1.0
+        },
+        {
+         "name": "discretization_upper_bound",
+         "type": "real",
+         "default": 1.0
+        },
+        {
+         "name": "use_multilinear_interpolation",
+         "type": "bool",
+         "default": false
+        },
+        {
+         "name": "use_cell_order_intersection",
+         "type": "bool",
+         "default": false
+        },
+        {
+         "name": "discretization_mode",
+         "type": "string",
+         "default": "replace"
+        },
+        {
+         "name": "pdv_type",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "pdv_mesh_type",
+         "type": "string",
+         "default": "interpolation"
+        },
+        {
+         "name": "pdv_mesh_set_names",
+         "type": "string_list",
+         "default": []
+        },
+        {
+         "name": "pdv_mesh_set_indices",
+         "type": "uint_list",
+         "default": []
+        }
+       ]
+      },
+      {
+       "name": "BOX",
+       "xml_supported": false,
+       "parameters": [
+        {
+         "name": "design_type",
+         "type": "string",
+         "default": "property",
+         "locked": true
+        },
+        {
+         "name": "number_of_refinements",
+         "type": "uint_list",
+         "default": []
+        },
+        {
+         "name": "refinement_mesh_index",
+         "type": "uint_list",
+         "default": [],
+         "same_size_as": {
+          "parameter": "number_of_refinements"
+         }
+        },
+        {
+         "name": "refinement_function_index",
+         "type": "int",
+         "default": -1
+        },
+        {
+         "name": "field_type",
+         "type": "uint",
+         "default": 16,
+         "locked": true
+        },
+        {
+         "name": "name",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "center_x",
+         "type": "design_variable",
+         "default": 0.0
+        },
+        {
+         "name": "center_y",
+         "type": "design_variable",
+         "default": 0.0
+        },
+        {
+         "name": "center_z",
+         "type": "design_variable",
+         "default": 0.0
+        },
+        {
+         "name": "axis_x",
+         "type": "design_variable",
+         "default": 0.0
+        },
+        {
+         "name": "axis_y",
+         "type": "design_variable",
+         "default": 0.0
+        },
+        {
+         "name": "axis_z",
+         "type": "design_variable",
+         "default": 1.0
+        },
+        {
+         "name": "rotation",
+         "type": "design_variable",
+         "default": 0.0
+        },
+        {
+         "name": "size_x",
+         "type": "design_variable",
+         "default": 1.0,
+         "exclusive_minimum": 0.0,
+         "exclusive_maximum": 1.7976931348623157e+308
+        },
+        {
+         "name": "size_y",
+         "type": "design_variable",
+         "default": 1.0,
+         "exclusive_minimum": 0.0,
+         "exclusive_maximum": 1.7976931348623157e+308
+        },
+        {
+         "name": "size_z",
+         "type": "design_variable",
+         "default": 1.0,
+         "exclusive_minimum": 0.0,
+         "exclusive_maximum": 1.7976931348623157e+308
+        },
+        {
+         "name": "discretization_mesh_index",
+         "type": "int",
+         "default": -2
+        },
+        {
+         "name": "discretization_lower_bound",
+         "type": "real",
+         "default": -1.0
+        },
+        {
+         "name": "discretization_upper_bound",
+         "type": "real",
+         "default": 1.0
+        },
+        {
+         "name": "use_multilinear_interpolation",
+         "type": "bool",
+         "default": false
+        },
+        {
+         "name": "use_cell_order_intersection",
+         "type": "bool",
+         "default": false
+        },
+        {
+         "name": "discretization_mode",
+         "type": "string",
+         "default": "replace"
+        },
+        {
+         "name": "pdv_type",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "pdv_mesh_type",
+         "type": "string",
+         "default": "interpolation"
+        },
+        {
+         "name": "pdv_mesh_set_names",
+         "type": "string_list",
+         "default": []
+        },
+        {
+         "name": "pdv_mesh_set_indices",
+         "type": "uint_list",
+         "default": []
+        }
+       ]
+      },
+      {
+       "name": "CYLINDER",
+       "xml_supported": false,
+       "parameters": [
+        {
+         "name": "design_type",
+         "type": "string",
+         "default": "property",
+         "locked": true
+        },
+        {
+         "name": "number_of_refinements",
+         "type": "uint_list",
+         "default": []
+        },
+        {
+         "name": "refinement_mesh_index",
+         "type": "uint_list",
+         "default": [],
+         "same_size_as": {
+          "parameter": "number_of_refinements"
+         }
+        },
+        {
+         "name": "refinement_function_index",
+         "type": "int",
+         "default": -1
+        },
+        {
+         "name": "field_type",
+         "type": "uint",
+         "default": 17,
+         "locked": true
+        },
+        {
+         "name": "name",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "center_x",
+         "type": "design_variable",
+         "default": 0.0
+        },
+        {
+         "name": "center_y",
+         "type": "design_variable",
+         "default": 0.0
+        },
+        {
+         "name": "center_z",
+         "type": "design_variable",
+         "default": 0.0
+        },
+        {
+         "name": "axis_x",
+         "type": "design_variable",
+         "default": 0.0
+        },
+        {
+         "name": "axis_y",
+         "type": "design_variable",
+         "default": 0.0
+        },
+        {
+         "name": "axis_z",
+         "type": "design_variable",
+         "default": 1.0
+        },
+        {
+         "name": "radius",
+         "type": "design_variable",
+         "default": 1.0,
+         "exclusive_minimum": 0.0,
+         "exclusive_maximum": 1.7976931348623157e+308
+        },
+        {
+         "name": "height",
+         "type": "design_variable",
+         "default": 1.0,
+         "exclusive_minimum": 0.0,
+         "exclusive_maximum": 1.7976931348623157e+308
+        },
+        {
+         "name": "discretization_mesh_index",
+         "type": "int",
+         "default": -2
+        },
+        {
+         "name": "discretization_lower_bound",
+         "type": "real",
+         "default": -1.0
+        },
+        {
+         "name": "discretization_upper_bound",
+         "type": "real",
+         "default": 1.0
+        },
+        {
+         "name": "use_multilinear_interpolation",
+         "type": "bool",
+         "default": false
+        },
+        {
+         "name": "use_cell_order_intersection",
+         "type": "bool",
+         "default": false
+        },
+        {
+         "name": "discretization_mode",
+         "type": "string",
+         "default": "replace"
+        },
+        {
+         "name": "pdv_type",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "pdv_mesh_type",
+         "type": "string",
+         "default": "interpolation"
+        },
+        {
+         "name": "pdv_mesh_set_names",
+         "type": "string_list",
+         "default": []
+        },
+        {
+         "name": "pdv_mesh_set_indices",
+         "type": "uint_list",
+         "default": []
+        }
+       ]
+      },
+      {
+       "name": "CAPSULE",
+       "xml_supported": false,
+       "parameters": [
+        {
+         "name": "design_type",
+         "type": "string",
+         "default": "property",
+         "locked": true
+        },
+        {
+         "name": "number_of_refinements",
+         "type": "uint_list",
+         "default": []
+        },
+        {
+         "name": "refinement_mesh_index",
+         "type": "uint_list",
+         "default": [],
+         "same_size_as": {
+          "parameter": "number_of_refinements"
+         }
+        },
+        {
+         "name": "refinement_function_index",
+         "type": "int",
+         "default": -1
+        },
+        {
+         "name": "field_type",
+         "type": "uint",
+         "default": 18,
+         "locked": true
+        },
+        {
+         "name": "name",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "center_x",
+         "type": "design_variable",
+         "default": 0.0
+        },
+        {
+         "name": "center_y",
+         "type": "design_variable",
+         "default": 0.0
+        },
+        {
+         "name": "center_z",
+         "type": "design_variable",
+         "default": 0.0
+        },
+        {
+         "name": "axis_x",
+         "type": "design_variable",
+         "default": 0.0
+        },
+        {
+         "name": "axis_y",
+         "type": "design_variable",
+         "default": 0.0
+        },
+        {
+         "name": "axis_z",
+         "type": "design_variable",
+         "default": 1.0
+        },
+        {
+         "name": "radius",
+         "type": "design_variable",
+         "default": 1.0,
+         "exclusive_minimum": 0.0,
+         "exclusive_maximum": 1.7976931348623157e+308
+        },
+        {
+         "name": "height",
+         "type": "design_variable",
+         "default": 3.0,
+         "exclusive_minimum": 0.0,
+         "exclusive_maximum": 1.7976931348623157e+308
+        },
+        {
+         "name": "discretization_mesh_index",
+         "type": "int",
+         "default": -2
+        },
+        {
+         "name": "discretization_lower_bound",
+         "type": "real",
+         "default": -1.0
+        },
+        {
+         "name": "discretization_upper_bound",
+         "type": "real",
+         "default": 1.0
+        },
+        {
+         "name": "use_multilinear_interpolation",
+         "type": "bool",
+         "default": false
+        },
+        {
+         "name": "use_cell_order_intersection",
+         "type": "bool",
+         "default": false
+        },
+        {
+         "name": "discretization_mode",
+         "type": "string",
+         "default": "replace"
+        },
+        {
+         "name": "pdv_type",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "pdv_mesh_type",
+         "type": "string",
+         "default": "interpolation"
+        },
+        {
+         "name": "pdv_mesh_set_names",
+         "type": "string_list",
+         "default": []
+        },
+        {
+         "name": "pdv_mesh_set_indices",
+         "type": "uint_list",
+         "default": []
+        }
+       ]
+      },
+      {
+       "name": "CONE",
+       "xml_supported": false,
+       "parameters": [
+        {
+         "name": "design_type",
+         "type": "string",
+         "default": "property",
+         "locked": true
+        },
+        {
+         "name": "number_of_refinements",
+         "type": "uint_list",
+         "default": []
+        },
+        {
+         "name": "refinement_mesh_index",
+         "type": "uint_list",
+         "default": [],
+         "same_size_as": {
+          "parameter": "number_of_refinements"
+         }
+        },
+        {
+         "name": "refinement_function_index",
+         "type": "int",
+         "default": -1
+        },
+        {
+         "name": "field_type",
+         "type": "uint",
+         "default": 19,
+         "locked": true
+        },
+        {
+         "name": "name",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "center_x",
+         "type": "design_variable",
+         "default": 0.0
+        },
+        {
+         "name": "center_y",
+         "type": "design_variable",
+         "default": 0.0
+        },
+        {
+         "name": "center_z",
+         "type": "design_variable",
+         "default": 0.0
+        },
+        {
+         "name": "axis_x",
+         "type": "design_variable",
+         "default": 0.0
+        },
+        {
+         "name": "axis_y",
+         "type": "design_variable",
+         "default": 0.0
+        },
+        {
+         "name": "axis_z",
+         "type": "design_variable",
+         "default": 1.0
+        },
+        {
+         "name": "radius",
+         "type": "design_variable",
+         "default": 1.0,
+         "exclusive_minimum": 0.0,
+         "exclusive_maximum": 1.7976931348623157e+308
+        },
+        {
+         "name": "height",
+         "type": "design_variable",
+         "default": 1.0,
+         "exclusive_minimum": 0.0,
+         "exclusive_maximum": 1.7976931348623157e+308
+        },
+        {
+         "name": "top_radius",
+         "type": "design_variable",
+         "default": 0.0
+        },
+        {
+         "name": "discretization_mesh_index",
+         "type": "int",
+         "default": -2
+        },
+        {
+         "name": "discretization_lower_bound",
+         "type": "real",
+         "default": -1.0
+        },
+        {
+         "name": "discretization_upper_bound",
+         "type": "real",
+         "default": 1.0
+        },
+        {
+         "name": "use_multilinear_interpolation",
+         "type": "bool",
+         "default": false
+        },
+        {
+         "name": "use_cell_order_intersection",
+         "type": "bool",
+         "default": false
+        },
+        {
+         "name": "discretization_mode",
+         "type": "string",
+         "default": "replace"
+        },
+        {
+         "name": "pdv_type",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "pdv_mesh_type",
+         "type": "string",
+         "default": "interpolation"
+        },
+        {
+         "name": "pdv_mesh_set_names",
+         "type": "string_list",
+         "default": []
+        },
+        {
+         "name": "pdv_mesh_set_indices",
+         "type": "uint_list",
+         "default": []
+        }
+       ]
+      },
+      {
+       "name": "TORUS",
+       "xml_supported": false,
+       "parameters": [
+        {
+         "name": "design_type",
+         "type": "string",
+         "default": "property",
+         "locked": true
+        },
+        {
+         "name": "number_of_refinements",
+         "type": "uint_list",
+         "default": []
+        },
+        {
+         "name": "refinement_mesh_index",
+         "type": "uint_list",
+         "default": [],
+         "same_size_as": {
+          "parameter": "number_of_refinements"
+         }
+        },
+        {
+         "name": "refinement_function_index",
+         "type": "int",
+         "default": -1
+        },
+        {
+         "name": "field_type",
+         "type": "uint",
+         "default": 20,
+         "locked": true
+        },
+        {
+         "name": "name",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "center_x",
+         "type": "design_variable",
+         "default": 0.0
+        },
+        {
+         "name": "center_y",
+         "type": "design_variable",
+         "default": 0.0
+        },
+        {
+         "name": "center_z",
+         "type": "design_variable",
+         "default": 0.0
+        },
+        {
+         "name": "axis_x",
+         "type": "design_variable",
+         "default": 0.0
+        },
+        {
+         "name": "axis_y",
+         "type": "design_variable",
+         "default": 0.0
+        },
+        {
+         "name": "axis_z",
+         "type": "design_variable",
+         "default": 1.0
+        },
+        {
+         "name": "major_radius",
+         "type": "design_variable",
+         "default": 1.0,
+         "exclusive_minimum": 0.0,
+         "exclusive_maximum": 1.7976931348623157e+308
+        },
+        {
+         "name": "minor_radius",
+         "type": "design_variable",
+         "default": 0.25,
+         "exclusive_minimum": 0.0,
+         "exclusive_maximum": 1.7976931348623157e+308
         },
         {
          "name": "discretization_mesh_index",

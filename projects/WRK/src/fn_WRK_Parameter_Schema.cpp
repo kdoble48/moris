@@ -75,7 +75,11 @@ namespace moris::wrk
     static Vector< Schema_Variant > get_gen_variants( uint aSubmodule )
     {
         const uint tFirstType = static_cast< uint >( gen::Field_Type::CONSTANT );
-        const uint tLastType  = static_cast< uint >( gen::Field_Type::USER_DEFINED );
+        const uint tLastType  = static_cast< uint >( gen::Field_Type::TORUS );
+
+        // These two entries only hold the XML numbers of other geometry types, they are not fields
+        const uint tSurfaceMesh = static_cast< uint >( gen::Field_Type::SURFACE_MESH );
+        const uint tVoxel       = static_cast< uint >( gen::Field_Type::VOXEL );
 
         Vector< Schema_Variant > tVariants;
         switch ( static_cast< GEN >( aSubmodule ) )
@@ -90,15 +94,19 @@ namespace moris::wrk
                 // Level sets of each field type
                 for ( uint iType = tFirstType; iType <= tLastType; iType++ )
                 {
+                    if ( iType == tSurfaceMesh || iType == tVoxel )
+                    {
+                        continue;
+                    }
                     tVariants.push_back( { "LEVEL_SET_" + gen::Field_Type_String::values( iType ),
                             prm::create_level_set_geometry_parameter_list( static_cast< gen::Field_Type >( iType ) ),
                             "field_type",
                             std::to_string( iType ) } );
                 }
 
-                // The XML reader numbers the other geometry types after the field types
-                tVariants.push_back( { "SURFACE_MESH", prm::create_surface_mesh_geometry_parameter_list(), "field_type", std::to_string( tLastType + 1 ) } );
-                tVariants.push_back( { "VOXEL", prm::create_voxel_geometry_parameter_list(), "field_type", std::to_string( tLastType + 2 ) } );
+                // Geometry types without a field
+                tVariants.push_back( { "SURFACE_MESH", prm::create_surface_mesh_geometry_parameter_list(), "field_type", std::to_string( tSurfaceMesh ) } );
+                tVariants.push_back( { "VOXEL", prm::create_voxel_geometry_parameter_list(), "field_type", std::to_string( tVoxel ) } );
 
                 // Arrays of the primitive shapes
                 for ( uint iType = static_cast< uint >( gen::Field_Type::LINE ); iType <= static_cast< uint >( gen::Field_Type::SUPERELLIPSOID ); iType++ )
@@ -114,6 +122,10 @@ namespace moris::wrk
             {
                 for ( uint iType = tFirstType; iType <= tLastType; iType++ )
                 {
+                    if ( iType == tSurfaceMesh || iType == tVoxel )
+                    {
+                        continue;
+                    }
                     tVariants.push_back( { gen::Field_Type_String::values( iType ),
                             prm::create_gen_property_parameter_list( static_cast< gen::Field_Type >( iType ) ),
                             "field_type",
