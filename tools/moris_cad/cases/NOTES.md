@@ -44,22 +44,49 @@ A scratch build of `main` without STK, PETSc, UMFPACK or a gradient optimizer (`
 | L bracket with a hole in mm, volume | 42,923 mm³ | 42,869 mm³ |
 | Compliance and volume gradients | match | central differences, to 1e-4 of the largest |
 
-**Optimization.** `short_cantilever.json` ran for 40 iterations with the MMA of `develop` (2564292), from an input generated
-against that checkout. The part went from 76% to 50% of the box, which is the limit (area of the output mesh: 0.9997 of
-1.0), and its strain energy rose from 18.0 to 19.9, 11% for a third less material. It took about a minute on one core. The
-path is not smooth: the energy peaked at 101 around iteration 12, when bars broke, and it was still falling slowly at the
-end, so this is not a converged optimum. This run is not in the automated tests.
+## Smooth optimized boundaries
 
-A 3D cantilever of 24 x 12 x 6 elements also ran for 40 iterations, about 30 minutes on one core with a build beside it. It went from 98% to 50% of
-the box, and its strain energy from 8.6 to 13.4, with changes under 1% over the last ten iterations.
+The optimization smooths its boundary by default, with the filter that `develop` has as `adv_filter_radius`: each design
+variable is averaged with its neighbours. Only the optimized boundary is filtered. The CAD solids are separate level sets
+without design variables, so their corners and bores stay as designed.
+
+| Option | 2D | 3D |
+|---|---|---|
+| `filter_radius`, in cells (0 is off) | a tenth of the cells across the smaller side, from 1.5 to 4 | 2 |
+| `design_order` | 2, curved | 1, because 2 takes several times longer |
+| `step_size` | 0.05 | 0.03 |
+| `perimeter_penalty` | 0 | 0.05 |
+| First design | 5 x 2 round holes on 80 x 40 cells, every second column shifted | balls on a plain grid, 4 cells apart, that almost touch |
+
+The filter works in serial runs only, and members must be wider than its radius. The settings come from the thread "Make
+optimized designs smoother", except the scaling of the 2D radius with the grid, which joins the two grids tested there.
+
+Runs with the MMA of `develop` (2564292), 60 iterations, about 1.5 minutes each on one core, 80 x 40 cells:
+
+| Example | Strain energy | Volume, limit is 1 | Turning of the outline, per cell of length |
+|---|---|---|---|
+| `short_cantilever`, `filter_radius=0` | 18.33 | 0.9997 | 21 degrees |
+| `short_cantilever`, default | 17.87 | 0.9994 | 7.5 degrees |
+| `plate_with_hole`, default | 22.99 | 0.8515 of 0.8516 | 5.2 degrees |
+
+In the plate, the square corners of the box are exact and the nodes on the bore lie on its circle. These runs are not in
+the automated tests.
+
+**3D is less forgiving.** On a cantilever of 24 x 12 x 6 cells the surface tilts away from its own local average by 11
+degrees without a filter and by 8 with the settings above. Shifted holes with a radius of 1.5 cells and a step of 0.02 were
+as stiff but left it rougher than no filter, at 16. The defaults give the first designs of that thread's run digit for
+digit, and that run is where the 8 degrees and these energies come from: 13.46 at its best design against 13.39 without a
+filter, both at 50% volume. After about 25 iterations it swings between 13.5 and 15, so take the best design that meets
+the volume, not the last. The surface is still made of flat facets one cell wide; a finer grid makes them smaller.
 
 ## Limits
 
 - **Optimizer.** On `main` the optimization template needs GCMMA, a private library, so a public build of `main` can
-  only do the gradient check (`--option algorithm=sweep`). On `develop` it uses the built-in MMA. The template looks at
-  the checkout and picks; `case.json` warns when it had to pick GCMMA.
+  only do the gradient check (`--option algorithm=sweep`). On `develop` it uses the built-in MMA. `main` also
+  lacks the smoothing filter. The template looks at the checkout and picks; `case.json` warns about what is missing.
 - **Perimeter gradient.** In a sweep with 153 variables, Moris' perimeter gradient was wrong for 5 of them, where the
-  free edge meets the protected pad. The term is 5% of the objective by default; set `perimeter_penalty=0` to drop it.
+  free edge meets the protected pad. The term is off by default in 2D and 5% of the objective in
+  3D; `perimeter_penalty=0` drops it.
 - **Painted mesh faces.** The cut surface only approximates a mesh near its edges. On a coarse grid 89% of a square end
   face was loaded, and the beam bent 11% less. Compare `area_criterion` in the log with `expected_area` in `case.json`.
 - **A Moris crash.** The bracket crashed in `construct_subphase_neighborhood` with one grid and ran after the grid

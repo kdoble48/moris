@@ -20,7 +20,7 @@ from .schema import Schema
 class Options:
     """Choices that are not part of the design. Every one has a default that works for a first run."""
 
-    # Polynomial order of the solution. None picks 2 for elasticity and heat, 1 for optimization.
+    # Polynomial order of the displacements or temperatures. None picks 2 for elasticity and heat, 1 for optimization.
     order: int | None = None
     # 2D elasticity only: plane_stress or plane_strain, both per unit thickness.
     plane: str = "plane_stress"
@@ -28,9 +28,22 @@ class Options:
     linear_solver: str = "Amesos_Klu"
     # Compliance minimization
     volume_fraction: float = 0.5
-    perimeter_penalty: float = 0.05
-    max_iterations: int = 50
+    # Weight of the interface length or area. None picks 0 in 2D, where it brings nothing, and 0.05 in 3D.
+    perimeter_penalty: float | None = None
+    # None picks 60 in 2D and 50 in 3D.
+    max_iterations: int | None = None
+    # Smooths the optimized boundary: every design variable is averaged with its neighbours within this many cells.
+    # 0 switches it off, None picks 1.5 to 4 cells by the grid in 2D, 2 cells in 3D. Members must be wider than this.
+    # The faces and edges of the CAD solids are other level sets, which the filter never touches.
+    filter_radius: float | None = None
+    # Polynomial order of the optimized boundary: 1 straight pieces, 2 curved. None picks 2 in 2D and 1 in 3D, where a
+    # curved boundary takes several times longer.
+    design_order: int | None = None
+    # How far MMA may move the design in one iteration. None picks 0.05 in 2D and 0.03 in 3D.
+    step_size: float | None = None
+    # Starting holes per axis. In 2D every second column along the longest axis is shifted.
     holes: tuple[int, ...] | None = None
+    # Material kept around supports and loads. None picks two cells.
     keep_thickness: float | None = None
     # auto: mma where this checkout has it, else gcmma. sweep checks the gradients once and changes nothing.
     algorithm: str = "auto"
@@ -49,8 +62,12 @@ def make_options(values: Mapping[str, object] | None) -> Options:
         raise CaseError("plane must be plane_stress or plane_strain")
     if not 0 < options.volume_fraction < 1:
         raise CaseError("volume_fraction must be between 0 and 1")
-    if options.perimeter_penalty < 0 or options.max_iterations < 1:
+    if (options.perimeter_penalty or 0) < 0 or (options.max_iterations is not None and options.max_iterations < 1):
         raise CaseError("perimeter_penalty must not be negative and max_iterations must be at least 1")
+    if (options.filter_radius or 0) < 0 or options.design_order not in (None, 1, 2):
+        raise CaseError("filter_radius must not be negative and design_order must be 1 or 2")
+    if options.step_size is not None and not 0 < options.step_size <= 1:
+        raise CaseError("step_size must be above 0 and at most 1")
     if options.algorithm not in ("auto", "mma", "gcmma", "sweep"):
         raise CaseError("algorithm must be auto, mma, gcmma or sweep")
     return options
@@ -128,15 +145,16 @@ class _Builder:
         self.case.criteria = self.criteria
         return self.case
 
-    def grid(self, order: int, spline_meshes: int = 1) -> None:
-        domain = self.design.domain
+    def grid(self, *orders: int) -> None:
+        """The background grid with one B-spline mesh per order."""
+        domain, order = self.design.domain, max(orders)
         self.case.add("HMR", number_of_elements_per_dimension=Vec("uint", domain.elements),
                       domain_dimensions=Vec("real", domain.size), domain_offset=Vec("real", domain.origin),
                       refinement_buffer=order, staircase_buffer=order,
                       pattern_initial_refinement=Vec("uint", (domain.initial_refinement,)))
         self.case.add("HMR", "LAGRANGE_MESHES", order=order)
-        for _ in range(spline_meshes):
-            self.case.add("HMR", "BSPLINE_MESHES", orders=Vec("uint", (order,)))
+        for spline_order in orders:
+            self.case.add("HMR", "BSPLINE_MESHES", orders=Vec("uint", (spline_order,)))
 
     def cut(self, spline_meshes: int = 1) -> bool:
         """Write XTK and GEN. Returns whether anything is cut, so whether ghost stabilization is needed."""
@@ -426,8 +444,8 @@ def _compliance_minimization(build: _Builder) -> Case:
     variables. Where it is negative the material is removed. Pads of material around every support and load
     are never removed, so the load cannot lose its path.
     """
-    order = build.options.order or 1
-    build.grid(order, spline_meshes=2)
+    # Mesh 0 carries the design, mesh 1 the displacements.
+    build.grid(_design_order(build), build.options.order or 1)
     protected = [region for region in build.regions if region.kind in ("fixed", "traction", "pressure")]
     _add_design_level_sets(build, protected)
     build.cut(spline_meshes=2)
@@ -450,6 +468,17 @@ def _compliance_minimization(build: _Builder) -> Case:
     build.output(build.bulk, output, Time_Offset=10.0)
     _optimizer(build)
     return build.finish()
+
+
+def _design_order(build: _Builder) -> int:
+    return build.options.design_order or (2 if build.dimension == 2 else 1)
+
+
+def _filter_radius(build: _Builder) -> float:
+    """The smoothing radius in cells. A radius close to the width of a member dissolves it, so coarse grids get less."""
+    if build.options.filter_radius is not None:
+        return build.options.filter_radius
+    return min(max(min(build.design.domain.elements) / 10.0, 1.5), 4.0) if build.dimension == 2 else 2.0
 
 
 def _add_design_level_sets(build: _Builder, protected: list[Region]) -> None:
@@ -479,30 +508,72 @@ Field_Pads(
                    for phase in build.table for beyond_pad in (0, 1) for kept in (0, 1)]
     geometry.level_sets.append(pads)
 
-    counts = build.options.holes or tuple(max(2, round(n / 4)) for n in domain.elements)
+    limit = (3.0 if build.dimension == 2 else 1.5) * min(cell)
+    parameters = {"field_function_name": "Field_Material", "discretization_mesh_index": 0,
+                  "discretization_lower_bound": -limit, "discretization_upper_bound": limit}
+    smoothing = {}
+    if max(_design_order(build), build.options.order or 1) > 1:
+        # Cut along the curved boundary itself instead of a straight line between the corners of a cell.
+        smoothing["use_cell_order_intersection"] = True
+    if radius := _filter_radius(build):
+        smoothing["adv_filter_radius"] = radius * max(cell)
+    if build.schema:
+        known = build.schema.names("create_level_set_geometry_parameter_list", "USER_DEFINED")
+        missing = [name for name in smoothing if name not in known]
+        if missing:
+            build.case.warnings.append(f"this checkout has no {' and no '.join(missing)}, so the optimized boundary will "
+                                       "look jagged. The develop branch has them.")
+            smoothing = {name: value for name, value in smoothing.items() if name in known}
+    parameters.update(smoothing)
+    geometry.level_sets.append(LevelSet("material", "USER_DEFINED", parameters, None, _hole_pattern(build, limit)))
+
+
+def _hole_pattern(build: _Builder, limit: float) -> str:
+    """The first design: columns of round holes along the longest axis.
+
+    In 2D every second column is shifted by half a hole, which joins the ribs between the holes into diagonals. In 3D
+    the holes are balls on a plain grid that almost touch; shifted ones left the surface rough.
+    """
+    domain, plane = build.design.domain, build.dimension == 2
+    along = max(range(build.dimension), key=lambda axis: domain.size[axis])
+    # Cells per column and per row. Holes must be wider than the filter, and the filter is smaller in 3D.
+    column, row = (16, 20) if plane else (4, 4)
+    counts = build.options.holes or tuple(max(2, round(n / column)) if axis == along else max(1, round(n / row))
+                                          for axis, n in enumerate(domain.elements))
     if len(counts) != build.dimension or min(counts) < 1:
         raise CaseError(f"holes needs {build.dimension} positive counts")
     pitch = [size / count for size, count in zip(domain.size, counts)]
-    radius, limit = 0.3 * min(pitch), 1.5 * min(cell)
-    rows = "\n".join(f"""    {{
-        // Distance to the nearest of {count} rows of holes
-        const real tRow = std::round( ( aCoordinates( {axis} ) - ( {low + step / 2!r} ) ) / {step!r} );
-        const real tGap = aCoordinates( {axis} ) - ( {low + step / 2!r} ) - {step!r} * std::min( std::max( tRow, 0.0 ), {count - 1}.0 );
-        tSum += tGap * tGap;
-    }}""" for axis, (count, step, low) in enumerate(zip(counts, pitch, domain.origin)))
+    if plane:
+        radius = 0.3 * min(2.0 * step if axis == along else step for axis, step in enumerate(pitch))
+    else:
+        radius = 0.48 * min(pitch)
+    rows = "\n".join(f"""        {{
+            // Distance to the nearest of {count} rows. A shifted column has one more, centered on the edges.
+            const real tStart = tShifted ? {low!r} : {low + step / 2!r};
+            const real tLast  = tShifted ? {count}.0 : {count - 1}.0;
+            const real tRow   = std::round( ( aCoordinates( {axis} ) - tStart ) / {step!r} );
+            const real tGap   = aCoordinates( {axis} ) - tStart - {step!r} * std::min( std::max( tRow, 0.0 ), tLast );
+            tSum += tGap * tGap;
+        }}""" for axis, (count, step, low) in enumerate(zip(counts, pitch, domain.origin)) if axis != along)
     # The field stays within the bounds of the design variables, so the first design is a valid one.
-    geometry.level_sets.append(LevelSet("material", "USER_DEFINED", {
-        "field_function_name": "Field_Material", "discretization_mesh_index": 0,
-        "discretization_lower_bound": -limit, "discretization_upper_bound": limit}, None, f"""real
+    return f"""real
 Field_Material(
         const Matrix< DDRMat >& aCoordinates,
         const Vector< real >&   aGeometryParameters )
 {{
-    real tSum = 0.0;
+    real tNearest = 1.0e300;
+    for ( uint iColumn = 0; iColumn < {counts[along]}; iColumn++ )
+    {{
+        const bool tShifted = {'iColumn % 2 == 1' if plane else 'false'};
+        const real tCenter  = {domain.origin[along] + pitch[along] / 2!r} + {pitch[along]!r} * iColumn;
+        const real tAlong   = aCoordinates( {along} ) - tCenter;
+        real       tSum     = tAlong * tAlong;
 {rows}
+        tNearest = std::min( tNearest, tSum );
+    }}
 
-    return Nonzero( std::min( std::max( std::sqrt( tSum ) - {radius!r}, {-limit!r} ), {limit!r} ) );
-}}"""))
+    return Nonzero( std::min( std::max( std::sqrt( tNearest ) - {radius!r}, {-limit!r} ), {limit!r} ) );
+}}"""
 
 
 def _optimizer(build: _Builder) -> None:
@@ -516,14 +587,18 @@ def _optimizer(build: _Builder) -> None:
         case.warnings.append("this checkout has no built-in MMA, so the case uses GCMMA, a private library that public "
                              "builds lack. The develop branch has MMA.")
     if algorithm != "sweep":
+        step_size = options.step_size or (0.05 if build.dimension == 2 else 0.03)
         case.add("OPT", "ALGORITHMS", type=Enum("opt::Optimization_Algorithm_Type", algorithm.upper()),
-                 max_its=options.max_iterations, step_size=0.05, penalty=100.0)
+                 max_its=options.max_iterations or (60 if build.dimension == 2 else 50), step_size=step_size, penalty=100.0)
     else:
         case.add("OPT", "ALGORITHMS", type=Enum("opt::Optimization_Algorithm_Type", "SWEEP"),
                  num_evaluations_per_adv="1", include_bounds=False, finite_difference_type="all",
                  finite_difference_epsilons="1e-6", hdf5_path=f"{case.name}_sweep.hdf5")
         case.outputs.append({"kind": "hdf5", "path": f"{case.name}_sweep.hdf5"})
-    case.functions.append(_OBJECTIVE.replace("@PENALTY@", repr(options.perimeter_penalty))
+    penalty = options.perimeter_penalty
+    if penalty is None:
+        penalty = 0.0 if build.dimension == 2 else 0.05
+    case.functions.append(_OBJECTIVE.replace("@PENALTY@", repr(penalty))
                           .replace("@FRACTION@", repr(options.volume_fraction)))
 
 

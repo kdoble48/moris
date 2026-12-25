@@ -21,7 +21,7 @@ from moris_cad.cases.tools import TOOLS
 
 EXAMPLES = Path(__file__).parents[1] / "examples"
 CASES = [("linear_elasticity", "cantilever"), ("heat_conduction", "heated_bar"),
-         ("compliance_minimization", "short_cantilever")]
+         ("compliance_minimization", "short_cantilever"), ("compliance_minimization", "plate_with_hole")]
 ROOT = find_moris_root()
 
 
@@ -189,6 +189,9 @@ def test_optimizer_follows_the_checkout(schema):
         def enum_values(self, name):
             return {"GCMMA", "MMA"}
 
+        def names(self, factory, kind=None):
+            return set()
+
     design = EXAMPLES / "short_cantilever.json"
     assert create_case("compliance_minimization", design, schema=WithMMA()).find("OPT", "ALGORITHMS")[0].type.value == "MMA"
     old = create_case("compliance_minimization", design)
@@ -201,6 +204,56 @@ def test_optimization_keeps_pads_and_removes_the_rest():
     assert case.find("GEN")[0].parameters["phase_table"] == "1;1;2;1"
     assert [entry["name"] for entry in parameters(case, "GEN", "GEOMETRIES")] == ["pads", "material"]
     assert case.criteria == ["IQIStrainEnergy", "IQIVolume", "IQIVolumeRemoved", "IQIPerimeter"]
+
+
+def _design_field(design, schema=None, **options):
+    case = create_case("compliance_minimization", design, options, schema=schema)
+    return case, parameters(case, "GEN", "GEOMETRIES")[-1]
+
+
+def test_optimized_boundary_is_smoothed_by_default():
+    case, field = _design_field(EXAMPLES / "short_cantilever.json")
+    assert field["adv_filter_radius"] == pytest.approx(4 * 0.025) and field["use_cell_order_intersection"] is True
+    assert [mesh["orders"].values for mesh in parameters(case, "HMR", "BSPLINE_MESHES")] == [(2,), (1,)]
+    assert "adv_filter_radius" not in _design_field(EXAMPLES / "short_cantilever.json", filter_radius=0)[1]
+
+    coarse = example("short_cantilever")
+    coarse["domain"]["elements"] = [40, 20]
+    assert _design_field(coarse)[1]["adv_filter_radius"] == pytest.approx(2 * 0.05)
+    with pytest.raises(CaseError):
+        _design_field(coarse, filter_radius=-1)
+
+
+def test_filter_leaves_the_cad_shape_alone():
+    case, _ = _design_field(EXAMPLES / "plate_with_hole.json")
+    shape = parameters(case, "GEN", "GEOMETRIES")[:-1]
+    assert len(shape) > 2
+    assert not any({"adv_filter_radius", "discretization_mesh_index"} & set(entry) for entry in shape)
+
+
+def test_3d_optimization_has_its_own_settings():
+    design = example("short_cantilever")
+    design.update(dimension=3, domain={"origin": [0, 0, 0], "size": [2, 1, 0.5], "elements": [24, 12, 6]})
+    design["solids"][0]["params"] = {"center": [1, 0.5, 0.25], "size": [2, 1, 0.5]}
+    design["regions"][0]["selector"] = {"type": "plane", "point": [0, 0, 0], "normal": [-1, 0, 0]}
+    design["regions"][1].update(value=[0, -1, 0], selector={"type": "box", "min": [2, 0.4, 0], "max": [2, 0.6, 0.5]})
+    case, field = _design_field(design)
+    assert field["adv_filter_radius"] == pytest.approx(2 / 12) and "use_cell_order_intersection" not in field
+    optimizer = case.find("OPT", "ALGORITHMS")[0].parameters
+    assert optimizer["step_size"] == 0.03 and optimizer["max_its"] == 50
+    assert "tPerimeterPenalty = 0.05" in "".join(case.functions)
+
+
+def test_a_checkout_without_the_filter_is_reported():
+    class Old:
+        def enum_values(self, name):
+            return {"MMA"}
+
+        def names(self, factory, kind=None):
+            return {"name"}
+
+    case, field = _design_field(EXAMPLES / "short_cantilever.json", Old())
+    assert "adv_filter_radius" not in field and "adv_filter_radius" in case.warnings[0]
 
 
 def test_materials_are_converted_from_si():
