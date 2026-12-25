@@ -60,7 +60,7 @@ In the mesh generator, `Axis`, `Rotation` and `TopRadius` are optional:
 - An optimization changed the radius of a cylindrical hole in a plate in tension. A volume limit fixes
   the right answer at 0.3. MMA ended at 0.3010 on a coarse mesh, from a start above or below, and at
   0.3002 on a mesh with half the element size. A run with two processes gave the same radius.
-- In that case, the derivatives of strain energy and volume match finite differences to 8 digits at five
+- In that case, the derivatives of strain energy and volume match finite differences to 7 digits at five
   radii. The case is the example `CAD_Cylinder_Hole_Radius`, which runs as a test.
 - Not yet optimized: the other shapes, and centers, axes and lengths.
 
