@@ -28,6 +28,7 @@ namespace moris::gen
         real mIntersectionTolerance;    // Interface tolerance based on intersecction distance
         bool mUseAnalyticIntersection;  // Analytic fields: intersections on the field itself (bracketed root along the parent edge)
         uint mAnalyticIntersectionMaxIterations;    // Iteration limit of that root; beyond it the edge takes the linear crossing
+        bool mCrispEdges;                           // Resolve the sharp edges where smooth faces of an analytic field meet
         uint mFeatureRefinementSamples;             // > 0: sub-cell feature refinement, lattice sub-intervals per direction (MB-084)
         real mFeatureRefinementLipschitz;           // bound on |grad phi| for certified gaps; 0 = off
         real mFeatureRefinementDepthTolerance;      // significance of a hidden feature, relative to the cell size
@@ -128,6 +129,46 @@ namespace moris::gen
         uint get_number_of_analytic_intersection_fallbacks() const;
 
         /**
+         * Gets whether the sharp edges of this geometry have to be resolved.
+         *
+         * @return If sharp edges are resolved
+         */
+        bool has_crisp_edges() const override;
+
+        /**
+         * Gets the number of creases this geometry could have.
+         *
+         * @return Number of creases
+         */
+        uint get_num_creases() override;
+
+        /**
+         * Finds the creases that carry a sharp edge inside a background cell.
+         *
+         * @param aCorners Corner coordinates of a QUAD4 or HEX8 cell, one row per corner in exodus order
+         * @param aIsIntersected If this geometry is already known to intersect the cell
+         * @param aIsNeeded For each crease, set to true if it is found in this cell. Other entries are not changed.
+         * @return If the surface of this geometry passes through the cell
+         */
+        bool find_creases(
+                const Matrix< DDRMat >& aCorners,
+                bool                    aIsIntersected,
+                Vector< bool >&         aIsNeeded ) override;
+
+        /**
+         * Creates a geometry whose interface is one of the creases.
+         *
+         * @param aCreaseIndex Crease index
+         * @param aTolerance Distance from the crease below which a node is on it
+         * @param aNodeManager Node manager
+         * @return Crease geometry
+         */
+        std::shared_ptr< Geometry > create_crease_geometry(
+                uint          aCreaseIndex,
+                real          aTolerance,
+                Node_Manager& aNodeManager ) override;
+
+        /**
          * Gets if this geometry depends on ADVs.
          *
          * @return ADV dependence
@@ -197,8 +238,8 @@ namespace moris::gen
                 const Parent_Node&                aSecondParentNode ) override;
 
         /**
-         * Given a node index or coordinates, returns a vector of the field derivatives with respect to the nodal
-         * coordinates.
+         * Gets the derivatives of the field value at a derived node with respect to the coordinates of the node, while its
+         * locators stay in place.
          *
          * @param aParentNode Parent node
          * @param aSensitivities Sensitivities to be filled with d(field value)/d(coordinate_j)
@@ -206,6 +247,30 @@ namespace moris::gen
         void get_dfield_dcoordinates(
                 const Basis_Node& aParentNode,
                 Matrix< DDRMat >& aSensitivities ) const;
+
+        /**
+         * Appends the derivatives of a node position with respect to the ADVs, where the position depends on the field value at
+         * a derived node, and that value changes because the locators of the derived node move. Values are interpolated between
+         * the locators, so moving a locator changes the value even if the derived node stays in place.
+         *
+         * @param aParentNode Derived node
+         * @param aCoordinateSensitivities Sensitivities to append to
+         * @param aSensitivityFactor Derivatives of the position with respect to the field value (column)
+         */
+        void append_locator_dcoordinate_dadv(
+                const Basis_Node&       aParentNode,
+                Matrix< DDRMat >&       aCoordinateSensitivities,
+                const Matrix< DDRMat >& aSensitivityFactor ) const;
+
+        /**
+         * Appends the ADV IDs which belong to the columns that append_locator_dcoordinate_dadv() adds.
+         *
+         * @param aParentNode Derived node
+         * @param aDeterminingADVIDs ADV IDs to append to
+         */
+        void append_locator_adv_ids(
+                const Basis_Node& aParentNode,
+                Vector< sint >&   aDeterminingADVIDs ) const;
 
         /**
          * Gets an MTK field, if this geometry uses one that needs to be remapped to a new mesh
@@ -356,6 +421,42 @@ namespace moris::gen
         void update_dependencies( const Vector< std::shared_ptr< Design > >& aAllUpdatedDesigns ) override;
 
       private:
+        /**
+         * Gets the fields which determine the value at a derived node, see Field::append_contributing_fields().
+         *
+         * @param aNode Derived node
+         * @return Fields with their weights
+         */
+        Vector< std::pair< Field*, real > > get_contributing_fields( const Basis_Node& aNode ) const;
+
+        /**
+         * Gets the derivatives of a value which is interpolated between the two locators of a node, with respect to the
+         * coordinates of the node.
+         *
+         * @param aField Interpolated field
+         * @param aNode Derived node with two locators
+         * @return Derivatives along the line between the locators
+         */
+        Matrix< DDRMat > get_interpolated_dfield_dcoordinates(
+                Field&            aField,
+                const Basis_Node& aNode ) const;
+
+        /**
+         * Appends the derivatives due to moving locators for one interpolated field, see append_locator_dcoordinate_dadv().
+         */
+        void append_locator_dcoordinate_dadv(
+                Field&                  aField,
+                const Basis_Node&       aNode,
+                Matrix< DDRMat >&       aCoordinateSensitivities,
+                const Matrix< DDRMat >& aSensitivityFactor ) const;
+
+        /**
+         * Appends the ADV IDs of all locators, in the order of append_locator_dcoordinate_dadv().
+         */
+        static void append_locator_adv_ids_of_node(
+                const Basis_Node& aNode,
+                Vector< sint >&   aDeterminingADVIDs );
+
         /**
          * Cell-order intersection (use_cell_order_intersection): root of the background cell's own-order Lagrange
          * interpolant of this level set along the parent edge, by a Newton iteration safeguarded with bisection on the

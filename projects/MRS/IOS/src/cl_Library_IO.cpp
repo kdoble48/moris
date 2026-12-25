@@ -16,6 +16,7 @@
 #include <cstdlib>
 #include <cctype>
 #include <cstddef>
+#include <filesystem>
 #include <iterator>
 
 namespace moris
@@ -83,7 +84,8 @@ namespace moris
         else    // this is a relative path
         {
             // get the current absolute working directory path
-            std::string tCurrentDir = std::string( std::getenv( "PWD" ) );
+            // (not from the environment: PWD is not set when moris is started without a shell, e.g. by Docker)
+            std::string tCurrentDir = std::filesystem::current_path().string();
 
             // add the directory to the file path
             return tCurrentDir + "/" + aFilePath;
@@ -1264,17 +1266,17 @@ namespace moris
 
                     case 1:
                     {
-                        if ( aSubChild <= (uint)gen::Field_Type::USER_DEFINED )
-                        {
-                            return prm::create_level_set_geometry_parameter_list( (gen::Field_Type)aSubChild );
-                        }
-                        else if ( aSubChild == (uint)gen::Field_Type::USER_DEFINED + 1 )
+                        if ( aSubChild == (uint)gen::Field_Type::SURFACE_MESH )
                         {
                             return prm::create_surface_mesh_geometry_parameter_list();
                         }
-                        else
+                        else if ( aSubChild == (uint)gen::Field_Type::VOXEL || aSubChild > (uint)gen::Field_Type::TORUS )
                         {
                             return prm::create_voxel_geometry_parameter_list();
+                        }
+                        else
+                        {
+                            return prm::create_level_set_geometry_parameter_list( (gen::Field_Type)aSubChild );
                         }
                         break;
                     }

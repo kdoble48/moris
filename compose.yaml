@@ -1,0 +1,39 @@
+# docker compose run --rm moris    run MORIS on input files in $MORIS_WORK (default: current directory)
+# docker compose run --rm dev      build and edit this source tree in the container
+# See docker/README.md.
+
+x-common: &common
+  platform: linux/amd64
+  shm_size: 1gb # MPI ranks talk through /dev/shm; Docker's default is 64 MB
+  stdin_open: true
+  tty: true
+
+services:
+  moris:
+    <<: *common
+    image: moris:latest
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+      target: moris
+    volumes:
+      - ${MORIS_WORK:-.}:/work
+
+  dev:
+    <<: *common
+    image: moris:deps
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+      target: deps
+    volumes:
+      - .:/opt/moris
+      # Named volumes keep object files off the (slow) Windows and macOS file shares.
+      - build_opt:/opt/moris/build_opt
+      - build_dbg:/opt/moris/build_dbg
+      - ccache:/ccache
+
+volumes:
+  build_opt:
+  build_dbg:
+  ccache:

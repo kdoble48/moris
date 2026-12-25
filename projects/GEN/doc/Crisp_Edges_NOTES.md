@@ -1,0 +1,95 @@
+# Crisp edges in immersed meshes
+
+## What it does
+
+The integration mesh cuts each edge of a tetrahedron at most once per geometry. A sharp edge that runs through a
+tetrahedron is therefore cut off, and the rims of holes and cones look chipped. With `crisp_edges`, the mesh is first
+cut along helper surfaces that contain the sharp edges, called creases. After that, every sharp edge follows edges
+of the mesh, so the cut along the surface does not have to turn a corner inside a tetrahedron.
+
+![Cone before and after](images/crisp_cone.png)
+
+A crease only splits cells. Phases, side sets and geometry numbers stay the same.
+
+## How to switch it on
+
+| Input | Setting |
+|---|---|
+| Level-set geometry with a `BOX`, `CYLINDER` or `CONE` field, or `SCALED_FIELD` and `COMBINED_FIELDS` of them | `crisp_edges` = true |
+| `SURFACE_MESH` geometry | `crisp_edges` = true, and `crisp_edge_angle`, the smallest angle in degrees between two facets at a sharp edge (default 40) |
+| Mesh generation file, `pre_defined` or `object_file` | `<CrispEdges>true</CrispEdges>` in the `<Geometry>` |
+
+The default is off, and meshes without `crisp_edges` do not change.
+
+```xml
+<Geometry field_type="pre_defined" geom="cone">
+    <Point>0.0,0.0,0.0</Point>
+    <Axis>0.3,0.2,1.0</Axis>
+    <Radius>0.6</Radius>
+    <Height>1.3</Height>
+    <TopRadius>0.2</TopRadius>
+    <CrispEdges>true</CrispEdges>
+</Geometry>
+```
+
+An `object_file` (OBJ or STL) with `CrispEdges` is cut with the surface mesh itself instead of an interpolated distance field, so
+`SdfShift` cannot be used with it.
+
+## Crisp shapes and free shapes in one optimization
+
+Use two geometries: the CAD shape with `crisp_edges`, and the free boundary as a B-spline level set without it. The
+example `Crisp_Pocket_Free_Boundary` does this. Do not combine both into one field, because an interpolated field has
+no exact edges.
+
+![Plate with a crisp pocket and a free boundary after 25 iterations](images/crisp_optimized.png)
+
+Position, axis and size of the CAD shape can be design variables. A surface mesh can be crisp and can be moved by constant
+shape variables such as `translation_x`. If its shape or lattice has design variables, Moris stops with an error, because
+nodes on its sharp edges have no shape derivatives and the gradients would be wrong.
+
+## How it works
+
+- The field of each shape knows its faces. Where the active faces f_i and f_j change next to the surface, the crease
+  is f_i - f_j = 0. It is an exact field with derivatives, so the vertices on it move correctly with the design.
+- For a surface mesh, the crease is the difference of the two facet planes at the closest sharp edge, blended where the
+  closest edge changes.
+- A crease is only cut in the background cells that its sharp edge passes through. In the cells around them, only the
+  edges they share with those cells are cut, so that the mesh stays conforming. This also works across processors.
+
+## Limits
+
+- Curved faces and rims are still made of flat facets. Their error is proportional to the square of the cell size.
+- Edges are found by sampling each cell at a quarter of its size (an eighth in 2D). Two edges that are closer together than
+  that, such as a small step, can be missed in some cells.
+- The tip of a cone from a surface mesh is not resolved.
+- All cut cells must be on one refinement level. Where a sharp edge reaches into a coarser cell, it is cut off there, and
+  a warning says so.
+- The mesh has more elements: about 6% to 40% more in the parts below. Many sharp edges in very few cells give many more.
+- Fields with a blend radius have no sharp edges.
+
+## What was checked
+
+| Part | Volume error before | With crisp edges |
+|---|---|---|
+| Tilted cone, 24 cells per side | 1.96% | 0.15% |
+| Bracket from an OBJ file | 0.87% | 0.02% |
+| Plate with 8 holes from an OBJ file | 0.59% | 0.02% |
+
+- Another 35 parts, mostly imported from OBJ files, are all within 0.17% of the exact volume.
+- 48 runs of five parts with shifted grids: no open facets and no inverted tetrahedra.
+- The cone and the bracket have the same volume on one and two processors.
+- Shapes with flat faces have the exact volume (unit tests).
+- The derivatives of strain energy and volume match central finite differences to about 7 digits, for all variables of a
+  crisp pocket and for control values of the free boundary that it cuts through.
+- MMA ran for 25 iterations with a crisp pocket and a free boundary. The pocket stayed round and sharp.
+- A 3D part with a crisp wall plate and load block, a ring, and a filtered free web (`adv_filter_radius`) was optimized on two
+  grids. The volume of the load block is exact in the designs that were measured.
+
+![Optimized 3D part with crisp and free surfaces](images/crisp_optimized_3d.png)
+
+## Derivatives where geometries cross
+
+The check of the derivatives also found an error that existed without crisp edges. A vertex where two geometries cross lies
+on an edge whose ends are themselves on a geometry. When those ends move with the design, field values interpolated at
+them change as well, and `Intersection_Node_Linear` left this out. The derivatives of the two criteria were off by up to
+0.1% in this case. They now match.

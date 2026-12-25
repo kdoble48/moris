@@ -13,7 +13,44 @@
 #include "cl_SOL_Dist_Vector.hpp"
 #include "cl_SOL_Warehouse.hpp"
 
+#include "cl_Communication_Tools.hpp"    // COM/src
+#include "cl_Logger.hpp"                 // MRS/IOS/src
+
+#include <chrono>
+
 using namespace moris;
+
+//---------------------------------------------------------------------------------------------------------
+
+namespace
+{
+    /**
+     * Measures how evenly the element loop of an assembly is spread over the processors. The timers of the logger do not
+     * show this, because they also include the global assembly, in which all processors wait for the slowest one.
+     */
+    class Assembly_Balance
+    {
+      private:
+        std::chrono::steady_clock::time_point mStart = std::chrono::steady_clock::now();
+
+      public:
+        /// logs the average divided by the largest time of all processors; call this right before the global assembly
+        void
+        report() const
+        {
+            if ( par_size() == 1 )
+            {
+                return;
+            }
+
+            const real tMyTime  = std::chrono::duration< real >( std::chrono::steady_clock::now() - mStart ).count();
+            const real tAverage = sum_all( tMyTime ) / par_size();
+            const real tMax     = max_all( tMyTime );
+
+            MORIS_LOG_SPEC( "Assembly load balance [%]", tMax > 0.0 ? 100.0 * tAverage / tMax : 100.0 );
+        }
+    };
+}    // namespace
 
 //---------------------------------------------------------------------------------------------------------
 
@@ -280,6 +317,8 @@ void Solver_Interface::assemble_jacobian(
 
     this->report_beginning_of_assembly();
 
+    const Assembly_Balance tBalance;
+
     // Loop over all local elements to build matrix graph
     for ( uint Ii = 0; Ii < tNumSets; Ii++ )
     {
@@ -306,6 +345,8 @@ void Solver_Interface::assemble_jacobian(
         this->free_block_memory( Ii );
     }
 
+    tBalance.report();
+
     // global assembly to switch entries to the right processor
     aMat->matrix_global_assembly();
 
@@ -322,6 +363,8 @@ void Solver_Interface::fill_matrix_and_RHS(
 
     uint const tNumSets = this->get_num_sets();
     uint const tNumRHS  = this->get_num_rhs();
+
+    const Assembly_Balance tBalance;
 
     // Loop over all local elements to build matrix graph
     for ( uint iSet = 0; iSet < tNumSets; iSet++ )
@@ -370,6 +413,8 @@ void Solver_Interface::fill_matrix_and_RHS(
 
         this->free_block_memory( iSet );
     }
+
+    tBalance.report();
 
     // global assembly to switch entries to the right processor
     aMat->matrix_global_assembly();

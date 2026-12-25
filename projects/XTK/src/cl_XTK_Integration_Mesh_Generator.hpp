@@ -13,6 +13,8 @@
 
 #include <utility>
 
+#include <unordered_map>
+
 #include "cl_XTK_Model.hpp"
 #include "cl_GEN_Geometry_Engine.hpp"
 #include "cl_Matrix.hpp"
@@ -49,6 +51,14 @@ namespace moris::xtk
 
         // All intersected background cells (uniques removed from the concatenated version of mIntersectedBackgroundCellIndex)
         Vector< moris_index > mAllIntersectedBgCellInds;
+
+        // outer cell: crease that is cut before a geometry with crisp edges
+        // inner cell: background cells which a sharp edge on that crease passes through
+        Vector< Vector< moris_index > > mSharpEdgeBackgroundCellInds;
+
+        // for the crease that is cut now: bounding boxes (min and max of each coordinate) of all background cells with a sharp edge
+        // that touch a background cell
+        std::unordered_map< moris_index, Vector< Vector< real > > > mSharpEdgeBoxesOfCell;
 
         // all non-intersected background cells needed to triangulate all BG-cells in post
         Vector< moris_index > mAllNonIntersectedBgCellInds;
@@ -337,6 +347,42 @@ namespace moris::xtk
 
         // ----------------------------------------------------------------------------------
 
+        /**
+         * @brief Keeps only the cells in a list which a sharp edge passes through, or which share a vertex with such a cell, also
+         * across processors. A crease is only cut in the cells with a sharp edge. The other cells are needed because they have to
+         * be divided along the cuts in the facets and edges which they share with those.
+         *
+         * @param aMeshGenerationData Cells with a sharp edge; the boxes next to each cell are set by this function
+         * @param aCreaseIndex Index of the crease
+         * @param aCells Background cells which the crease passes through
+         */
+        void
+        keep_cells_next_to_sharp_edge(
+                Integration_Mesh_Generation_Data& aMeshGenerationData,
+                uint                              aCreaseIndex,
+                Vector< moris_index >&            aCells );
+
+        // ----------------------------------------------------------------------------------
+
+        /**
+         * @brief Gets if an edge of the integration mesh lies inside or on the boundary of a background cell with a sharp edge.
+         * Only these edges are cut by a crease. In a neighbor of such a cell, this leaves tetrahedra with one or two cut edges in
+         * one facet, which the node hierarchy can divide.
+         *
+         * @param aMeshGenerationData Mesh generation data, after keep_cells_next_to_sharp_edge() for the crease
+         * @param aBackgroundCellIndex Any background cell that contains the edge
+         * @param aFirstCoordinates Coordinates of the first vertex
+         * @param aSecondCoordinates Coordinates of the second vertex
+         */
+        static bool
+        is_edge_in_cell_with_sharp_edge(
+                const Integration_Mesh_Generation_Data& aMeshGenerationData,
+                moris_index                             aBackgroundCellIndex,
+                const Matrix< DDRMat >&                 aFirstCoordinates,
+                const Matrix< DDRMat >&                 aSecondCoordinates );
+
+        // ----------------------------------------------------------------------------------
+
         enum Subdivision_Method
         determine_order_elevation_template();
 
@@ -379,6 +425,20 @@ namespace moris::xtk
                 Integration_Mesh_Generation_Data& aMeshGenerationData,
                 Cut_Integration_Mesh*             aCutIntegrationMesh,
                 moris::mtk::Mesh*                 aBackgroundMesh );
+
+        // ----------------------------------------------------------------------------------
+
+        /**
+         * @brief Finds the creases that have to be cut into the mesh before the geometries with crisp edges, and adds the cells
+         * which only a sharp edge reaches into to the cells to be decomposed.
+         *
+         * @param aMeshGenerationData Cells intersected by each geometry; extended by this function
+         * @param aBackgroundMesh Background mesh
+         */
+        void
+        prepare_creases(
+                Integration_Mesh_Generation_Data& aMeshGenerationData,
+                mtk::Mesh*                        aBackgroundMesh );
 
         // ----------------------------------------------------------------------------------
 

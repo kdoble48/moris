@@ -117,10 +117,6 @@ namespace moris::sol
                 this->matrix_global_assembly();
             }
 
-            virtual void dirichlet_BC_vector(
-                    moris::Matrix< DDUMat >&       aDirichletBCVec,
-                    const moris::Matrix< DDUMat >& aMyConstraintDofs ) = 0;
-
             virtual void build_graph(
                     const moris::uint&             aNumDofs,
                     const moris::Matrix< DDSMat >& aEleDofConnectivity ) = 0;

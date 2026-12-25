@@ -13,10 +13,170 @@
 
 #include "fn_SDF_Raycast.hpp"
 
+#include <cmath>
+#include <limits>
+#include <vector>
+
 namespace moris::sdf
 {
+    //-------------------------------------------------------------------------------
+
+    const BVH&
+    get_bvh( Object& aObject )
+    {
+        if ( not aObject.get_bvh_pointer() )
+        {
+            uint tDimension = aObject.get_dimension();
+            uint tNumFacets = aObject.get_num_facets();
+
+            // copy the facet coordinates in their current, global position
+            std::vector< real > tCoordinates( tNumFacets * tDimension * tDimension );
+            for ( uint iFacet = 0; iFacet < tNumFacets; ++iFacet )
+            {
+                // one vertex per row
+                Matrix< DDRMat > tVertexCoordinates = aObject.get_facet( iFacet ).get_vertex_coords();
+
+                for ( uint iVertex = 0; iVertex < tDimension; ++iVertex )
+                {
+                    for ( uint iAxis = 0; iAxis < tDimension; ++iAxis )
+                    {
+                        tCoordinates[ ( iFacet * tDimension + iVertex ) * tDimension + iAxis ] = tVertexCoordinates( iVertex, iAxis );
+                    }
+                }
+            }
+
+            aObject.set_bvh_pointer( std::make_shared< BVH >( tDimension, tCoordinates ) );
+        }
+
+        return *aObject.get_bvh_pointer();
+    }
+
+    //-------------------------------------------------------------------------------
+
     Object_Region
     raycast_point(
+            Object&                 aObject,
+            const Matrix< DDRMat >& aPoint )
+    {
+        MORIS_ASSERT( aPoint.numel() == aObject.get_dimension(),
+                "fn_SDF_Raycast: raycast_point() - Dimension mismatch. Point dimension = %lu\tObject Dimension = %d",
+                aPoint.numel(),
+                aObject.get_dimension() );
+
+        real tPoint[ 3 ] = { 0.0, 0.0, 0.0 };
+        for ( uint iAxis = 0; iAxis < aObject.get_dimension(); ++iAxis )
+        {
+            tPoint[ iAxis ] = aPoint( iAxis );
+        }
+
+        // the object is not transformed, and the query is deterministic and always returns
+        switch ( get_bvh( aObject ).get_region( tPoint ) )
+        {
+            case BVH_Region::INSIDE:
+            {
+                return INSIDE;
+            }
+            case BVH_Region::ON_SURFACE:
+            {
+                // GEN turns this into Geometric_Region::INTERFACE. The decomposition relies on that for the nodes
+                // it creates on the surface, otherwise it assigns cells next to the surface to the wrong side.
+                return UNSURE;
+            }
+            default:
+            {
+                return OUTSIDE;
+            }
+        }
+    }
+
+    //-------------------------------------------------------------------------------
+
+    Vector< real >
+    compute_ray_facet_intersections(
+            Object&                 aObject,
+            const Matrix< DDRMat >& aOrigin,
+            const Matrix< DDRMat >& aDirection,
+            bool                    aKeepDuplicates )
+    {
+        uint tDimension = aObject.get_dimension();
+
+        MORIS_ERROR( aOrigin.numel() == tDimension and aDirection.numel() == tDimension,
+                "SDF-Raycast::compute_ray_facet_intersections(): dimension mismatch. Object dimension: %d Origin dimension: %lu Direction dimension: %lu",
+                tDimension,
+                aOrigin.numel(),
+                aDirection.numel() );
+
+        real tOrigin[ 3 ]    = { 0.0, 0.0, 0.0 };
+        real tDirection[ 3 ] = { 0.0, 0.0, 0.0 };
+        real tLength         = 0.0;
+        for ( uint iAxis = 0; iAxis < tDimension; ++iAxis )
+        {
+            tOrigin[ iAxis ]    = aOrigin( iAxis );
+            tDirection[ iAxis ] = aDirection( iAxis );
+            tLength += tDirection[ iAxis ] * tDirection[ iAxis ];
+        }
+        tLength = std::sqrt( tLength );
+
+        MORIS_ERROR( tLength > 0.0, "SDF-Raycast::compute_ray_facet_intersections(): direction has zero length." );
+
+        const BVH& tBVH = get_bvh( aObject );
+
+        // tolerance in terms of the ray parameter
+        real tTolerance = tBVH.get_surface_tolerance() / tLength;
+
+        // a facet through the origin counts as hit
+        std::vector< BVH_Hit > tHits;
+        tBVH.intersect_line( tOrigin, tDirection, -tTolerance, std::numeric_limits< real >::infinity(), tHits );
+
+        // Hits are sorted. A ray that grazes the surface at an edge or vertex without passing through it gives
+        // either no hit or two hits at the same location. Keeping both keeps the number of hits equal to the number
+        // of times the ray changes side, which is what a caller that looks at even or odd counts needs.
+        Vector< real > tParameters;
+        tParameters.reserve( tHits.size() );
+        for ( const BVH_Hit& tHit : tHits )
+        {
+            if ( aKeepDuplicates or tParameters.size() == 0 or tHit.mParameter - tParameters( tParameters.size() - 1 ) > tTolerance )
+            {
+                tParameters.push_back( tHit.mParameter );
+            }
+        }
+
+        return tParameters;
+    }
+
+    //-------------------------------------------------------------------------------
+
+    Vector< real >
+    compute_distance_to_facets(
+            Object&           aObject,
+            Matrix< DDRMat >& aPoint,
+            uint              aAxis )
+    {
+        MORIS_ERROR( aAxis < aObject.get_dimension(),
+                "SDF-Raycast::compute_distance_to_facets(): axis %d given for a %dD object.",
+                aAxis,
+                aObject.get_dimension() );
+
+        Matrix< DDRMat > tDirection( aObject.get_dimension(), 1, 0.0 );
+        tDirection( aAxis ) = 1.0;
+
+        // ray parameters are distances since the direction has unit length. Return the coordinate of the hits along the axis
+        Vector< real > tCoordinates = compute_ray_facet_intersections( aObject, aPoint, tDirection );
+        for ( uint iIntersection = 0; iIntersection < tCoordinates.size(); iIntersection++ )
+        {
+            tCoordinates( iIntersection ) += aPoint( aAxis );
+        }
+
+        return tCoordinates;
+    }
+
+    //-------------------------------------------------------------------------------
+    // Legacy implementation. Loops over all facets for every query. Kept as the reference that the tests
+    // compare the search tree against, and because the unit tests use its building blocks.
+    //-------------------------------------------------------------------------------
+
+    Object_Region
+    raycast_point_legacy(
             Object&                 aObject,
             const Matrix< DDRMat >& aOriginalPoint )
     {
@@ -67,7 +227,7 @@ namespace moris::sdf
     }
 
     Vector< real >
-    compute_distance_to_facets(
+    compute_distance_to_facets_legacy(
             Object&           aObject,
             Matrix< DDRMat >& aPoint,
             uint              aAxis )
@@ -519,6 +679,13 @@ namespace moris::sdf
             {
                 tNodeIsInside = ( aPoint( aAxis ) > aIntersectionCoords( 2 * iIntersectionIndex ) )
                             and ( aPoint( aAxis ) < aIntersectionCoords( 2 * iIntersectionIndex + 1 ) );
+
+                // the point is inside if it is in any of the spans. Without this, only the last span counted,
+                // and points inside a concave object or an object with a hole were reported as outside
+                if ( tNodeIsInside == 1 )
+                {
+                    break;
+                }
             }
         }
 

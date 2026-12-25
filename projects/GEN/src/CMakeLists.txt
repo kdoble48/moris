@@ -24,9 +24,6 @@ foreach(GEN_INCLUDES ${GEN_INCLUDES})
 	list(APPEND CMAKE_CURRENT_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/${GEN_INCLUDES}")
 endforeach()
 
-# Include WRK directory
-include_directories(${MORIS_PACKAGE_DIR}/WRK/src)
-
 # - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 # Geometry Engine Library
 set(HEADERS
@@ -65,11 +62,19 @@ set(HEADERS
 	ADV/fields/cl_GEN_Sphere.hpp
 	ADV/fields/cl_GEN_Superellipsoid.hpp
 	ADV/fields/cl_GEN_Plane.hpp
+	ADV/fields/cl_GEN_Axisymmetric_Field.hpp
+	ADV/fields/cl_GEN_Box.hpp
+	ADV/fields/cl_GEN_Cylinder.hpp
+	ADV/fields/cl_GEN_Capsule.hpp
+	ADV/fields/cl_GEN_Cone.hpp
+	ADV/fields/cl_GEN_Torus.hpp
 	ADV/fields/cl_GEN_Mesh_Field.hpp
 	ADV/fields/cl_GEN_Stored_Field.hpp
 	ADV/fields/cl_GEN_Signed_Distance_Field.hpp
 	ADV/fields/cl_GEN_Image_Signed_Distance_Field.hpp
 	ADV/fields/cl_GEN_Combined_Fields.hpp
+	ADV/fields/cl_GEN_Crease_Field.hpp
+	ADV/fields/cl_GEN_Surface_Mesh_Crease_Field.hpp
 	ADV/fields/cl_GEN_Summed_Fields.hpp
 	ADV/fields/cl_GEN_User_Defined_Field.hpp
 	ADV/fields/fn_GEN_create_field.hpp
@@ -130,11 +135,19 @@ set(LIB_SOURCES
 	ADV/fields/cl_GEN_Sphere.cpp
 	ADV/fields/cl_GEN_Superellipsoid.cpp
 	ADV/fields/cl_GEN_Plane.cpp
+	ADV/fields/cl_GEN_Axisymmetric_Field.cpp
+	ADV/fields/cl_GEN_Box.cpp
+	ADV/fields/cl_GEN_Cylinder.cpp
+	ADV/fields/cl_GEN_Capsule.cpp
+	ADV/fields/cl_GEN_Cone.cpp
+	ADV/fields/cl_GEN_Torus.cpp
 	ADV/fields/cl_GEN_Mesh_Field.cpp
 	ADV/fields/cl_GEN_Stored_Field.cpp
 	ADV/fields/cl_GEN_Signed_Distance_Field.cpp
 	ADV/fields/cl_GEN_Image_Signed_Distance_Field.cpp
 	ADV/fields/cl_GEN_Combined_Fields.cpp
+	ADV/fields/cl_GEN_Crease_Field.cpp
+	ADV/fields/cl_GEN_Surface_Mesh_Crease_Field.cpp
 	ADV/fields/cl_GEN_Summed_Fields.cpp
 	ADV/fields/cl_GEN_User_Defined_Field.cpp
 	ADV/fields/fn_GEN_create_field.cpp

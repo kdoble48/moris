@@ -63,7 +63,7 @@ namespace moris::prm
         if ( aFieldType != gen::Field_Type::NONE )
         {
             // Set field type
-            aParameterList.insert( "field_type", gen::Field_Type::NONE, gen::Field_Type::CONSTANT, gen::Field_Type::USER_DEFINED );
+            aParameterList.insert( "field_type", gen::Field_Type::NONE, gen::Field_Type::CONSTANT, gen::Field_Type::TORUS );
             aParameterList.set( "field_type", aFieldType );
 
             // Field name
@@ -73,10 +73,13 @@ namespace moris::prm
             switch ( aFieldType )
             {
                 case gen::Field_Type::NONE:
+                case gen::Field_Type::SURFACE_MESH:    // not a field
+                case gen::Field_Type::VOXEL:           // not a field
                     break;
                 case gen::Field_Type::CONSTANT:
                 {
                     aParameterList.insert< Design_Variable >( "constant", 0.0 );
+                    break;
                 }
                 case gen::Field_Type::LINE:
                 {
@@ -131,6 +134,69 @@ namespace moris::prm
                     aParameterList.insert( "exponent", 2.0 );
                     break;
                 }
+                case gen::Field_Type::BOX:
+                {
+                    aParameterList.insert< Design_Variable >( "center_x", 0.0 );
+                    aParameterList.insert< Design_Variable >( "center_y", 0.0 );
+                    aParameterList.insert< Design_Variable >( "center_z", 0.0 );
+                    aParameterList.insert< Design_Variable >( "axis_x", 0.0 );    // axis does not need to have unit length
+                    aParameterList.insert< Design_Variable >( "axis_y", 0.0 );
+                    aParameterList.insert< Design_Variable >( "axis_z", 1.0 );
+                    aParameterList.insert< Design_Variable >( "rotation", 0.0 );    // rotation about the axis, in radians
+                    aParameterList.insert< Design_Variable >( "size_x", 1.0, 0.0, MORIS_REAL_MAX );
+                    aParameterList.insert< Design_Variable >( "size_y", 1.0, 0.0, MORIS_REAL_MAX );
+                    aParameterList.insert< Design_Variable >( "size_z", 1.0, 0.0, MORIS_REAL_MAX );
+                    break;
+                }
+                case gen::Field_Type::CYLINDER:
+                {
+                    aParameterList.insert< Design_Variable >( "center_x", 0.0 );
+                    aParameterList.insert< Design_Variable >( "center_y", 0.0 );
+                    aParameterList.insert< Design_Variable >( "center_z", 0.0 );
+                    aParameterList.insert< Design_Variable >( "axis_x", 0.0 );    // axis does not need to have unit length
+                    aParameterList.insert< Design_Variable >( "axis_y", 0.0 );
+                    aParameterList.insert< Design_Variable >( "axis_z", 1.0 );
+                    aParameterList.insert< Design_Variable >( "radius", 1.0, 0.0, MORIS_REAL_MAX );
+                    aParameterList.insert< Design_Variable >( "height", 1.0, 0.0, MORIS_REAL_MAX );
+                    break;
+                }
+                case gen::Field_Type::CAPSULE:
+                {
+                    aParameterList.insert< Design_Variable >( "center_x", 0.0 );
+                    aParameterList.insert< Design_Variable >( "center_y", 0.0 );
+                    aParameterList.insert< Design_Variable >( "center_z", 0.0 );
+                    aParameterList.insert< Design_Variable >( "axis_x", 0.0 );    // axis does not need to have unit length
+                    aParameterList.insert< Design_Variable >( "axis_y", 0.0 );
+                    aParameterList.insert< Design_Variable >( "axis_z", 1.0 );
+                    aParameterList.insert< Design_Variable >( "radius", 1.0, 0.0, MORIS_REAL_MAX );
+                    aParameterList.insert< Design_Variable >( "height", 3.0, 0.0, MORIS_REAL_MAX );    // includes both round ends, so at least twice the radius
+                    break;
+                }
+                case gen::Field_Type::CONE:
+                {
+                    aParameterList.insert< Design_Variable >( "center_x", 0.0 );
+                    aParameterList.insert< Design_Variable >( "center_y", 0.0 );
+                    aParameterList.insert< Design_Variable >( "center_z", 0.0 );
+                    aParameterList.insert< Design_Variable >( "axis_x", 0.0 );    // axis does not need to have unit length
+                    aParameterList.insert< Design_Variable >( "axis_y", 0.0 );
+                    aParameterList.insert< Design_Variable >( "axis_z", 1.0 );
+                    aParameterList.insert< Design_Variable >( "radius", 1.0, 0.0, MORIS_REAL_MAX );    // radius at the base; the axis points from the base to the top
+                    aParameterList.insert< Design_Variable >( "height", 1.0, 0.0, MORIS_REAL_MAX );
+                    aParameterList.insert< Design_Variable >( "top_radius", 0.0 );    // zero for a pointed cone (no range is given here, because ranges exclude their limits)
+                    break;
+                }
+                case gen::Field_Type::TORUS:
+                {
+                    aParameterList.insert< Design_Variable >( "center_x", 0.0 );
+                    aParameterList.insert< Design_Variable >( "center_y", 0.0 );
+                    aParameterList.insert< Design_Variable >( "center_z", 0.0 );
+                    aParameterList.insert< Design_Variable >( "axis_x", 0.0 );    // axis does not need to have unit length
+                    aParameterList.insert< Design_Variable >( "axis_y", 0.0 );
+                    aParameterList.insert< Design_Variable >( "axis_z", 1.0 );
+                    aParameterList.insert< Design_Variable >( "major_radius", 1.0, 0.0, MORIS_REAL_MAX );
+                    aParameterList.insert< Design_Variable >( "minor_radius", 0.25, 0.0, MORIS_REAL_MAX );
+                    break;
+                }
                 case gen::Field_Type::SCALED_FIELD:
                 {
                     aParameterList.insert( "dependencies", Vector< std::string >() );
@@ -141,6 +207,7 @@ namespace moris::prm
                 {
                     aParameterList.insert( "dependencies", Vector< std::string >() );
                     aParameterList.insert( "use_minimum", true );
+                    aParameterList.insert( "blend_radius", 0.0, 0.0, MORIS_REAL_MAX );    // Size of the fillet-like transition between fields (0 = sharp)
                     break;
                 }
                 case gen::Field_Type::NODAL_FROM_FILE:
@@ -260,6 +327,7 @@ namespace moris::prm
         tLevelSetParameterList.insert( "isocontour_threshold", 0.0 );              // Level set isocontour level
         tLevelSetParameterList.insert( "use_analytic_intersection", false );       // Analytic fields only: edge intersections by a bracketed root of the analytic field itself (not the linear interpolant of the end values)
         tLevelSetParameterList.insert( "analytic_intersection_max_iterations", 200u );    // Iteration limit of that root (Illinois); an edge that does not converge takes the linear crossing
+        tLevelSetParameterList.insert( "crisp_edges", false );                            // Analytic fields only: put mesh edges on the sharp edges where smooth faces of the field meet (sides and ends of a cylinder, input fields of a combined field); implies use_analytic_intersection
         tLevelSetParameterList.insert( "feature_refinement_samples", 0u );                // Analytic fields only (MB-084): > 0 refines the Lagrange mesh (refinement_mesh_index) until no cell hides a sub-cell feature, at most number_of_refinements times; sub-intervals per cell direction of the detection lattice (even, e.g. 8 in 2D, 4 in 3D); 0 = off
         tLevelSetParameterList.insert( "feature_refinement_lipschitz", 0.0 );             // Bound L >= |grad phi| of the field (1 for signed distances and their min/max compositions): certified gaps between samples, bisected otherwise; 0 = lattice samples only
         tLevelSetParameterList.insert( "feature_refinement_depth_tolerance", 0.02 );      // Hidden features shallower than this times the cell size (|phi| / |grad phi|) are counted but not refined (near-tangent chords, sub-resolution slivers)
@@ -286,7 +354,33 @@ namespace moris::prm
         tSurfaceMeshParameterList.insert( "offset", "0,0,0" );                                 // offset all points in the geometry by this much
         tSurfaceMeshParameterList.insert( "scale", "1.0,1.0,1.0" );                            // scaling factor for all points in the geometry
         tSurfaceMeshParameterList.insert( "file_path", "" );                                   // path to .obj file
+        tSurfaceMeshParameterList.insert( "crisp_edges", false );                              // put mesh edges on the sharp edges of the surface
+        tSurfaceMeshParameterList.insert( "crisp_edge_angle", 40.0 );                          // an edge is sharp if the normals of its facets differ by more than this angle (degrees)
         tSurfaceMeshParameterList.set( "geometry_type", "surface_mesh" );                      // set the geometry type to surface mesh
+
+        // Shape variables of the surface mesh. Each of these can be a constant or a design variable. They move every
+        // vertex x0 of the (offset and scaled) imported mesh to c + R * diag( uniform_scale * stretch ) * ( x0 - c ) + translation,
+        // with R = Rz * Ry * Rx and c the deformation center. In 2D, only the x and y entries and rotation_z are used.
+        tSurfaceMeshParameterList.insert< Design_Variable >( "translation_x", 0.0 );
+        tSurfaceMeshParameterList.insert< Design_Variable >( "translation_y", 0.0 );
+        tSurfaceMeshParameterList.insert< Design_Variable >( "translation_z", 0.0 );
+        tSurfaceMeshParameterList.insert< Design_Variable >( "rotation_x", 0.0 );       // radians
+        tSurfaceMeshParameterList.insert< Design_Variable >( "rotation_y", 0.0 );       // radians
+        tSurfaceMeshParameterList.insert< Design_Variable >( "rotation_z", 0.0 );       // radians
+        tSurfaceMeshParameterList.insert< Design_Variable >( "uniform_scale", 1.0 );    // do not make this and the stretches variables at the same time
+        tSurfaceMeshParameterList.insert< Design_Variable >( "stretch_x", 1.0 );
+        tSurfaceMeshParameterList.insert< Design_Variable >( "stretch_y", 1.0 );
+        tSurfaceMeshParameterList.insert< Design_Variable >( "stretch_z", 1.0 );
+        tSurfaceMeshParameterList.insert( "deformation_center", Vector< real >() );    // center of rotation, scale and stretch (empty = origin)
+
+        // Free-form control lattice around the surface mesh, applied before the variables above (empty lattice_cells = none)
+        tSurfaceMeshParameterList.insert( "lattice_cells", Vector< uint >() );                       // number of lattice cells per dimension
+        tSurfaceMeshParameterList.insert( "lattice_min", Vector< real >() );                         // lower corner of the lattice box
+        tSurfaceMeshParameterList.insert( "lattice_max", Vector< real >() );                         // upper corner of the lattice box
+        tSurfaceMeshParameterList.insert( "lattice_basis", "linear", { "linear", "bernstein" } );    // piecewise linear (local) or Bernstein (smooth, global)
+        tSurfaceMeshParameterList.insert( "lattice_displacements", Vector< real >() );               // (initial) control point displacements, x-fastest, all components of a control point together (empty = zero)
+        tSurfaceMeshParameterList.insert( "lattice_displacement_lower_bound", 0.0 );                 // if the lower bound is less than the upper bound, every control point
+        tSurfaceMeshParameterList.insert( "lattice_displacement_upper_bound", 0.0 );                 // displacement is a design variable with these bounds; otherwise they are constant
         tSurfaceMeshParameterList.erase( "field_type" );
 
         return tSurfaceMeshParameterList;

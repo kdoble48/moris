@@ -93,6 +93,21 @@ namespace moris::gen
                 const Node_Manager& aNodeManager ) override;
 
         /**
+         * Splits the value at a derived node into contributions of fields which are either evaluated exactly at the node, or
+         * interpolated from its locators. How the value follows a moving node is different for both.
+         *
+         * @param aDerivedNode Derived node
+         * @param aNodeManager Node manager
+         * @param aWeight Weight of this field
+         * @param aContributions Fields with their weights to append to
+         */
+        void append_contributing_fields(
+                const Derived_Node&                  aDerivedNode,
+                const Node_Manager&                  aNodeManager,
+                real                                 aWeight,
+                Vector< std::pair< Field*, real > >& aContributions ) override;
+
+        /**
          * Gets the child field sensitivities with respect to ADVs, concatenated in child order.
          *
          * @param aNodeIndex Node index

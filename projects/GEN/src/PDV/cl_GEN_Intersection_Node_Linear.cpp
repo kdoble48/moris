@@ -38,6 +38,36 @@ namespace moris::gen
 
     //--------------------------------------------------------------------------------------------------------------
 
+    void Intersection_Node_Linear::append_dcoordinate_dadv(
+            Matrix< DDRMat >&       aCoordinateSensitivities,
+            const Matrix< DDRMat >& aSensitivityFactor ) const
+    {
+        Intersection_Node_Level_Set::append_dcoordinate_dadv( aCoordinateSensitivities, aSensitivityFactor );
+
+        // Add the changes of the parent field values due to moving locators of the parents
+        const Basis_Node& tFirstParentNode  = this->get_first_parent_node();
+        const Basis_Node& tSecondParentNode = this->get_second_parent_node();
+        if ( tFirstParentNode.depends_on_advs() or tSecondParentNode.depends_on_advs() )
+        {
+            Matrix< DDRMat > tParentVector = trans( tSecondParentNode.get_global_coordinates() - tFirstParentNode.get_global_coordinates() );
+            Matrix< DDRMat > tFactor       = 0.5 * aSensitivityFactor * tParentVector;
+            mInterfaceGeometry.append_locator_dcoordinate_dadv( tFirstParentNode, aCoordinateSensitivities, this->get_dxi_dfield_from_ancestor( 0 ) * tFactor );
+            mInterfaceGeometry.append_locator_dcoordinate_dadv( tSecondParentNode, aCoordinateSensitivities, this->get_dxi_dfield_from_ancestor( 1 ) * tFactor );
+        }
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    Vector< sint > Intersection_Node_Linear::get_coordinate_determining_adv_ids() const
+    {
+        Vector< sint > tADVIDs = Intersection_Node_Level_Set::get_coordinate_determining_adv_ids();
+        mInterfaceGeometry.append_locator_adv_ids( this->get_first_parent_node(), tADVIDs );
+        mInterfaceGeometry.append_locator_adv_ids( this->get_second_parent_node(), tADVIDs );
+        return tADVIDs;
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
     const Vector< Basis_Node >& Intersection_Node_Linear::get_field_basis_nodes() const
     {
         return this->get_locator_nodes();

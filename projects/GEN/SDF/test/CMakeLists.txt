@@ -15,8 +15,10 @@ set(TEST_SOURCES
     ut_SDF_Line.cpp
     ut_SDF_Triangle.cpp 
     ut_SDF_Raycast.cpp
+    ut_SDF_BVH.cpp
     ut_SDF_Core.cpp
     ut_SDF_Object.cpp
+    ut_SDF_Object_Import.cpp
     )
 
 # List test dependencies

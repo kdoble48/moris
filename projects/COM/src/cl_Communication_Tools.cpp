@@ -155,7 +155,8 @@ namespace moris
         switch ( aDecompMethod )
         {
             case 0:    // User defined processor grid
-            case 2:
+            case 2:    // Processor grid from the minimum mesh interface
+            case 3:    // Processor grid from the balanced load
             {
                 // Checking if user defined processor dimensions matches mesh dimensions, N.
                 MORIS_ERROR( aProcDims.size() == aNumberOfDimensions, "create_proc_cart: User defined processor grid dimensions incompatible with mesh dimensions." );

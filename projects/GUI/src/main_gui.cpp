@@ -136,21 +136,10 @@ namespace moris
                     // Hold
                     mTreeWidgetChildren[ iRoot ][ iChildren ]->setSpecialFormStatus( true );
                     QStringList tGENGeometriesList;
-                    for ( uint iGeometries = 0; iGeometries < (uint)gen::Geometry_Type_String::values.size(); iGeometries++ )
+                    // The field types include the surface mesh and voxel geometries, so the position in this list is the number in an XML file
+                    for ( uint iType = 0; iType < (uint)gen::Field_Type_String::values.size(); iType++ )
                     {
-                        // For Level Set geometries, iterates through the Field_Types
-                        if ( (uint)iGeometries == (uint)gen::Geometry_Type::LEVEL_SET )
-                        {
-                            for ( uint iLevelSet = 0; iLevelSet < (uint)gen::Field_Type_String::values.size(); iLevelSet++ )
-                            {
-                                tGENGeometriesList.append( QString::fromStdString( gen::Field_Type_String::values( iLevelSet ) ) );
-                            }
-                        }
-                        else
-                        {
-                            // For other geometries, iterates through the Geometry_Types
-                            tGENGeometriesList.append( QString::fromStdString( gen::Geometry_Type_String::values( iGeometries ) ) );
-                        }
+                        tGENGeometriesList.append( QString::fromStdString( gen::Field_Type_String::values( iType ) ) );
                     }
                     mTreeWidgetChildren[ iRoot ][ iChildren ]->setComboBoxItems( tGENGeometriesList );
                     mTreeWidgetChildren[ iRoot ][ iChildren ]->set_form_visible( false );

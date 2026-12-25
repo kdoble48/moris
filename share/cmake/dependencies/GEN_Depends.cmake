@@ -28,4 +28,9 @@ include(${MORIS_DEPENDS_DIR}/LINALG_Depends.cmake)
 include(${MORIS_DEPENDS_DIR}/MTK_Depends.cmake)
 include(${MORIS_DEPENDS_DIR}/MSI_Depends.cmake)
 include(${MORIS_DEPENDS_DIR}/PRM_Depends.cmake)
-include(${MORIS_DEPENDS_DIR}/WRK_Depends.cmake)
+include(${MORIS_DEPENDS_DIR}/SDF_Depends.cmake)
+include(${MORIS_DEPENDS_DIR}/MAP_Depends.cmake)
+
+# GEN does not use WRK: no GEN source includes a WRK header and GEN-lib does not
+# link WRK-lib (checked by tools/arch/moris_deps.py). WRK sits above GEN, so it
+# is configured by the targets that need it (main, GUI), not from here.

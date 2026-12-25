@@ -11,15 +11,42 @@
 #pragma once
 
 #include <cl_SDF_Facet_Vertex.hpp>
+#include <memory>
 #include <string>
 
 #include "moris_typedefs.hpp"
 #include "cl_Vector.hpp"
 #include "cl_SDF_Triangle.hpp"
 #include "cl_SDF_Line.hpp"
+#include "cl_SDF_BVH.hpp"
 
 namespace moris::sdf
 {
+    //-------------------------------------------------------------------------------
+
+    /**
+     * Summary of what was found, and what was cleaned up, while importing an object file.
+     * The counts describe the file; none of them prevents the object from being used.
+     */
+    struct Object_Import_Report
+    {
+        uint mNumMergedVertices    = 0;        // vertices removed because they coincide with an earlier one
+        uint mNumDegenerateFacets  = 0;        // facets dropped because they have no area (3D) or length (2D)
+        uint mNumOpenEdges         = 0;        // edges (3D) or vertices (2D) that belong to only one facet
+        uint mNumNonManifoldEdges  = 0;        // edges (3D) or vertices (2D) that belong to more than two facets
+        uint mNumInconsistentEdges = 0;        // edges (3D) or vertices (2D) whose two facets have opposite orientations
+        bool mIsInverted           = false;    // closed and consistent surface, but the normals point inwards
+
+        /**
+         * @return Whether the facets enclose a volume without gaps or branches, all oriented the same way
+         */
+        bool
+        is_watertight() const
+        {
+            return mNumOpenEdges == 0 and mNumNonManifoldEdges == 0 and mNumInconsistentEdges == 0;
+        }
+    };
+
     //-------------------------------------------------------------------------------
     class Object
     {
@@ -29,11 +56,43 @@ namespace moris::sdf
         uint mDimension;
         uint mNumberOfFacets;
 
+        Object_Import_Report mImportReport;
+
+        /**
+         * Raw content of an object file: points, and polygons (3D) or line segments (2D) that connect them
+         */
+        struct File_Data
+        {
+            uint                     mDimension = 0;
+            Vector< real >           mCoordinates;            // all coordinates of point 0, then point 1, ...
+            Vector< Vector< uint > > mPolygons;               // zero-based point indices
+            real                     mWeldTolerance = 0.0;    // distance below which points are merged
+
+            uint
+            get_num_points() const
+            {
+                return mDimension == 0 ? 0 : mCoordinates.size() / mDimension;
+            }
+        };
+
         //-------------------------------------------------------------------------------
 
       public:
         //-------------------------------------------------------------------------------
 
+        /**
+         * Reads a surface from a file. Supported formats are
+         *  - .obj, 3D: faces with any number of corners, written as v, v/vt, v//vn or v/vt/vn, with positive or
+         *    negative (relative) indices. Polygons are triangulated.
+         *  - .obj, 2D: two coordinates per vertex and two vertices per face, i.e. line segments
+         *  - .stl, ASCII or binary (detected from the content)
+         * Coincident vertices are merged and facets without area are dropped. A warning is logged if the
+         * surface has gaps, branches, or inconsistent orientations, see get_import_report().
+         *
+         * @param aFilePath Path to the file
+         * @param aOffsets Added to the coordinates, after scaling
+         * @param aScale Factor for each coordinate direction
+         */
         Object( const std::string&    aFilePath,
                 const Vector< real >& aOffsets = { 0, 0, 0 },
                 const Vector< real >& aScale   = { 1.0, 1.0, 1.0 } );
@@ -108,6 +167,28 @@ namespace moris::sdf
 
         //-------------------------------------------------------------------------------
 
+        /**
+         * @return What was found and cleaned up while reading the file
+         */
+        const Object_Import_Report&
+        get_import_report() const
+        {
+            return mImportReport;
+        }
+
+        //-------------------------------------------------------------------------------
+
+        /**
+         * Computes the signed distance from a point to this object, by checking every facet. Only for 3D objects.
+         *
+         * @param aPoint Global coordinates
+         * @return Distance, negative inside of the object
+         */
+        real
+        compute_signed_distance( const Matrix< DDRMat >& aPoint );
+
+        //-------------------------------------------------------------------------------
+
         real
         get_facet_min_coord(
                 uint aFacetIndex,
@@ -119,6 +200,46 @@ namespace moris::sdf
         get_facet_max_coord(
                 uint aFacetIndex,
                 uint aAxis );
+
+        //-------------------------------------------------------------------------------
+        // Search tree
+        //-------------------------------------------------------------------------------
+
+      private:
+        // search tree over the facets, built on first use by get_bvh() in fn_SDF_Raycast and dropped when the facets move
+        std::shared_ptr< BVH > mBVH;
+
+      public:
+        //-------------------------------------------------------------------------------
+
+        /**
+         * Search tree over the facets, or nullptr if it has not been built or the facets have moved since.
+         * Use sdf::get_bvh( aObject ) to get a tree that is up to date.
+         */
+        const std::shared_ptr< BVH >&
+        get_bvh_pointer() const
+        {
+            return mBVH;
+        }
+
+        //-------------------------------------------------------------------------------
+
+        void
+        set_bvh_pointer( const std::shared_ptr< BVH >& aBVH )
+        {
+            mBVH = aBVH;
+        }
+
+        //-------------------------------------------------------------------------------
+
+        /**
+         * Must be called by anything that moves facet vertices without going through rotate(), scale(), shift() or reset_coordinates()
+         */
+        void
+        invalidate_bvh()
+        {
+            mBVH.reset();
+        }
 
         //-------------------------------------------------------------------------------
         // MTK
@@ -133,30 +254,56 @@ namespace moris::sdf
         //-------------------------------------------------------------------------------
 
         /**
-         * loads an ascii file and creates vertex and facet objects
-         * Facets are either lines in 2D or triangles in 3D
+         * Reads the points and polygons of an .obj file
          */
-        void
-        load_from_object_file( const std::string& aFilePath, const Vector< real >& aOffsets, const Vector< real >& aScale );
+        File_Data
+        read_obj_file(
+                const std::string& aFilePath,
+                const std::string& aContent ) const;
 
         //-------------------------------------------------------------------------------
 
         /**
-         * loads an ascii file and creates vertex and facet objects
-         * Facets are either lines in 2D or triangles in 3D
+         * Reads the points and triangles of an ASCII .stl file
          */
-        void
-        load_from_stl_file( const std::string& aFilePath );
+        File_Data
+        read_ascii_stl_file(
+                const std::string& aFilePath,
+                const std::string& aContent ) const;
 
         //-------------------------------------------------------------------------------
 
         /**
-         * loads an ASCII file into a buffer of strings.
-         * Called through construction.
+         * Reads the points and triangles of a binary .stl file
+         */
+        File_Data
+        read_binary_stl_file(
+                const std::string& aFilePath,
+                const std::string& aContent ) const;
+
+        //-------------------------------------------------------------------------------
+
+        /**
+         * Merges coincident points, triangulates polygons, and creates the vertices and facets
          */
         void
-        load_ascii_to_buffer( const std::string& aFilePath,
-                Vector< std::string >&           aBuffer );
+        create_facets(
+                const std::string&    aFilePath,
+                const File_Data&      aData,
+                const Vector< real >& aOffsets,
+                const Vector< real >& aScale );
+
+        //-------------------------------------------------------------------------------
+
+        /**
+         * Counts open, non-manifold and inconsistently oriented edges, and logs a warning if there are any
+         *
+         * @param aConnectivity Vertex indices of the facets, including those which were dropped for having no area
+         */
+        void
+        check_surface(
+                const std::string&              aFilePath,
+                const Vector< Vector< uint > >& aConnectivity );
 
         //-------------------------------------------------------------------------------
     };

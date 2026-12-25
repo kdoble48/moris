@@ -53,7 +53,7 @@ namespace moris::gen
          */
         real get_field_value(
                 uint                    aNodeIndex,
-                const Matrix< DDRMat >& aCoordinates ) final;
+                const Matrix< DDRMat >& aCoordinates ) override;
 
         /**
          * Gets a field value of a derived node.

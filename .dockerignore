@@ -1,0 +1,12 @@
+# build trees and local files
+*build*/
+tmp/
+install/
+.idea
+.vscode
+.cache
+**/__pycache__
+**/*.o
+# not needed to compile or run
+share/papers
+share/doc/figures

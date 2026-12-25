@@ -360,13 +360,13 @@ namespace moris::MSI
         // this is for cross-processor coupling
         moris::size_t tNumSharedRows = tAdofs.size() - tOwnedAdofIndexToIdMap.numel();
 
-        // list of all shared adof ids in this processor
-        Vector< Vector< uint > > tSharedRowsIds( tCommCell.size(), Vector< uint >( tNumSharedRows ) );
+        // ids of the shared adofs on this processor, listed by the neighboring processor that owns them
+        Vector< Vector< uint > > tSharedRowsIds( tCommCell.size() );
 
-        // initialize the shared rows off processors
-        // the outer cell is the processor rank
-        // the inner cells are lits of adofs that are created
-        Vector< Vector< Vector< uint > > > tSharedRowsOffProc( tCommCell.size(), Vector< Vector< uint > >( tNumSharedRows ) );
+        // columns of the shared rows, in the same order as the ids above
+        // the outer cell is the neighboring processor index
+        // the inner cells are lists of adofs that are created
+        Vector< Vector< Vector< uint > > > tSharedRowsOffProc( tCommCell.size() );
 
         /* ---------------------------------------------------------------------------------------- */
         /* Step 2: build the transpose of the maps and fill out the data strcuture needed to process  */
@@ -374,7 +374,7 @@ namespace moris::MSI
         // adof id to adof local index map
         std::unordered_map< moris_id, moris_index > tOwnedAofIdToIndexMap;
 
-        // shared adof id to {local index(0-based), neighboring processor index}
+        // shared adof id to {position in the list of the neighboring processor, neighboring processor index}
         std::unordered_map< moris_id, std::pair< moris_index, moris_id > > tSharedAofIdToIndexMap;
 
         // reserve space in the map
@@ -388,9 +388,6 @@ namespace moris::MSI
         }
 
         // transpose map for all of shared adofs on this processor
-        // counter for local adof shared index
-        uint iCounter = 0;
-
         for ( uint iAdofIndex = 0; iAdofIndex < tAdofIndexToIdMap.numel(); iAdofIndex++ )
         {
             // if it does not belong to owned then it must be shared
@@ -410,14 +407,11 @@ namespace moris::MSI
                         ios::stringify_log( tCommTable ).c_str() );
                 moris_index tProcDataIndex = tIter->second;
 
-                // add it to the list of shared adof ids in the correct neighboring processor
-                tSharedRowsIds( tProcDataIndex )( iCounter ) = tAdofIndexToIdMap( iAdofIndex );
-
                 // add to shared adof map
-                tSharedAofIdToIndexMap[ tAdofIndexToIdMap( iAdofIndex ) ] = { iCounter, tProcDataIndex };
+                tSharedAofIdToIndexMap[ tAdofIndexToIdMap( iAdofIndex ) ] = { tSharedRowsIds( tProcDataIndex ).size(), tProcDataIndex };
 
-                // increase the local index of the shared adof
-                iCounter++;
+                // add it to the list of shared adof ids in the correct neighboring processor
+                tSharedRowsIds( tProcDataIndex ).push_back( tAdofIndexToIdMap( iAdofIndex ) );
             }
         }
 
@@ -432,9 +426,11 @@ namespace moris::MSI
         }
 
         //  reserve out the data related to off-processor based data
-        for ( auto& iAofListsOnProc : tSharedRowsOffProc )
+        for ( uint iProcIndex = 0; iProcIndex < tSharedRowsOffProc.size(); iProcIndex++ )
         {
-            for ( auto& iAodList : iAofListsOnProc )
+            tSharedRowsOffProc( iProcIndex ).resize( tSharedRowsIds( iProcIndex ).size() );
+
+            for ( auto& iAodList : tSharedRowsOffProc( iProcIndex ) )
             {
                 iAodList.reserve( tNumNonzero * 2 );
             }
@@ -543,10 +539,6 @@ namespace moris::MSI
 
                     // find the corresponding index of the adof
                     auto tIterator = tOwnedAofIdToIndexMap.find( tAdofGlobalId );
-
-                    // reserve enough space on the connected adofs
-                    tOwnedRows( tIterator->second ).reserve( tOwnedRows.size() + iAdofConnOffset( i + 1 ) - iAdofConnOffset( i ) );
-                    tSharedRows( tIterator->second ).reserve( tSharedRows.size() + iAdofConnOffset( i + 1 ) - iAdofConnOffset( i ) );
 
                     // grab the part in the connectivity adof list and parrtion it based on the diagonal and off-digonal data
                     std::partition_copy( tAdofConn.begin() + iAdofConnOffset( i ), tAdofConn.begin() + iAdofConnOffset( i + 1 ),    //

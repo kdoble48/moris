@@ -39,6 +39,24 @@ namespace moris::gen
                 mtk::Interpolation_Order aBackgroundInterpolationOrder,
                 Level_Set_Geometry&      aInterfaceGeometry );
 
+        /**
+         * Appends the sensitivities of this node's global coordinates with respect to ADVs. The field values at parents that are
+         * intersection nodes themselves also depend on the positions of their own parents.
+         *
+         * @param aCoordinateSensitivities Coordinate sensitivities matrix that gets appended to
+         * @param aSensitivityFactor Matrix factor to scale this node's sensitivities based on a calling child's position and orientation.
+         */
+        void append_dcoordinate_dadv(
+                Matrix< DDRMat >&       aCoordinateSensitivities,
+                const Matrix< DDRMat >& aSensitivityFactor ) const override;
+
+        /**
+         * Gets the IDs of ADVs which one of the ancestors of this intersection node depends on.
+         *
+         * @return ADV IDs, in the order of the sensitivities
+         */
+        Vector< sint > get_coordinate_determining_adv_ids() const override;
+
       private:
 
         /**

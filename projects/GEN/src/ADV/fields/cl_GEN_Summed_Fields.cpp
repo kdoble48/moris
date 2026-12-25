@@ -114,6 +114,21 @@ namespace moris::gen
 
     //--------------------------------------------------------------------------------------------------------------
 
+    void Summed_Fields::append_contributing_fields(
+            const Derived_Node&                  aDerivedNode,
+            const Node_Manager&                  aNodeManager,
+            real                                 aWeight,
+            Vector< std::pair< Field*, real > >& aContributions )
+    {
+        for ( const std::shared_ptr< Field >& iField : mFields )
+        {
+            iField->append_contributing_fields( aDerivedNode, aNodeManager, aWeight, aContributions );
+        }
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+
     const Matrix< DDRMat >& Summed_Fields::get_dfield_dadvs(
             uint                    aNodeIndex,
             const Matrix< DDRMat >& aCoordinates )

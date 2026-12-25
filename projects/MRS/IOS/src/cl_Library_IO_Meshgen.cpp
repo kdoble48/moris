@@ -8,6 +8,9 @@
  *
  */
 
+#include <algorithm>
+#include <cctype>
+
 #include "cl_Library_IO_Meshgen.hpp"
 #include "fn_Parsing_Tools.hpp"
 #include "fn_stringify_matrix.hpp"
@@ -497,6 +500,10 @@ namespace moris
                     "Library_IO_Meshgen::load_parameters_from_xml() - "
                     "No type defined for this geometry. For all geometries an attribute 'type' needs to be defined." );
 
+            // check if the sharp edges of this geometry should be resolved by the mesh
+            bool tCrispEdges = false;
+            mXmlReader->get_from_buffer( "CrispEdges", tCrispEdges, false );
+
             // create parameter lists according to geometry type
             if ( tGeomType == "pre_defined" )
             {
@@ -735,7 +742,7 @@ namespace moris
 
                     // get the half diameters
                     std::string tSemiDiameters = "";
-                    mXmlReader->get_from_buffer( "Point", tSemiDiameters, std::string( "" ) );
+                    mXmlReader->get_from_buffer( "SemiDiameters", tSemiDiameters, std::string( "" ) );
                     MORIS_ERROR( tSemiDiameters != "",
                             "Library_IO_Meshgen::load_parameters_from_xml() - "
                             "The 'ellipsoid' must have a parameter 'SemiDiameters' specified of format e.g.: '1.2,3.4,5.6'" );
@@ -763,20 +770,96 @@ namespace moris
                 }
 
                 // -------------------------------- //
+                // BOX, CYLINDER, CAPSULE, CONE, TORUS
+
+                else if ( tPreDefGeom == "box" or tPreDefGeom == "cylinder" or tPreDefGeom == "capsule" or tPreDefGeom == "cone" or tPreDefGeom == "torus" )
+                {
+                    // check dimensionality
+                    MORIS_ERROR( mNumSpatialDims == 3,
+                            "Library_IO_Meshgen::load_parameters_from_xml() - "
+                            "A '%s' can only be defined in 3D, but mesh is 2D.",
+                            tPreDefGeom.c_str() );
+
+                    // reads a tag with a fixed number of values, which is required if no default is given
+                    auto tReadValues = [ & ]( const std::string& aTag, uint aNumValues, const std::string& aDefault = "" ) {
+                        std::string tString = "";
+                        mXmlReader->get_from_buffer( aTag, tString, aDefault );
+                        MORIS_ERROR( tString != "",
+                                "Library_IO_Meshgen::load_parameters_from_xml() - "
+                                "The '%s' must have a parameter '%s' specified.",
+                                tPreDefGeom.c_str(),
+                                aTag.c_str() );
+                        Vector< real > tValues = string_to_vector< real >( tString );
+                        MORIS_ERROR( tValues.size() == aNumValues,
+                                "Library_IO_Meshgen::load_parameters_from_xml() - "
+                                "Number of entries in '%s' for a '%s' needs to be %u.",
+                                aTag.c_str(),
+                                tPreDefGeom.c_str(),
+                                aNumValues );
+                        return tValues;
+                    };
+
+                    // determine the field type
+                    gen::Field_Type tFieldType = gen::Field_Type::BOX;
+                    if ( tPreDefGeom == "cylinder" ) { tFieldType = gen::Field_Type::CYLINDER; }
+                    else if ( tPreDefGeom == "capsule" ) { tFieldType = gen::Field_Type::CAPSULE; }
+                    else if ( tPreDefGeom == "cone" ) { tFieldType = gen::Field_Type::CONE; }
+                    else if ( tPreDefGeom == "torus" ) { tFieldType = gen::Field_Type::TORUS; }
+
+                    // Create geometry parameter list
+                    tGenParamList( 1 ).add_parameter_list( prm::create_level_set_geometry_parameter_list( tFieldType ) );
+
+                    // set the position and orientation
+                    Vector< real > tPointVector = tReadValues( "Point", 3 );
+                    Vector< real > tAxisVector  = tReadValues( "Axis", 3, "0.0,0.0,1.0" );
+                    tGenParamList( 1 )( iGeom ).set( "center_x", tPointVector( 0 ) );
+                    tGenParamList( 1 )( iGeom ).set( "center_y", tPointVector( 1 ) );
+                    tGenParamList( 1 )( iGeom ).set( "center_z", tPointVector( 2 ) );
+                    tGenParamList( 1 )( iGeom ).set( "axis_x", tAxisVector( 0 ) );
+                    tGenParamList( 1 )( iGeom ).set( "axis_y", tAxisVector( 1 ) );
+                    tGenParamList( 1 )( iGeom ).set( "axis_z", tAxisVector( 2 ) );
+
+                    // set the dimensions
+                    if ( tFieldType == gen::Field_Type::BOX )
+                    {
+                        Vector< real > tSizeVector = tReadValues( "Size", 3 );
+                        tGenParamList( 1 )( iGeom ).set( "size_x", tSizeVector( 0 ) );
+                        tGenParamList( 1 )( iGeom ).set( "size_y", tSizeVector( 1 ) );
+                        tGenParamList( 1 )( iGeom ).set( "size_z", tSizeVector( 2 ) );
+                        tGenParamList( 1 )( iGeom ).set( "rotation", tReadValues( "Rotation", 1, "0.0" )( 0 ) );
+                    }
+                    else if ( tFieldType == gen::Field_Type::TORUS )
+                    {
+                        tGenParamList( 1 )( iGeom ).set( "major_radius", tReadValues( "MajorRadius", 1 )( 0 ) );
+                        tGenParamList( 1 )( iGeom ).set( "minor_radius", tReadValues( "MinorRadius", 1 )( 0 ) );
+                    }
+                    else
+                    {
+                        tGenParamList( 1 )( iGeom ).set( "radius", tReadValues( "Radius", 1 )( 0 ) );
+                        tGenParamList( 1 )( iGeom ).set( "height", tReadValues( "Height", 1 )( 0 ) );
+                        if ( tFieldType == gen::Field_Type::CONE )
+                        {
+                            tGenParamList( 1 )( iGeom ).set( "top_radius", tReadValues( "TopRadius", 1, "0.0" )( 0 ) );
+                        }
+                    }
+                }
+
+                // -------------------------------- //
                 // UNKNOWN GEOMETRY
 
                 else
                 {
                     MORIS_ERROR( false,
                             "Library_IO_Meshgen::load_parameters_from_xml() - "
-                            "Unknown pre-defined geometry. Supported Options are 'plane', 'circle', 'sphere', 'ellipse', and 'ellipsoid'." );
+                            "Unknown pre-defined geometry. Supported Options are 'line', 'circle', 'ellipse', 'plane', 'sphere', 'ellipsoid', 'box', 'cylinder', 'capsule', 'cone', and 'torus'." );
                 }
 
                 // set parameters that are independent of the particular geometry used
                 tGenParamList( 1 )( iGeom ).set( "number_of_refinements", mGenNumRefinements );
                 tGenParamList( 1 )( iGeom ).set( "refinement_mesh_index", mGenRefineMeshIndices );
-                tGenParamList( 1 )( iGeom ).set( "use_multilinear_interpolation", tUseMultiLinearIntersections );
-                tGenParamList( 1 )( iGeom ).set( "discretization_mesh_index", -1 );
+                tGenParamList( 1 )( iGeom ).set( "use_multilinear_interpolation", tUseMultiLinearIntersections and not tCrispEdges );
+                tGenParamList( 1 )( iGeom ).set( "discretization_mesh_index", tCrispEdges ? -2 : -1 );    // crisp edges need the exact field, not stored nodal values
+                tGenParamList( 1 )( iGeom ).set( "crisp_edges", tCrispEdges );
 
             }    // end if: pre-defined geometry
 
@@ -835,31 +918,48 @@ namespace moris
 
             else if ( tGeomType == "object_file" )
             {
-                // initialize with the sdf field default parameter list
-                tGenParamList( 1 ).add_parameter_list( prm::create_level_set_geometry_parameter_list( gen::Field_Type::SIGNED_DISTANCE_OBJECT ) );
-                tGenParamList( 1 )( iGeom ).set( "use_multilinear_interpolation", false );
+                // A signed distance field rounds off sharp edges, because it is interpolated between nodes. For crisp edges, the
+                // surface itself is cut.
+                if ( tCrispEdges )
+                {
+                    tGenParamList( 1 ).add_parameter_list( prm::create_surface_mesh_geometry_parameter_list() );
+                    tGenParamList( 1 )( iGeom ).set( "crisp_edges", true );
+                }
+                else
+                {
+                    // initialize with the sdf field default parameter list
+                    tGenParamList( 1 ).add_parameter_list( prm::create_level_set_geometry_parameter_list( gen::Field_Type::SIGNED_DISTANCE_OBJECT ) );
+                    tGenParamList( 1 )( iGeom ).set( "use_multilinear_interpolation", false );
+                }
                 // tGenParamList( 1 )( iGeom ).set( "discretization_mesh_index", -1 );
 
-                // FIXME: this functionality needs to get added
-                // tGenParamList( 1 )( iGeom ).set( "number_of_refinements", mGenNumRefinements );
-                // tGenParamList( 1 )( iGeom ).set( "refinement_mesh_index", mGenRefineMeshIndices );
+                // only request refinement if there is any, as it requires extra evaluations of the signed distance
+                if ( std::any_of( mGenNumRefinements.begin(), mGenNumRefinements.end(), []( uint aNum ) { return aNum > 0; } ) )
+                {
+                    tGenParamList( 1 )( iGeom ).set( "number_of_refinements", mGenNumRefinements );
+                    tGenParamList( 1 )( iGeom ).set( "refinement_mesh_index", mGenRefineMeshIndices );
+                }
 
                 // get the file name and check it for validity
                 std::string tFileName = "";
                 mXmlReader->get_from_buffer( "FileName", tFileName, std::string( "" ) );
                 MORIS_ERROR( tFileName != "",
                         "Library_IO_Meshgen::load_parameters_from_xml() - "
-                        "No object file name provided for geometry #%i. Please provide an .obj file using the tag 'FileName' ",
+                        "No object file name provided for geometry #%i. Please provide an .obj or .stl file using the tag 'FileName' ",
                         iGeom );
-                MORIS_ERROR( string_ends_with( tFileName, ".obj" ),
+                std::string tLowerCaseFileName = tFileName;
+                std::transform( tLowerCaseFileName.begin(), tLowerCaseFileName.end(), tLowerCaseFileName.begin(), []( unsigned char aChar ) { return std::tolower( aChar ); } );
+                MORIS_ERROR( string_ends_with( tLowerCaseFileName, ".obj" ) or string_ends_with( tLowerCaseFileName, ".stl" ),
                         "Library_IO_Meshgen::load_parameters_from_xml() - "
-                        "File provided is not an .obj file. STL data needs to be provided in this format." );
-                tGenParamList( 1 )( iGeom ).set( "sdf_object_path", tFileName );
+                        "File '%s' provided for geometry #%i is not an .obj or .stl file.",
+                        tFileName.c_str(),
+                        iGeom );
+                tGenParamList( 1 )( iGeom ).set( tCrispEdges ? "file_path" : "sdf_object_path", tFileName );
 
                 // get the object offset
                 std::string tObjectOffsetStr = "";
                 mXmlReader->get_from_buffer( "ObjectOrigin", tObjectOffsetStr, std::string( "" ) );
-                MORIS_ERROR( tFileName != "",
+                MORIS_ERROR( tObjectOffsetStr != "",
                         "Library_IO_Meshgen::load_parameters_from_xml() - "
                         "No object origin provided for geometry #%i. "
                         "Please provide an origin/offset using the tag 'ObjectOrigin' in the the format e.g. '1.2,3.3' ",
@@ -870,12 +970,29 @@ namespace moris
                         "Library_IO_Meshgen::load_parameters_from_xml() - "
                         "Number of entries in 'ObjectOrigin' vector for geometry %i does not match number of spatial dimensions.",
                         iGeom );
-                tGenParamList( 1 )( iGeom ).set( "sdf_object_offset", tObjectOffsetVec );
+                if ( tCrispEdges )
+                {
+                    tGenParamList( 1 )( iGeom ).set( "offset", tObjectOffsetStr );
+                }
+                else
+                {
+                    tGenParamList( 1 )( iGeom ).set( "sdf_object_offset", tObjectOffsetVec );
+                }
 
                 // get an offset in the sign distance value if input is provided
                 double tSdfShift = 0.0;
                 mXmlReader->get_from_buffer( "SdfShift", tSdfShift, 0.0 );
-                tGenParamList( 1 )( iGeom ).set( "sdf_shift", tSdfShift );
+                if ( tCrispEdges )
+                {
+                    MORIS_ERROR( tSdfShift == 0.0,
+                            "Library_IO_Meshgen::load_parameters_from_xml() - "
+                            "'SdfShift' cannot be combined with 'CrispEdges' for geometry #%i.",
+                            iGeom );
+                }
+                else
+                {
+                    tGenParamList( 1 )( iGeom ).set( "sdf_shift", tSdfShift );
+                }
 
             }    // end if: geometry from image file
             else

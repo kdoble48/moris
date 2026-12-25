@@ -10,7 +10,10 @@
 
 #pragma once
 
+#include <memory>
+
 #include "cl_GEN_Field_Discrete_Integration.hpp"
+#include "cl_SDF_Object.hpp"
 #include "cl_MTK_Mesh_Core.hpp"
 #include "cl_Matrix.hpp"
 #include "cl_Vector.hpp"
@@ -21,11 +24,14 @@ namespace moris::gen
     {
 
       private:
-        std::string  mObjectPath;
+        std::string    mObjectPath;
         Vector< real > mObjectOffset = { 0, 0, 0 };
-        real         mShift        = 0;
+        real           mShift        = 0;
 
         Matrix< DDRMat > mValues;
+
+        // Object for evaluating the field before there are nodal values, only loaded if needed
+        std::unique_ptr< sdf::Object > mObject;
 
       public:
         /**
@@ -45,6 +51,18 @@ namespace moris::gen
          * @return Field value
          */
         real get_field_value( uint aNodeIndex ) override;
+
+        /**
+         * Returns the nodal value if it is available. Otherwise, computes the distance at the given coordinates. This
+         * is the case during the initial mesh refinement, before the field knows about any mesh.
+         *
+         * @param aNodeIndex Node index
+         * @param aCoordinates Node coordinates
+         * @return Field value
+         */
+        real get_field_value(
+                uint                    aNodeIndex,
+                const Matrix< DDRMat >& aCoordinates ) override;
 
         void evaluate_nodal_values();
 

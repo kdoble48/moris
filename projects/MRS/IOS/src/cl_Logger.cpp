@@ -213,24 +213,23 @@ namespace moris
         // stop timer
         real tElapsedTime = ( (moris::real)std::clock() - mGlobalClock.mTimeStamps[ mGlobalClock.mIndentationLevel ] ) / CLOCKS_PER_SEC;
 
-        // compute maximum and minimum time used by processors
-        real tElapsedTimeMax = logger_max_all( tElapsedTime );
-        real tElapsedTimeMin = logger_min_all( tElapsedTime );
-
-        // debug - wall clock time measurements
-        real tElapsedWallTimeMax = 0.0;
-        real tElapsedWallTimeMin = 0.0;
+        // wall clock time measurements
+        real tElapsedWallTime = 0.0;
         if ( PRINT_WALL_TIME )
         {
             std::chrono::duration< double > tChronoElapsedWallTime =
                     ( std::chrono::system_clock::now() - mGlobalClock.mWallTimeStamps[ mGlobalClock.mIndentationLevel ] );
 
-            real tElapsedWallTime = tChronoElapsedWallTime.count();
-
-            // std::cout << "Proc #" << logger_par_rank() << ": Wall clock time at sign out: " << tElapsedWallTime << " seconds. \n" << std::endl;
-            tElapsedWallTimeMax = logger_max_all( tElapsedWallTime );
-            tElapsedWallTimeMin = logger_min_all( tElapsedWallTime );
+            tElapsedWallTime = tChronoElapsedWallTime.count();
         }
+
+        // compute maximum and minimum time used by processors
+        const auto [ tElapsedTimeRange, tElapsedWallTimeRange ] = logger_range_all< 2 >( { tElapsedTime, tElapsedWallTime } );
+
+        const real tElapsedTimeMax     = tElapsedTimeRange.mMax;
+        const real tElapsedTimeMin     = tElapsedTimeRange.mMin;
+        const real tElapsedWallTimeMax = tElapsedWallTimeRange.mMax;
+        const real tElapsedWallTimeMin = tElapsedWallTimeRange.mMin;
 
         // log to file
         if ( mWriteToAscii )
@@ -830,29 +829,28 @@ namespace moris
         struct rusage r_usage;
         getrusage( RUSAGE_SELF, &r_usage );
 
-        // get statistics on memory usage across all processors
-        real tLocalUsage = r_usage.ru_maxrss / 1024.0;
-        uint tTotalUsage = std::round( this->logger_sum_all( tLocalUsage ) );
-        uint tMaxUsage   = std::round( this->logger_max_all( tLocalUsage ) );
-        uint tMinUsage   = std::round( this->logger_min_all( tLocalUsage ) );
+        // largest memory usage of this process so far
+        const real tLocalPeak = r_usage.ru_maxrss / 1024.0;
 
-        std::string tMemUsage = "Memory usage in MB: total " + std::to_string( tTotalUsage ) +    //
-                                " | max " + std::to_string( tMaxUsage ) +                         //
-                                " | min " + std::to_string( tMinUsage );
-
+        // current memory usage of this process
         std::ifstream statm( "/proc/self/statm" );
         unsigned int  vmem_size, phys_size;
         statm >> vmem_size >> phys_size;
 
-        tLocalUsage = phys_size * (size_t)sysconf( _SC_PAGESIZE ) / 1024.0 / 1024.0;
+        const real tLocalCurrent = phys_size * (size_t)sysconf( _SC_PAGESIZE ) / 1024.0 / 1024.0;
 
-        tTotalUsage = std::round( this->logger_sum_all( tLocalUsage ) );
-        tMaxUsage   = std::round( this->logger_max_all( tLocalUsage ) );
-        tMinUsage   = std::round( this->logger_min_all( tLocalUsage ) );
+        // get statistics on memory usage across all processors
+        const std::array< real, 2 >  tLocalUsage = { tLocalPeak, tLocalCurrent };
+        const std::array< real, 2 >  tTotalUsage = logger_sum_all( tLocalUsage );
+        const std::array< Range, 2 > tUsageRange = logger_range_all( tLocalUsage );
 
-        tMemUsage += " || current " + std::to_string( tTotalUsage ) +    //
-                     " | max " + std::to_string( tMaxUsage ) +           //
-                     " | min " + std::to_string( tMinUsage );
+        const auto tPrint = [ & ]( uint aIndex ) {
+            return std::to_string( (uint)std::round( tTotalUsage[ aIndex ] ) ) +                    //
+                   " | max " + std::to_string( (uint)std::round( tUsageRange[ aIndex ].mMax ) ) +    //
+                   " | min " + std::to_string( (uint)std::round( tUsageRange[ aIndex ].mMin ) );
+        };
+
+        std::string tMemUsage = "Memory usage in MB: total " + tPrint( 0 ) + " || current " + tPrint( 1 );
 
         return tMemUsage;
     }
