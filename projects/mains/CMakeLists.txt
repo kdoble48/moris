@@ -72,23 +72,16 @@ option(BUILD_MESHGEN_MAIN "Build the geometry-only moris_meshgen executable." ON
 if(BUILD_MESHGEN_MAIN)
     include_directories(../${HMR}/src ../${GEN}/src ../${XTK}/src ../${MTK}/src)
 
-    set(MESHGEN_DEPENDENCIES
-        ${WRK}-lib
-        ${XTK}-lib
-        ${MIG}-lib
-        ${GEN}-lib
-        ${HMR}-lib
-        ${MTK}-lib
-        ${COM}-lib
-        ${IOS}-lib
-        ${MORIS_PETSC_LIBS}
-        ${MORIS_BOOST_LIBS}
-        ${MORIS_ACML_LAPACK_MKL_OPENBLAS_LIBS}
-        ${MORIS_ARMADILLO_EIGEN_LIBS}
-        ${MORIS_SUPERLU_LIBS}
-        ${MORIS_LDLIBS}
-        ${MORIS_BASE_LIBS}
-        )
+    # GEN-lib does not export its sub-folders, so name them as WRK does
+    foreach(GEN_INCLUDE "ADV" "ADV/fields" "PDV")
+        include_directories(${MORIS_PACKAGE_DIR}/GEN/src/${GEN_INCLUDE})
+    endforeach()
+
+    # Same library list and order as moris. The libraries are static and
+    # depend on each other in cycles (MTK <-> HMR, MTK -> MAP -> INT -> MTK), so
+    # the order decides whether the link resolves: naming XTK, MIG and MTK
+    # first left INT's references to MTK unresolved.
+    set(MESHGEN_DEPENDENCIES ${MAIN_DEPENDENCIES})
 
     add_executable(moris_meshgen meshgen_main.cpp)
     target_link_libraries(moris_meshgen ${MESHGEN_DEPENDENCIES})

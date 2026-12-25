@@ -30,22 +30,32 @@ header in the closure of `projects/mains/meshgen_main.cpp`. Known cases are in
 * One real cycle removed (WRK and XTK). `GEN_Depends.cmake` no longer
   configures WRK, OPT and MIG. `BUILD_MTK` and `BUILD_SDF` now configure the
   libraries MTK links.
-* `projects/mains/meshgen_main.cpp` and `cl_XTK_HMR_Helper.cpp` pass
-  `g++ -std=c++17 -fsyntax-only -Wall` with every MORIS `src` folder on the
-  include path, Ubuntu 24.04's Trilinos 13.2, Armadillo, Boost, OpenMPI and
-  HDF5 headers, and the STK and IOSS headers of the Trilinos 13.2 sources.
+* Built in the project's Docker image (Ubuntu 22.04, GCC 11, Trilinos 15.1.1,
+  `-O3 -Wall -Werror -pedantic-errors`): `cmake --build build_opt --target
+  moris_meshgen` compiles and links, 536 build steps, about 16 minutes on 4
+  cores.
+* `moris_meshgen Rotated_Square_Example.xml` (from
+  `share/doc/mesh_generation/examples`) exits 0 and writes
+  `foreground_mesh.exo` and both elemental T-matrix files. Against
+  `moris --meshgen` on the same input: `exodiff` reports the meshes are the
+  same, every dataset in the two HDF5 files is identical, and
+  `Parameter_Receipt.xml` is byte-identical.
+* CMake configure passes for the default options and for `BUILD_GEN`,
+  `BUILD_MTK`, `BUILD_SDF`, `BUILD_XTK` with tests, and `BUILD_ALL` with tests
+  and examples.
 
 ## What was not done or not tested
 
-* MORIS was not built, linked or run here: no image with its third-party
-  libraries was available, and Ubuntu's Trilinos has no STK. `moris_meshgen`
-  has therefore never run. The syntax check used Trilinos 13.2 headers, which
-  may differ from the version MORIS is built with.
-* The CMake changes were checked statically (every library a configured
-  module links is configured), not by running CMake.
-* `moris_meshgen` is not slim yet. It still links the mapper, FEM and the
-  solvers through GEN, HMR and MTK. The 8 includes to cut are listed in the
-  architecture page.
+* Only that one 2D example was run, on one processor. No 3D case, no surface
+  mesh (OBJ) geometry, no parallel run, and no failing decomposition (exit
+  code 3) was tried. The unit tests and examples of MORIS itself (`ctest`)
+  were not built or run with these changes.
+* The single-module configurations were configured, not compiled.
+* `moris_meshgen` is not slim yet. It links the same libraries as `moris`, in
+  the same order, because the static libraries depend on each other in cycles
+  and another order left symbols unresolved. The executable is 33.2 MB against
+  37.1 MB for `moris`. The 8 includes to cut are listed in the architecture
+  page.
 * Includes are resolved by file name, as the build does with its flat include
   paths. Includes inside `#if` blocks are counted; the condition is shown in
   the listings. Generated headers and macros that build include names are not

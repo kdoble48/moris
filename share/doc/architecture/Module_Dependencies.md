@@ -153,6 +153,13 @@ together with its `.cpp`):
 So today the new executable only drops the optimizer, the workflow classes
 and the model class. The large saving needs the cuts below.
 
+Measured in the Docker image (GCC 11, Trilinos 15.1.1, `-O3`): the target
+builds in 536 steps and links to 33.2 MB, against 37.1 MB for `moris`. On
+`Rotated_Square_Example.xml` it writes the same foreground mesh (`exodiff`)
+and the same elemental T-matrices as `moris --meshgen`. It has to use the link
+order of `moris`: with XTK, MIG and MTK named first, INT's references into MTK
+stayed unresolved, which is the library cycle showing up at link time.
+
 ## 4. Costed path to the slim executable
 
 The closure of `meshgen_main.cpp` enters the solver and FEM layers through 17
