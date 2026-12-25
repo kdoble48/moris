@@ -1,9 +1,9 @@
 # Loads and supports painted on faces (roadmap feature 6)
 
-Status: exploration slice. The Python side works and is tested. **Nothing here
-has been run against a Moris binary**: no binary or image was available in
-this container, so the side-set names are predictions from reading the source,
-checked only against the names used in the repository's own examples.
+Status: exploration slice. The Python side works and is tested, and the
+predicted side-set names were **confirmed in real `moris --meshgen` runs** (see
+"Checked in Moris" below). No analysis with boundary conditions on these sets
+was run.
 
 ## What it does
 
@@ -21,6 +21,7 @@ PYTHONPATH=tools python -m moris_cad.regions check design.json
 PYTHONPATH=tools python -m moris_cad.regions plan design.json --out helpers
 PYTHONPATH=tools python -m moris_cad.regions names helpers/regions_plan.json
 PYTHONPATH=tools python -m pytest tools/moris_cad/regions/tests     # 20 tests, about 30 s
+MORIS_BIN=/path/to/moris PYTHONPATH=tools python -m pytest tools/moris_cad/regions/tests/test_moris_run.py
 ```
 
 Agent tools are in `tools.py` (`TOOLS`). `blender_export_regions_code` and
@@ -52,6 +53,45 @@ phase 15 (binary 01111), and its supports are `iside_b0_15_b1_11`, `_13`, `_14`
 (lines 77-79): the vessel's interface with the phase where exactly one plane's
 sign is flipped. `test_phase_table_bit_order_matches_moris` reproduces these
 numbers. This feature automates that construction.
+
+## Checked in Moris
+
+Run with the test builds from the project's shared folder (main 1cc76be without
+STK, PETSc or GCMMA, asserts off), `moris --meshgen`, linear elements, no
+refinement, element size about 0.1. `moris_check.run_check` writes the XML,
+runs Moris and reads the side sets from `foreground_mesh.exo`;
+`tests/test_moris_run.py` repeats it when `MORIS_BIN` is set.
+
+| Case | Predicted set | In the mesh | Area, mesh / painted | Farthest facet from the patch |
+| --- | --- | --- | --- | --- |
+| Bar, whole end face `clamp` | `iside_b0_0_b1_2` | yes | 0.534 / 0.600 | 0.028 |
+| Bar, part of the top face `push` | `iside_b0_0_b1_3` | yes | 0.234 / 0.250 | 0.022 |
+| Plate with hole, end face `clamp` | `iside_b0_0_b1_2` | yes | 0.535 / 0.600 | 0.033 |
+| Plate with hole, part of an end face `push` | `iside_b0_0_b1_3` | yes | 0.163 / 0.188 | 0.030 |
+| Plate with hole, hole wall `bore` | `iside_b0_0_b1_4` | yes | 1.056 / 1.130 | 0.027 |
+| Body flush with the domain, whole face `wall` | `SideSet_4_c_p0` (`_n_p0` empty) | yes | 0.810 / 1.000 | 0 |
+| Body flush with the domain, part of a face `pad` | `SideSet_2_c_p2` (`_n_p2` empty) | yes | 0.387 / 0.500 | 0 |
+
+- Every predicted name exists, and no region phase meets a phase it should
+  not. Nothing in the prediction had to be corrected.
+- The areas are 77 to 94 percent of the painted area. The loss is at the
+  patch's edges: the `object_file` route samples a signed distance at grid
+  nodes, which rounds every sharp edge of the body by a fraction of an element.
+  The body's whole surface loses the same share (7.06 of 7.60 for the bar), so
+  this is the route's resolution, not the helper. It should shrink with the
+  element size; that was not measured.
+- A body face that is flush with the domain boundary loses most (0.9 x 0.9
+  instead of 1 x 1). Let such a body stick out of the domain instead.
+- The hole-wall helper was only 0.12 thick, below the two-element warning, and
+  still worked.
+- **The plate with a hole only works with the ray-cast fix from the
+  geometry-query work (PR 108).** On plain main the drilled body itself is
+  meshed wrong, with no error: a pocket of void appears inside the plate, 0.66
+  of its 7.10 surface is up to 0.25 away from the true surface, and `clamp` gets
+  0.323 of 0.600. `test_bracket_with_hole` reports that as an expected failure
+  on such a build.
+- Grid planes were kept off the body's flat faces by shifting the domain
+  origin. Planes lying exactly on faces were not tried.
 
 ## The mapping
 
@@ -144,9 +184,9 @@ for it.
 
 ## What does not work, or is unverified
 
-- **Not run in Moris.** Unknown: whether XTK is robust where a helper wall
-  crosses the body's surface at a sharp edge, and how badly the signed-distance
-  route rounds a helper that is 2.5 elements thick.
+- No finite element run: the sets exist in the mesh, but no load or support
+  was applied to them, and a finer grid, refinement and higher-order elements
+  were not tried.
 - Helper volumes are often concave (the helper for a hole wall is a tube). The
   feature 2 thread reported that `check_if_node_is_inside_triangles` in
   `projects/GEN/SDF/src/fn_SDF_Raycast.cpp` on main loses inside points for
@@ -175,9 +215,9 @@ All optional, all ignored by code that does not know them:
 
 ## Should this continue?
 
-Yes, with one gate first: run the generated `<Geometries>` block for the
-bracket through `moris --meshgen` and read the side-set names and areas from
-the Exodus file. That is about an hour once the image exists, and it decides
-between helper volumes and position selection in C++. After that: join with
-feature 5's phase table, feed feature 13, and move the helper with the surface
-during shape optimization.
+Yes. The gate set in the first version of these notes, a real mesh with the
+predicted sets, is passed. Next: apply a load and a support on the sets in a
+full run (with feature 13), join with feature 5's phase table, measure how the
+area loss falls with element size, and move the helper with the surface during
+shape optimization. Position selection in C++ remains the better answer for
+many small regions.
