@@ -83,8 +83,9 @@ gets a warning, and the helper geometries of object files get an isocontour far 
 6. **Many surfaces in the same coarse cells crash XTK.** Six overlapping spheres as six geometries:
    segmentation fault in `Cut_Integration_Mesh::get_subphase_bulk_phase` at 16 elements per axis, correct
    at 32. Twelve spheres needed 64. The single-material field tree of 24 spheres ran at 16.
-7. **A torus OBJ loses volume on main** unless its axis is x (1.05 instead of 1.42, no error). The build
-   with PR 108 meshes it correctly; `MORIS_HAS_PR108=1` switches the test's expectation.
+7. **A torus OBJ loses volume before PR 108** unless its axis is x (1.05 instead of 1.42, no error).
+   A build with PR 108 meshes it correctly, and the test expects that. `MORIS_WITHOUT_PR108=1` switches
+   the test to the old behavior for builds of plain 1cc76be.
 8. Meshgen XML knows only single geometries, and its 3D ellipsoid branch reads the semi-diameters from
    the `Point` tag, so XML is emitted only for spheres, planes and object files.
 9. The `phase_table` string is parsed in quadratic time (`string_to_matrix` in

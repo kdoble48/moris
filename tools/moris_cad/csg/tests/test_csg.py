@@ -207,3 +207,9 @@ def test_larger_trees_agree_with_direct_evaluation():
             ref = reference_phases(d, c, pts)
             assert len(set(ref.tolist())) == 3
             assert np.array_equal(simulate_moris(c, d, pts), ref)
+
+
+def test_ids_that_become_the_same_moris_name_are_refused():
+    solids = [{**SPHERES[0], "id": "p-1"}, {**SPHERES[1], "id": "p_1"}]
+    with pytest.raises(CsgError, match="both become the Moris name 'p_1'"):
+        compile_design(design({"op": "union", "args": ["p-1", "p_1"]}, solids))

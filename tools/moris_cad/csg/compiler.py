@@ -327,6 +327,11 @@ def compile_design(design: Design, strategy: str = "auto", void_phase: str = "la
     if void_phase not in ("last", "first"):
         raise CsgError("void_phase must be 'last' or 'first'")
     tree = design.csg
+    clash: dict[str, str] = {}
+    for sid in design.used:  # Moris field names keep letters, digits and underscores only
+        if clash.setdefault(sanitize(sid), sid) != sid:
+            raise CsgError(f"solid ids '{clash[sanitize(sid)]}' and '{sid}' both become the Moris name "
+                           f"'{sanitize(sid)}'; rename one of them")
     mat_index, mat_names = _material_index(design, tree)
     warnings: list[str] = []
 
@@ -442,8 +447,8 @@ def compile_design(design: Design, strategy: str = "auto", void_phase: str = "la
         warnings.append("no analytic Moris field for: " + ", ".join(sorted(low.tessellated))
                         + ". They are written as tessellated OBJ files (feature 15 adds analytic fields).")
     if any(design.solids[s]["kind"] == "torus" for s in low.tessellated):
-        warnings.append("a torus goes to Moris as an OBJ file. Moris main (1cc76be) loses part of its volume without "
-                        "an error unless the torus axis is x; use a build with the object reader fix of PR 108.")
+        warnings.append("a torus goes to Moris as an OBJ file. Moris builds without the object reader fix of PR 108 "
+                        "lose part of its volume without an error unless the torus axis is x.")
     if len(order) > MORIS_MAX_GEOMETRIES:
         raise CsgError(f"{len(order)} geometries exceed Moris' MAX_GEOMETRIES = {MORIS_MAX_GEOMETRIES}")
     out = Compiled(strategy, reason, to_string(tree), order, phase_names, table, low.lists, function,

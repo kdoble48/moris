@@ -53,7 +53,7 @@ def test_meshgen_xml_route(tmp_path):
 def test_random_tree_in_moris(seed, strategy, tmp_path):
     rng = np.random.default_rng(1000 + seed)
     n = int(rng.integers(1, 7))
-    # no torus: main meshes a torus OBJ wrongly, see test_torus_object_file_in_moris
+    # no torus: builds without PR 108 mesh a torus OBJ wrongly, see test_torus_object_file_in_moris
     solids = [random_solid(rng, i, tmp_path, [k for k in KINDS if k != "torus"]) for i in range(n)]
     tree = random_tree(rng, [s["id"] for s in solids])
     if strategy == "field_tree":  # one material only: materials sharing a surface can stop XTK
@@ -105,15 +105,16 @@ def test_six_overlapping_solids_two_materials_need_a_fine_grid(tmp_path):
 
 @pytest.mark.parametrize("axis", [[1, 0, 0], [0, 0, 1]])
 def test_torus_object_file_in_moris(axis, tmp_path):
-    """Main (1cc76be) meshes a torus OBJ correctly only when its axis is x; with axis z about a quarter
-    of the volume is missing. PR 108 fixes the object reader. Set MORIS_HAS_PR108=1 for a build with it."""
+    """A torus as an OBJ file, with its axis along x and along z. Before PR 108 fixed the object
+    reader, Moris lost about a quarter of the volume for axis z without an error. Set
+    MORIS_WITHOUT_PR108=1 to run against such an old build; it then checks that the loss is still there."""
     solid = {"id": "t", "kind": "torus", "material": "steel",
              "params": {"center": [0, 0, 0], "axis": axis, "major_radius": 0.8, "minor_radius": 0.3}}
     (tmp_path / "design.json").write_text(json.dumps({"schema": "moris-cad/1", "dimension": 3, "solids": [solid], "csg": "t"}))
     res = run(str(tmp_path / "design.json"), str(tmp_path / "run"), "phase_table", "cpp", elements=20)
     assert res["status"] == "ok"
     exact = 2 * np.pi**2 * 0.8 * 0.3**2
-    if axis[0] == 1 or os.environ.get("MORIS_HAS_PR108"):
+    if axis[0] == 1 or not os.environ.get("MORIS_WITHOUT_PR108"):
         assert res["mismatches"] == 0 and res["phase_volumes"]["steel"] == pytest.approx(exact, rel=0.08)
     else:
         assert res["mismatches"] > 100 and res["phase_volumes"]["steel"] < 0.8 * exact
