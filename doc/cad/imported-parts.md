@@ -17,8 +17,8 @@ The numbers are the difference from the CAD volume: 38 500, 130 568 and 13 485 m
 65 × 65 × 14, 66 × 44 × 44 and 49 × 49 × 21 cells.
 
 "Before" is `develop` at commit 2564292. It wrote these meshes without reporting an error. The other
-two columns are the branch of [pull request 120](https://github.com/kdoble48/moris/pull/120),
-which contains 108, with crisp edges off and on. The CAD volume is that of the imported triangles,
+two columns include [pull request 108](https://github.com/kdoble48/moris/pull/108) and
+[120](https://github.com/kdoble48/moris/pull/120), with crisp edges off and on. The CAD volume is that of the imported triangles,
 with 96 facets around each full circle.
 
 ## Spur gear
@@ -152,9 +152,31 @@ blocks ending in `_p1` are the space around it.
 3. **Shift the grid** by a fraction of a cell, so that no grid plane lies on a flat face of the part.
 4. **Compare the volume** with your CAD program before you trust the mesh.
 
+### Refine only at the surface
+
+`InterfaceRefinements` in the `<MeshGrid>` block splits the cells at the surface. Each step halves the cell
+size there:
+
+```xml
+<MeshGrid ind="0">
+  <InitialRefinements>0</InitialRefinements>
+  <InterfaceRefinements>1</InterfaceRefinements>
+</MeshGrid>
+```
+
+For the heat sink, one step gives 0.5 mm cells at the surface:
+
+| Heat sink | No refinement | One step |
+|---|---|---|
+| Volume error, crisp edges off | −4.73 % | −0.50 % |
+| Volume error, crisp edges on | +0.006 % | +0.005 % |
+| Memory | about 2 GB | about 7 GB |
+
+Try crisp edges first. They fix the volume without the extra memory. Refine when you need smaller cells
+at the surface for the analysis.
+
 ## Limits
 
 - Round faces are still made of flat facets, both in the OBJ file and in the mesh.
 - Two sharp edges closer together than a quarter of a cell can be missed.
-- `InterfaceRefinements` has no effect on imported parts, so the base grid sets the resolution.
 - `SdfShift` cannot be combined with `CrispEdges`.
