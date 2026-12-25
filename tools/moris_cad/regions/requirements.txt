@@ -1,0 +1,7 @@
+numpy>=2.0
+# optional, only for paint_bpy.py and its tests (GPL, never imported by Moris itself)
+# bpy==5.3.1
+# optional, only used by tests as an independent check of helper volumes
+# manifold3d>=3.0
+# tests
+# pytest
