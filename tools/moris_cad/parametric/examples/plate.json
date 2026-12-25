@@ -1,0 +1,27 @@
+{
+  "schema": "moris-cad/1",
+  "name": "plate",
+  "units": "mm",
+  "dimension": 3,
+  "parameters": {
+    "plate_w": {"value": 100, "kind": "length"},
+    "plate_t": {"value": 10, "kind": "length", "min": 4, "max": 20},
+    "hole_r": {"value": 4, "kind": "length", "min": 2, "max": 7, "design_variable": true},
+    "bolt_r": {"value": 35, "kind": "length", "expr": "plate_w * 0.35"},
+    "bolts": {"value": 6, "kind": "count"}
+  },
+  "history": {
+    "segments": 64,
+    "result": "part",
+    "features": [
+      {"id": "plate", "type": "primitive", "kind": "box", "material": "steel",
+       "params": {"size": ["plate_w", "plate_w", "plate_t"]}},
+      {"id": "bolt_hole", "type": "primitive", "kind": "cylinder",
+       "params": {"center": ["bolt_r", 0, 0], "radius": "hole_r", "height": "plate_t + 2 mm"}},
+      {"id": "bolt_holes", "type": "pattern", "pattern": "circular", "target": "bolt_hole",
+       "axis": [0, 0, 1], "count": "bolts"},
+      {"id": "part", "type": "boolean", "op": "difference", "target": "plate",
+       "tools": ["bolt_holes"]}
+    ]
+  }
+}
