@@ -45,6 +45,17 @@ namespace moris::gen
 
     //--------------------------------------------------------------------------------------------------------------
 
+    void Scaled_Field::append_contributing_fields(
+            const Derived_Node&                  aDerivedNode,
+            const Node_Manager&                  aNodeManager,
+            real                                 aWeight,
+            Vector< std::pair< Field*, real > >& aContributions )
+    {
+        mField->append_contributing_fields( aDerivedNode, aNodeManager, aWeight * mADVHandler.get_variable( 0 ), aContributions );
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
     bool Scaled_Field::has_exact_derived_node_values() const
     {
         return mField->has_exact_derived_node_values();

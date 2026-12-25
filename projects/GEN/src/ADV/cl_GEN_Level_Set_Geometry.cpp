@@ -911,26 +911,137 @@ namespace moris::gen
         }
         else
         {
-            // Get parents
-            const Vector< Basis_Node >& tParentNodes = aParentNode.get_locator_nodes();
-
-            // Geometry values
-            real tDeltaPhi = this->get_field_value( tParentNodes( 1 ).get_index(), tParentNodes( 1 ).get_global_coordinates() )
-                           - this->get_field_value( tParentNodes( 0 ).get_index(), tParentNodes( 0 ).get_global_coordinates() );
-
-            // Compute parent vector
-            Matrix< DDRMat > tParentVector = tParentNodes( 1 ).get_global_coordinates() - tParentNodes( 0 ).get_global_coordinates();
-
-            // get number of spatial dimensions;
-            uint tNumDim = tParentVector.length();
-
-            // Compute square of length of parent vector
-            real tParentLengthSquared = dot( tParentVector, tParentVector );
-
-            // Sensitivities: dPhi/dx_i  = delta(Phi) / L_i where L_i = PaerentVectorLenth^2 / (ParentVector * e_i)
-            for ( uint tCoordinateIndex = 0; tCoordinateIndex < tNumDim; tCoordinateIndex++ )
+            aSensitivities.fill( 0.0 );
+            for ( const auto& [ iField, iWeight ] : this->get_contributing_fields( aParentNode ) )
             {
-                aSensitivities( tCoordinateIndex ) = tDeltaPhi * tParentVector( tCoordinateIndex ) / ( tParentLengthSquared + MORIS_REAL_EPS );
+                if ( iField->has_exact_derived_node_values() )
+                {
+                    // Central differences, with a step relative to the edge on which the node was created
+                    const Vector< Basis_Node >& tLocators = aParentNode.get_locator_nodes();
+                    real                        tStep     = 1.0e-6 * norm( tLocators( 1 ).get_global_coordinates() - tLocators( 0 ).get_global_coordinates() );
+                    for ( uint iDimension = 0; iDimension < aSensitivities.numel(); iDimension++ )
+                    {
+                        Matrix< DDRMat > tPlus  = aParentNode.get_global_coordinates();
+                        Matrix< DDRMat > tMinus = aParentNode.get_global_coordinates();
+                        tPlus( iDimension ) += tStep;
+                        tMinus( iDimension ) -= tStep;
+                        aSensitivities( iDimension ) += iWeight * ( iField->get_field_value_at_point( tPlus ) - iField->get_field_value_at_point( tMinus ) ) / ( 2.0 * tStep );
+                    }
+                }
+                else
+                {
+                    aSensitivities += iWeight * this->get_interpolated_dfield_dcoordinates( *iField, aParentNode );
+                }
+            }
+        }
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    Vector< std::pair< Field*, real > > Level_Set_Geometry::get_contributing_fields( const Basis_Node& aNode ) const
+    {
+        const Node_Manager&                 tNodeManager = *mNodeManager;
+        Vector< std::pair< Field*, real > > tContributions;
+        mField->append_contributing_fields( tNodeManager.get_derived_node( aNode.get_index() ), tNodeManager, 1.0, tContributions );
+        return tContributions;
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    Matrix< DDRMat > Level_Set_Geometry::get_interpolated_dfield_dcoordinates(
+            Field&            aField,
+            const Basis_Node& aNode ) const
+    {
+        // Get values at the locators
+        const Node_Manager&         tNodeManager = *mNodeManager;
+        const Vector< Basis_Node >& tLocators    = aNode.get_locator_nodes();
+        real                        tValues[ 2 ];
+        for ( uint iLocator = 0; iLocator < 2; iLocator++ )
+        {
+            uint tIndex         = tLocators( iLocator ).get_index();
+            tValues[ iLocator ] = tNodeManager.is_background_node( tIndex )
+                                        ? aField.get_field_value( tIndex, tLocators( iLocator ).get_global_coordinates() )
+                                        : aField.get_field_value( tNodeManager.get_derived_node( tIndex ), tNodeManager );
+        }
+
+        // The value only changes along the line between the locators
+        Matrix< DDRMat > tParentVector = tLocators( 1 ).get_global_coordinates() - tLocators( 0 ).get_global_coordinates();
+        return ( tValues[ 1 ] - tValues[ 0 ] ) / ( dot( tParentVector, tParentVector ) + MORIS_REAL_EPS ) * tParentVector;
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    void Level_Set_Geometry::append_locator_dcoordinate_dadv(
+            const Basis_Node&       aParentNode,
+            Matrix< DDRMat >&       aCoordinateSensitivities,
+            const Matrix< DDRMat >& aSensitivityFactor ) const
+    {
+        if ( aParentNode.depends_on_advs() )
+        {
+            for ( const auto& [ iField, iWeight ] : this->get_contributing_fields( aParentNode ) )
+            {
+                if ( not iField->has_exact_derived_node_values() )
+                {
+                    this->append_locator_dcoordinate_dadv( *iField, aParentNode, aCoordinateSensitivities, iWeight * aSensitivityFactor );
+                }
+            }
+        }
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    void Level_Set_Geometry::append_locator_dcoordinate_dadv(
+            Field&                  aField,
+            const Basis_Node&       aNode,
+            Matrix< DDRMat >&       aCoordinateSensitivities,
+            const Matrix< DDRMat >& aSensitivityFactor ) const
+    {
+        // The value phi = sum_i N_i phi_i follows the node with its gradient g along the edge. If locator i moves by dx_i, then
+        // the node is at a different place on the edge, which adds -N_i g dx_i. The value phi_i at a locator which is a derived
+        // node itself follows with its own gradient g_i, which adds N_i g_i dx_i, and with its own locators.
+        Matrix< DDRMat > tGradient = this->get_interpolated_dfield_dcoordinates( aField, aNode );
+        for ( const Basis_Node& iLocator : aNode.get_locator_nodes() )
+        {
+            if ( iLocator.depends_on_advs() )
+            {
+                Matrix< DDRMat > tFactor          = iLocator.get_basis() * aSensitivityFactor;
+                Matrix< DDRMat > tLocatorGradient = this->get_interpolated_dfield_dcoordinates( aField, iLocator );
+                iLocator.append_dcoordinate_dadv( aCoordinateSensitivities, tFactor * ( tLocatorGradient - tGradient ) );
+                this->append_locator_dcoordinate_dadv( aField, iLocator, aCoordinateSensitivities, tFactor );
+            }
+        }
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    void Level_Set_Geometry::append_locator_adv_ids(
+            const Basis_Node& aParentNode,
+            Vector< sint >&   aDeterminingADVIDs ) const
+    {
+        if ( aParentNode.depends_on_advs() )
+        {
+            for ( const auto& iContribution : this->get_contributing_fields( aParentNode ) )
+            {
+                if ( not iContribution.first->has_exact_derived_node_values() )
+                {
+                    append_locator_adv_ids_of_node( aParentNode, aDeterminingADVIDs );
+                }
+            }
+        }
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    void Level_Set_Geometry::append_locator_adv_ids_of_node(
+            const Basis_Node& aNode,
+            Vector< sint >&   aDeterminingADVIDs )
+    {
+        for ( const Basis_Node& iLocator : aNode.get_locator_nodes() )
+        {
+            if ( iLocator.depends_on_advs() )
+            {
+                aDeterminingADVIDs.append( iLocator.get_coordinate_determining_adv_ids() );
+                append_locator_adv_ids_of_node( iLocator, aDeterminingADVIDs );
             }
         }
     }

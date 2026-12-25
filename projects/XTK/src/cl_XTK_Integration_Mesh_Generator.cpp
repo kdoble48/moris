@@ -557,9 +557,7 @@ namespace moris::xtk
         uint tNumGeometries = mGeometryEngine->get_number_of_geometries();
         if ( aGeometryIndex >= tNumGeometries )
         {
-            this->keep_cells_connected_to_sharp_edge(
-                    aMeshGenerationData->mSharpEdgeBackgroundCellInds( aGeometryIndex - tNumGeometries ),
-                    tIntersectedCells );
+            this->keep_cells_next_to_sharp_edge( *aMeshGenerationData, aGeometryIndex - tNumGeometries, tIntersectedCells );
         }
 
         if ( tNumAdded > 0 )
@@ -572,107 +570,139 @@ namespace moris::xtk
     // ----------------------------------------------------------------------------------
 
     void
-    Integration_Mesh_Generator::keep_cells_connected_to_sharp_edge(
-            const Vector< moris_index >& aSharpEdgeCells,
-            Vector< moris_index >&       aCells )
+    Integration_Mesh_Generator::keep_cells_next_to_sharp_edge(
+            Integration_Mesh_Generation_Data& aMeshGenerationData,
+            uint                              aCreaseIndex,
+            Vector< moris_index >&            aCells )
     {
-        const mtk::Mesh& tBackgroundMesh = mXTKModel->get_background_mesh();
+        const mtk::Mesh&             tBackgroundMesh = mXTKModel->get_background_mesh();
+        const Vector< moris_index >& tSharpEdgeCells = aMeshGenerationData.mSharpEdgeBackgroundCellInds( aCreaseIndex );
+        const uint                   tNumDims        = tBackgroundMesh.get_spatial_dim();
+        const uint                   tNumCorners     = 1u << tNumDims;
 
-        // cells at each vertex. Vertex IDs are the same on all processors
-        std::unordered_map< moris_id, Vector< moris_index > > tCellsAtVertex;
-        std::unordered_map< moris_index, bool >               tIsConnected;
+        // Position of the cells of this processor in the list of all cells with a sharp edge. The neighbor of a cell can be on
+        // another processor, and both have to agree on the cuts in the facet between them.
+        Matrix< DDUMat > tNumPerProcessor( par_size(), 1, 0 );
+        tNumPerProcessor( par_rank() ) = tSharpEdgeCells.size();
+        if ( par_size() > 1 )
+        {
+            tNumPerProcessor = sum_all_matrix( tNumPerProcessor );
+        }
+        uint tOffset = 0;
+        uint tNumAll = 0;
+        for ( moris_index iProcessor = 0; iProcessor < par_size(); iProcessor++ )
+        {
+            tOffset += iProcessor < par_rank() ? tNumPerProcessor( iProcessor ) : 0;
+            tNumAll += tNumPerProcessor( iProcessor );
+        }
+
+        // corner vertex IDs, which are the same on all processors, and bounding boxes of the cells with a sharp edge
+        Matrix< DDUMat > tCornerIds( tNumCorners, tNumAll, 0 );
+        Matrix< DDRMat > tBoxes( 2 * tNumDims, tNumAll, 0.0 );
+        for ( uint iCell = 0; iCell < tSharpEdgeCells.size(); iCell++ )
+        {
+            const mtk::Cell&       tCell        = tBackgroundMesh.get_mtk_cell( tSharpEdgeCells( iCell ) );
+            Vector< mtk::Vertex* > tVertices    = tCell.get_vertex_pointers();
+            Matrix< DDRMat >       tCoordinates = tCell.get_vertex_coords();
+            for ( uint iCorner = 0; iCorner < tNumCorners; iCorner++ )
+            {
+                tCornerIds( iCorner, tOffset + iCell ) = tVertices( iCorner )->get_id();
+            }
+            for ( uint iDim = 0; iDim < tNumDims; iDim++ )
+            {
+                real tMin = tCoordinates( 0, iDim );
+                real tMax = tCoordinates( 0, iDim );
+                for ( uint iCorner = 1; iCorner < tNumCorners; iCorner++ )
+                {
+                    tMin = std::min( tMin, tCoordinates( iCorner, iDim ) );
+                    tMax = std::max( tMax, tCoordinates( iCorner, iDim ) );
+                }
+
+                // vertices on the boundary of the cell are part of it, also with round-off
+                const real tTolerance                          = 1e-8 * ( tMax - tMin );
+                tBoxes( 2 * iDim, tOffset + iCell )     = tMin - tTolerance;
+                tBoxes( 2 * iDim + 1, tOffset + iCell ) = tMax + tTolerance;
+            }
+        }
+        if ( par_size() > 1 and tNumAll > 0 )
+        {
+            tCornerIds = sum_all_matrix( tCornerIds );
+            tBoxes     = sum_all_matrix( tBoxes );
+        }
+
+        std::unordered_map< moris_id, Vector< uint > > tBoxesAtVertex;
+        for ( uint iBox = 0; iBox < tNumAll; iBox++ )
+        {
+            for ( uint iCorner = 0; iCorner < tNumCorners; iCorner++ )
+            {
+                tBoxesAtVertex[ tCornerIds( iCorner, iBox ) ].push_back( iBox );
+            }
+        }
+
+        // keep cells that share a vertex with one of these cells, or are one of them
+        aMeshGenerationData.mSharpEdgeBoxesOfCell.clear();
+        Vector< moris_index > tKeptCells;
         for ( const moris_index& iCell : aCells )
         {
-            tIsConnected[ iCell ] = false;
-            for ( const mtk::Vertex* iVertex : tBackgroundMesh.get_mtk_cell( iCell ).get_vertex_pointers() )
+            Vector< Vector< real > > tBoxesOfCell;
+            Vector< uint >           tBoxIndices;
+            Vector< mtk::Vertex* >   tVertices = tBackgroundMesh.get_mtk_cell( iCell ).get_vertex_pointers();
+            for ( uint iCorner = 0; iCorner < tNumCorners; iCorner++ )
             {
-                tCellsAtVertex[ iVertex->get_id() ].push_back( iCell );
-            }
-        }
-
-        // start at the cells with a sharp edge
-        Vector< moris_index > tStack;
-        auto                  tConnect = [ & ]( moris_index aCell ) {
-            auto tEntry = tIsConnected.find( aCell );
-            if ( tEntry != tIsConnected.end() and not tEntry->second )
-            {
-                tEntry->second = true;
-                tStack.push_back( aCell );
-            }
-        };
-        for ( const moris_index& iCell : aSharpEdgeCells )
-        {
-            tConnect( iCell );
-        }
-
-        // Continue to all cells that share a vertex. Neighbors are either both cut or not both crossed, so their facets match.
-        bool tIsDone = false;
-        while ( not tIsDone )
-        {
-            Vector< moris_id > tNewVertexIds;
-            while ( tStack.size() > 0 )
-            {
-                moris_index tCell = tStack.back();
-                tStack.pop_back();
-                for ( const mtk::Vertex* iVertex : tBackgroundMesh.get_mtk_cell( tCell ).get_vertex_pointers() )
+                auto tEntry = tBoxesAtVertex.find( tVertices( iCorner )->get_id() );
+                if ( tEntry != tBoxesAtVertex.end() )
                 {
-                    tNewVertexIds.push_back( iVertex->get_id() );
-                    for ( const moris_index& iNeighbor : tCellsAtVertex[ iVertex->get_id() ] )
+                    tBoxIndices.append( tEntry->second );
+                }
+            }
+            if ( tBoxIndices.size() > 0 )
+            {
+                unique( tBoxIndices );
+                for ( uint iBox : tBoxIndices )
+                {
+                    Vector< real > tBox( 2 * tNumDims );
+                    for ( uint iBound = 0; iBound < 2 * tNumDims; iBound++ )
                     {
-                        tConnect( iNeighbor );
+                        tBox( iBound ) = tBoxes( iBound, iBox );
                     }
+                    tBoxesOfCell.push_back( tBox );
                 }
-            }
-            if ( par_size() == 1 )
-            {
-                break;
-            }
-
-            // tell the other processors which vertices were reached, and continue from those that they reached
-            unique( tNewVertexIds );
-            Matrix< DDUMat > tNumPerProcessor( par_size(), 1, 0 );
-            tNumPerProcessor( par_rank() ) = tNewVertexIds.size();
-            tNumPerProcessor               = sum_all_matrix( tNumPerProcessor );
-            uint tOffset                   = 0;
-            uint tNumTotal                 = 0;
-            for ( moris_index iProcessor = 0; iProcessor < par_size(); iProcessor++ )
-            {
-                tOffset += iProcessor < par_rank() ? tNumPerProcessor( iProcessor ) : 0;
-                tNumTotal += tNumPerProcessor( iProcessor );
-            }
-            tIsDone = tNumTotal == 0;
-            if ( not tIsDone )
-            {
-                Matrix< DDUMat > tAllVertexIds( tNumTotal, 1, 0 );
-                for ( uint iVertex = 0; iVertex < tNewVertexIds.size(); iVertex++ )
-                {
-                    tAllVertexIds( tOffset + iVertex ) = tNewVertexIds( iVertex );
-                }
-                tAllVertexIds = sum_all_matrix( tAllVertexIds );
-                for ( uint iVertex = 0; iVertex < tNumTotal; iVertex++ )
-                {
-                    auto tEntry = tCellsAtVertex.find( tAllVertexIds( iVertex ) );
-                    if ( tEntry != tCellsAtVertex.end() )
-                    {
-                        for ( const moris_index& iCell : tEntry->second )
-                        {
-                            tConnect( iCell );
-                        }
-                    }
-                }
+                aMeshGenerationData.mSharpEdgeBoxesOfCell[ iCell ] = tBoxesOfCell;
+                tKeptCells.push_back( iCell );
             }
         }
+        aCells = tKeptCells;
+    }
 
-        // remove the other cells
-        Vector< moris_index > tConnectedCells;
-        for ( const moris_index& iCell : aCells )
+    // ----------------------------------------------------------------------------------
+
+    bool
+    Integration_Mesh_Generator::is_edge_in_cell_with_sharp_edge(
+            const Integration_Mesh_Generation_Data& aMeshGenerationData,
+            moris_index                             aBackgroundCellIndex,
+            const Matrix< DDRMat >&                 aFirstCoordinates,
+            const Matrix< DDRMat >&                 aSecondCoordinates )
+    {
+        auto tEntry = aMeshGenerationData.mSharpEdgeBoxesOfCell.find( aBackgroundCellIndex );
+        if ( tEntry == aMeshGenerationData.mSharpEdgeBoxesOfCell.end() )
         {
-            if ( tIsConnected[ iCell ] )
+            return false;
+        }
+        for ( const Vector< real >& iBox : tEntry->second )
+        {
+            bool tIsInside = true;
+            for ( uint iDim = 0; iDim < iBox.size() / 2; iDim++ )
             {
-                tConnectedCells.push_back( iCell );
+                tIsInside = tIsInside
+                        and std::min( aFirstCoordinates( iDim ), aSecondCoordinates( iDim ) ) >= iBox( 2 * iDim )
+                        and std::max( aFirstCoordinates( iDim ), aSecondCoordinates( iDim ) ) <= iBox( 2 * iDim + 1 );
+            }
+            if ( tIsInside )
+            {
+                return true;
             }
         }
-        aCells = tConnectedCells;
+        return false;
     }
 
     // ----------------------------------------------------------------------------------

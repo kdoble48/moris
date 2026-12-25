@@ -143,6 +143,20 @@ namespace moris::gen
 
     //--------------------------------------------------------------------------------------------------------------
 
+    void Combined_Fields::append_contributing_fields(
+            const Derived_Node&                  aDerivedNode,
+            const Node_Manager&                  aNodeManager,
+            real                                 aWeight,
+            Vector< std::pair< Field*, real > >& aContributions )
+    {
+        for ( const Contribution& iContribution : this->blend( aDerivedNode, aNodeManager ).mContributions )
+        {
+            mFields( iContribution.mFieldIndex )->append_contributing_fields( aDerivedNode, aNodeManager, aWeight * iContribution.mWeight, aContributions );
+        }
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
     bool Combined_Fields::has_exact_derived_node_values() const
     {
         for ( const auto& iField : mFields )

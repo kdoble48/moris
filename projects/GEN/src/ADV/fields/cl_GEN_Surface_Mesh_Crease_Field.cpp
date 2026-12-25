@@ -12,6 +12,7 @@
 #include "cl_GEN_Derived_Node.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <utility>
 
 namespace moris::gen
@@ -56,11 +57,14 @@ namespace moris::gen
 
     real Surface_Mesh_Crease_Field::get_field_value_at_point( const Matrix< DDRMat >& aCoordinates )
     {
-        // Find the closest edge
-        real tClosestDistance = MORIS_REAL_MAX;
-        real tValue           = 0.0;
-        for ( const Sharp_Edge& iEdge : mEdges )
+        // Distance to each edge, and difference of the distances to the planes of both of its facets
+        Vector< real > tDistances( mEdges.size() );
+        Vector< real > tDifferences( mEdges.size(), 0.0 );
+        real           tClosestDistance = MORIS_REAL_MAX;
+        for ( uint iEdgeIndex = 0; iEdgeIndex < mEdges.size(); iEdgeIndex++ )
         {
+            const Sharp_Edge& iEdge = mEdges( iEdgeIndex );
+
             // Vectors from the first end of the edge to the point and to the second end
             real tToPoint[ 3 ] = { 0.0, 0.0, 0.0 };
             real tAlong[ 3 ];
@@ -78,22 +82,33 @@ namespace moris::gen
             }
             real tPosition = tSquaredLength > 0.0 ? std::clamp( tProjection / tSquaredLength, 0.0, 1.0 ) : 0.0;
 
-            // Distance to the edge, and difference of the distances to the planes of both facets
-            real tDistance   = 0.0;
-            real tDifference = 0.0;
+            real tSquaredDistance = 0.0;
             for ( uint iDimension = 0; iDimension < 3; iDimension++ )
             {
                 real tToEdge = tToPoint[ iDimension ] - tPosition * tAlong[ iDimension ];
-                tDistance += tToEdge * tToEdge;
-                tDifference += ( iEdge.mFirstNormal[ iDimension ] - iEdge.mSecondNormal[ iDimension ] ) * tToPoint[ iDimension ];
+                tSquaredDistance += tToEdge * tToEdge;
+                tDifferences( iEdgeIndex ) += ( iEdge.mFirstNormal[ iDimension ] - iEdge.mSecondNormal[ iDimension ] ) * tToPoint[ iDimension ];
             }
-            if ( tDistance < tClosestDistance )
+            tDistances( iEdgeIndex ) = std::sqrt( tSquaredDistance );
+            tClosestDistance         = std::min( tClosestDistance, tDistances( iEdgeIndex ) );
+        }
+
+        // On an edge, only the edge itself counts. Away from it, blend with other edges that are almost as close, in proportion to the
+        // distance. The value would jump otherwise where the closest edge changes, and the mesh cannot be cut reliably along a jump.
+        const real tRelativeBlendDistance = 0.5;
+        real       tWeightSum             = 0.0;
+        real       tValue                 = 0.0;
+        for ( uint iEdgeIndex = 0; iEdgeIndex < mEdges.size(); iEdgeIndex++ )
+        {
+            real tGap = tDistances( iEdgeIndex ) - tClosestDistance;
+            if ( tGap <= tRelativeBlendDistance * tClosestDistance )
             {
-                tClosestDistance = tDistance;
-                tValue           = tDifference;
+                real tWeight = tClosestDistance > 0.0 ? 1.0 - tGap / ( tRelativeBlendDistance * tClosestDistance ) : 1.0;
+                tWeightSum += tWeight;
+                tValue += tWeight * tDifferences( iEdgeIndex );
             }
         }
-        return tValue;
+        return tValue / tWeightSum;
     }
 
     //--------------------------------------------------------------------------------------------------------------

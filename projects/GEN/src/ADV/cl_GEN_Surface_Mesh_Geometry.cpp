@@ -400,6 +400,19 @@ namespace moris::gen
             tParentVector( iAxis ) = tSecondParentCoordinates( iAxis ) - tFirstParentCoordinates( iAxis );
         }
 
+        // With crisp edges, the mesh has nodes on creases, and the edges between them hit the sharp edges exactly, where two facets
+        // meet. The number of intersections says nothing there, so the regions of the parents decide.
+        Geometric_Region tFirstRegion = Geometric_Region::INTERFACE;
+        if ( mParameters.mCrispEdges )
+        {
+            tFirstRegion                   = this->get_geometric_region( aFirstParentNode.get_index(), tFirstParentCoordinates );
+            Geometric_Region tSecondRegion = this->get_geometric_region( aSecondParentNode.get_index(), tSecondParentCoordinates );
+            if ( tFirstRegion == tSecondRegion or tFirstRegion == Geometric_Region::INTERFACE or tSecondRegion == Geometric_Region::INTERFACE )
+            {
+                return MORIS_REAL_MAX;
+            }
+        }
+
         // Ray parameters of the intersections: 0 at the first parent, 1 at the second parent
         Vector< real > tLocalCoordinate = sdf::compute_ray_facet_intersections( *this, tFirstParentCoordinates, tParentVector );
 
@@ -409,17 +422,8 @@ namespace moris::gen
             tLocalCoordinate( iIntersection ) = 2.0 * tLocalCoordinate( iIntersection ) - 1.0;
         }
 
-        // With crisp edges, the mesh has nodes on creases, and the edges between them hit the sharp edges exactly, where two facets
-        // meet. The number of hits says nothing there, so the regions of the parents decide.
         if ( mParameters.mCrispEdges )
         {
-            Geometric_Region tFirstRegion  = this->get_geometric_region( aFirstParentNode.get_index(), tFirstParentCoordinates );
-            Geometric_Region tSecondRegion = this->get_geometric_region( aSecondParentNode.get_index(), tSecondParentCoordinates );
-            if ( tFirstRegion == tSecondRegion or tFirstRegion == Geometric_Region::INTERFACE or tSecondRegion == Geometric_Region::INTERFACE )
-            {
-                return MORIS_REAL_MAX;
-            }
-
             // Use the first intersection strictly between the parents
             for ( real iLocalCoordinate : tLocalCoordinate )
             {

@@ -196,6 +196,9 @@ namespace moris::xtk
 
         mDecompositionData->mHasSecondaryIdentifier = true;
 
+        bool                                           tIsCrease          = mGeometryEngine->get_active_geometry_index() >= mGeometryEngine->get_number_of_geometries();
+        Vector< std::shared_ptr< Matrix< DDRMat > > >* tVertexCoordinates = mCutIntegrationMesh->get_all_vertex_coordinates_loc_inds();
+
         // iterate through the edges in aEdgeConnectivity ask the geometry engine if we are intersected
         for ( uint iEdge = 0; iEdge < tNumEdges; iEdge++ )
         {
@@ -214,6 +217,17 @@ namespace moris::xtk
             // Get query info
             const Matrix< IndexMat >& tEdgeToVertex        = tGeometricQuery.get_query_entity_to_vertex_connectivity();
             Matrix< IndexMat >        tParentEntityIndices = tGeometricQuery.get_query_parent_entity_connectivity();
+
+            // creases are only cut where a sharp edge is
+            if ( tIsCrease
+                    and not Integration_Mesh_Generator::is_edge_in_cell_with_sharp_edge(
+                            *mMeshGenerationData,
+                            ( *aBackgroundCellForEdge )( iEdge )->get_index(),
+                            *( *tVertexCoordinates )( tEdgeToVertex( 0 ) ),
+                            *( *tVertexCoordinates )( tEdgeToVertex( 1 ) ) ) )
+            {
+                continue;
+            }
 
             // annoying copy until this is converted to using a vector
             Matrix< DDUMat > tParentEntityIndicesUINT( tParentEntityIndices.numel() );

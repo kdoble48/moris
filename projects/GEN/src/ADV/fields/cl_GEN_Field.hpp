@@ -181,6 +181,21 @@ namespace moris::gen
                 const Node_Manager& aNodeManager ) = 0;
 
         /**
+         * Splits the value at a derived node into contributions of fields which are either evaluated exactly at the node, or
+         * interpolated from its locators. How the value follows a moving node is different for both.
+         *
+         * @param aDerivedNode Derived node
+         * @param aNodeManager Node manager
+         * @param aWeight Weight of this field
+         * @param aContributions Fields with their weights to append to
+         */
+        virtual void append_contributing_fields(
+                const Derived_Node&                  aDerivedNode,
+                const Node_Manager&                  aNodeManager,
+                real                                 aWeight,
+                Vector< std::pair< Field*, real > >& aContributions );
+
+        /**
          * Whether derived-node values of this field are evaluated exactly at the node coordinates (an analytic field)
          * rather than interpolated from background-node values. Only such a field can change sign inside a background
          * cell while every corner value keeps one sign (MB-031). Default: false (interpolated).

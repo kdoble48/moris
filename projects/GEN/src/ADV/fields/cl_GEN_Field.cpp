@@ -161,6 +161,17 @@ namespace moris::gen
 
     //--------------------------------------------------------------------------------------------------------------
 
+    void Field::append_contributing_fields(
+            const Derived_Node&                  aDerivedNode,
+            const Node_Manager&                  aNodeManager,
+            real                                 aWeight,
+            Vector< std::pair< Field*, real > >& aContributions )
+    {
+        aContributions.push_back( { this, aWeight } );
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
     bool Field::has_exact_derived_node_values() const
     {
         return false;
