@@ -34,7 +34,7 @@ namespace moris::sdf
 
         Matrix< DDRMat > mNodeCoords;
 
-        const Matrix< DDRMat > mOriginalNodeCoords;
+        Matrix< DDRMat > mOriginalNodeCoords;
         //-------------------------------------------------------------------------------
 
       public:
@@ -83,6 +83,22 @@ namespace moris::sdf
 
         void
         reset_node_coords();
+
+        //-------------------------------------------------------------------------------
+
+        /**
+         * Moves this vertex for good: sets both its current coordinates and the coordinates that
+         * reset_node_coords() goes back to. Used when the surface mesh itself changes shape (GEN design variables),
+         * as opposed to the temporary transformations done for raycasts.
+         *
+         * @param aNodeCoords New coordinates of the vertex
+         */
+        void
+        set_node_coords( const Matrix< DDRMat >& aNodeCoords )
+        {
+            mNodeCoords         = aNodeCoords;
+            mOriginalNodeCoords = aNodeCoords;
+        }
 
         //-------------------------------------------------------------------------------
 

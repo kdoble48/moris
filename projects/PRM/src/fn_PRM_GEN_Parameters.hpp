@@ -287,6 +287,30 @@ namespace moris::prm
         tSurfaceMeshParameterList.insert( "scale", "1.0,1.0,1.0" );                            // scaling factor for all points in the geometry
         tSurfaceMeshParameterList.insert( "file_path", "" );                                   // path to .obj file
         tSurfaceMeshParameterList.set( "geometry_type", "surface_mesh" );                      // set the geometry type to surface mesh
+
+        // Shape variables of the surface mesh. Each of these can be a constant or a design variable. They move every
+        // vertex x0 of the (offset and scaled) imported mesh to c + R * diag( uniform_scale * stretch ) * ( x0 - c ) + translation,
+        // with R = Rz * Ry * Rx and c the deformation center. In 2D, only the x and y entries and rotation_z are used.
+        tSurfaceMeshParameterList.insert< Design_Variable >( "translation_x", 0.0 );
+        tSurfaceMeshParameterList.insert< Design_Variable >( "translation_y", 0.0 );
+        tSurfaceMeshParameterList.insert< Design_Variable >( "translation_z", 0.0 );
+        tSurfaceMeshParameterList.insert< Design_Variable >( "rotation_x", 0.0 );       // radians
+        tSurfaceMeshParameterList.insert< Design_Variable >( "rotation_y", 0.0 );       // radians
+        tSurfaceMeshParameterList.insert< Design_Variable >( "rotation_z", 0.0 );       // radians
+        tSurfaceMeshParameterList.insert< Design_Variable >( "uniform_scale", 1.0 );    // do not make this and the stretches variables at the same time
+        tSurfaceMeshParameterList.insert< Design_Variable >( "stretch_x", 1.0 );
+        tSurfaceMeshParameterList.insert< Design_Variable >( "stretch_y", 1.0 );
+        tSurfaceMeshParameterList.insert< Design_Variable >( "stretch_z", 1.0 );
+        tSurfaceMeshParameterList.insert( "deformation_center", Vector< real >() );    // center of rotation, scale and stretch (empty = origin)
+
+        // Free-form control lattice around the surface mesh, applied before the variables above (empty lattice_cells = none)
+        tSurfaceMeshParameterList.insert( "lattice_cells", Vector< uint >() );                       // number of lattice cells per dimension
+        tSurfaceMeshParameterList.insert( "lattice_min", Vector< real >() );                         // lower corner of the lattice box
+        tSurfaceMeshParameterList.insert( "lattice_max", Vector< real >() );                         // upper corner of the lattice box
+        tSurfaceMeshParameterList.insert( "lattice_basis", "linear", { "linear", "bernstein" } );    // piecewise linear (local) or Bernstein (smooth, global)
+        tSurfaceMeshParameterList.insert( "lattice_displacements", Vector< real >() );               // (initial) control point displacements, x-fastest, all components of a control point together (empty = zero)
+        tSurfaceMeshParameterList.insert( "lattice_displacement_lower_bound", 0.0 );                 // if the lower bound is less than the upper bound, every control point
+        tSurfaceMeshParameterList.insert( "lattice_displacement_upper_bound", 0.0 );                 // displacement is a design variable with these bounds; otherwise they are constant
         tSurfaceMeshParameterList.erase( "field_type" );
 
         return tSurfaceMeshParameterList;
