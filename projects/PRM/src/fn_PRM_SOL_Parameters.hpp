@@ -578,6 +578,11 @@ namespace moris::prm
 
         tLinAlgorithmParameterList.insert( "AddZeroToDiag", false );
 
+        // Value added to every diagonal entry of the factored matrix only (0 = off). A tiny value lets KLU factor a matrix
+        // that is singular because the basis has redundant functions, e.g. coarse and fine B-splines in a thin, locally
+        // refined phase. The matrix used for the residual does not change, so Newton iterations remove the error.
+        tLinAlgorithmParameterList.insert( "AddToDiag", 0.0 );
+
         // --- Amesos_Superludist (SuperLU_DIST) tuning ----------------------------
         // Only consumed when Solver_Type == "Amesos_Superludist" (see
         // Linear_Solver_Amesos::set_solver_internal_parameters). Exposes the

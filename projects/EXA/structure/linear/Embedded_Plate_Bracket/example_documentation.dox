@@ -58,8 +58,12 @@ smooth grid functions cannot follow the sudden change from block to plate. The o
 # Limits
 - Do not make the cells at the joint much smaller than the plate thickness. The plate meets the block in a line without
   thickness, so the joint then becomes too soft. This was seen in a small prototype outside Moris, not in this example.
-- Refining only the joint with HMR can give a singular matrix. Coarse and fine B-splines then describe the same motion inside the
-  thin layer, and KLU stops. This is why the example uses cells that are short along the plate instead.
+- Refining only the joint with HMR gives a singular matrix. Coarse and fine B-splines then describe the same motion inside the
+  thin layer. The Amesos parameter <em>AddToDiag</em> lets KLU factor it anyway. With <em>BRACKET_REFINE=1</em> (cells of 10, and 5
+  at the joint) the example sets it, and the average is 0.448 for the surface and 0.410 for the solid.
+
+<div style="text-align: center; margin: 10px 0px 10px 0px"><img src="embedded_plate_bracket_finer_joint.png" width="80%" />
+<p>Mesh at the joint and average downward movement, default grid and BRACKET_REFINE=1</p></div>
 
 Set <em>BRACKET_SOLID=1</em> to solve with the ordinary solid plate, and <em>BRACKET_CELL</em> to change the cell size along x.
 */
