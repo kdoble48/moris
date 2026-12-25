@@ -738,7 +738,7 @@ namespace moris
 
                     // get the half diameters
                     std::string tSemiDiameters = "";
-                    mXmlReader->get_from_buffer( "Point", tSemiDiameters, std::string( "" ) );
+                    mXmlReader->get_from_buffer( "SemiDiameters", tSemiDiameters, std::string( "" ) );
                     MORIS_ERROR( tSemiDiameters != "",
                             "Library_IO_Meshgen::load_parameters_from_xml() - "
                             "The 'ellipsoid' must have a parameter 'SemiDiameters' specified of format e.g.: '1.2,3.4,5.6'" );
@@ -766,13 +766,88 @@ namespace moris
                 }
 
                 // -------------------------------- //
+                // BOX, CYLINDER, CAPSULE, CONE, TORUS
+
+                else if ( tPreDefGeom == "box" or tPreDefGeom == "cylinder" or tPreDefGeom == "capsule" or tPreDefGeom == "cone" or tPreDefGeom == "torus" )
+                {
+                    // check dimensionality
+                    MORIS_ERROR( mNumSpatialDims == 3,
+                            "Library_IO_Meshgen::load_parameters_from_xml() - "
+                            "A '%s' can only be defined in 3D, but mesh is 2D.",
+                            tPreDefGeom.c_str() );
+
+                    // reads a tag with a fixed number of values, which is required if no default is given
+                    auto tReadValues = [ & ]( const std::string& aTag, uint aNumValues, const std::string& aDefault = "" ) {
+                        std::string tString = "";
+                        mXmlReader->get_from_buffer( aTag, tString, aDefault );
+                        MORIS_ERROR( tString != "",
+                                "Library_IO_Meshgen::load_parameters_from_xml() - "
+                                "The '%s' must have a parameter '%s' specified.",
+                                tPreDefGeom.c_str(),
+                                aTag.c_str() );
+                        Vector< real > tValues = string_to_vector< real >( tString );
+                        MORIS_ERROR( tValues.size() == aNumValues,
+                                "Library_IO_Meshgen::load_parameters_from_xml() - "
+                                "Number of entries in '%s' for a '%s' needs to be %u.",
+                                aTag.c_str(),
+                                tPreDefGeom.c_str(),
+                                aNumValues );
+                        return tValues;
+                    };
+
+                    // determine the field type
+                    gen::Field_Type tFieldType = gen::Field_Type::BOX;
+                    if ( tPreDefGeom == "cylinder" ) { tFieldType = gen::Field_Type::CYLINDER; }
+                    else if ( tPreDefGeom == "capsule" ) { tFieldType = gen::Field_Type::CAPSULE; }
+                    else if ( tPreDefGeom == "cone" ) { tFieldType = gen::Field_Type::CONE; }
+                    else if ( tPreDefGeom == "torus" ) { tFieldType = gen::Field_Type::TORUS; }
+
+                    // Create geometry parameter list
+                    tGenParamList( 1 ).add_parameter_list( prm::create_level_set_geometry_parameter_list( tFieldType ) );
+
+                    // set the position and orientation
+                    Vector< real > tPointVector = tReadValues( "Point", 3 );
+                    Vector< real > tAxisVector  = tReadValues( "Axis", 3, "0.0,0.0,1.0" );
+                    tGenParamList( 1 )( iGeom ).set( "center_x", tPointVector( 0 ) );
+                    tGenParamList( 1 )( iGeom ).set( "center_y", tPointVector( 1 ) );
+                    tGenParamList( 1 )( iGeom ).set( "center_z", tPointVector( 2 ) );
+                    tGenParamList( 1 )( iGeom ).set( "axis_x", tAxisVector( 0 ) );
+                    tGenParamList( 1 )( iGeom ).set( "axis_y", tAxisVector( 1 ) );
+                    tGenParamList( 1 )( iGeom ).set( "axis_z", tAxisVector( 2 ) );
+
+                    // set the dimensions
+                    if ( tFieldType == gen::Field_Type::BOX )
+                    {
+                        Vector< real > tSizeVector = tReadValues( "Size", 3 );
+                        tGenParamList( 1 )( iGeom ).set( "size_x", tSizeVector( 0 ) );
+                        tGenParamList( 1 )( iGeom ).set( "size_y", tSizeVector( 1 ) );
+                        tGenParamList( 1 )( iGeom ).set( "size_z", tSizeVector( 2 ) );
+                        tGenParamList( 1 )( iGeom ).set( "rotation", tReadValues( "Rotation", 1, "0.0" )( 0 ) );
+                    }
+                    else if ( tFieldType == gen::Field_Type::TORUS )
+                    {
+                        tGenParamList( 1 )( iGeom ).set( "major_radius", tReadValues( "MajorRadius", 1 )( 0 ) );
+                        tGenParamList( 1 )( iGeom ).set( "minor_radius", tReadValues( "MinorRadius", 1 )( 0 ) );
+                    }
+                    else
+                    {
+                        tGenParamList( 1 )( iGeom ).set( "radius", tReadValues( "Radius", 1 )( 0 ) );
+                        tGenParamList( 1 )( iGeom ).set( "height", tReadValues( "Height", 1 )( 0 ) );
+                        if ( tFieldType == gen::Field_Type::CONE )
+                        {
+                            tGenParamList( 1 )( iGeom ).set( "top_radius", tReadValues( "TopRadius", 1, "0.0" )( 0 ) );
+                        }
+                    }
+                }
+
+                // -------------------------------- //
                 // UNKNOWN GEOMETRY
 
                 else
                 {
                     MORIS_ERROR( false,
                             "Library_IO_Meshgen::load_parameters_from_xml() - "
-                            "Unknown pre-defined geometry. Supported Options are 'plane', 'circle', 'sphere', 'ellipse', and 'ellipsoid'." );
+                            "Unknown pre-defined geometry. Supported Options are 'line', 'circle', 'ellipse', 'plane', 'sphere', 'ellipsoid', 'box', 'cylinder', 'capsule', 'cone', and 'torus'." );
                 }
 
                 // set parameters that are independent of the particular geometry used

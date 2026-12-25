@@ -6,6 +6,7 @@
 #
 
 add_subdirectory(Property_Sensitivity_Sweep)
+add_subdirectory(CAD_Cylinder_Hole_Radius)
 add_subdirectory(Shape_Sensitivity_Sweep)
 add_subdirectory(Shape_Sensitivity_Sweep_NewIO)
 add_subdirectory(Shape_Sensitivity_Bspline)

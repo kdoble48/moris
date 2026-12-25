@@ -18,7 +18,7 @@ mkdir -p "$TOOLS_DIR"
 # Doxygen, pinned: Breathe output (and so the -W build) depends on its version.
 if [ ! -x "$TOOLS_DIR/doxygen/bin/doxygen" ]; then
     curl -sSLf -o "$TOOLS_DIR/doxygen.tgz" \
-        "https://www.doxygen.nl/files/doxygen-${DOXYGEN_VERSION}.linux.bin.tar.gz"
+        "https://github.com/doxygen/doxygen/releases/download/Release_${DOXYGEN_VERSION//./_}/doxygen-${DOXYGEN_VERSION}.linux.bin.tar.gz"
     echo "${DOXYGEN_SHA256}  $TOOLS_DIR/doxygen.tgz" | sha256sum --check
     mkdir -p "$TOOLS_DIR/doxygen"
     tar xzf "$TOOLS_DIR/doxygen.tgz" -C "$TOOLS_DIR/doxygen" --strip-components=1
