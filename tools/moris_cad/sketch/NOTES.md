@@ -45,9 +45,8 @@ python -m moris_cad.sketch rebuild design.json --set width=0.11
 
 ## Limits
 
-- **Not run against Moris.** No Moris binary was used. The OBJ files were read back with a Python copy
-  of the parsing rules in `cl_SDF_Object.cpp`, and a sketch of `rhombus.obj` reproduces that file's
-  points and segments. Solids were not meshed by Moris.
+- **Holes need pull request 108.** On `main` (1cc76be) Moris ends normally but loses material; see below.
+- **2D outlines load but cannot be meshed yet**, because of Moris; see below. Extrude them instead.
 - Arcs become chords, within a thousandth of the sketch size by default (`tolerance`).
 - Moris reads coordinates in single precision today, so details that would merge are refused.
 - The solver is numerical: "conflict" means no solution was found from several starts. Conflicts of
@@ -59,14 +58,36 @@ python -m moris_cad.sketch rebuild design.json --set width=0.11
   in Blender. A changed `faces.json` does not update `regions` in the design by itself.
 - `rebuild` trusts the file paths in the design, so a server must confine them to its workspace.
 
+## Runs with Moris
+
+Scratch builds without Docker, asserts off, using `--meshgen`. Volume is that of phase 0 in
+`foreground_mesh.exo`, compared with the volume of the OBJ. `tests/test_moris.py` repeats the 2 mm rows.
+
+| Example bracket | Moris | Cells | Volume error |
+|---|---|---|---:|
+| without holes | `main` | 2 mm | -2.0% |
+| with holes | `main` | 2 mm | **-37%** |
+| with holes | `main` plus PR 108 | 2 mm | -2.0% |
+| with holes | `main` plus PR 108 | 1 mm | -0.5% |
+
+- The 37% comes from `check_if_node_is_inside_triangles` in `fn_SDF_Raycast.cpp`: if a ray enters the part
+  more than once, only the last stretch counts as inside. PR 108 fixes it.
+- 2D with `object_file` stops in `cl_SDF_Vertex.cpp`, which always reads three coordinates.
+- 2D with a `surface_mesh` geometry reads the outline, then stops in `compute_intersection_local_coordinate`
+  of `cl_GEN_Surface_Mesh_Geometry.cpp`. Its check on the third intersection looks inverted: it refuses one
+  beyond the edge, which is normal for a part with holes. With that check turned around, the run fails later
+  in XTK with "undefined template id". Moris' own `rhombus.obj` fails there too, while a circle with the same
+  settings works, so the sketch file is not the cause.
+
 ## Continue?
 
-Yes. The solver and its messages hold up on the cases tried. Next, in order: mesh a solid and a 2D
-outline with a real Moris binary; let regions refer to a sketch entity instead of triangle numbers; add
+Yes. The solver and its messages hold up on the cases tried. Next, in order: get 2D surface meshes
+through Moris; let regions refer to a sketch entity instead of triangle numbers; add
 symmetry and a fillet helper; then a Blender panel for drawing.
 
 ## Tests
 
 `pip install -r tools/moris_cad/sketch/tests/requirements.txt`, then
 `PYTHONPATH=tools python -m pytest tools/moris_cad/sketch`. The Blender and SolveSpace tests are
-skipped if those packages are missing.
+skipped if those packages are missing, and the Moris tests
+unless `MORIS_BINARY` names a Moris program.

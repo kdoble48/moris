@@ -3,3 +3,4 @@ pytest
 python-solvespace==3.0.8
 # GPL, used only by sketch_bpy.py.
 bpy==5.3.1
+netCDF4  # Only for test_moris.py.
