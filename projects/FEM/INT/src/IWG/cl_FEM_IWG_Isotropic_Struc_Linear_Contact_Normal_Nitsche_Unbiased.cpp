@@ -205,6 +205,11 @@ namespace moris::fem
         void
         IWG_Isotropic_Struc_Linear_Contact_Normal_Nitsche_Unbiased::compute_jacobian( real aWStar )
         {
+            // the terms below lack the reaction on the follower and are kept as a starting point only
+            MORIS_ERROR( false,
+                    "IWG_Isotropic_Struc_Linear_Contact_Normal_Nitsche_Unbiased::compute_jacobian - "
+                    "Jacobian does not contain the reaction on the follower; set analytical_jacobian to false." );
+
 #ifdef MORIS_HAVE_DEBUG
             // check leader and follower field interpolators
             this->check_field_interpolators( mtk::Leader_Follower::LEADER );
