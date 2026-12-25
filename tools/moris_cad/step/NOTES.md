@@ -44,10 +44,30 @@ Besides the generated test files, seven public files were imported by hand: thos
 `occt-misc` packages, including the `as1` assembly with 18 solids. All came out watertight, with volumes
 within 0.4% of exact at the default grid size. They are not in the repository.
 
+## Run in Moris
+
+Three imported parts were meshed with `moris --meshgen` (a scratch build of `main` at 1cc76be, without asserts).
+The OBJ files needed no change. The solid volume of the Moris mesh, as a share of the exact CAD volume:
+
+| Part | Element | `main` | `main` with the one-line fix |
+|---|---:|---:|---:|
+| Tilted rod, 40 mm across | 6 mm | 96.3% | not run |
+| Tilted rod, 40 mm across | 3 mm | 98.9% | 98.9% |
+| Test bracket, 2 holes | 4 mm | 89.2% | 96.7% |
+| Test bracket, 2 holes | 2.5 mm | 91.2% | 99.2% |
+| `as1` L-bracket, 4 holes | 4 mm | 86.3% | 96.2% |
+| `as1` L-bracket, 4 holes | 2.5 mm | 89.3% | 99.1% |
+
+**On `main`, parts with holes or inner corners lose material, and a finer grid does not cure it.** Moris wrongly
+treats 4 to 7% of the volume, well inside the part, as empty. The cause is `check_if_node_is_inside_triangles`,
+which keeps only the last pair of ray hits. Pull request 108 fixes it. The last column has only that missing
+`break` added, patched into the running program; pull request 108 itself was not run. What is still missing then
+lies within half an element of the surface and shrinks as the grid gets finer.
+
+Only the mesh was checked. No analysis was run, and face selections were not followed into the Moris mesh.
+
 ## Limits
 
-- **Not run in Moris.** The OBJ files follow the loader's rules as read from `cl_SDF_Object.cpp`, and the tests
-  read them back in single precision, but no Moris binary has loaded one.
 - Moris tests every triangle for each ray, so curved parts cost time. The importer warns above 100,000.
 - The design file has no orientation for boxes and no second radius for cones, so rotated boxes and truncated
   cones stay meshes.
@@ -67,5 +87,5 @@ within 0.4% of exact at the default grid size. They are not in the repository.
 
 ## Continue?
 
-Yes. Next steps, in order: load an imported part in a real Moris run, then carry a face selection through
-`regions` (feature 6), then match faces between two versions of a part.
+Yes, once pull request 108 is in. Next, carry a face selection through `regions` (feature 6) into a Moris run,
+then match faces between two versions of a part.
