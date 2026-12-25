@@ -46,7 +46,8 @@ cancelled after a restart. `run.json` follows the contract and adds a `reason`, 
   cancels a fake `moris`. Cancelling also stops child processes. One test needs a real Moris: set `MORIS_BIN`.
 - **Real Moris** (`main`, 1cc76be, a scratch build without STK, PETSc and GCMMA, asserts off), local backend:
   - `examples/bracket/body.xml` meshes in about a second. Status, log, outputs and summary are correct.
-  - An input with an error reports Moris's own message and `SIGABRT`.
+  - An input with an error reports Moris's own message. Moris aborts today, and exits with code 3 after pull request 114.
+    The tests pass with Moris built from `main`, `develop` (2564292) and pull request 114.
   - A 90 x 90 x 90 grid was watched for a few seconds and cancelled.
   - A compiled optimization example (`Shape_Sensitivity_Circle_Sweep_Thermoelastic`, solver changed to KLU) runs and
     its criteria are read.

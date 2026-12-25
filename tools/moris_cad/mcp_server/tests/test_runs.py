@@ -226,7 +226,9 @@ def test_real_moris(workspace, make_manager):
     assert summary["exodus"][0]["path"].endswith("foreground_mesh.exo")
 
     run = manager.start("bracket/bad.xml")["run_id"]
-    assert manager.status(run, wait_s=30)["reason"] == "ended by SIGABRT"
+    # Moris used to abort on an error. Since pull request 114 it exits with code 3.
+    status = manager.status(run, wait_s=30)
+    assert (status["state"], status["reason"]) in (("failed", "ended by SIGABRT"), ("failed", "exit code 3"))
     assert "inconsistent with 'Size'" in " ".join(manager.summarize(run)["error"])
 
     run = manager.start("bracket/big.xml")["run_id"]
