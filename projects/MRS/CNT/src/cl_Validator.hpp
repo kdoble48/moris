@@ -42,6 +42,13 @@ namespace moris
         virtual const Vector< std::string >& get_selection_names();
 
         /**
+         * Gets the range of values accepted by this validator.
+         *
+         * @return Minimum and maximum value, or an empty vector if values are not limited to a range
+         */
+        virtual Vector< Variant > get_range();
+
+        /**
          * Makes a parameter into a valid 
          *
          * @param aVariant Input variant parameter
@@ -137,6 +144,13 @@ namespace moris
          * @param aMaximumValue Minimum permitted parameter value
          */
         Range_Validator( T aMinimumValue, T aMaximumValue );
+
+        /**
+         * Gets the range of values accepted by this validator.
+         *
+         * @return Minimum and maximum value
+         */
+        Vector< Variant > get_range() override;
 
         VALIDATOR_OVERRIDES
     };

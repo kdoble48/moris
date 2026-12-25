@@ -8,6 +8,8 @@
  *
  */
 
+#include <filesystem>
+#include <fstream>
 #include <iostream>
 #include <vector>
 #include <string>
@@ -44,140 +46,121 @@
 #include "cl_WRK_Workflow_Factory.hpp"
 #include "cl_WRK_Performer_Manager.hpp"
 #include "cl_WRK_Workflow.hpp"
+#include "cl_WRK_Command_Line.hpp"
+#include "cl_WRK_Run_Reporter.hpp"
+#include "fn_WRK_Parameter_Schema.hpp"
 #include "cl_OPT_Manager.hpp"
 
 #include "cl_Library_Factory.hpp"
+#include "fn_Library_Interlink_Checks.hpp"
 
 #include "fn_stringify_matrix.hpp"
 
 using namespace moris;
 
+//--------------------------------------------------------------------------------------------------------------
+
+/**
+ * Gets the absolute path of an input file. The library completes relative paths with the environment variable PWD,
+ * which is not the working directory if MORIS has been started by another program.
+ */
+static std::string get_input_file_path( const std::string &aFileName )
+{
+    const std::string tPath = std::filesystem::absolute( aFileName ).lexically_normal().string();
+    MORIS_ERROR( std::ifstream( tPath ).good(), "Input file cannot be read: %s", tPath.c_str() );
+    return tPath;
+}
+
+//--------------------------------------------------------------------------------------------------------------
+
+/**
+ * Gets all directories that the input asks to write meshes to.
+ */
+static Vector< std::string > get_output_directories( const Library_IO &aLibrary )
+{
+    // working directory
+    Vector< std::string > tDirectories = { "." };
+
+    // gets the first parameter list of a module, if the module is used
+    auto tGetParameters = [ &aLibrary ]( Module_Type aModule ) {
+        Module_Parameter_Lists tModule = aLibrary.get_parameters_for_module( aModule );
+        return tModule.size() > 0 && tModule( 0 ).size() > 0 ? tModule( 0 )( 0 ) : Parameter_List( "" );
+    };
+
+    Parameter_List tVIS = tGetParameters( Module_Type::VIS );
+    if ( tVIS.exists( "File_Name" ) )
+    {
+        tDirectories.push_back( tVIS.get< std::pair< std::string, std::string > >( "File_Name" ).first );
+    }
+
+    Parameter_List tXTK = tGetParameters( Module_Type::XTK );
+    if ( tXTK.exists( "output_path" ) )
+    {
+        tDirectories.push_back( tXTK.get< std::string >( "output_path" ) );
+    }
+
+    Parameter_List tGEN = tGetParameters( Module_Type::GEN );
+    if ( tGEN.exists( "output_mesh_file" ) )
+    {
+        tDirectories.push_back( std::filesystem::path( tGEN.get< std::string >( "output_mesh_file" ) ).parent_path().string() );
+    }
+
+    return tDirectories;
+}
+
+//--------------------------------------------------------------------------------------------------------------
+
 int fn_WRK_Workflow_Main_Interface( int argc, char *argv[] )
 {
     // --------------------------------------------- //
-    // check arguments provided
+    // check arguments provided. As main() does this before MPI and the logger are initialized, use neither for errors.
 
-    // first, check if there are any arguments provided ...
-    if ( argc < 2 )
+    const wrk::Command_Line tOptions = wrk::parse_command_line( argc, argv );
+
+    if ( tOptions.mHelp )
     {
-        // ... print an error if not
-        std::cout << "\n Error: input file required\n"
-                  << "\n";
-        return -1;
+        std::cout << wrk::get_command_line_help();
+        return static_cast< int >( wrk::Exit_Code::SUCCESS );
+    }
+    if ( !tOptions.mError.empty() )
+    {
+        std::cerr << "MORIS failed: " << tOptions.mError << " See --help for all options.\n";
+        return static_cast< int >( wrk::Exit_Code::USAGE_ERROR );
     }
 
-    // initialize file names and flags that could be provided
-    std::string tSoFileName       = "";
-    std::string tXmlFileName      = "";
-    bool        tIsOnlyMeshing    = false;
-    bool        tSoFileSpecified  = false;
-    bool        tXmlFileSpecified = false;
-
-    // performance-report overrides provided on the command line
-    sint        tCliPerfLevel    = 0;
-    bool        tCliPerfLevelSet = false;
-    std::string tCliPerfFile     = "";
-    bool        tCliPerfFileSet  = false;
-
-    // go through user arguments and look for flags
-    for ( int k = 1; k < argc; ++k )
+    for ( const std::string &iArgument : tOptions.mIgnoredArguments )
     {
-        // get the current argument
-        std::string tArgString    = std::string( argv[ k ] );
-        size_t      tArgStrLength = tArgString.length();
-
-        if ( tArgString == "--help" || tArgString == "-h" )
-        {
-            tIsOnlyMeshing = true;
-            MORIS_LOG( "Valid input arguments are:" );
-            MORIS_LOG( "option       : --meshgen or -mg :  generate foreground and background meshes (for EXHUME project)" );
-            MORIS_LOG( "option       : --pause   or -p  :  report process IDs and pause run upon user input (for debugging)" );
-            MORIS_LOG( "option       : --perf-level N   :  performance-report granularity (0=run total .. 3=full tree, <0 off)" );
-            MORIS_LOG( "option       : --perf-report F  :  path of the JSON performance report" );
-            MORIS_LOG( "last argument: <filename>.so    :  objective file with MORIS input" );
-            MORIS_LOG( "last argument: <filename>.xml   :  xml file with MORIS input" );
-            MORIS_LOG( " " );
-
-            gMorisComm.finalize();
-            exit( 1 );
-        }
-
-        // check if user requests to just generate foreground and background meshes (for EXHUME project)
-        if ( tArgString == "--meshgen" || tArgString == "-mg" )
-        {
-            tIsOnlyMeshing = true;
-            MORIS_LOG( "Only mesh generation and output requested." );
-            continue;
-        }
-
-        // performance-report granularity override: --perf-level N
-        if ( tArgString == "--perf-level" )
-        {
-            if ( k + 1 < argc )
-            {
-                tCliPerfLevel    = std::atoi( argv[ ++k ] );
-                tCliPerfLevelSet = true;
-            }
-            continue;
-        }
-
-        // performance-report file override: --perf-report <path>
-        if ( tArgString == "--perf-report" )
-        {
-            if ( k + 1 < argc )
-            {
-                tCliPerfFile    = std::string( argv[ ++k ] );
-                tCliPerfFileSet = true;
-            }
-            continue;
-        }
-
-        // if an argument long enough to be a filename is provided
-        if ( tArgStrLength > 4 )
-        {
-            // check if an .so file is provided
-            if ( tArgString.substr( tArgStrLength - 3 ) == ".so" )
-            {
-                MORIS_ERROR( !tSoFileSpecified, "Multiple .so files specified. Specify no more than one!" );
-                tSoFileSpecified = true;
-                tSoFileName      = tArgString;
-                MORIS_LOG( "Reading dynamically linked input file: %s", tArgString.c_str() );
-                continue;
-            }
-
-            // check if an .xml file is provided
-            if ( tArgString.substr( tArgStrLength - 4 ) == ".xml" || tArgString.substr( tArgStrLength - 4 ) == ".XML" )
-            {
-                MORIS_ERROR( !tXmlFileSpecified, "Multiple .xml files specified. Specify no more than one!" );
-                tXmlFileSpecified = true;
-                tXmlFileName      = tArgString;
-                MORIS_LOG( "Reading parameters from static input file: %s", tArgString.c_str() );
-                continue;
-            }
-        }
-
-        // check whether the input argument is a flag
-        if ( tArgString[ 0 ] == '-' )
-        {
-            MORIS_LOG( "Flag provided: %s", tArgString.c_str() );
-            continue;
-        }
-
-        // TODO: exclude values that are provided after another flag and related to it, Should the Logger configuration be moved here?
-        // if the argument is neither a known file type nor a flag, throw an error
-        // MORIS_ERROR( false, "Argument provided is neither a known file-type nor a flag: %s", tArgString.c_str() );
+        MORIS_LOG( "Argument is neither an input file nor an option and will be ignored: %s", iArgument.c_str() );
     }
 
-    // check that the arguments provided by user are complete and make sense
-    if ( tIsOnlyMeshing )
+    // write the parameter schema, nothing is run
+    if ( !tOptions.mSchemaFile.empty() )
     {
-        // FIXME: uncomment once complete
-        // MORIS_ERROR( tXmlFileSpecified, "An .xml input file must be specified for mesh generation." );
+        if ( par_rank() == 0 )
+        {
+            std::ofstream tSchemaStream( tOptions.mSchemaFile );
+            wrk::write_parameter_schema( tSchemaStream );
+            tSchemaStream.close();
+            MORIS_ERROR( tSchemaStream.good(), "Schema file %s cannot be written.", tOptions.mSchemaFile.c_str() );
+        }
+        barrier();
+        return static_cast< int >( wrk::Exit_Code::SUCCESS );
     }
-    else
+
+    // --------------------------------------------- //
+    // start reporting, where a check does not have a result like a run
+
+    wrk::Run_Reporter tReporter( tOptions.mStatusFile, tOptions.mCheck ? "" : "run.json", par_rank() == 0 );
+
+    Vector< std::string > tInputFiles;
+    for ( const std::string &iFile : { tOptions.mSoFile, tOptions.mXmlFile } )
     {
-        MORIS_ERROR( tSoFileSpecified || tXmlFileSpecified, "Neither an .so nor an .xml file has been provided. Provide at least one input file." );
+        if ( !iFile.empty() )
+        {
+            tInputFiles.push_back( iFile );
+        }
     }
+    tReporter.start( tOptions.mCheck ? "check" : tOptions.mMeshgen ? "meshgen" : "run", tInputFiles, par_size() );
 
     // --------------------------------------------- //
     // create library according to inputs
@@ -191,8 +174,9 @@ int fn_WRK_Workflow_Main_Interface( int argc, char *argv[] )
         Tracer tTracer( "WRK", "Main Interface", "Load Parameters" );
 
         // create the library based on the kind of workflow requested
-        if ( tIsOnlyMeshing )
+        if ( tOptions.mMeshgen )
         {
+            MORIS_LOG( "Only mesh generation and output requested." );
             tLibrary = tLibraryFactory.create_Library( Library_Type::MESHGEN );
         }
         else    // no meshing workflow
@@ -201,36 +185,65 @@ int fn_WRK_Workflow_Main_Interface( int argc, char *argv[] )
         }
 
         // load input parameters specified
-        if ( tSoFileSpecified )
+        if ( !tOptions.mSoFile.empty() )
         {
-            tLibrary->load_parameter_list( tSoFileName, File_Type::SO_FILE );
+            MORIS_LOG( "Reading dynamically linked input file: %s", tOptions.mSoFile.c_str() );
+            tLibrary->load_parameter_list( get_input_file_path( tOptions.mSoFile ), File_Type::SO_FILE );
         }
-        if ( tXmlFileSpecified )
+        if ( !tOptions.mXmlFile.empty() )
         {
-            tLibrary->load_parameter_list( tXmlFileName, File_Type::XML_FILE );
+            MORIS_LOG( "Reading parameters from static input file: %s", tOptions.mXmlFile.c_str() );
+            tLibrary->load_parameter_list( get_input_file_path( tOptions.mXmlFile ), File_Type::XML_FILE );
         }
 
         // finish initializing the library and lock it from modification
-        tLibrary->finalize( "./Parameter_Receipt.xml" );
+        tLibrary->finalize( tOptions.mCheck ? "" : "./Parameter_Receipt.xml" );
+    }
+
+    // report likely mistakes, where the library already logs its own findings
+    for ( const std::string &iFinding : collect_deck_interlink_findings( tLibrary->get_parameter_lists() ) )
+    {
+        tReporter.warning( iFinding );
+    }
+    if ( !tOptions.mXmlFile.empty() && !tOptions.mMeshgen )
+    {
+        for ( const std::string &iFinding : wrk::find_ignored_xml_entries( tOptions.mXmlFile, tLibrary->get_parameter_lists() ) )
+        {
+            MORIS_LOG( "Ignored in %s: %s", tOptions.mXmlFile.c_str(), iFinding.c_str() );
+            tReporter.warning( "Ignored in " + tOptions.mXmlFile + ": " + iFinding );
+        }
+    }
+
+    // load the OPT parameter list
+    Module_Parameter_Lists tOPTParameterList = tLibrary->get_parameters_for_module( Module_Type::OPT );
+
+    MORIS_ERROR( tOPTParameterList.size() > 0,
+            "fn_WRK_Workflow_Main_Interface: the OPT parameter list is empty. The input deck "
+            "must export an OPTParameterList symbol: a deck that omits (or misspells) the "
+            "symbol DISABLES the module, while a present-but-empty OPTParameterList function "
+            "keeps the module's defaults. Check the loader log for 'module is disabled' lines." );
+
+    // the input is valid, which is all that has been asked for
+    if ( tOptions.mCheck )
+    {
+        MORIS_LOG( "Input check completed without errors." );
+        tReporter.finish( wrk::Exit_Code::SUCCESS );
+        return static_cast< int >( wrk::Exit_Code::SUCCESS );
     }
 
     // --------------------------------------------- //
     // start workflow
+
+    tReporter.set_failure_code( wrk::Exit_Code::RUN_ERROR );
+    tReporter.add_output_directories( get_output_directories( *tLibrary ) );
+    tReporter.observe_logger( gLogger );
+
     {
 
 #ifdef MORIS_HAVE_ARBORX
         // initialize Kokkos for the use in the spatial tree library ArborX
         std::unique_ptr< Kokkos::ScopeGuard > guard = !Kokkos::is_initialized() && !Kokkos::is_finalized() ? std::make_unique< Kokkos::ScopeGuard >() : nullptr;
 #endif
-
-        // load the OPT parameter list
-        Module_Parameter_Lists tOPTParameterList = tLibrary->get_parameters_for_module( Module_Type::OPT );
-
-        MORIS_ERROR( tOPTParameterList.size() > 0,
-                "fn_WRK_Workflow_Main_Interface: the OPT parameter list is empty. The input deck "
-                "must export an OPTParameterList symbol: a deck that omits (or misspells) the "
-                "symbol DISABLES the module, while a present-but-empty OPTParameterList function "
-                "keeps the module's defaults. Check the loader log for 'module is disabled' lines." );
 
         // resolve the performance-report configuration: OPT parameter list, overridden
         // by the MORIS_PERF_LEVEL environment variable, overridden by the --perf-level CLI flag.
@@ -251,13 +264,13 @@ int fn_WRK_Workflow_Main_Interface( int argc, char *argv[] )
         {
             tPerfLevel = std::atoi( tEnvLevel );
         }
-        if ( tCliPerfLevelSet )
+        if ( tOptions.mPerfLevelSet )
         {
-            tPerfLevel = tCliPerfLevel;
+            tPerfLevel = tOptions.mPerfLevel;
         }
-        if ( tCliPerfFileSet )
+        if ( !tOptions.mPerfFile.empty() )
         {
-            tPerfFile = tCliPerfFile;
+            tPerfFile = tOptions.mPerfFile;
         }
 
         // a negative level disables the report entirely
@@ -283,7 +296,21 @@ int fn_WRK_Workflow_Main_Interface( int argc, char *argv[] )
         // create and initialize (this includes running HMR) an instance of this workflow
         Vector< std::shared_ptr< moris::opt::Criteria_Interface > > tWorkflows = { wrk::create_workflow( tWRKFlowStr, &tPerformerManager ) };
 
-        if ( tOPTParameterList( 0 )( 0 ).get< bool >( "is_optimization_problem" ) )
+        // report criteria after every evaluation, where mesh generation has none
+        const bool tIsOptimization = tOPTParameterList( 0 )( 0 ).get< bool >( "is_optimization_problem" );
+        if ( !tOptions.mMeshgen )
+        {
+            Module_Parameter_Lists tGENParameterList = tLibrary->get_parameters_for_module( Module_Type::GEN );
+            if ( tGENParameterList.size() > 0 && tGENParameterList( 0 ).size() > 0 )
+            {
+                tReporter.set_criteria_names( tGENParameterList( 0 )( 0 ).get< Vector< std::string > >( "IQI_types" ) );
+            }
+            tWorkflows( 0 )->set_criteria_observer( [ &tReporter, tIsOptimization ]( const Vector< real > &aCriteria ) {
+                tReporter.criteria( tIsOptimization ? gLogger.get_opt_iteration() : 0, aCriteria );
+            } );
+        }
+
+        if ( tIsOptimization )
         {
             // hand the already-loaded library to OPT so user-defined problems resolve
             // their callbacks from it instead of re-opening the deck .so
@@ -311,6 +338,7 @@ int fn_WRK_Workflow_Main_Interface( int argc, char *argv[] )
 #endif
     }
 
-    // return success
-    return 0;
+    // report success
+    tReporter.finish( wrk::Exit_Code::SUCCESS );
+    return static_cast< int >( wrk::Exit_Code::SUCCESS );
 }

@@ -122,9 +122,12 @@ namespace moris
         MORIS_ERROR( aName == tKeyWithoutSpaces,
                 "Param_List::insert - key contains whitespaces" );
 
+        // Register new key
+        std::string tKey = this->register_key( aName );
+
         // Insert new value
         Parameter tParameter( aEnumStrings );
-        mParameterMap.insert( { aName, tParameter } );
+        mParameterMap.insert( { tKey, tParameter } );
     }
 
     //--------------------------------------------------------------------------------------------------------------

@@ -25,6 +25,10 @@ set(HEADERS
     cl_WRK_perform_remeshing.hpp
     cl_WRK_DataBase_Performer.hpp
     cl_WRK_Reinitialize_Performer.hpp
+    cl_WRK_Json_Writer.hpp
+    cl_WRK_Command_Line.hpp
+    cl_WRK_Run_Reporter.hpp
+    fn_WRK_Parameter_Schema.hpp
     )
  
 set(GEN_INCLUDES
@@ -55,6 +59,10 @@ set(LIB_SOURCES
     cl_WRK_perform_remeshing.cpp
     cl_WRK_DataBase_Performer.cpp
     cl_WRK_Reinitialize_Performer.cpp
+    cl_WRK_Json_Writer.cpp
+    cl_WRK_Command_Line.cpp
+    cl_WRK_Run_Reporter.cpp
+    fn_WRK_Parameter_Schema.cpp
     )
 
 # List library dependencies

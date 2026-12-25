@@ -32,6 +32,13 @@ namespace moris
 
     //--------------------------------------------------------------------------------------------------------------
 
+    Vector< Variant > Validator::get_range()
+    {
+        return {};
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
     template< typename T >
     bool Type_Validator< T >::make_valid_parameter( Variant& aVariant )
     {
@@ -198,6 +205,14 @@ namespace moris
         return aVariant.index() == variant_index< T >()
            and std::get< T >( aVariant ) >= mMinimumValue
            and std::get< T >( aVariant ) <= mMaximumValue;
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    template< typename T >
+    Vector< Variant > Range_Validator< T >::get_range()
+    {
+        return { Variant( mMinimumValue ), Variant( mMaximumValue ) };
     }
 
     //--------------------------------------------------------------------------------------------------------------

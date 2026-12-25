@@ -1,0 +1,101 @@
+# Machine-readable output
+
+These options let other programs, such as the CAD tools, drive MORIS without reading its log.
+
+| Option | What it does |
+| --- | --- |
+| `--schema <file>` | Writes every input parameter with its type, default, and allowed values. Takes no input file and runs nothing. |
+| `--check` | Loads and validates the input without running it. |
+| `--status <file>` | Appends the progress as JSON lines. Works with a run, `--meshgen`, and `--check`. |
+| `--help` | Prints all options and exits with 0. |
+
+Every run, including `--meshgen`, writes `run.json` to the working directory. In parallel, only rank 0 writes files.
+
+## Exit codes
+
+| Code | Meaning |
+| --- | --- |
+| 0 | Success |
+| 1 | Internal error |
+| 2 | Invalid command line, such as an unknown option |
+| 3 | The input could not be loaded or is invalid |
+| 4 | Error during the run |
+
+A crash by a signal, such as a segmentation fault, does not pass through this code. The exit code is then the one the
+shell or `mpirun` gives, and there is no `run.json`.
+
+## run.json
+
+```json
+{
+  "status": "ok",
+  "exit_code": 0,
+  "outputs": [
+    {"kind": "exodus", "path": "output.exo.e-s.0000", "iteration": 0}
+  ],
+  "criteria": [0.25],
+  "criteria_names": ["IQIVolume"]
+}
+```
+
+- `status` is `ok` or `failed`. A failed run also has an `error` text.
+- `run.json` of an earlier run is removed at the start. If the file is missing, the run is not finished or has crashed.
+- `outputs` are the Exodus, HDF5, and VTK files that the run created or changed in the working directory, or in the
+  directories that the VIS, XTK, and GEN parameters name. Paths are relative to `run.json` if they are inside its
+  directory, and absolute otherwise. Files with another name or location are not found.
+- `iteration` comes from the file name (`.e-s.0012`), or is the last optimization iteration if the name has none.
+- `criteria` are the values of the last evaluation. `criteria_names` is only there if GEN has one name in `IQI_types`
+  for each value.
+  Mesh generation has no criteria.
+
+## Status lines
+
+Each line is one JSON object with an `event` and the `elapsed` seconds since the start. A status file is appended to, so
+one file can hold several runs, and each of them begins with a `start` line.
+
+| `event` | Other entries |
+| --- | --- |
+| `start` | `schema`, `time` (UTC), `mode` (`run`, `meshgen`, `check`), `inputs`, `processors`, `pid` |
+| `warning` | `message`: a likely mistake in the input that does not prevent the run |
+| `stage` | `stage`, `type`, `action`: the part of MORIS that has started working, such as `HMR`. Steps inside the time solver are left out |
+| `iteration` | `iteration`: a new optimization iteration |
+| `criteria` | `iteration`, `evaluation`, `values`, and `names` as in `run.json` |
+| `finish` | `status`, `exit_code`, `outputs`, and `error` as in `run.json` |
+
+## Parameter schema
+
+```text
+{"schema": "moris-parameters/1",
+ "modules": [{"name", "function",
+   "submodules": [{"name", "index", "xml_path",
+     "variants": [{"name", "xml_supported", "xml_selector",
+       "parameters": [{"name", "type", "default", ...}]}]}]}]}
+```
+
+It is generated from the parameter lists and their validators, so it always matches the executable.
+`projects/WRK/test/data/moris_schema_gen_hmr.json` is a sample with the GEN and HMR modules. A unit test fails if it is
+out of date.
+
+A variant is one kind of parameter list for a submodule, such as a circle or a plane among the geometries.
+`xml_supported` is false if the XML reader cannot create that list, so it needs an `.so` input. `xml_selector` is the
+parameter and value that select the variant in an XML file.
+
+- `type` is `bool`, `uint`, `int`, `real`, `string`, `string_pair`, `uint_list`, `int_list`, `real_list`,
+  `string_list`, `design_variable`, or `enum`.
+- An `enum` is stored as the index into `allowed`. XML files need the index.
+- A `design_variable` is a constant, or a list of lower bound, initial value, and upper bound. The XML
+  reader only takes a constant.
+- `allowed` lists the valid values. `minimum` and `maximum` limit a value; for a design variable, `exclusive_minimum`
+  and `exclusive_maximum` do.
+- `allowed_from` and `same_size_as` name another parameter that this one depends on.
+- `locked` parameters cannot be changed.
+- A `real` default that is not finite is `null`, as JSON has no notation for it.
+
+## What `--check` finds
+
+It fails with exit code 3 if a file cannot be read, a value has the wrong type or is outside of its allowed values, or
+the OPT module is missing. It warns about names that do not match between modules, and, for XML input, about modules,
+submodules, and parameters that MORIS does not know and therefore ignores. With `--meshgen`, the second kind of warning
+is not given.
+
+It does not run anything, so it cannot find errors that only show up when the mesh or the solver is built.

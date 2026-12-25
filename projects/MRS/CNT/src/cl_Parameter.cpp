@@ -108,6 +108,13 @@ namespace moris
 
     //--------------------------------------------------------------------------------------------------------------
 
+    Vector< Variant > Parameter::get_range() const
+    {
+        return mValidator->get_range();
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
     const External_Validator& Parameter::get_external_validator() const
     {
         return mExternalValidator;

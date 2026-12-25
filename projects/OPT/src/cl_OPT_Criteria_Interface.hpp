@@ -10,6 +10,8 @@
 
 #pragma once
 
+#include <functional>
+
 #include "cl_Matrix.hpp"
 #include "cl_Parameter_List.hpp"
 
@@ -20,6 +22,9 @@ namespace moris::opt
       private:
         bool             mEvaluated = false;
         Matrix< DDRMat > mSensitivities;
+
+        // Called with the criteria values after every evaluation, if set
+        std::function< void( const Vector< real >& ) > mCriteriaObserver;
 
       protected:
         bool mInitializeOptimizationRestart = false;
@@ -67,6 +72,17 @@ namespace moris::opt
          * @return vector of criteria
          */
         Vector< real > get_criteria( Vector< real >& aNewADVs );
+
+        /**
+         * Sets a function to be called with the criteria values after every evaluation, e.g. for reporting progress.
+         *
+         * @param aObserver Function taking the vector of criteria
+         */
+        void
+        set_criteria_observer( std::function< void( const Vector< real >& ) > aObserver )
+        {
+            mCriteriaObserver = std::move( aObserver );
+        }
 
         /**
          * Gets the derivatives of the criteria with respect to the advs, and computes if not already done

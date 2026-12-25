@@ -143,6 +143,12 @@ namespace moris
         // track run-level peak memory
         gPerfReporter.update_peak_rss( tMemoryNowMb );
 
+        // report progress
+        if ( mSignInObserver )
+        {
+            mSignInObserver( mGlobalClock.mIndentationLevel, aEntityBase, aEntityType, aEntityAction );
+        }
+
         // log to file
         if ( mWriteToAscii )
         {
