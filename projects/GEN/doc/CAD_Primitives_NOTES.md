@@ -57,8 +57,13 @@ In the mesh generator, `Axis`, `Rotation` and `TopRadius` are optional:
 - Moris meshed every shape with a tilted axis on a 24 x 24 x 24 grid. The volumes are 1.9% to 2.9% below
   the exact ones, because flat cuts clip curved faces and sharp edges. On a 48 x 48 x 48 grid the box
   and the cylinder are within 0.5%.
-- No optimization has been run with these shapes yet.
+- An optimization changed the radius of a cylindrical hole in a plate in tension. A volume limit fixes
+  the right answer at 0.3. MMA ended at 0.3010 on a coarse mesh, from a start above or below, and at
+  0.3002 on a mesh with half the element size. A run with two processes gave the same radius.
+- In that case, the derivatives of strain energy and volume match finite differences to 8 digits at five
+  radii. The case is the example `CAD_Cylinder_Hole_Radius`, which runs as a test.
+- Not yet optimized: the other shapes, and centers, axes and lengths.
 
 ## Recommendation
 
-Continue. The next useful step is a small optimization that changes the radius of a cylindrical hole.
+Continue. The next useful step is an optimization that also moves and tilts a hole.
