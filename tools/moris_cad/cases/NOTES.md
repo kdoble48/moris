@@ -50,6 +50,9 @@ against that checkout. The part went from 76% to 50% of the box, which is the li
 path is not smooth: the energy peaked at 101 around iteration 12, when bars broke, and it was still falling slowly at the
 end, so this is not a converged optimum. This run is not in the automated tests.
 
+A 3D cantilever of 24 x 12 x 6 elements also ran for 40 iterations, about 30 minutes on one core with a build beside it. It went from 98% to 50% of
+the box, and its strain energy from 8.6 to 13.4, with changes under 1% over the last ten iterations.
+
 ## Limits
 
 - **Optimizer.** On `main` the optimization template needs GCMMA, a private library, so a public build of `main` can
@@ -64,6 +67,9 @@ end, so this is not a converged optimum. This run is not in the automated tests.
 - One material per case, no gravity or volume heat source, no rotated boxes (use a mesh). Boxes, cylinders and spheres
   were run. Cones, capsules, tori and ellipsoids are only tested in Python.
 - 2D results are per unit thickness. `design_variable` parameters are used at their value, not optimized.
+  Whoever adds that should create one Moris `Design_Variable` per dimension and pass the same object to every `$param`
+  link: typing the bounds at each link makes separate variables (found by the design variable feature, PR 101). Moris'
+  ADV files hold no names, so also write the names beside the input, in order of first use.
 - A cone's `center` is taken as the middle of its height with the base towards `-axis`. The contract does not say.
 
 ## Conventions
