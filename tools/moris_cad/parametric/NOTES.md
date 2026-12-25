@@ -68,10 +68,18 @@ With the scratch test build of `main` (1cc76be), `moris --meshgen` meshed the ex
 | holes of radius 4 mm | 97003 mm3 | 96124 (-0.9%) | 96829 (-0.2%) |
 | holes of radius 6 mm | 93258 mm3 | 92446 (-0.9%) | 93088 (-0.2%) |
 
-The same plates written with `--as-mesh` came out 16% and 26% too small. #108 fixes a bug that
-loses points inside parts with holes, which is the likely cause; it was not retested with that fix.
-Until then, do not use `--as-mesh` for parts with holes or hollows. The inputs were written by hand, because
-writing them is feature 10's job.
+The same plates written as one mesh with `--as-mesh`, in mm3:
+
+| Plate | Build | 31 x 31 x 6 grid | 62 x 62 x 12 grid |
+|---|---|---|---|
+| holes of radius 4 mm | `main` | 81023 (-16.5%) | 81473 (-16.0%) |
+| holes of radius 4 mm | #108 | 95228 (-1.8%) | 96666 (-0.3%) |
+| holes of radius 6 mm | `main` | 69225 (-25.8%) | 71305 (-23.5%) |
+| holes of radius 6 mm | #108 | 91124 (-2.3%) | 92854 (-0.4%) |
+
+On `main`, a refined grid does not help, because Moris loses points inside parts with holes. #108
+(tested at deef5e3) fixes that. Until it is merged, do not use `--as-mesh` for parts with holes or
+hollows. The inputs were written by hand, because writing them is feature 10's job.
 
 ## Limits
 
