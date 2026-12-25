@@ -228,6 +228,17 @@ namespace moris::prm
         tParameterList.insert( "move_guard_shrink", 0.5 );     // move-box factor per rejected trial
         tParameterList.insert( "move_guard_max_backtracks", 4 );
 
+        // Settled-design stop (off by default => the run ends at max_its or norm_drop, as before). The run also ends when,
+        // over the last settled_window accepted steps, the objective stayed within settled_objective_change of its latest
+        // value (max - min, relative) and no step changed the ADVs by more than settled_design_change of their range on
+        // average, and every constraint of the latest design is <= settled_feasibility. A step accepted at the inner-loop
+        // cap (max_inner_its) or a failed iteration starts the count again. Every iteration logs the measured values
+        // ("MMA settled check"), so the tolerances can be tuned from the log of a run.
+        tParameterList.insert( "settled_window", 0 );                  // accepted steps the design stays settled; 0 off
+        tParameterList.insert( "settled_objective_change", 2.0e-3 );    // relative objective spread over the window
+        tParameterList.insert( "settled_design_change", 2.0e-3 );       // mean ADV change per step (fraction of range)
+        tParameterList.insert( "settled_feasibility", 1.0e-3 );         // largest constraint value of a settled design
+
         // Warm restart (off by default => every restart re-initializes the optimizer state, as before). With
         // restart_keep_state, a restart keeps: the per-ADV move limits, the asymptote widths (x - low, upp - x),
         // re-centred on the restart design, the conservatism weights raa0/raa, the constraint penalties, the

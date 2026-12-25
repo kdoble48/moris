@@ -111,6 +111,14 @@ namespace moris::opt
         real mGuardShrink = 0.5;      ///< move-box factor per rejected trial
         sint mGuardMaxBt  = 4;        ///< backtracks before the last trial is accepted
 
+        // ---- settled-design stop (settled_*) ----
+        sint                  mSettledWindow      = 0;         ///< steps the design has to stay settled; 0 off
+        real                  mSettledObjective   = 2.0e-3;    ///< relative objective spread over the window
+        real                  mSettledDesign      = 2.0e-3;    ///< mean ADV change per step (fraction of range)
+        real                  mSettledFeasibility = 1.0e-3;    ///< largest constraint value of a settled design
+        std::vector< double > mSettledObjectives;              ///< unscaled objectives of the counted designs
+        std::vector< double > mSettledSteps;                   ///< mean ADV changes of the counted steps
+
         // ---- objective scaling (degenerate-evaluation safeguard) ----
         // GCMMA assumes an O(1-100) objective (Svanberg's own scaling recommendation). Degenerate
         // XFEM cuts can hand back gradients of 1e10+, which overflow the subproblem's interior-point
@@ -347,6 +355,14 @@ namespace moris::opt
         /** KKT residual convergence test; returns 1 if converged (kktcheck.cpp) */
         int kktcheck( real& aKKTrefres );
 
+        /**
+         * Settled-design stop: records the committed iterate (after grad()) and logs how it compares with the
+         * tolerances. An iterate accepted at the inner-loop cap (aCapped) restarts the count: its step was shrunk by
+         * failing conservatism tests, not by convergence.
+         * @return true if the design has settled
+         */
+        bool check_settled( int aIter, bool aCapped );
+
         /** small dense LU solve with partial pivoting: solves A(k x k) x = b in place of dgesv */
         static void solve_dense( std::vector< double >& aA, std::vector< double >& aX,
                 const std::vector< double >& aB, int aN );
@@ -381,6 +397,27 @@ namespace moris::opt
          * exceeds the current one by more than aRise * |aF0|.
          */
         static bool guard_rejects( real aF0, real aF0New, const std::vector< double >& aCon, real aRise, real aFeas );
+
+        /**
+         * Settled-design test over the last aWindow accepted steps.
+         *
+         * @param aObjectives Objectives of the accepted designs, oldest first
+         * @param aSteps Design changes of the steps between them (one entry less than aObjectives), oldest first
+         * @param aViolation Largest constraint value of the latest design
+         * @param aWindow Number of steps (at least 1)
+         * @param aObjectiveTolerance Allowed objective spread (max - min) in the window, relative to the latest objective
+         * @param aStepTolerance Allowed design change of every step in the window
+         * @param aFeasibility Largest allowed constraint value
+         * @return true if all three hold; false while there are fewer than aWindow steps
+         */
+        static bool has_settled(
+                const std::vector< double >& aObjectives,
+                const std::vector< double >& aSteps,
+                real                         aViolation,
+                uint                         aWindow,
+                real                         aObjectiveTolerance,
+                real                         aStepTolerance,
+                real                         aFeasibility );
 
         /** Constructor */
         explicit Algorithm_MMA( const moris::Parameter_List& aParameterList );

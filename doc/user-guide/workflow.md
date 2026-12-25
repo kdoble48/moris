@@ -68,6 +68,28 @@ instead of starting over.
 A run that oscillates usually needs a smaller `step_size`. A run that stays infeasible needs a
 larger `penalty`, or a design start closer to the constraint.
 
+## Stopping when the design has settled
+
+`MMA` can end a run before `max_its` once the design has stopped changing. Switch it on with
+`settled_window`; it is off (0) by default.
+
+| Parameter | Default | Effect |
+|---|---|---|
+| `settled_window` | 0 (off) | number of accepted steps the design has to stay settled |
+| `settled_objective_change` | 0.002 | allowed spread of the objective (max − min) over the window, relative to its latest value |
+| `settled_design_change` | 0.002 | allowed change of the design variables per step: the mean over all variables, as a fraction of their range |
+| `settled_feasibility` | 0.001 | largest constraint value of the latest design |
+
+All three limits have to hold. A step that MMA accepted at the `max_inner_its` cap starts the
+count again, because such a step is small for another reason than convergence. The count is not kept
+across a restart.
+
+Every iteration logs the measured values on a line that starts with `MMA settled check`. To tune
+the limits, set a window, run until the objective looks flat, and read them from the log.
+A level-set design rarely comes to a full stop: a few variables at the boundary keep moving by the
+whole `step_size`, and the objective wobbles by about 0.1%. Limits much tighter than that never
+trigger. A window of 10 to 20 steps guards against stopping on a plateau before a hole merges.
+
 ## Level-set initialization
 
 Holes in a pure level-set design can merge and split, but they cannot nucleate. The initial hole

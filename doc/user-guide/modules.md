@@ -118,7 +118,7 @@ Problem keys: `is_optimization_problem`, `workflow` ("HMR_XTK"), `problem` ("use
 | Algorithm | Notes |
 |---|---|
 | `GCMMA` | Svanberg's globally convergent MMA (external library). Keys: `max_its`, `step_size`, `penalty`, `norm_drop`, `asymp_adapt0/b/c` |
-| `MMA` | Native in-tree MMA with the same parameter shape as GCMMA |
+| `MMA` | Native in-tree MMA with the same parameter shape as GCMMA. Can also stop when the design has settled ([`settled_window`](workflow.md#stopping-when-the-design-has-settled)) |
 | `ROL` | Trilinos ROL: trust region / Lin–Moré for bound constraints, augmented Lagrangian with constraints; `xml_file` passes a full ROL parameter list |
 | `LBFGS` | Limited-memory BFGS with bounds |
 | `SQP` | SNOPT (requires `MORIS_HAVE_SNOPT`) |

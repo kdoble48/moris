@@ -306,6 +306,23 @@ namespace moris::opt
             REQUIRE( Algorithm_MMA::guard_rejects( -1.0, -0.8, tFeas, 0.1, 2e-3 ) );     // relative to |f0|
         }
 
+        SECTION( "MMA settled-design test" )
+        {
+            // 4 designs, 3 steps; tolerances: objective 1 %, step 0.01, constraint 1e-3
+            const std::vector< double > tObjectives = { 2.0, 1.004, 0.996, 1.0 };
+            const std::vector< double > tSteps      = { 0.05, 0.008, 0.009 };
+            REQUIRE( Algorithm_MMA::has_settled( tObjectives, tSteps, 0.0, 2, 0.01, 0.01, 1e-3 ) );
+            REQUIRE( !Algorithm_MMA::has_settled( tObjectives, tSteps, 0.0, 3, 0.01, 0.01, 1e-3 ) );     // the first step still counts
+            REQUIRE( !Algorithm_MMA::has_settled( tObjectives, tSteps, 0.0, 4, 0.01, 0.01, 1e-3 ) );     // fewer steps than the window
+            REQUIRE( !Algorithm_MMA::has_settled( tObjectives, tSteps, 0.0, 2, 0.005, 0.01, 1e-3 ) );    // objective spread 0.8 %
+            REQUIRE( !Algorithm_MMA::has_settled( tObjectives, tSteps, 0.0, 2, 0.01, 0.0085, 1e-3 ) );   // the design still moves
+            REQUIRE( !Algorithm_MMA::has_settled( tObjectives, tSteps, 0.01, 2, 0.01, 0.01, 1e-3 ) );    // infeasible
+            REQUIRE( !Algorithm_MMA::has_settled( tObjectives, tSteps, 0.0, 0, 0.01, 0.01, 1e-3 ) );     // off
+
+            // a slow steady descent: every step within the tolerance, the window is not
+            REQUIRE( !Algorithm_MMA::has_settled( { 1.024, 1.016, 1.008, 1.0 }, { 0.0, 0.0, 0.0 }, 0.0, 3, 0.01, 0.01, 1e-3 ) );
+        }
+
         SECTION( "MMA native adaptive move limit" )
         {
             auto tRun = []( bool aAdapt, real aShrink, real aGrow, sint aMaxIts, bool aGate = true, real aGuard = -1.0 ) -> std::pair< real, Vector< real > >
@@ -2289,6 +2306,53 @@ namespace moris::opt
         }
         warm_restart::remove_state_files();
     }
+
+    TEST_CASE( "Native MMA stops when the design has settled", "[optimization][settled]" )
+    {
+        using namespace warm_restart;
+
+        // the same problem with the stop off, and on with a window of 6 steps
+        std::vector< std::vector< std::vector< real > > > tEvaluated;
+        for ( const sint tWindow : { 0, 6 } )
+        {
+            std::shared_ptr< Interface_Forced_Restart > tInterface = std::make_shared< Interface_Forced_Restart >();
+            std::shared_ptr< Problem >                  tProblem   = make_problem( tInterface );
+
+            Parameter_List tParameters = algorithm_parameters( false, 80 );
+            tParameters.set( "settled_window", tWindow );
+            tParameters.set( "settled_objective_change", 1.0e-6 );
+            tParameters.set( "settled_design_change", 1.0e-3 );
+            Algorithm_MMA tAlgorithm( tParameters );
+            solve_with_restarts( tAlgorithm, tProblem );
+            tEvaluated.push_back( tInterface->mEvaluated );
+        }
+
+        if ( par_rank() == 0 )
+        {
+            // it stops early, after the same designs, close to where the full run ends
+            const std::vector< std::vector< real > >& tFull    = tEvaluated[ 0 ];
+            const std::vector< std::vector< real > >& tSettled = tEvaluated[ 1 ];
+            REQUIRE( tFull.size() == 81 );
+            REQUIRE( tSettled.size() < 60 );
+            REQUIRE( tSettled.size() > 7 );
+            for ( uint iEvaluation = 0; iEvaluation < tSettled.size(); iEvaluation++ )
+            {
+                CHECK( tSettled[ iEvaluation ] == tFull[ iEvaluation ] );
+            }
+            for ( uint iADV = 0; iADV < tFull.back().size(); iADV++ )
+            {
+                CHECK( std::abs( tSettled.back()[ iADV ] - tFull.back()[ iADV ] ) < 1.0e-2 );
+            }
+        }
+
+        barrier();
+        if ( par_rank() == 0 )
+        {
+            remove_state_files();
+        }
+    }
+
+    //------------------------------------------------------------------------------------------------------------------
 
     TEST_CASE( "Native MMA restarts a new run from a state file with a row map", "[optimization][restart_keep_state]" )
     {
