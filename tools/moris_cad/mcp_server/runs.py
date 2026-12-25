@@ -211,6 +211,7 @@ class RunManager:
             "--memory", config.docker_memory,
             "--cpus", str(config.docker_cpus),
             "--pids-limit", "512",
+            "--shm-size", "1g",  # Open MPI fails with Docker's 64 MB default
             "--mount", f"type=bind,source={work},target=/work",
             "--workdir", "/work",
             "--env", "PWD=/work",

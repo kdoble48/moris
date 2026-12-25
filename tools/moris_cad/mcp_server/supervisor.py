@@ -15,6 +15,7 @@ A run folder holds:
 """
 
 import json
+import math
 import os
 import re
 import signal
@@ -35,8 +36,11 @@ OUTPUT_KINDS = (
     ("mesh", re.compile(r"\.(obj|stl)$")),
     ("xml", re.compile(r"\.xml$")),
 )
-ITERATION = re.compile(r"Iteration: (?:.* - )?(\d+)\s*$", re.MULTILINE)
-CRITERIA = re.compile(r"IQI values: [\[(](.*)[\])]\s*$", re.MULTILINE)
+# Newton and time solvers log iterations in the same form, so name the optimizers
+# (see the Tracer calls in projects/OPT/src).
+ITERATION = re.compile(r"_(?:Sweep|GCMMA|MMA|LBFGS|SQP) - Iteration: (\d+)\s*$", re.MULTILINE)
+# "IQI values" comes from a single analysis, "Criteria" from an optimization.
+CRITERIA = re.compile(r" - (?:IQI values|Criteria): [\[(](.*)[\])]\s*$", re.MULTILINE)
 
 
 def write_json(path: Path, value: dict) -> None:
@@ -56,17 +60,22 @@ def read_tail(path: Path, limit: int) -> str:
 
 
 def last_iteration(log: str) -> int | None:
+    """The last iteration of the optimizer, or None if nothing is being optimized."""
     found = ITERATION.findall(log)
     return int(found[-1]) if found else None
 
 
-def last_criteria(log: str) -> list[float]:
-    """The numbers in the last "IQI values" line."""
+def last_criteria(log: str) -> list[float | None]:
+    """The last criteria Moris printed. None stands for NaN or infinity, which JSON lacks.
+
+    A run that only makes a mesh prints NaN, because it computes no criteria.
+    """
     found = CRITERIA.findall(log)
     try:
-        return [float(word) for word in re.split(r"[,;\s]+", found[-1].strip()) if word] if found else []
+        values = [float(word) for word in re.split(r"[,;\s]+", found[-1].strip()) if word] if found else []
     except ValueError:
         return []
+    return [value if math.isfinite(value) else None for value in values]
 
 
 def walk_files(folder: Path):
@@ -209,6 +218,8 @@ def supervise(folder: Path) -> None:
 
     if ending:
         finish(*ending, process.returncode)
+    elif process.returncode < 0 and os.name != "nt":
+        finish("failed", f"ended by {signal.Signals(-process.returncode).name}", process.returncode)
     elif process.returncode == 0:
         finish("succeeded", "finished", 0)
     else:

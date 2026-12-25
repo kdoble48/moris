@@ -64,6 +64,8 @@ def test_cancel_stops_child_processes(workspace, make_manager, write_input):
     with pytest.raises(RunError, match="already running"):
         manager.start("slow.xml")
 
+    assert manager.status(run)["iteration"] < 99  # that one is Newton's
+
     status = manager.cancel(run)
     assert status["state"] == "cancelled"
     assert json.loads((folder / "run.json").read_text())["status"] == "failed"
@@ -194,6 +196,42 @@ def test_docker_client_is_run_and_container_removed(tmp_path, workspace, make_ma
     wait_until(calls.exists)
     assert manager.cancel(run)["state"] == "cancelled"
     assert calls.read_text().split() == ["run", "rm", "rm"]
+
+
+@pytest.mark.parametrize(
+    ("log", "criteria"),
+    [
+        ("|_GlobalClock - IQI values: (nan) \n", [None]),
+        ("|_Sweep - Criteria: (1, 2) \n|_Sweep - Criteria: (16189.9, 17.9055) \n|_Sweep - Criteria(0): norm = 1 \n", [16189.9, 17.9055]),
+        ("|_GlobalClock - IQI values: [Vector has too many elements to print.] \n", []),
+        ("", []),
+    ],
+)
+def test_criteria(log, criteria):
+    """The first two logs were printed by a real Moris run."""
+    assert supervisor.last_criteria(log) == criteria
+
+
+@pytest.mark.skipif("MORIS_BIN" not in os.environ, reason="set MORIS_BIN to a real Moris executable")
+def test_real_moris(workspace, make_manager):
+    manager = make_manager(moris_binary=os.environ["MORIS_BIN"])
+    text = (workspace.root / "bracket" / "body.xml").read_text()
+    (workspace.root / "bracket" / "big.xml").write_text(text.replace("8,8,8", "90,90,90"))
+    (workspace.root / "bracket" / "bad.xml").write_text(text.replace("8,8,8", "8,8"))
+
+    run = manager.start("bracket/body.xml")["run_id"]
+    assert manager.status(run, wait_s=30)["state"] == "succeeded", manager.tail(run)["text"]
+    summary = manager.summarize(run)
+    json.dumps(summary, allow_nan=False)
+    assert summary["exodus"][0]["path"].endswith("foreground_mesh.exo")
+
+    run = manager.start("bracket/bad.xml")["run_id"]
+    assert manager.status(run, wait_s=30)["reason"] == "ended by SIGABRT"
+    assert "inconsistent with 'Size'" in " ".join(manager.summarize(run)["error"])
+
+    run = manager.start("bracket/big.xml")["run_id"]
+    wait_until(lambda: "HMR" in manager.tail(run)["text"], seconds=30)
+    assert manager.cancel(run)["state"] == "cancelled"
 
 
 def test_settings(tmp_path):

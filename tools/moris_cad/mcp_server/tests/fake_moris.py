@@ -43,6 +43,7 @@ if behavior == "sleep":
     Path("child.pid").write_text(str(child.pid))
     for step in range(1, 1500):
         say(f"|  |_GCMMA - Iteration: {step} ")
+        say("|  |  |_Newton - Iteration: 99 ")
         time.sleep(0.2)
 
 if behavior == "flood":

@@ -42,19 +42,28 @@ cancelled after a restart. `run.json` follows the contract and adds a `reason`, 
 
 ## Checked
 
-- 65 tests, including a real MCP client that lists the tools, validates the example, and starts, watches and
-  cancels a fake `moris`. Cancelling also stops child processes.
+- 70 tests, including a real MCP client that lists the tools, validates the example, and starts, watches and
+  cancels a fake `moris`. Cancelling also stops child processes. One test needs a real Moris: set `MORIS_BIN`.
+- **Real Moris** (`main`, 1cc76be, a scratch build without STK, PETSc and GCMMA, asserts off), local backend:
+  - `examples/bracket/body.xml` meshes in about a second. Status, log, outputs and summary are correct.
+  - An input with an error reports Moris's own message and `SIGABRT`.
+  - A 90 x 90 x 90 grid was watched for a few seconds and cancelled.
+  - A compiled optimization example (`Shape_Sensitivity_Circle_Sweep_Thermoelastic`, solver changed to KLU) runs and
+    its criteria are read.
+- With the open branches of the other features in one scratch copy, all of their tools loaded. An MCP client then
+  went from `design.json` through `write_meshgen_xml` (feature 10) and `start_run` to `results_summary` (feature 3):
+  the body and the hole gave a mesh of 160,896 elements in 7 seconds.
 - One client connected to this server and to `mcp-for-blender` 2.7.0 at the same time.
 - An optional tool that uses `bpy` 5.3.1 worked. Blender prints to standard output, which would corrupt the MCP
   stream, so the server sends that text to standard error.
 
 ## Not checked
 
-- **No real Moris run.** No binary was available. `fake_moris.py` copies log wording from `cl_Logger.cpp` and
-  `fn_log_assert.hpp`, but progress, criteria and error parsing need confirming on a real log.
-- **No real container.** Tests cover the `docker` command line and a fake client. The image name in
-  `examples/settings.json` is a placeholder until the Docker thread publishes one.
-- `examples/bracket/body.xml` has not been meshed. MPI runs, Windows and Blender Lab's own MCP server are untested.
+- **No real container.** Tests cover the `docker` command line and a fake client. The names in
+  `examples/settings.json` match the Docker thread's `compose.yaml` and Dockerfile, but nothing was started.
+- `iteration` is read only for the optimizers named in `projects/OPT/src`. A real `Sweep` run printed it once; GCMMA,
+  SQP and LBFGS logs were not seen. It is empty for a run that does not optimize.
+- MPI runs with more than one process, Windows, and Blender Lab's own MCP server.
 
 ## Findings
 
@@ -64,11 +73,14 @@ cancelled after a restart. `run.json` follows the contract and adds a `reason`, 
   (`cl_Library_IO.cpp`), and reads `USER` and `HOSTNAME` without checking that they are set (`cl_Logger.cpp`).
   The server sets all three.
 
+- Newton and time solvers log iterations in the same form as the optimizer, so a simple search reports the wrong one.
+- A mesh-only run prints `IQI values: (nan)`. JSON has no NaN, so it becomes `null` in `run.json` and in replies.
+
 ## Next
 
 Continue. In order of value:
 
-1. Run it against a real binary or image and correct the log parsing.
+1. Run it with the Docker image once that is published.
 2. Replace the contract checks in `design.py` with `moris_cad.core.find_problems` from pull request 96, and keep only
    the mesh checks. Both accept the example today, but two validators will drift apart.
 3. Use `--status` and `--check` from feature 20 instead of reading the log.
