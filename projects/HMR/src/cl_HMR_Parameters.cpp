@@ -57,6 +57,14 @@ namespace moris::hmr
         // get user defined processor dimensions. Only matters if decomp method == 3.
         mProcessorDimensions = tHMRParameterList.get_vector< uint >( "processor_dimensions" );
 
+        // get user defined estimate of the element load. Only matters if decomp method == 3.
+        const std::string tLoadFunctionName = tHMRParameterList.get< std::string >( "processor_load_function" );
+        if ( !tLoadFunctionName.empty() )
+        {
+            MORIS_ERROR( aLibrary != nullptr, "processor_load_function was provided without a library to load it from." );
+            this->set_processor_load_function( aLibrary->load_function< Processor_Load_Function >( tLoadFunctionName ) );
+        }
+
         // get domain dimensions
         mDomainDimensions = tHMRParameterList.get_vector< real >( "domain_dimensions" );
 
@@ -335,8 +343,8 @@ namespace moris::hmr
     //--------------------------------------------------------------------------------
 
     /**
-     * Sets processor decomposition method.  Options 1, 2, or 3 as of 10/29/2020
-     * 0=UserDefined. 1=Min Proc Interface (Original) 2=Min Mesh Interface
+     * Sets processor decomposition method.
+     * 0=UserDefined. 1=Min Proc Interface (Original) 2=Min Mesh Interface 3=Balanced Load
      */
     void
     Parameters::set_processor_decomp_method( uint aProcDecompMethod )
@@ -721,6 +729,17 @@ namespace moris::hmr
                     mLagrangePatterns.size(),
                     mLagrangeOrders.size() );
         }
+    }
+
+    //--------------------------------------------------------------------------------
+
+    void
+    Parameters::set_processor_load_function( Processor_Load_Function aLoadFunction )
+    {
+        // test if calling this function is allowed
+        this->error_if_locked( "set_processor_load_function" );
+
+        mProcessorLoadFunction = aLoadFunction;
     }
 
     //--------------------------------------------------------------------------------

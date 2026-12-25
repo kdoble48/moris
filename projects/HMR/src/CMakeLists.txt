@@ -22,6 +22,7 @@ set(HEADERS
     cl_HMR_Background_Mesh_3D.hpp
     cl_HMR_Background_Mesh_Base.hpp
     cl_HMR_Background_Mesh.hpp
+    fn_HMR_balanced_decomposition.hpp
     cl_HMR_Basis.hpp
     cl_HMR_BSpline_Element_Hex27.hpp
     cl_HMR_BSpline_Element_Hex64.hpp
@@ -100,6 +101,7 @@ set(LIB_SOURCES
     cl_HMR_Background_Mesh_Base.cpp
     cl_HMR_BSpline_Mesh_Base.cpp
     cl_HMR_Database.cpp
+    fn_HMR_balanced_decomposition.cpp
     cl_HMR.cpp
     cl_HMR_Edge.cpp
     cl_HMR_Element.cpp

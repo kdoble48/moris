@@ -38,8 +38,12 @@ namespace moris::prm
         // 2D or 3D is determined by length of this vector
         tParameterList.insert( "number_of_elements_per_dimension", Vector< uint >() );
 
-        // Processor Decomposition Method (0=user defined; 1=min proc interface; 2=min mesh interface)
+        // Processor Decomposition Method (0=user defined; 1=min proc interface; 2=min mesh interface; 3=balanced load)
         tParameterList.insert( "processor_decomposition_method", 1 );
+
+        // Name of the function that estimates the load of an element of the coarsest mesh from its center coordinates:
+        // real Func( const Matrix< DDRMat >& aCoordinates ). Decomp method must = 3.
+        tParameterList.insert( "processor_load_function", "" );
 
         // User defined processor grid.  Decomp method must = 0.  Product of array must match number of processors used
         tParameterList.insert( "processor_dimensions", Vector< uint >() );
