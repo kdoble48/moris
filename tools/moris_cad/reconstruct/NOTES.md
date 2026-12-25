@@ -42,10 +42,32 @@ cube on a sharp edge sticks out by 1.41 h, so removing it always broke the lower
 
 The bracket hole (radius 0.25) comes back as 0.2495 from cubes of 0.05, and 0.2485 from the cut mesh of 0.1.
 
+## On real Moris meshes
+
+`moris --meshgen` (main, 1cc76be, a build without asserts) meshed these parts, and the cleanup ran on its output. No
+extraction problem showed up, also where cut and uncut elements or two refinement levels meet.
+
+| Part, element size 0.1 to 0.26 | Volume from Moris | Cleaned | Exact | Triangles |
+|---|---|---|---|---|
+| Sphere, two element sizes | 4.152 | 4.151 | 4.189 | 15,824 to 1,768 |
+| Half sphere (two geometries) | 2.098 | 2.101 | none computed | 6,598 to 724 |
+| Turned box | 0.6533 | 0.6720 | 0.6720 | 9,472 to 12 |
+| L shape | 1.2541 | 1.2800 | 1.2800 | 18,928 to 20 |
+| L shape minus a cylinder, radius 0.25 | 1.1778 | 1.2038 | 1.2016 | 20,218 to 388 |
+
+- **Moris cuts sharp edges off**, which lost 2 to 3 % of the volume here. Fitting puts them back, so the last three
+  parts miss the 2 % volume limit although they are closer to the exact part. The report says `ok: false` and explains
+  it. Raise `--max-volume-change` if the part should have sharp edges.
+- The hole came back with radius 0.246. It was meshed as a second geometry.
+- The same part as one OBJ with a hole is meshed wrongly by main (volume 0.943 instead of 1.202), because of the
+  raycast bug that PR 108 fixes. The cleanup cannot repair that.
+- The cleaned box, L shape and sphere were loaded back into Moris as OBJ files. The box and the L shape gave the same
+  element counts as the originals and the same volume within 0.002 %.
+
 ## Limits
 
-- **No Moris result was used.** The cut meshes come from `tests/shapes_for_tests.py`, which imitates how XTK splits
-  cells. Repository files `sandwich.e` and `frf_background.exo` were also read. The OBJ was not loaded by Moris.
+- **No optimized shape was used.** The parts above are meshed from known geometry, because the available build has no
+  gradient optimizer. Shapes from an optimizer are rougher and can have thin members.
 - **Thin parts fail.** With walls 4 elements thick, the stepped bracket changed volume by 5 % and had
   near-zero-thickness spots. The `component` block of `frf_background.exo`, less than one element thick, lost 28 %.
   Both are reported as `ok: false`. Use `fit_shapes=False` or a finer result.
@@ -60,5 +82,5 @@ The bracket hole (radius 0.25) comes back as 0.2495 from cubes of 0.05, and 0.24
 
 ## Continue?
 
-Yes. Cut meshes are what Moris writes, and they work best. Next: run it on a real optimization result, then write
+Yes. Cut meshes are what Moris writes, and they work best. Next: run it on a real optimized shape, then write
 the fitted shapes as STEP with the code of feature 9.

@@ -27,6 +27,7 @@ def reconstruct_part(
     threshold: float = 0.5,
     fit_shapes: bool = True,
     min_thickness: float | None = None,
+    max_volume_change: float = 0.02,
 ) -> dict:
     """Turn the solid blocks of an optimization result into a clean, checked part.
 
@@ -43,6 +44,7 @@ def reconstruct_part(
         threshold=threshold,
         fit_shapes=fit_shapes,
         min_thickness=min_thickness,
+        max_volume_change=max_volume_change,
     )
     report = reconstruct(result_file, output_dir, design_file, options)
     # Face lists can be long, and they are in the report file.

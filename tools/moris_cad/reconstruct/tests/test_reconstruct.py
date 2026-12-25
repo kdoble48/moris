@@ -326,3 +326,30 @@ def test_command_line_and_tools(tmp_path, capsys):
     assert "no block matches 'steel'" in capsys.readouterr().err
     assert TOOLS["list_result_blocks"](file)["blocks"] == [{"name": "solid", "type": "HEX8", "elements": 216}]
     json.dumps(TOOLS["reconstruct_part"](file, str(tmp_path / "out"), units="mm"))
+
+
+def test_real_moris_mesh_of_a_box():
+    """Written by ``moris --meshgen`` (main, 1cc76be) for a box turned by 17 degrees."""
+    file = Path(__file__).parent / "data" / "moris_box.exo"
+    mesh = read_exodus(file)
+    blocks = mesh.select_blocks(["HMR_dummy_*_p0"])
+    assert [b.name for b in blocks] == ["HMR_dummy_c_p0", "HMR_dummy_n_p0"]
+    surface = extract(mesh, blocks)
+    volume = 0.0
+    for block in blocks:
+        p = mesh.points[block.corners]
+        if block.shape == "tet":
+            volume += np.abs(np.linalg.det(p[:, 1:] - p[:, :1])).sum() / 6
+        else:
+            volume += np.prod(np.ptp(p, axis=1), axis=1).sum()
+    assert surface.volume() == pytest.approx(volume, rel=1e-9)
+    assert edge_report(surface.faces) == {"open_edges": 0, "non_manifold_edges": 0}
+    assert "iside_b0_0_b1_1" in surface.side_sets
+
+
+def test_restored_sharp_edges_are_explained(tmp_path):
+    points, whole, tets = shapes.cut_mesh(shapes.bracket_distance, (26, 16, 22), 0.1, (-0.27,) * 3)
+    file = write_exodus(tmp_path / "cut.e", points, [("n", "HEX8", whole), ("c", "TET4", tets)])
+    report = reconstruct(file, tmp_path, options=Options(blocks=["*"], units="m", max_volume_change=0.001))
+    assert not report["checks"]["volume_change"]
+    assert any("cuts sharp edges off" in w for w in report["warnings"])

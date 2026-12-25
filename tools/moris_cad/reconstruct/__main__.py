@@ -25,6 +25,8 @@ def main(arguments: list[str] | None = None) -> int:
     parser.add_argument("--smooth", type=int, default=Options.smooth_iterations, help="smoothing iterations")
     parser.add_argument("--no-shapes", action="store_true", help="do not fit planes and cylinders")
     parser.add_argument("--min-thickness", type=float)
+    parser.add_argument("--max-volume-change", type=float, default=Options.max_volume_change, help="fraction")
+    parser.add_argument("--max-deviation", type=float, default=Options.max_deviation_elements, help="in elements")
     parser.add_argument("--build-direction", type=float, nargs=3, default=Options.build_direction)
     parser.add_argument("--quads", type=int, metavar="COUNT", help="also write a quad mesh (needs bpy)")
     options = parser.parse_args(arguments)
@@ -46,6 +48,8 @@ def main(arguments: list[str] | None = None) -> int:
                 smooth_iterations=options.smooth,
                 fit_shapes=not options.no_shapes,
                 min_thickness=options.min_thickness,
+                max_volume_change=options.max_volume_change,
+                max_deviation_elements=options.max_deviation,
                 build_direction=tuple(options.build_direction),
             ),
         )

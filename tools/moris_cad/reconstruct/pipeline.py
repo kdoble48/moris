@@ -247,6 +247,12 @@ def _report(raw, clean, label, held, patches, notes, options, units) -> dict:
     if options.min_thickness is not None:
         limits["thickness"] = thickness["min"] is not None and thickness["min"] >= options.min_thickness
     warnings = []
+    sharpened = (notes["snapped_volume"] - notes["smoothed_volume"]) / before
+    if not limits["volume_change"] and abs(sharpened) > 0.5 * abs(change):
+        warnings.append(
+            f"fitting flat and round faces changed the volume by {sharpened:+.1%}; Moris cuts sharp edges off, so this "
+            "is right if the part should have them: then raise the volume limit, otherwise turn shape fitting off"
+        )
     if crossings:
         warnings.append(f"{crossings} edges cross another face; repair them before Boolean operations")
     if len(solids) > 1:
