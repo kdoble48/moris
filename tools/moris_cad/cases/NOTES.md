@@ -73,11 +73,11 @@ In the plate, the square corners of the box are exact and the nodes on the bore 
 the automated tests.
 
 **3D is less forgiving.** On a cantilever of 24 x 12 x 6 cells the surface tilts away from its own local average by 11
-degrees without a filter and by 8 with the settings above. Shifted holes with a radius of 1.5 cells and a step of 0.02 were
-as stiff but left it rougher than no filter, at 16. The defaults give the first designs of that thread's run digit for
-digit, and that run is where the 8 degrees and these energies come from: 13.46 at its best design against 13.39 without a
-filter, both at 50% volume. After about 25 iterations it swings between 13.5 and 15, so take the best design that meets
-the volume, not the last. The surface is still made of flat facets one cell wide; a finer grid makes them smaller.
+degrees without a filter and by 8 with the settings above. Shifted holes with a radius of 1.5 cells and a step of 0.02
+were as stiff but left it rougher than no filter, at 16. A run from the template with the defaults reached a strain
+energy of 13.46 at its best design, the same as that thread's run, against 13.39 without a filter, all at 50% volume.
+After about 25 iterations it swings between 13.5 and 15.4, so take the best design that meets the volume, not the
+last. The surface is still made of flat facets one cell wide; a finer grid makes them smaller.
 
 ## Limits
 
