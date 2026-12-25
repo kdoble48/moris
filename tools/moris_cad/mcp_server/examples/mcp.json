@@ -1,0 +1,20 @@
+{
+  "mcpServers": {
+    "blender": {
+      "command": "uvx",
+      "args": ["mcp-for-blender@2.7.0"],
+      "env": {
+        "BLENDER_HOST": "localhost",
+        "BLENDER_PORT": "9876",
+        "DISABLE_TELEMETRY": "true"
+      }
+    },
+    "moris": {
+      "command": "/path/to/venv/bin/python",
+      "args": ["-m", "moris_cad.mcp_server", "--config", "/path/to/moris/tools/moris_cad/mcp_server/examples/settings.json"],
+      "env": {
+        "PYTHONPATH": "/path/to/moris/tools"
+      }
+    }
+  }
+}
