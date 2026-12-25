@@ -76,6 +76,12 @@ namespace moris::fem
             uint const tResStopIndex  = mSet->get_res_dof_assembly_map()( tDofIndex )( 0, 1 );
             auto const tResRange      = std::make_pair( tResStartIndex, tResStopIndex );
 
+            // get follower index for residual dof type, indices for assembly
+            uint const tFollowerDofIndex      = mSet->get_dof_index_for_type( tDisplDofTypes( 0 ), mtk::Leader_Follower::FOLLOWER );
+            uint const tFollowerResStartIndex = mSet->get_res_dof_assembly_map()( tFollowerDofIndex )( 0, 0 );
+            uint const tFollowerResStopIndex  = mSet->get_res_dof_assembly_map()( tFollowerDofIndex )( 0, 1 );
+            auto const tFollowerResRange      = std::make_pair( tFollowerResStartIndex, tFollowerResStopIndex );
+
             // get field interpolator for the residual dof type
             Field_Interpolator*    tLeaderDofs     = mLeaderFIManager->get_field_interpolators_for_type( tDisplDofTypes( 0 ) );
             Geometry_Interpolator* tLeaderGeometry = mLeaderFIManager->get_IG_geometry_interpolator();
@@ -110,8 +116,9 @@ namespace moris::fem
             // normal projection operator
             const Matrix< DDRMat > tNormalProjectorLeader = tNormalLeader * trans( tNormalLeader );
 
-            // initial gap
-            const real tGap = norm( tFollowerGeometry->valx() - tLeaderGeometry->valx() );
+            // signed initial gap along the leader normal; only the normal part counts, since the points
+            // paired by the ray move apart tangentially once the surfaces slide
+            const real tGap = dot( tFollowerGeometry->valx() - tLeaderGeometry->valx(), tNormalLeader );
 
             // compute the jump
             const Matrix< DDRMat > tJumpLeader = tLeaderDofs->val() - tFollowerDofs->val() - tNormalLeader * tGap;
@@ -142,6 +149,15 @@ namespace moris::fem
                                 -trans( tNL ) * tNormalProjectorLeader * tTraction                         //
                                 + mBeta * trans( tTestTraction ) * tNormalProjectorLeader * tJumpLeader    //
                                 + tNitscheParam * trans( tNL ) * tNormalProjectorLeader * tJumpLeader      //
+                        );
+
+                // compute follower residual: the reaction to the force on the leader, so that both bodies carry the same load.
+                // Each side is integrated once with weight 0.5; without this term each body only sees its own half of the contact
+                // integral, which acts as a one-sided penalty and lets the two contact forces differ.
+                mSet->get_residual()( 0 )( tFollowerResRange ) +=
+                        aWStar * 0.5 * (                                                                  //
+                                trans( tNF ) * tNormalProjectorLeader * tTraction                         //
+                                - tNitscheParam * trans( tNF ) * tNormalProjectorLeader * tJumpLeader     //
                         );
             }
             else
@@ -210,7 +226,7 @@ namespace moris::fem
             Field_Interpolator*    tFIFollower = mFollowerFIManager->get_field_interpolators_for_type( mResidualDofType( 0 )( 0 ) );
             Geometry_Interpolator* tGIFollower = mFollowerFIManager->get_IG_geometry_interpolator();
 
-            real tGap = norm( tGIFollower->valx() - tGILeader->valx() );
+            real tGap = dot( tGIFollower->valx() - tGILeader->valx(), mNormal );
 
             // get the elasticity constitutive model
             const std::shared_ptr< Constitutive_Model >& tCMLeaderElasticity =

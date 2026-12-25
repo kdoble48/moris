@@ -100,8 +100,8 @@ namespace moris::fem
             // normal projection operator
             const Matrix< DDRMat > tNormalProjectorLeader = tNormalLeader * trans( tNormalLeader );
 
-            // initial gap
-            const real tGap = norm( tGIFollower->valx() - tGILeader->valx() );
+            // signed initial gap along the leader normal (tangential slip between the paired points does not count)
+            const real tGap = dot( tGIFollower->valx() - tGILeader->valx(), tNormalLeader );
 
             // compute the jump
             const Matrix< DDRMat > tJumpLeader = tFILeader->val() - tFIFollower->val() - tNormalLeader * tGap;
@@ -163,7 +163,7 @@ namespace moris::fem
             Field_Interpolator*    tFIFollower = mFollowerFIManager->get_field_interpolators_for_type( mResidualDofType( 0 )( 0 ) );
             Geometry_Interpolator* tGIFollower = mFollowerFIManager->get_IG_geometry_interpolator();
 
-            real tGap = norm( tGIFollower->valx() - tGILeader->valx() );
+            real tGap = dot( tGIFollower->valx() - tGILeader->valx(), mNormal );
 
             // get the elasticity constitutive model
             const std::shared_ptr< Constitutive_Model >& tCMLeaderElasticity =

@@ -137,7 +137,9 @@ void check_results()
     // check displacements at node aNodeId in first time step (displacements are 3,4,5th nodal fields, first time step has index 0)
     Vector< Matrix< DDRMat > > tReferenceDisplacement;
 
-    tReferenceDisplacement.push_back( { { -3.534434707883998e-06 }, { -2.785067809916309e-02 } } );
+    // Mesh check with remapping in every iteration: the vertical displacement is -2.462e-02, -2.464e-02 and
+    // -2.464e-02 with 10, 20 and 40 elements per side.
+    tReferenceDisplacement.push_back( { { 4.319294184594802e-06 }, { -2.458901113994410e-02 } } );
 
     Matrix< DDRMat > tActualDisplacement = {
         { tExoIO.get_nodal_field_value( tReferenceNodeId( gCaseIndex ), 2, 0 ) },

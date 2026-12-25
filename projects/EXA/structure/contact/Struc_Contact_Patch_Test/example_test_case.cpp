@@ -13,6 +13,8 @@
  *                              2 nitsche-neutral,    3 penalty
  *   gamma  = gCaseIndex % 4 :  0 -> 10, 1 -> 100, 2 -> 1000, 3 -> 10000
  *
+ * Case 16 repeats case 9 (neutral, gamma 100) with sideways sliding of the top block.
+ *
  * The gamma sweep is thesis Argument B: post-gap-closure the only term coupling the two
  * bodies' stress is gamma*jump, so larger gamma should collapse the sigma_yy split toward
  * uniform. check_results() logs (method, gamma) + mean sigma_yy per body so the collapse
@@ -24,7 +26,7 @@
  * per process (one tag per invocation); a single TEST_CASE looping over the cases
  * SIGABRTs at case 1. Mirrors ../Parabolic_Indenter/example_test_case.cpp.
  *
- * Patch-test criterion (reporting-only for now): sigma_yy is spatially UNIFORM across
+ * Patch-test criterion (checked for the neutral method, reported for the others): sigma_yy is spatially UNIFORM across
  * the non-conforming contact interface. See the interior-sigma_yy metric in
  * check_results().
  */
@@ -101,8 +103,11 @@ void check_results()
             "Struc_Contact_Patch_Test_Case_" + std::to_string( gCaseIndex ) + ".e-s.0000";
 
     // decode the method x gamma matrix (gCaseIndex = method*4 + gamma) for logging
-    uint               tMethodIndex   = gCaseIndex / 4;
-    uint               tGammaIndex    = gCaseIndex % 4;
+    // case 16 is case 9 with the top block pushed sideways
+    const bool         tIsSliding     = ( gCaseIndex == 16 );
+    uint               tMatrixIndex   = tIsSliding ? 9 : gCaseIndex;
+    uint               tMethodIndex   = tMatrixIndex / 4;
+    uint               tGammaIndex    = tMatrixIndex % 4;
     const char *const  tMethodNames[] = { "nitsche-symmetric", "nitsche-unsymmetric", "nitsche-neutral", "penalty" };
     const real         tGammaValues[] = { 10.0, 100.0, 1000.0, 10000.0 };
     const char *const  tMethodName    = tMethodNames[ tMethodIndex ];
@@ -156,7 +161,7 @@ void check_results()
     REQUIRE( tNumElems > 0 );
 
     //-----------------------------------------------------------
-    // patch-test metric (reporting-only): interior sigma_yy uniformity.
+    // patch-test metric: interior sigma_yy uniformity.
     //
     // sigma_yy must be spatially UNIFORM (nu = 0 uniaxial compression). We read the
     // NODAL-projected sigma_yy fields "STRESSNodalTopY" / "STRESSNodalBottomY" (IQIs
@@ -164,8 +169,8 @@ void check_results()
     // each body and report:
     //   - per-body spread  max(sigma_yy) - min(sigma_yy)   (should -> 0 for a passing patch test)
     //   - cross-body diff  |mean_top - mean_bottom|         (top and bottom carry the same stress)
-    // Tolerance is intentionally loose/reporting-only while the loading setup is still being
-    // validated (a separate triage owns the loading/BC decision).
+    // The neutral method is checked against the exact stress. The others are only reported while the loading setup
+    // is still being validated (a separate triage owns the loading/BC decision).
     {
         real tTopMin = std::numeric_limits< real >::max();
         real tTopMax = -std::numeric_limits< real >::max();
@@ -247,10 +252,29 @@ void check_results()
         MORIS_LOG_INFO( "GAMMA_SWEEP case %2d method %-20s gamma %8g mean_top %12.5e mean_bottom %12.5e jump %12.5e",
                 gCaseIndex, tMethodName, tGammaValue, tTopMean, tBotMean, tCrossBody );
 
-        // reporting-only: assert only that the metric is finite (setup still being validated).
+        // all methods: the metric is finite.
         REQUIRE( std::isfinite( tTopSpread ) );
         REQUIRE( std::isfinite( tBotSpread ) );
         REQUIRE( std::isfinite( tCrossBody ) );
+
+        // neutral Nitsche: both blocks carry the same force, and it is the one of a block squeezed by the
+        // penetration, sigma_yy = - E * penetration / ( height without the initial gap )
+        if ( tMethodIndex == 2 )
+        {
+            const real tExactStress = -1000.0 * 0.005 / ( 1.0 - 0.001 );
+
+            // the overhang of the slid block disturbs the stress near its edges, but not the force
+            const real tMeanTolerance = tIsSliding ? 5.0e-3 : 1.0e-5;
+
+            REQUIRE( tCrossBody < 1.0e-5 * std::abs( tExactStress ) );
+            REQUIRE( std::abs( tTopMean - tExactStress ) < tMeanTolerance * std::abs( tExactStress ) );
+
+            if ( !tIsSliding )
+            {
+                REQUIRE( tTopSpread < 1.0e-5 * std::abs( tExactStress ) );
+                REQUIRE( tBotSpread < 1.0e-5 * std::abs( tExactStress ) );
+            }
+        }
     }
     //-----------------------------------------------------------
 
@@ -356,5 +380,7 @@ CONTACT_PATCH_TEST_CASE( 12 )
 CONTACT_PATCH_TEST_CASE( 13 )
 CONTACT_PATCH_TEST_CASE( 14 )
 CONTACT_PATCH_TEST_CASE( 15 )
+// method 2, gamma 100, with the top block pushed sideways
+CONTACT_PATCH_TEST_CASE( 16 )
 
 }    // namespace exa_struc_contact_patch_test
