@@ -21,6 +21,7 @@ set(TEST_SOURCES
 	ut_GEN_Intersection_Analytic.cpp
 	ut_GEN_ADV_Filter.cpp
 	ut_GEN_Intersection_Surface_Mesh.cpp
+	ut_GEN_Surface_Mesh_Deformation.cpp
 	cl_GEN_Geometry_Engine_Test.cpp
 	fn_GEN_create_simple_mesh.cpp
     ut_GEN_STL_Geometry.cpp

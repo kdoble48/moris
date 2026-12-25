@@ -27,6 +27,22 @@ namespace moris::gen
     {
         string_to_vector( aParameterList.get< std::string >( "offset" ), mOffsets );
         string_to_vector( aParameterList.get< std::string >( "scale" ), mScale );
+
+        // Shape variables
+        for ( const char* iName : { "translation_x", "translation_y", "translation_z", "rotation_x", "rotation_y", "rotation_z", "uniform_scale", "stretch_x", "stretch_y", "stretch_z" } )
+        {
+            mShapeVariables.push_back( aParameterList.get< Design_Variable >( iName ) );
+        }
+        mDeformationCenter = aParameterList.get_vector< real >( "deformation_center" );
+
+        // Lattice
+        mLatticeCells         = aParameterList.get_vector< uint >( "lattice_cells" );
+        mLatticeMin           = aParameterList.get_vector< real >( "lattice_min" );
+        mLatticeMax           = aParameterList.get_vector< real >( "lattice_max" );
+        mLatticeBasis         = aParameterList.get< std::string >( "lattice_basis" ) == "bernstein" ? Lattice_Basis::BERNSTEIN : Lattice_Basis::LINEAR;
+        mLatticeDisplacements = aParameterList.get_vector< real >( "lattice_displacements" );
+        mLatticeLowerBound    = aParameterList.get< real >( "lattice_displacement_lower_bound" );
+        mLatticeUpperBound    = aParameterList.get< real >( "lattice_displacement_upper_bound" );
     }
 
     //--------------------------------------------------------------------------------------------------------------
@@ -35,8 +51,360 @@ namespace moris::gen
             : Geometry( aParameters )
             , Object( aParameters.mFilePath, aParameters.mOffsets, aParameters.mScale )
             , mParameters( aParameters )
+            , mDeformation( create_deformation( aParameters, this->get_dimension() ) )
+            , mADVHandler( create_advs( aParameters, this->get_dimension(), nullptr ) )
+            , mDependsOnADVs( false )
     {
         mName = aParameters.mFilePath.substr( aParameters.mFilePath.find_last_of( '/' ) + 1, aParameters.mFilePath.find_last_of( '.' ) );
+        this->initialize_deformation();
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    Surface_Mesh_Geometry::Surface_Mesh_Geometry(
+            const Surface_Mesh_Parameters& aParameters,
+            ADV_Manager&                   aADVManager )
+            : Geometry( aParameters )
+            , Object( aParameters.mFilePath, aParameters.mOffsets, aParameters.mScale )
+            , mParameters( aParameters )
+            , mDeformation( create_deformation( aParameters, this->get_dimension() ) )
+            , mADVHandler( create_advs( aParameters, this->get_dimension(), &aADVManager ) )
+            , mDependsOnADVs( mADVHandler.has_advs() )
+    {
+        mName = aParameters.mFilePath.substr( aParameters.mFilePath.find_last_of( '/' ) + 1, aParameters.mFilePath.find_last_of( '.' ) );
+        this->initialize_deformation();
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    Surface_Mesh_Deformation Surface_Mesh_Geometry::create_deformation(
+            const Surface_Mesh_Parameters& aParameters,
+            uint                           aDimension )
+    {
+        // Center
+        MORIS_ERROR( aParameters.mDeformationCenter.size() == 0 or aParameters.mDeformationCenter.size() == aDimension,
+                "GEN - Surface Mesh Geometry: deformation_center must be empty or have one entry per dimension of the surface mesh." );
+        Deformation_Point tCenter = { 0.0, 0.0, 0.0 };
+        for ( uint iAxis = 0; iAxis < aParameters.mDeformationCenter.size(); iAxis++ )
+        {
+            tCenter[ iAxis ] = aParameters.mDeformationCenter( iAxis );
+        }
+
+        // No lattice
+        if ( aParameters.mLatticeCells.size() == 0 )
+        {
+            return Surface_Mesh_Deformation( aDimension, tCenter );
+        }
+
+        // Lattice
+        MORIS_ERROR( aParameters.mLatticeCells.size() == aDimension
+                             and aParameters.mLatticeMin.size() == aDimension
+                             and aParameters.mLatticeMax.size() == aDimension,
+                "GEN - Surface Mesh Geometry: lattice_cells, lattice_min and lattice_max must have one entry per dimension of the surface mesh." );
+        std::array< std::size_t, 3 > tCells = { 0, 0, 0 };
+        Deformation_Point            tMin   = { 0.0, 0.0, 0.0 };
+        Deformation_Point            tMax   = { 0.0, 0.0, 0.0 };
+        for ( uint iAxis = 0; iAxis < aDimension; iAxis++ )
+        {
+            MORIS_ERROR( aParameters.mLatticeCells( iAxis ) > 0 and aParameters.mLatticeMax( iAxis ) > aParameters.mLatticeMin( iAxis ),
+                    "GEN - Surface Mesh Geometry: the lattice needs at least one cell and a positive size along every axis." );
+            tCells[ iAxis ] = aParameters.mLatticeCells( iAxis );
+            tMin[ iAxis ]   = aParameters.mLatticeMin( iAxis );
+            tMax[ iAxis ]   = aParameters.mLatticeMax( iAxis );
+        }
+        return Surface_Mesh_Deformation( aDimension, tCenter, tCells, tMin, tMax, aParameters.mLatticeBasis );
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    Vector< ADV > Surface_Mesh_Geometry::create_advs(
+            const Surface_Mesh_Parameters& aParameters,
+            uint                           aDimension,
+            ADV_Manager*                   aADVManager )
+    {
+        Surface_Mesh_Deformation tDeformation = create_deformation( aParameters, aDimension );
+
+        // Shape variables that this dimension uses, out of the ten that are stored for 3D
+        Vector< uint > tUsedVariables = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9 };
+        if ( aDimension == 2 )
+        {
+            tUsedVariables = { 0, 1, 5, 6, 7, 8 };
+        }
+        MORIS_ASSERT( tUsedVariables.size() == tDeformation.get_num_affine_variables(),
+                "GEN - Surface Mesh Geometry: inconsistent number of shape variables." );
+
+        // Create ADVs in the layout of the deformation
+        Vector< ADV > tADVs;
+        tADVs.reserve( tDeformation.get_num_variables() );
+        for ( uint iVariable : tUsedVariables )
+        {
+            const Design_Variable& tDesignVariable = aParameters.mShapeVariables( iVariable );
+            if ( aADVManager )
+            {
+                tADVs.push_back( aADVManager->create_adv( tDesignVariable ) );
+            }
+            else
+            {
+                tADVs.push_back( ADV( tDesignVariable.get_value() ) );
+            }
+        }
+
+        // Lattice control point displacements: design variables if bounds are given and there is an ADV manager
+        bool tLatticeIsVariable   = aADVManager and aParameters.mLatticeLowerBound < aParameters.mLatticeUpperBound;
+        uint tNumLatticeVariables = tDeformation.get_num_variables() - tDeformation.get_num_affine_variables();
+        MORIS_ERROR( aParameters.mLatticeDisplacements.size() == 0 or aParameters.mLatticeDisplacements.size() == tNumLatticeVariables,
+                "GEN - Surface Mesh Geometry: lattice_displacements must be empty or have %u entries (control points times dimensions).",
+                tNumLatticeVariables );
+        for ( uint iLatticeVariable = 0; iLatticeVariable < tNumLatticeVariables; iLatticeVariable++ )
+        {
+            real tDisplacement = aParameters.mLatticeDisplacements.size() > 0 ? aParameters.mLatticeDisplacements( iLatticeVariable ) : 0.0;
+            if ( tLatticeIsVariable )
+            {
+                // Each of these gets a new, unique design variable ID, and therefore its own ADV
+                tADVs.push_back( aADVManager->create_adv( Design_Variable( aParameters.mLatticeLowerBound, tDisplacement, aParameters.mLatticeUpperBound ) ) );
+            }
+            else
+            {
+                tADVs.push_back( ADV( tDisplacement ) );
+            }
+        }
+
+        return tADVs;
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    uint Surface_Mesh_Geometry::get_num_lattice_advs( const Parameter_List& aParameterList )
+    {
+        // Constant lattice, or no lattice
+        Vector< uint > tLatticeCells = aParameterList.get_vector< uint >( "lattice_cells" );
+        if ( tLatticeCells.size() == 0
+                or aParameterList.get< real >( "lattice_displacement_lower_bound" ) >= aParameterList.get< real >( "lattice_displacement_upper_bound" ) )
+        {
+            return 0;
+        }
+
+        // One displacement per dimension for every control point
+        uint tNumLatticeADVs = tLatticeCells.size();
+        for ( uint iCells : tLatticeCells )
+        {
+            tNumLatticeADVs *= iCells + 1;
+        }
+        return tNumLatticeADVs;
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    void Surface_Mesh_Geometry::initialize_deformation()
+    {
+        uint tDimension = this->get_dimension();
+
+        // Store the imported position of every vertex
+        for ( uint iFacet = 0; iFacet < this->get_num_facets(); iFacet++ )
+        {
+            Vector< mtk::Vertex* > tVertices = this->get_facet( iFacet ).get_vertex_pointers();
+            for ( mtk::Vertex* iVertex : tVertices )
+            {
+                auto* tVertex = static_cast< sdf::Facet_Vertex* >( iVertex );
+                uint  tIndex  = tVertex->get_index();
+                if ( tIndex >= mReferenceCoordinates.size() )
+                {
+                    mReferenceCoordinates.resize( tIndex + 1, Deformation_Point{ 0.0, 0.0, 0.0 } );
+                }
+                for ( uint iAxis = 0; iAxis < tDimension; iAxis++ )
+                {
+                    mReferenceCoordinates[ tIndex ][ iAxis ] = tVertex->get_coord( iAxis );
+                }
+            }
+        }
+
+        // Leave the imported vertices untouched if the variables do not ask for anything
+        std::vector< real > tVariables = this->get_shape_variables();
+        if ( mDependsOnADVs or tVariables != mDeformation.get_default_variables() )
+        {
+            this->update_vertex_coordinates();
+        }
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    std::vector< real > Surface_Mesh_Geometry::get_shape_variables()
+    {
+        std::vector< real > tVariables( mDeformation.get_num_variables() );
+        for ( uint iVariable = 0; iVariable < tVariables.size(); iVariable++ )
+        {
+            tVariables[ iVariable ] = mADVHandler.get_variable( iVariable );
+        }
+        return tVariables;
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    void Surface_Mesh_Geometry::update_vertex_coordinates()
+    {
+        uint                tDimension = this->get_dimension();
+        std::vector< real > tVariables = this->get_shape_variables();
+
+        // Nothing to do if the surface is, and stays, as imported
+        if ( not mIsDeformed and tVariables == mDeformation.get_default_variables() )
+        {
+            return;
+        }
+        mIsDeformed = true;
+
+        // Move every vertex; vertices shared between facets are simply set more than once
+        Matrix< DDRMat > tCoordinates( tDimension, 1 );
+        for ( uint iFacet = 0; iFacet < this->get_num_facets(); iFacet++ )
+        {
+            Vector< mtk::Vertex* > tVertices = this->get_facet( iFacet ).get_vertex_pointers();
+            for ( mtk::Vertex* iVertex : tVertices )
+            {
+                auto*             tVertex  = static_cast< sdf::Facet_Vertex* >( iVertex );
+                Deformation_Point tCurrent = mDeformation.deform( mReferenceCoordinates[ tVertex->get_index() ], tVariables );
+                for ( uint iAxis = 0; iAxis < tDimension; iAxis++ )
+                {
+                    tCoordinates( iAxis ) = tCurrent[ iAxis ];
+                }
+                tVertex->set_node_coords( tCoordinates );
+            }
+        }
+
+        // Recompute the facet data (normal, center, bounding box, ...)
+        for ( uint iFacet = 0; iFacet < this->get_num_facets(); iFacet++ )
+        {
+            this->get_facet( iFacet ).update_data();
+        }
+
+        // The vertices were moved without going through the object, so drop its cached facet search tree
+        this->invalidate_bvh();
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    Vector< sint > Surface_Mesh_Geometry::get_determining_adv_ids()
+    {
+        Vector< sint > tAllIDs = mADVHandler.get_determining_adv_ids();
+        Vector< sint > tADVIDs;
+        for ( sint iID : tAllIDs )
+        {
+            if ( iID >= 0 )
+            {
+                tADVIDs.push_back( iID );
+            }
+        }
+        return tADVIDs;
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    Edge_Facet_Intersection Surface_Mesh_Geometry::find_intersected_facet(
+            const Matrix< DDRMat >& aFirstParentCoordinates,
+            const Matrix< DDRMat >& aSecondParentCoordinates,
+            real                    aLocalCoordinate,
+            uint&                   aFacetIndex )
+    {
+        uint tDimension = this->get_dimension();
+
+        // Parent coordinates
+        Deformation_Point tFirstParent  = { 0.0, 0.0, 0.0 };
+        Deformation_Point tSecondParent = { 0.0, 0.0, 0.0 };
+        for ( uint iAxis = 0; iAxis < tDimension; iAxis++ )
+        {
+            tFirstParent[ iAxis ]  = aFirstParentCoordinates( iAxis );
+            tSecondParent[ iAxis ] = aSecondParentCoordinates( iAxis );
+        }
+
+        // Find the facet whose intersection with the parent edge is the given one: the local coordinate must match,
+        // and the intersection must be inside of the facet. Both are measured by one score, so that round-off in the
+        // given local coordinate or an intersection on a facet boundary still gives the best candidate.
+        Edge_Facet_Intersection tBestIntersection( tDimension, tFirstParent, tFirstParent, {} );
+        real                    tBestScore = MORIS_REAL_MAX;
+        for ( uint iFacet = 0; iFacet < this->get_num_facets(); iFacet++ )
+        {
+            // Facet vertices
+            std::array< Deformation_Point, 3 > tFacetVertices{};
+            Vector< mtk::Vertex* >             tVertices = this->get_facet( iFacet ).get_vertex_pointers();
+            for ( uint iVertex = 0; iVertex < tDimension; iVertex++ )
+            {
+                auto* tVertex = static_cast< sdf::Facet_Vertex* >( tVertices( iVertex ) );
+                for ( uint iAxis = 0; iAxis < tDimension; iAxis++ )
+                {
+                    tFacetVertices[ iVertex ][ iAxis ] = tVertex->get_coord( iAxis );
+                }
+            }
+
+            // Intersection with this facet
+            Edge_Facet_Intersection tIntersection( tDimension, tFirstParent, tSecondParent, tFacetVertices );
+            if ( tIntersection.mExists )
+            {
+                real tScore = std::abs( tIntersection.mLocalCoordinate - aLocalCoordinate )
+                            + std::max( 0.0, -tIntersection.get_min_barycentric( tDimension ) );
+                if ( tScore < tBestScore )
+                {
+                    tBestScore        = tScore;
+                    tBestIntersection = tIntersection;
+                    aFacetIndex       = iFacet;
+                }
+            }
+        }
+
+        // Only accept a facet that really is where the intersection was computed
+        if ( tBestScore > 1e-6 )
+        {
+            tBestIntersection.mExists = false;
+        }
+        return tBestIntersection;
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    Matrix< DDRMat > Surface_Mesh_Geometry::get_dlocal_coordinate_dadvs(
+            uint                           aFacetIndex,
+            const Edge_Facet_Intersection& aIntersection )
+    {
+        uint                tDimension = this->get_dimension();
+        std::vector< real > tVariables = this->get_shape_variables();
+        Vector< sint >      tAllIDs    = mADVHandler.get_determining_adv_ids();
+
+        // d xi / d variable = sum over the facet vertices of ( d xi / d vertex ) . ( d vertex / d variable )
+        std::vector< real >              tDxiDVariables( tVariables.size(), 0.0 );
+        std::vector< Deformation_Point > tVertexDerivatives;
+        Vector< mtk::Vertex* >           tVertices = this->get_facet( aFacetIndex ).get_vertex_pointers();
+        for ( uint iVertex = 0; iVertex < tDimension; iVertex++ )
+        {
+            mDeformation.deform( mReferenceCoordinates[ tVertices( iVertex )->get_index() ], tVariables, tVertexDerivatives );
+            Deformation_Point tDxiDVertex = aIntersection.get_dxi_dvertex( iVertex );
+            for ( uint iVariable = 0; iVariable < tVariables.size(); iVariable++ )
+            {
+                tDxiDVariables[ iVariable ] += deformation_dot( tDxiDVertex, tVertexDerivatives[ iVariable ] );
+            }
+        }
+
+        // Keep the variables that are ADVs
+        uint tNumADVs = 0;
+        for ( sint iID : tAllIDs )
+        {
+            tNumADVs += ( iID >= 0 );
+        }
+        Matrix< DDRMat > tSensitivities( 1, tNumADVs );
+        uint             tADVIndex = 0;
+        for ( uint iVariable = 0; iVariable < tVariables.size(); iVariable++ )
+        {
+            if ( tAllIDs( iVariable ) >= 0 )
+            {
+                tSensitivities( tADVIndex++ ) = tDxiDVariables[ iVariable ];
+            }
+        }
+        return tSensitivities;
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    void Surface_Mesh_Geometry::set_advs( sol::Dist_Vector* aADVs )
+    {
+        // Point the shape variables to the new ADV vector, then move the surface
+        mADVHandler.set_advs( aADVs );
+        this->update_vertex_coordinates();
     }
 
     //--------------------------------------------------------------------------------------------------------------
@@ -226,7 +594,13 @@ namespace moris::gen
     void
     Surface_Mesh_Geometry::import_advs( sol::Dist_Vector* aOwnedADVs )
     {
-        // TODO BRENDAN
+        // The shape variables point into the primitive ADV vector, which the geometry engine has already updated at
+        // this point, so only the surface needs to follow. The call to the handler is for shared ADVs (none so far).
+        mADVHandler.import_advs( aOwnedADVs );
+        if ( mDependsOnADVs )
+        {
+            this->update_vertex_coordinates();
+        }
     }
 
     //--------------------------------------------------------------------------------------------------------------

@@ -13,6 +13,9 @@
 #include "fn_SDF_Raycast.hpp"
 
 #include "cl_GEN_Design_Field.hpp"
+#include "cl_GEN_ADV_Handler.hpp"
+#include "cl_GEN_ADV_Manager.hpp"
+#include "cl_GEN_Surface_Mesh_Deformation.hpp"
 #include "cl_GEN_Geometry.hpp"
 #include "GEN_Data_Types.hpp"
 
@@ -27,6 +30,19 @@ namespace moris::gen
         Vector< real > mOffsets;
         Vector< real > mScale;
         std::string    mFilePath;
+
+        // Shape variables, always stored for 3D: translation (x, y, z), rotation (x, y, z), uniform scale, stretch (x, y, z)
+        Vector< Design_Variable > mShapeVariables;
+        Vector< real >            mDeformationCenter;
+
+        // Free-form control lattice
+        Vector< uint > mLatticeCells;
+        Vector< real > mLatticeMin;
+        Vector< real > mLatticeMax;
+        Lattice_Basis  mLatticeBasis;
+        Vector< real > mLatticeDisplacements;
+        real           mLatticeLowerBound;
+        real           mLatticeUpperBound;
 
         /**
          * Constructor with a given parameter list
@@ -43,6 +59,17 @@ namespace moris::gen
         Surface_Mesh_Parameters mParameters;
         std::string             mName;
 
+        // Map from the imported vertex positions to the current ones, and the variables that drive it
+        Surface_Mesh_Deformation mDeformation;
+        ADV_Handler              mADVHandler;
+        bool                     mDependsOnADVs;
+
+        // Whether the vertices have ever been moved away from the imported positions
+        bool mIsDeformed = false;
+
+        // Imported position of every vertex (after the offset and scale of the import), by vertex index
+        std::vector< Deformation_Point > mReferenceCoordinates;
+
       public:
         /**
          * Constructor taking in a field pointer and a set of parameters.
@@ -51,6 +78,16 @@ namespace moris::gen
          * @param aParameters Field parameters
          */
         Surface_Mesh_Geometry( const Surface_Mesh_Parameters& aParameters = Surface_Mesh_Parameters() );
+
+        /**
+         * Constructor that lets the shape variables of the surface mesh be design variables.
+         *
+         * @param aParameters Surface mesh parameters
+         * @param aADVManager ADV manager, which creates an ADV for each shape variable that is not constant
+         */
+        Surface_Mesh_Geometry(
+                const Surface_Mesh_Parameters& aParameters,
+                ADV_Manager&                   aADVManager );
 
         /**
          * Gets the geometric region of a node, based on this geometry.
@@ -98,16 +135,74 @@ namespace moris::gen
                 const Parent_Node&                aSecondParentNode ) override;
 
         /**
-         *
-         * Whether or not the surface mesh has ADVs
-         *
+         * Whether or not the surface mesh has ADVs: true if at least one shape variable is a design variable
          */
         bool
         depends_on_advs() const override
         {
-            // BRENDAN TODO
-            return false;
+            return mDependsOnADVs;
         }
+
+        /**
+         * Gets the number of ADVs that the control lattice of a surface mesh will create. The design factory needs
+         * this before any geometry is built, so that the ADV manager can allocate all ADVs at once.
+         *
+         * @param aParameterList Surface mesh geometry parameter list
+         * @return Number of lattice control point displacements that are design variables
+         */
+        static uint get_num_lattice_advs( const Parameter_List& aParameterList );
+
+        /**
+         * Gets the map from imported to current vertex positions.
+         *
+         * @return Deformation
+         */
+        const Surface_Mesh_Deformation&
+        get_deformation() const
+        {
+            return mDeformation;
+        }
+
+        /**
+         * Gets the current values of all shape variables, in the layout of the deformation.
+         *
+         * @return Shape variable values
+         */
+        std::vector< real > get_shape_variables();
+
+        /**
+         * Gets the IDs of the ADVs that the shape of this surface mesh depends on. Constant shape variables are left out.
+         *
+         * @return ADV IDs, in the same order as the columns of get_dlocal_coordinate_dadvs()
+         */
+        Vector< sint > get_determining_adv_ids();
+
+        /**
+         * Finds the facet that a parent edge intersects at a given local coordinate, and computes the intersection of
+         * the parent edge with that facet in global coordinates. All facets are checked.
+         *
+         * @param aFirstParentCoordinates Global coordinates of the first parent node
+         * @param aSecondParentCoordinates Global coordinates of the second parent node
+         * @param aLocalCoordinate Parent edge local coordinate of the intersection, from compute_intersection_local_coordinate()
+         * @param aFacetIndex Filled with the index of the intersected facet
+         * @return Intersection of the parent edge with the facet; mExists is false if no facet was found
+         */
+        Edge_Facet_Intersection find_intersected_facet(
+                const Matrix< DDRMat >& aFirstParentCoordinates,
+                const Matrix< DDRMat >& aSecondParentCoordinates,
+                real                    aLocalCoordinate,
+                uint&                   aFacetIndex );
+
+        /**
+         * Gets the sensitivity of a parent edge local coordinate with respect to the ADVs of this surface mesh.
+         *
+         * @param aFacetIndex Index of the intersected facet, from find_intersected_facet()
+         * @param aIntersection Intersection with that facet, from find_intersected_facet()
+         * @return Row vector with one entry per ADV ID from get_determining_adv_ids()
+         */
+        Matrix< DDRMat > get_dlocal_coordinate_dadvs(
+                uint                           aFacetIndex,
+                const Edge_Facet_Intersection& aIntersection );
 
         /**
          * Gets an MTK field, if this geometry uses one that needs to be remapped to a new mesh
@@ -183,7 +278,8 @@ namespace moris::gen
          */
         uint get_num_fields() override
         {
-            return 0;    // BRENDAN todo: can be any number 0-3, probably based on some member data
+            // The shape variables are not a field over the background mesh, so there is nothing to output here
+            return 0;
         }
 
         /**
@@ -193,7 +289,7 @@ namespace moris::gen
          */
         std::shared_ptr< Field > get_field() override
         {
-            // TODO BRENDAN
+            // A surface mesh has no field: its design variables act on the vertices directly
             return nullptr;
         }
 
@@ -202,10 +298,7 @@ namespace moris::gen
          *
          * @param aADVs ADVs
          */
-        void set_advs( sol::Dist_Vector* aAVS ) override
-        {
-            // TODO BRENDAN
-        }
+        void set_advs( sol::Dist_Vector* aADVs ) override;
 
         /**
          * Gets if this field is to be used for seeding a B-spline field.
@@ -244,6 +337,35 @@ namespace moris::gen
         void update_dependencies( const Vector< std::shared_ptr< Design > >& aAllUpdatedDesigns ) override;
 
       private:
+        /**
+         * Builds the deformation from the parameters, once the dimension of the imported mesh is known.
+         */
+        static Surface_Mesh_Deformation create_deformation(
+                const Surface_Mesh_Parameters& aParameters,
+                uint                           aDimension );
+
+        /**
+         * Creates one ADV per variable of the deformation, in its layout.
+         *
+         * @param aParameters Surface mesh parameters
+         * @param aDimension Dimension of the imported mesh
+         * @param aADVManager ADV manager for creating non-constant ADVs. If null, all variables are constant.
+         */
+        static Vector< ADV > create_advs(
+                const Surface_Mesh_Parameters& aParameters,
+                uint                           aDimension,
+                ADV_Manager*                   aADVManager );
+
+        /**
+         * Stores the imported vertex positions, and deforms the surface if any variable is not at its default.
+         */
+        void initialize_deformation();
+
+        /**
+         * Moves every vertex to its current position, based on the current values of the shape variables.
+         */
+        void update_vertex_coordinates();
+
         /**
          * Transforms a surface mesh to the local coordinate frame of an intersection node
          *
