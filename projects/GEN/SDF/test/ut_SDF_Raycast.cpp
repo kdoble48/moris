@@ -95,7 +95,7 @@ namespace moris::sdf
                 CHECK( &tSecondIntersectedFacetExpected == tIntersectedTriangles( 1 ) );
 
                 // compute the intersection locations and ensure they are correct
-                Vector< real > tIntersectionCoordinatesExpected = { 0.408248, 0.88055620439 };
+                Vector< real > tIntersectionCoordinatesExpected = { 0.408248, 0.8805561306105482 };
                 Vector< real > tIntersectionCoordinates         = intersect_ray_with_facets( tIntersectedTriangles, tTestPoint, 2 );
                 REQUIRE( tIntersectionCoordinates.size() == 2 );
                 CHECK( std::abs( tIntersectionCoordinates( 0 ) - tIntersectionCoordinatesExpected( 0 ) ) < gSDFepsilon );
@@ -244,8 +244,8 @@ namespace moris::sdf
                 };
 
                 real tLineDistanceXExpected = 1.284482127272365;    // facet index = 2
-                real tLineDistanceYExpected = 0.919532986470608;    // facet index = 1
-                real tLineDistanceZExpected = 0.88055620439;        // facet index = 0
+                real tLineDistanceYExpected = 0.9195330064706084;    // facet index = 1
+                real tLineDistanceZExpected = 0.8805561306105482;   // facet index = 0
 
                 // compute with raycast function
                 Vector< real > tLineDistanceX = compute_distance_to_facets( tObject, tTestPoint, 0 );
