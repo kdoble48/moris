@@ -1,0 +1,5 @@
+numpy
+# Optional and GPL licensed. Needed only to export without a Blender window.
+bpy==5.3.1; python_version == "3.13"
+# Tests
+pytest
