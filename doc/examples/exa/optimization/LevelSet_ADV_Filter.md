@@ -159,8 +159,14 @@ aParameterLists.set( "discretization_upper_bound", 3.0 * h );
 aParameterLists.set( "adv_filter_radius", 1.5 * h );            // physical units; 0 = off (default)
 ```
 
-- Use 1.5 cells in 2D and about 1.8 cells in 3D. A radius below the coefficient spacing changes
-  nothing (each coefficient is its own only neighbour).
+- Use at least 1.5 cells in 2D and about 1.8 cells in 3D. A radius below the coefficient spacing
+  changes nothing (each coefficient is its own only neighbour). For the final design on a fine
+  mesh, a radius of 4 cells gives a visibly smoother boundary; see
+  [](#choosing-the-radius).
+- Seed the design with holes and members wider than the filter radius. The filter also acts on the
+  starting design, and holes that are smaller than the radius disappear from it.
+- To keep the edges of a fixed CAD part crisp in a filtered design, describe the part with level
+  sets of its own; see {doc}`LevelSet_CAD_Design`.
 - Keep the radius in physical units when the mesh is refined.
 - The filter is a parameter of level-set geometries on a B-spline mesh
   (`discretization_mesh_index` ≥ 0); properties and surface meshes do not have it. A negative
@@ -171,6 +177,33 @@ aParameterLists.set( "adv_filter_radius", 1.5 * h );            // physical unit
   and is not supported with the filter, nor is remeshing during the optimization (the variables
   ψ belong to the old basis); the workflow stops with an error in both cases.
 - Restart files hold the optimizer's variables ψ, so a warm restart continues the filtered run.
+
+(choosing-the-radius)=
+## Choosing the radius
+
+A parameter study on a finer mesh compared smoothing methods on the 2 × 1 cantilever: 80 × 40
+cells (h = 1/40), minimum strain energy, volume ≤ 1.0, two starting designs per method. Ripple is
+the RMS distance of the boundary from its smoothed self, in cells.
+
+| Method | Mean strain energy | Mean ripple (cells) |
+|---|---|---|
+| No filter | 30.28 | 0.128 |
+| This filter, radius 2.04 h | 30.15 | 0.104 |
+| This filter, radius 3.94 h | 29.89 | 0.087 |
+| Helmholtz (PDE) filter, length 0.66 h | 29.95 | 0.106 |
+| Helmholtz (PDE) filter, length 1.38 h | 30.28 | 0.088 |
+| Design mesh 2× coarser, no filter | 30.11 | 0.106 |
+| Design mesh 4× coarser, no filter | 31.57 | 0.065 |
+
+- The larger radius removed about a third of the ripple at no cost in stiffness. The differences
+  in strain energy are smaller than the 1–3.5 % between the two starting designs.
+- A Helmholtz filter of the same width gave the same result, and some of its runs stalled. MORIS
+  therefore has only the linear filter; the Helmholtz variant is on the branch
+  `study/ls-smoothing`.
+- The 4× coarser design mesh was smoothest but lost thin members from one of the two starting
+  designs, which cost 8 % in strain energy.
+
+The study covers one 2D problem on one mesh.
 
 ## What the test checks
 

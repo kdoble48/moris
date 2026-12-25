@@ -22,5 +22,10 @@
     "file": "levelset_adv_filter_3.exo",
     "caption": "Case 3: the cantilever optimized with the filter (radius 1.5 cells).",
     "_why": "case 3 (filtered) is the scene; the unfiltered case 2 is compared on the page figure"
+  },
+  "LevelSet_CAD_Design": {
+    "file": "levelset_cad_design_2.exo",
+    "caption": "Case 2: fixed CAD parts with crisp edges, joined by a web optimized with the filter (radius 4 cells).",
+    "_why": "case 2 (filtered) is the scene; the unfiltered case 1 is compared on the page figure"
   }
 }

@@ -1,0 +1,38 @@
+#
+# Copyright (c) 2022 University of Colorado
+# Licensed under the MIT license. See LICENSE.txt file in the MORIS root for details.
+#
+#------------------------------------------------------------------------------------
+#
+
+namespace moris {
+
+/** \page EXA_LevelSet_CAD_Design Crisp CAD Edges with a Smooth Optimized Boundary
+
+# Problem Description
+This example optimizes the web between fixed CAD parts (wall flange, square load block, pipe hole in a ring). It highlights:
+
+- Crisp CAD edges: every smooth face is one level set with an exact field function and without design variables; an edge is
+  where two of them cross
+- Smooth free boundary: a B-spline level set with the design variable filter (`adv_filter_radius`), which acts on this
+  geometry only
+- A phase table that joins both
+- Sensitivity sweep (OPT SWEEP) with several level sets per cell, and level-set topology optimization (in-tree MMA)
+
+# Problem Setup
+- 2 x 1 plate on [0, 2] x [0, 1], quadratic Lagrange and B-spline meshes, linear elasticity (E = 1, nu = 0.3), clamped at
+  x = 0 by Nitsche's method, traction (0, -10) on x = 2, y in [0.45, 0.55], ghost stabilization
+- Case 0: 16 x 8 cells, sensitivity sweep at the initial design with the filter
+- Cases 1 and 2: 80 x 40 cells, minimum strain energy with volume <= 50 %, 60 MMA iterations; case 1 without (comparison
+  only, not a ctest), case 2 with the filter (radius 4 h)
+
+Documentation with figures: doc/examples/exa/optimization/LevelSet_CAD_Design.md.
+
+# Checks
+- Case 0: analytic and finite-difference sensitivities agree for every design variable (relative to the largest entry, 1e-5)
+- Case 2: the final design meets the volume limit and is stiffer than the initial one; a mesh vertex lies on both corners of
+  the load block
+
+*/
+
+}
