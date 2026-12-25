@@ -154,6 +154,29 @@ namespace moris::gen
                 Matrix< DDRMat >&       aSensitivities ) override;
 
         /**
+         * Gets if the scaling factor or the scaled field has ADVs.
+         *
+         * @return if this field has ADVs
+         */
+        bool has_advs() override;
+
+        using Field::set_advs;
+
+        /**
+         * Sets the ADVs of this field and of the scaled field.
+         *
+         * @param aADVs Distributed ADVs
+         */
+        void set_advs( sol::Dist_Vector* aADVs ) override;
+
+        /**
+         * Imports the ADVs of this field and of the scaled field.
+         *
+         * @param aOwnedADVs Full owned distributed ADV vector
+         */
+        void import_advs( sol::Dist_Vector* aOwnedADVs ) override;
+
+        /**
          * Sets the dependencies of this field after they have been found by update_dependencies().
          *
          * @param aDependencyFields Fields that this field depends on.

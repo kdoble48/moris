@@ -11,6 +11,9 @@
 #include "cl_GEN_Combined_Fields.hpp"
 #include "cl_MTK_Field_Discrete.hpp"
 
+#include <algorithm>
+#include <cmath>
+
 namespace moris::gen
 {
 
@@ -19,12 +22,105 @@ namespace moris::gen
     Combined_Fields::Combined_Fields(
             const Vector< std::shared_ptr< Field > >& aFields,
             bool                                      aUseMinimum,
-            std::string                               aName )
+            std::string                               aName,
+            real                                      aBlendRadius )
             : Field( Vector< ADV >(), std::move( aName ) )
             , mFields( aFields )
             , mScale( 2 * aUseMinimum - 1 )
+            , mBlendRadius( aBlendRadius )
     {
         MORIS_ERROR( mFields.size() > 0, "A GEN Combined_Fields must be created with at least one field." );
+        MORIS_ERROR( std::isfinite( mBlendRadius ) and mBlendRadius >= 0.0,
+                "The blend radius of a GEN Combined_Fields must be finite and non-negative, but %f was given.",
+                mBlendRadius );
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    template< typename... Arguments >
+    Combined_Fields::Blend Combined_Fields::blend( const Arguments&... aArguments )
+    {
+        Vector< real > tScaledValues;
+        tScaledValues.reserve( mFields.size() );
+        for ( const auto& iField : mFields )
+        {
+            tScaledValues.push_back( mScale * iField->get_field_value( aArguments... ) );
+        }
+        return this->blend_values( tScaledValues );
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    Combined_Fields::Blend Combined_Fields::blend_values( const Vector< real >& aScaledValues ) const
+    {
+        // Find the minimum. If there is a tie, the first field is used.
+        uint tMinFieldIndex = std::min_element( aScaledValues.begin(), aScaledValues.end() ) - aScaledValues.begin();
+        real tMin           = aScaledValues( tMinFieldIndex );
+
+        // Without a blend, only the minimum field contributes
+        if ( mBlendRadius == 0.0 )
+        {
+            return { tMin, { { tMinFieldIndex, 1.0 } } };
+        }
+
+        // Only fields closer to the minimum than the blend radius can contribute
+        Vector< real > tGaps;
+        for ( real iScaledValue : aScaledValues )
+        {
+            if ( iScaledValue - tMin < mBlendRadius )
+            {
+                tGaps.push_back( iScaledValue - tMin );
+            }
+        }
+
+        // Sort, so that round-off does not depend on the order of the fields either
+        std::sort( tGaps.begin(), tGaps.end() );
+
+        // Find the level at which the weights ( level - gap ) / radius of all fields below that level add up to one
+        real tLevel  = mBlendRadius;
+        real tGapSum = 0.0;
+        for ( uint iGapIndex = 0; iGapIndex < tGaps.size() and tGaps( iGapIndex ) < tLevel; iGapIndex++ )
+        {
+            tGapSum += tGaps( iGapIndex );
+            tLevel = ( mBlendRadius + tGapSum ) / ( iGapIndex + 1 );
+        }
+
+        // Evaluate the blended minimum
+        real tWeightedGaps   = 0.0;
+        real tSquaredWeights = 0.0;
+        for ( real iGap : tGaps )
+        {
+            real tWeight = std::max( ( tLevel - iGap ) / mBlendRadius, 0.0 );
+            tWeightedGaps += tWeight * iGap;
+            tSquaredWeights += tWeight * tWeight;
+        }
+        Blend tBlend = { tMin + tWeightedGaps + 0.5 * mBlendRadius * ( tSquaredWeights - 1.0 ), {} };
+
+        // Collect contributing fields, in their original order
+        for ( uint iFieldIndex = 0; iFieldIndex < mFields.size(); iFieldIndex++ )
+        {
+            real tWeight = ( tLevel - ( aScaledValues( iFieldIndex ) - tMin ) ) / mBlendRadius;
+            if ( tWeight > 0.0 )
+            {
+                tBlend.mContributions.push_back( { iFieldIndex, tWeight } );
+            }
+        }
+        return tBlend;
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    void Combined_Fields::append_weighted_sensitivities(
+            Matrix< DDRMat >&       aJoinedSensitivities,
+            const Matrix< DDRMat >& aFieldSensitivities,
+            real                    aWeight )
+    {
+        uint tJoinedLength = aJoinedSensitivities.numel();
+        aJoinedSensitivities.resize( 1, tJoinedLength + aFieldSensitivities.numel() );
+        for ( uint iSensitivity = 0; iSensitivity < aFieldSensitivities.numel(); iSensitivity++ )
+        {
+            aJoinedSensitivities( tJoinedLength + iSensitivity ) = aWeight * aFieldSensitivities( iSensitivity );
+        }
     }
 
     //--------------------------------------------------------------------------------------------------------------
@@ -33,12 +129,7 @@ namespace moris::gen
             uint                    aNodeIndex,
             const Matrix< DDRMat >& aCoordinates )
     {
-        real tResult = mScale * mFields( 0 )->get_field_value( aNodeIndex, aCoordinates );
-        for ( const auto& iField : mFields )
-        {
-            tResult = std::min( tResult, mScale * iField->get_field_value( aNodeIndex, aCoordinates ) );
-        }
-        return mScale * tResult;
+        return mScale * this->blend( aNodeIndex, aCoordinates ).mScaledValue;
     }
 
     //--------------------------------------------------------------------------------------------------------------
@@ -47,12 +138,7 @@ namespace moris::gen
             const Derived_Node& aDerivedNode,
             const Node_Manager& aNodeManager )
     {
-        real tResult = mScale * mFields( 0 )->get_field_value( aDerivedNode, aNodeManager );
-        for ( const auto& iField : mFields )
-        {
-            tResult = std::min( tResult, mScale * iField->get_field_value( aDerivedNode, aNodeManager ) );
-        }
-        return mScale * tResult;
+        return mScale * this->blend( aDerivedNode, aNodeManager ).mScaledValue;
     }
 
     //--------------------------------------------------------------------------------------------------------------
@@ -73,12 +159,13 @@ namespace moris::gen
 
     real Combined_Fields::get_field_value_at_point( const Matrix< DDRMat >& aCoordinates )
     {
-        real tResult = mScale * mFields( 0 )->get_field_value_at_point( aCoordinates );
+        Vector< real > tScaledValues;
+        tScaledValues.reserve( mFields.size() );
         for ( const auto& iField : mFields )
         {
-            tResult = std::min( tResult, mScale * iField->get_field_value_at_point( aCoordinates ) );
+            tScaledValues.push_back( mScale * iField->get_field_value_at_point( aCoordinates ) );
         }
-        return mScale * tResult;
+        return mScale * this->blend_values( tScaledValues ).mScaledValue;
     }
 
     //--------------------------------------------------------------------------------------------------------------
@@ -87,21 +174,25 @@ namespace moris::gen
             uint                    aNodeIndex,
             const Matrix< DDRMat >& aCoordinates )
     {
-        // Find which field is the minimum
-        real tMin           = mScale * mFields( 0 )->get_field_value( aNodeIndex, aCoordinates );
-        uint tMinFieldIndex = 0;
-        for ( uint iFieldIndex = 1; iFieldIndex < mFields.size(); iFieldIndex++ )
+        // Find which fields contribute
+        const Blend tBlend = this->blend( aNodeIndex, aCoordinates );
+
+        // Only one field contributes, so its sensitivities can be returned directly
+        if ( tBlend.mContributions.size() == 1 )
         {
-            real tResult = mScale * mFields( iFieldIndex )->get_field_value( aNodeIndex, aCoordinates );
-            if ( tResult < tMin )
-            {
-                tMin           = tResult;
-                tMinFieldIndex = iFieldIndex;
-            }
+            return mFields( tBlend.mContributions( 0 ).mFieldIndex )->get_dfield_dadvs( aNodeIndex, aCoordinates );
         }
 
-        // Return relevant sensitivity
-        return mFields( tMinFieldIndex )->get_dfield_dadvs( aNodeIndex, aCoordinates );
+        // Join weighted sensitivities, in the same order as the determining ADV IDs
+        mSensitivities.set_size( 1, 0 );
+        for ( const Contribution& iContribution : tBlend.mContributions )
+        {
+            append_weighted_sensitivities(
+                    mSensitivities,
+                    mFields( iContribution.mFieldIndex )->get_dfield_dadvs( aNodeIndex, aCoordinates ),
+                    iContribution.mWeight );
+        }
+        return mSensitivities;
     }
 
     //--------------------------------------------------------------------------------------------------------------
@@ -111,21 +202,25 @@ namespace moris::gen
             const Derived_Node& aDerivedNode,
             const Node_Manager& aNodeManager )
     {
-        // Find which field is the minimum
-        real tMin           = mScale * mFields( 0 )->get_field_value( aDerivedNode, aNodeManager );
-        uint tMinFieldIndex = 0;
-        for ( uint iFieldIndex = 1; iFieldIndex < mFields.size(); iFieldIndex++ )
+        // Find which fields contribute
+        const Blend tBlend = this->blend( aDerivedNode, aNodeManager );
+
+        // Only one field contributes, so it can fill the sensitivities directly
+        if ( tBlend.mContributions.size() == 1 )
         {
-            real tResult = mScale * mFields( iFieldIndex )->get_field_value( aDerivedNode, aNodeManager );
-            if ( tResult < tMin )
-            {
-                tMin           = tResult;
-                tMinFieldIndex = iFieldIndex;
-            }
+            mFields( tBlend.mContributions( 0 ).mFieldIndex )->get_dfield_dadvs( aSensitivities, aDerivedNode, aNodeManager );
+            return;
         }
 
-        // Return relevant sensitivity
-        mFields( tMinFieldIndex )->get_dfield_dadvs( aSensitivities, aDerivedNode, aNodeManager );
+        // Join weighted sensitivities, in the same order as the determining ADV IDs
+        aSensitivities.set_size( 1, 0 );
+        for ( const Contribution& iContribution : tBlend.mContributions )
+        {
+            // Fields may either assign or append to the given matrix, so each one starts with an empty matrix
+            Matrix< DDRMat > tFieldSensitivities;
+            mFields( iContribution.mFieldIndex )->get_dfield_dadvs( tFieldSensitivities, aDerivedNode, aNodeManager );
+            append_weighted_sensitivities( aSensitivities, tFieldSensitivities, iContribution.mWeight );
+        }
     }
 
     //--------------------------------------------------------------------------------------------------------------
@@ -134,45 +229,44 @@ namespace moris::gen
             uint                    aNodeIndex,
             const Matrix< DDRMat >& aCoordinates )
     {
-        // Find which field is the minimum
-        real tMin           = mScale * mFields( 0 )->get_field_value( aNodeIndex, aCoordinates );
-        uint tMinFieldIndex = 0;
-        for ( uint iFieldIndex = 1; iFieldIndex < mFields.size(); iFieldIndex++ )
-        {
-            real tResult = mScale * mFields( iFieldIndex )->get_field_value( aNodeIndex, aCoordinates );
-            if ( tResult < tMin )
-            {
-                tMin           = tResult;
-                tMinFieldIndex = iFieldIndex;
-            }
-        }
+        // Find which fields contribute
+        const Blend tBlend = this->blend( aNodeIndex, aCoordinates );
 
-        // Return relevant sensitivity
-        return mFields( tMinFieldIndex )->get_determining_adv_ids( aNodeIndex, aCoordinates );
+        // Join their IDs. Repeated IDs are kept, since the sensitivities are repeated too.
+        Vector< sint > tDeterminingADVIDs;
+        for ( const Contribution& iContribution : tBlend.mContributions )
+        {
+            tDeterminingADVIDs.append( mFields( iContribution.mFieldIndex )->get_determining_adv_ids( aNodeIndex, aCoordinates ) );
+        }
+        return tDeterminingADVIDs;
     }
 
     //--------------------------------------------------------------------------------------------------------------
 
     void Combined_Fields::get_determining_adv_ids(
-            Vector< sint >&   aDeterminingADVIDs,
+            Vector< sint >&     aDeterminingADVIDs,
             const Derived_Node& aDerivedNode,
             const Node_Manager& aNodeManager )
     {
-        // Find which field is the minimum
-        real tMin           = mScale * mFields( 0 )->get_field_value( aDerivedNode, aNodeManager );
-        uint tMinFieldIndex = 0;
-        for ( uint iFieldIndex = 1; iFieldIndex < mFields.size(); iFieldIndex++ )
+        // Find which fields contribute
+        const Blend tBlend = this->blend( aDerivedNode, aNodeManager );
+
+        // Only one field contributes, so it can fill the IDs directly
+        if ( tBlend.mContributions.size() == 1 )
         {
-            real tResult = mScale * mFields( iFieldIndex )->get_field_value( aDerivedNode, aNodeManager );
-            if ( tResult < tMin )
-            {
-                tMin           = tResult;
-                tMinFieldIndex = iFieldIndex;
-            }
+            mFields( tBlend.mContributions( 0 ).mFieldIndex )->get_determining_adv_ids( aDeterminingADVIDs, aDerivedNode, aNodeManager );
+            return;
         }
 
-        // Return relevant sensitivity
-        mFields( tMinFieldIndex )->get_determining_adv_ids( aDeterminingADVIDs, aDerivedNode, aNodeManager );
+        // Join the IDs of all fields which contribute
+        aDeterminingADVIDs.clear();
+        for ( const Contribution& iContribution : tBlend.mContributions )
+        {
+            // Fields may either assign or append to the given vector, so each one starts with an empty vector
+            Vector< sint > tFieldADVIDs;
+            mFields( iContribution.mFieldIndex )->get_determining_adv_ids( tFieldADVIDs, aDerivedNode, aNodeManager );
+            aDeterminingADVIDs.append( tFieldADVIDs );
+        }
     }
 
     //--------------------------------------------------------------------------------------------------------------
@@ -183,21 +277,54 @@ namespace moris::gen
             const Matrix< DDRMat >& aCoordinates,
             Matrix< DDRMat >&       aSensitivities )
     {
-        // Find which field is the minimum
-        real tMin           = mScale * mFields( 0 )->get_field_value( aNodeIndex, aCoordinates );
-        uint tMinFieldIndex = 0;
-        for ( uint iFieldIndex = 1; iFieldIndex < mFields.size(); iFieldIndex++ )
+        // Find which fields contribute
+        const Blend tBlend = this->blend( aNodeIndex, aCoordinates );
+
+        // Only one field contributes, so it can fill the sensitivities directly
+        if ( tBlend.mContributions.size() == 1 )
         {
-            real tResult = mScale * mFields( iFieldIndex )->get_field_value( aNodeIndex, aCoordinates );
-            if ( tResult < tMin )
-            {
-                tMin           = tResult;
-                tMinFieldIndex = iFieldIndex;
-            }
+            mFields( tBlend.mContributions( 0 ).mFieldIndex )->get_dfield_dcoordinates( aNodeIndex, aCoordinates, aSensitivities );
+            return;
         }
 
-        // Get relevant sensitivity
-        mFields( tMinFieldIndex )->get_dfield_dcoordinates( aNodeIndex, aCoordinates, aSensitivities );
+        // Add up weighted sensitivities; these are all with respect to the same coordinates
+        Matrix< DDRMat > tFieldSensitivities( aSensitivities.n_rows(), aSensitivities.n_cols() );
+        aSensitivities.fill( 0.0 );
+        for ( const Contribution& iContribution : tBlend.mContributions )
+        {
+            mFields( iContribution.mFieldIndex )->get_dfield_dcoordinates( aNodeIndex, aCoordinates, tFieldSensitivities );
+            for ( uint iCoordinate = 0; iCoordinate < aSensitivities.numel(); iCoordinate++ )
+            {
+                aSensitivities( iCoordinate ) += iContribution.mWeight * tFieldSensitivities( iCoordinate );
+            }
+        }
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    bool Combined_Fields::has_advs()
+    {
+        return std::any_of( mFields.begin(), mFields.end(), []( const auto& aField ) { return aField->has_advs(); } );
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    void Combined_Fields::set_advs( sol::Dist_Vector* aADVs )
+    {
+        for ( const auto& iField : mFields )
+        {
+            iField->set_advs( aADVs );
+        }
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    void Combined_Fields::import_advs( sol::Dist_Vector* aOwnedADVs )
+    {
+        for ( const auto& iField : mFields )
+        {
+            iField->import_advs( aOwnedADVs );
+        }
     }
 
     //--------------------------------------------------------------------------------------------------------------
