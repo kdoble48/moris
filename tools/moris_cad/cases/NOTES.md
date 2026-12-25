@@ -44,8 +44,11 @@ A scratch build of `main` without STK, PETSc, UMFPACK or a gradient optimizer (`
 | L bracket with a hole in mm, volume | 42,923 mm³ | 42,869 mm³ |
 | Compliance and volume gradients | match | central differences, to 1e-4 of the largest |
 
-The optimization itself has not been run yet: `main` has no optimizer in a public build. A run with the MMA of `develop`
-is in progress.
+**Optimization.** `short_cantilever.json` ran for 40 iterations with the MMA of `develop` (2564292), from an input generated
+against that checkout. The part went from 76% to 50% of the box, which is the limit (area of the output mesh: 0.9997 of
+1.0), and its strain energy rose from 18.0 to 19.9, 11% for a third less material. It took about a minute on one core. The
+path is not smooth: the energy peaked at 101 around iteration 12, when bars broke, and it was still falling slowly at the
+end, so this is not a converged optimum. This run is not in the automated tests.
 
 ## Limits
 
