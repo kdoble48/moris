@@ -1,0 +1,32 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "moris-cad"
+version = "0.1.0"
+description = "CAD front end for Moris: Blender models in, Moris meshes and results out"
+readme = "README.md"
+requires-python = ">=3.13"
+license = "MIT"
+dependencies = ["jsonschema>=4.20"]
+
+[project.optional-dependencies]
+# bpy is GPL. It is optional, and nothing in Moris itself imports it.
+blender = ["bpy==5.3.1"]
+test = ["pytest>=8"]
+
+# moris_cad is a namespace package: there is deliberately no moris_cad/__init__.py.
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["moris_cad*"]
+namespaces = true
+
+[tool.setuptools.package-data]
+"*" = ["*.json"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["moris_cad"]
+# Areas use the same test file names, so import test modules by path.
+addopts = ["--import-mode=importlib"]

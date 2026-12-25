@@ -1,0 +1,127 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Moris CAD design",
+  "description": "Unknown keys are allowed everywhere and must be preserved by every tool.",
+  "type": "object",
+  "required": ["schema", "name", "units", "dimension", "solids"],
+  "properties": {
+    "schema": {"const": "moris-cad/1"},
+    "name": {"type": "string", "minLength": 1},
+    "units": {"enum": ["m", "cm", "mm", "um", "in", "ft"]},
+    "dimension": {"enum": [2, 3]},
+    "parameters": {"type": "object", "additionalProperties": {"$ref": "#/$defs/parameter"}},
+    "solids": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/solid"}},
+    "csg": {"$ref": "#/$defs/csg"},
+    "regions": {"type": "array", "items": {"$ref": "#/$defs/region"}},
+    "domain": {"$ref": "#/$defs/domain"}
+  },
+  "$defs": {
+    "id": {"type": "string", "minLength": 1},
+    "param_ref": {
+      "type": "object",
+      "required": ["$param"],
+      "properties": {"$param": {"type": "string", "minLength": 1}},
+      "additionalProperties": false
+    },
+    "number": {"anyOf": [{"type": "number"}, {"$ref": "#/$defs/param_ref"}]},
+    "length": {"anyOf": [{"type": "number", "exclusiveMinimum": 0}, {"$ref": "#/$defs/param_ref"}]},
+    "vector": {"type": "array", "minItems": 2, "maxItems": 3, "items": {"$ref": "#/$defs/number"}},
+    "lengths": {"type": "array", "minItems": 2, "maxItems": 3, "items": {"$ref": "#/$defs/length"}},
+    "parameter": {
+      "type": "object",
+      "required": ["value"],
+      "properties": {
+        "value": {"type": "number"},
+        "min": {"type": "number"},
+        "max": {"type": "number"},
+        "design_variable": {"type": "boolean"}
+      }
+    },
+    "solid": {
+      "type": "object",
+      "required": ["id", "kind"],
+      "properties": {
+        "id": {"$ref": "#/$defs/id"},
+        "kind": {
+          "enum": ["mesh", "box", "cylinder", "capsule", "cone", "torus", "sphere", "ellipsoid", "plane"]
+        },
+        "file": {"type": "string", "minLength": 1},
+        "material": {"type": "string"},
+        "params": {
+          "type": "object",
+          "properties": {
+            "center": {"$ref": "#/$defs/vector"},
+            "axis": {"$ref": "#/$defs/vector"},
+            "size": {"$ref": "#/$defs/lengths"},
+            "radius": {"$ref": "#/$defs/length"},
+            "height": {"$ref": "#/$defs/length"},
+            "major_radius": {"$ref": "#/$defs/length"},
+            "minor_radius": {"$ref": "#/$defs/length"}
+          }
+        }
+      },
+      "if": {"properties": {"kind": {"const": "mesh"}}, "required": ["kind"]},
+      "then": {"required": ["file"]},
+      "else": {"required": ["params"]}
+    },
+    "csg": {
+      "anyOf": [
+        {"$ref": "#/$defs/id"},
+        {
+          "type": "object",
+          "required": ["op", "args"],
+          "properties": {
+            "op": {"enum": ["union", "intersection", "difference"]},
+            "args": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/csg"}}
+          }
+        }
+      ]
+    },
+    "region": {
+      "type": "object",
+      "required": ["id", "kind", "solid", "selector"],
+      "properties": {
+        "id": {"$ref": "#/$defs/id"},
+        "kind": {"type": "string", "minLength": 1},
+        "solid": {"$ref": "#/$defs/id"},
+        "selector": {
+          "type": "object",
+          "required": ["type"],
+          "properties": {
+            "type": {"enum": ["plane", "box", "sphere", "face_ids"]},
+            "ids": {"type": "array", "items": {"type": "integer", "minimum": 0}},
+            "point": {"$ref": "#/$defs/vector"},
+            "normal": {"$ref": "#/$defs/vector"},
+            "tol": {"type": "number", "minimum": 0}
+          },
+          "allOf": [
+            {
+              "if": {"properties": {"type": {"const": "plane"}}, "required": ["type"]},
+              "then": {"required": ["point", "normal"]}
+            },
+            {
+              "if": {"properties": {"type": {"const": "face_ids"}}, "required": ["type"]},
+              "then": {"required": ["ids"]}
+            }
+          ]
+        }
+      }
+    },
+    "domain": {
+      "type": "object",
+      "required": ["origin", "size", "elements"],
+      "properties": {
+        "origin": {"$ref": "#/$defs/vector"},
+        "size": {"$ref": "#/$defs/lengths"},
+        "elements": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 3,
+          "items": {"type": "integer", "minimum": 1}
+        },
+        "initial_refinement": {"type": "integer", "minimum": 0},
+        "interface_refinement": {"type": "integer", "minimum": 0}
+      }
+    }
+  }
+}
