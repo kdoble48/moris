@@ -19,7 +19,14 @@ namespace moris::opt
     {
         mEvaluated = false;
 
-        return this->perform( aNewADVs );
+        Vector< real > tCriteria = this->perform( aNewADVs );
+
+        if ( mCriteriaObserver )
+        {
+            mCriteriaObserver( tCriteria );
+        }
+
+        return tCriteria;
     }
 
     //--------------------------------------------------------------------------------------------------------------

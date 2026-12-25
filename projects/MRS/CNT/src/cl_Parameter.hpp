@@ -240,6 +240,13 @@ namespace moris
         const Vector< std::string >& get_selection_names() const;
 
         /**
+         * Gets the range of values this parameter can be set to. Only available while the parameter is not locked.
+         *
+         * @return Minimum and maximum value, or an empty vector if values are not limited to a range
+         */
+        Vector< Variant > get_range() const;
+
+        /**
          * Gets the external validator from this parameter, for validation after all parameter have been set.
          *
          * @return External validator

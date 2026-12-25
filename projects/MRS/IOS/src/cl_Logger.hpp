@@ -16,6 +16,7 @@
 #include <cstdio>
 #include <string>
 #include <cstring>
+#include <functional>
 #include <utility>
 
 #include "moris_typedefs.hpp"
@@ -71,6 +72,9 @@ namespace moris
 
         // Clock for tracing and timing
         GlobalClock mGlobalClock;
+
+        // Called on every sign in, if set
+        std::function< void( uint, const std::string&, const std::string&, const std::string& ) > mSignInObserver;
 
         uint mIteration = 0;    // FIXME this is absolutely a hack, it doesn't even store the iteration correctly :)
 
@@ -558,6 +562,18 @@ namespace moris
 
         // signing out
         void sign_out();
+
+        //------------------------------------------------------------------------------
+
+        /**
+         * Sets a function to be called every time an entity signs in, e.g. for reporting progress.
+         *
+         * @param aObserver Function taking the nesting level, entity base, type, and action; empty to stop observing
+         */
+        void set_sign_in_observer( std::function< void( uint, const std::string&, const std::string&, const std::string& ) > aObserver )
+        {
+            mSignInObserver = std::move( aObserver );
+        }
 
         //------------------------------------------------------------------------------
 

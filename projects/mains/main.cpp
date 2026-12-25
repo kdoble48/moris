@@ -9,6 +9,7 @@
  */
 
 #include <iostream>
+#include <exception>
 #include <ios>
 #include <limits>
 
@@ -17,6 +18,8 @@
 #include "cl_Performance_Reporter.hpp"       // MRS/IOS/src
 #include "cl_Git_info.hpp"                   // MRS/IOS/src
 #include "banner.hpp"                        // COR/src
+#include "cl_WRK_Command_Line.hpp"           // WRK/src
+#include "cl_WRK_Run_Reporter.hpp"           // WRK/src
 #include <Kokkos_Core.hpp>
 
 moris::Comm_Manager gMorisComm;
@@ -78,6 +81,16 @@ int main( int argc, char* argv[] )
         return 0;
     }
     
+    // report uncaught exceptions and exit with a meaningful exit code
+    std::set_terminate( wrk::Run_Reporter::handle_termination );
+
+    // print help or a problem with the arguments before any initialization
+    const wrk::Command_Line tOptions = wrk::parse_command_line( argc, argv );
+    if ( tOptions.mHelp || !tOptions.mError.empty() )
+    {
+        return fn_WRK_Workflow_Main_Interface( argc, argv );
+    }
+
     // initialize MORIS global communication manager
     gMorisComm = moris::Comm_Manager( &argc, &argv );
 
