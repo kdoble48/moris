@@ -31,9 +31,6 @@ namespace moris::sdf
         uint mDimension;
         uint mNumberOfFacets;
 
-        // search tree over the facets, built on first use by get_bvh() in fn_SDF_Raycast and dropped when the facets move
-        std::shared_ptr< BVH > mBVH;
-
         //-------------------------------------------------------------------------------
 
       public:
@@ -113,6 +110,29 @@ namespace moris::sdf
 
         //-------------------------------------------------------------------------------
 
+        real
+        get_facet_min_coord(
+                uint aFacetIndex,
+                uint aAxis );
+
+        //-------------------------------------------------------------------------------
+
+        real
+        get_facet_max_coord(
+                uint aFacetIndex,
+                uint aAxis );
+
+        //-------------------------------------------------------------------------------
+        // Search tree
+        //-------------------------------------------------------------------------------
+
+      private:
+        // search tree over the facets, built on first use by get_bvh() in fn_SDF_Raycast and dropped when the facets move
+        std::shared_ptr< BVH > mBVH;
+
+      public:
+        //-------------------------------------------------------------------------------
+
         /**
          * Search tree over the facets, or nullptr if it has not been built or the facets have moved since.
          * Use sdf::get_bvh( aObject ) to get a tree that is up to date.
@@ -141,20 +161,6 @@ namespace moris::sdf
         {
             mBVH.reset();
         }
-
-        //-------------------------------------------------------------------------------
-
-        real
-        get_facet_min_coord(
-                uint aFacetIndex,
-                uint aAxis );
-
-        //-------------------------------------------------------------------------------
-
-        real
-        get_facet_max_coord(
-                uint aFacetIndex,
-                uint aAxis );
 
         //-------------------------------------------------------------------------------
         // MTK

@@ -123,18 +123,6 @@ namespace moris::sdf
             } );
         }
 
-        bool
-        is_inside_torus( const real* aPoint, real aMargin, bool& aIsClear, real aMajorRadius = 1.0, real aMinorRadius = 0.4 )
-        {
-            real tX        = aPoint[ 0 ] - 0.11;
-            real tY        = aPoint[ 1 ] + 0.07;
-            real tZ        = aPoint[ 2 ] - 0.03;
-            real tRing     = std::sqrt( tX * tX + tY * tY ) - aMajorRadius;
-            real tDistance = std::sqrt( tRing * tRing + tZ * tZ ) - aMinorRadius;
-            aIsClear       = std::abs( tDistance ) > aMargin;
-            return tDistance < 0.0;
-        }
-
         //-------------------------------------------------------------------------------
 
         /**
