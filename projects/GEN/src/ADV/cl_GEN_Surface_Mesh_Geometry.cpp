@@ -103,8 +103,10 @@ namespace moris::gen
             tParentVector( iAxis ) = tSecondParentCoordinates( iAxis ) - tFirstParentCoordinates( iAxis );
         }
 
-        // Ray parameters of the intersections: 0 at the first parent, 1 at the second parent
-        Vector< real > tLocalCoordinate = sdf::compute_ray_facet_intersections( *this, tFirstParentCoordinates, tParentVector );
+        // Ray parameters of the intersections: 0 at the first parent, 1 at the second parent.
+        // Hits at the same location are kept: an edge that only touches a sharp edge or corner of the surface
+        // hits two facets there. Merged into one hit it would look like a cut although both parents are on the same side.
+        Vector< real > tLocalCoordinate = sdf::compute_ray_facet_intersections( *this, tFirstParentCoordinates, tParentVector, true );
 
         // shift local coordinate to be between -1 and 1
         for ( uint iIntersection = 0; iIntersection < tLocalCoordinate.size(); iIntersection++ )

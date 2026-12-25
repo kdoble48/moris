@@ -77,14 +77,19 @@ namespace moris::sdf
      * @param aObject collection of facets
      * @param aOrigin origin of the ray
      * @param aDirection direction of the ray, does not need to be normalized
-     * @return ray parameters t of all intersections, sorted in ascending order, without duplicates.
+     * @param aKeepDuplicates A ray that touches the surface at an edge or vertex without passing through it gives no hit
+     *        or two hits at the same location. If true, both are returned, so that the number of hits up to any point
+     *        is odd exactly if that point is on the other side of the surface than the origin. Use this to decide
+     *        whether a segment is cut. If false, hits at the same location are merged into one.
+     * @return ray parameters t of all intersections, sorted in ascending order.
      *         With aDirection = second point - first point, t = 0 is the first and t = 1 the second point
      */
     Vector< real >
     compute_ray_facet_intersections(
             Object&                 aObject,
             const Matrix< DDRMat >& aOrigin,
-            const Matrix< DDRMat >& aDirection );
+            const Matrix< DDRMat >& aDirection,
+            bool                    aKeepDuplicates = false );
 
     //-------------------------------------------------------------------------------
 

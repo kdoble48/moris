@@ -711,6 +711,92 @@ namespace moris::sdf
                 }
             }
 
+            SECTION( "SDF BVH: segment that grazes a sharp edge is not a cut" )
+            {
+                // unit cube
+                Test_Mesh tMesh;
+                for ( uint iCorner = 0; iCorner < 8; ++iCorner )
+                {
+                    tMesh.mVertices.push_back( { iCorner & 1 ? 1.0 : 0.0, iCorner & 2 ? 1.0 : 0.0, iCorner & 4 ? 1.0 : 0.0 } );
+                }
+                uint tFaces[ 6 ][ 4 ] = { { 0, 2, 3, 1 }, { 4, 5, 7, 6 }, { 0, 1, 5, 4 }, { 2, 6, 7, 3 }, { 0, 4, 6, 2 }, { 1, 3, 7, 5 } };
+                for ( auto& tFace : tFaces )
+                {
+                    tMesh.mFacets.push_back( { tFace[ 0 ], tFace[ 1 ], tFace[ 2 ] } );
+                    tMesh.mFacets.push_back( { tFace[ 0 ], tFace[ 2 ], tFace[ 3 ] } );
+                }
+                Object tCube( tMesh.write( "cube_grazing" ) );
+
+                // Segments that touch one of the twelve cube edges from outside: both end points are outside.
+                // The edge is along tAxis at the corner ( tU, tV ) of the other two axes.
+                uint tNumSegments      = 0;
+                uint tNumOdd           = 0;
+                uint tNumOddIfMerged   = 0;
+                uint tNumTouching      = 0;
+                for ( uint tAxis = 0; tAxis < 3; ++tAxis )
+                {
+                    for ( uint iCorner = 0; iCorner < 4; ++iCorner )
+                    {
+                        real tU = iCorner & 1 ? 1.0 : 0.0;
+                        real tV = iCorner & 2 ? 1.0 : 0.0;
+
+                        // direction in the plane across the edge that stays outside of the cube on both sides
+                        real tDirectionU = tU > 0.5 ? -1.0 : 1.0;
+                        real tDirectionV = tV > 0.5 ? 1.0 : -1.0;
+
+                        for ( real tAlong : { 0.25, 0.5, 0.75 } )
+                        {
+                            for ( real tHalfLength : { 0.25, 0.5 } )
+                            {
+                                Matrix< DDRMat > tOrigin( 3, 1 );
+                                Matrix< DDRMat > tDirection( 3, 1 );
+                                tOrigin( tAxis )                = tAlong;
+                                tOrigin( ( tAxis + 1 ) % 3 )    = tU - tHalfLength * tDirectionU;
+                                tOrigin( ( tAxis + 2 ) % 3 )    = tV - tHalfLength * tDirectionV;
+                                tDirection( tAxis )             = 0.0;
+                                tDirection( ( tAxis + 1 ) % 3 ) = 2.0 * tHalfLength * tDirectionU;
+                                tDirection( ( tAxis + 2 ) % 3 ) = 2.0 * tHalfLength * tDirectionV;
+
+                                // both end points are outside
+                                Matrix< DDRMat > tEnd( 3, 1 );
+                                for ( uint iAxis = 0; iAxis < 3; ++iAxis )
+                                {
+                                    tEnd( iAxis ) = tOrigin( iAxis ) + tDirection( iAxis );
+                                }
+                                REQUIRE( raycast_point( tCube, tOrigin ) == OUTSIDE );
+                                REQUIRE( raycast_point( tCube, tEnd ) == OUTSIDE );
+
+                                // number of hits on the segment, with hits at the same location kept and merged
+                                uint tNumKept   = 0;
+                                uint tNumMerged = 0;
+                                for ( real tParameter : compute_ray_facet_intersections( tCube, tOrigin, tDirection, true ) )
+                                {
+                                    tNumKept += tParameter <= 1.0;
+                                }
+                                for ( real tParameter : compute_ray_facet_intersections( tCube, tOrigin, tDirection, false ) )
+                                {
+                                    tNumMerged += tParameter <= 1.0;
+                                }
+
+                                tNumSegments++;
+                                tNumOdd += tNumKept % 2;
+                                tNumOddIfMerged += tNumMerged % 2;
+                                tNumTouching += tNumKept > 0;
+                            }
+                        }
+                    }
+                }
+
+                CHECK( tNumSegments == 72 );
+
+                // a segment with both ends outside must never look cut
+                CHECK( tNumOdd == 0 );
+
+                // the tie break lets some of the segments touch the edge and some miss it
+                CHECK( tNumTouching > 0 );
+                CHECK( tNumTouching == tNumOddIfMerged );
+            }
+
             SECTION( "SDF BVH: surface with gaps is resolved by the winding number" )
             {
                 // sphere with one in fifty triangles removed
