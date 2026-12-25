@@ -1,0 +1,22 @@
+name: Documentation weekly publish
+
+# Starts docs-deploy.yml on develop once a week. GitHub runs schedules only
+# from the default branch, and the Sphinx site and its deploy workflow live on
+# develop, so the schedule in docs-deploy.yml never fires.
+
+on:
+  schedule:
+    - cron: "0 6 * * 0"    # Sundays 06:00 UTC
+  workflow_dispatch:
+
+permissions:
+  actions: write
+
+jobs:
+  start:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Start the documentation deploy on develop
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run docs-deploy.yml --repo "$GITHUB_REPOSITORY" --ref develop
