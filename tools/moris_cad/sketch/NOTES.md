@@ -45,8 +45,10 @@ python -m moris_cad.sketch rebuild design.json --set width=0.11
 
 ## Limits
 
-- **Holes need pull request 108.** On `main` (1cc76be) Moris ends normally but loses material; see below.
-- **2D outlines load but cannot be meshed yet**, because of Moris; see below. Extrude them instead.
+- **Holes and 2D outlines need pull request 108.** On `main` (1cc76be) Moris loses material in solids with
+  holes without reporting an error, and stops on 2D outlines; see below.
+- `--meshgen` with an XML file cannot take a 2D outline. It needs a compiled input, as in
+  `examples/outline_input.cpp`.
 - Arcs become chords, within a thousandth of the sketch size by default (`tolerance`).
 - Moris reads coordinates in single precision today, so details that would merge are refused.
 - The solver is numerical: "conflict" means no solution was found from several starts. Conflicts of
@@ -60,29 +62,30 @@ python -m moris_cad.sketch rebuild design.json --set width=0.11
 
 ## Runs with Moris
 
-Scratch builds without Docker, asserts off, using `--meshgen`. Volume is that of phase 0 in
-`foreground_mesh.exo`, compared with the volume of the OBJ. `tests/test_moris.py` repeats the 2 mm rows.
+Scratch builds without Docker, asserts off, using `--meshgen`. Size is that of phase 0 in
+`foreground_mesh.exo`, compared with the OBJ. "PR 108" is `main` plus that branch at a0d4bd2.
+`tests/test_moris.py` repeats the 2 mm solids. The 2D runs were done by hand.
 
-| Example bracket | Moris | Cells | Volume error |
+| Example bracket | Moris | Cells | Volume or area error |
 |---|---|---|---:|
-| without holes | `main` | 2 mm | -2.0% |
-| with holes | `main` | 2 mm | **-37%** |
-| with holes | `main` plus PR 108 | 2 mm | -2.0% |
-| with holes | `main` plus PR 108 | 1 mm | -0.5% |
+| solid without holes | `main` | 2 mm | -2.0% |
+| solid with holes | `main` | 2 mm | **-37%** |
+| solid with holes | PR 108 | 2 mm | -2.0% |
+| solid with holes | PR 108 | 1 mm | -0.5% |
+| 2D outline with holes | `main` | 2 mm | stops |
+| 2D outline with holes | PR 108 | 2 mm | +0.04% |
+| 2D outline with holes | PR 108 | 1 mm | +0.02% |
 
 - The 37% comes from `check_if_node_is_inside_triangles` in `fn_SDF_Raycast.cpp`: if a ray enters the part
   more than once, only the last stretch counts as inside. PR 108 fixes it.
 - 2D with `object_file` stops in `cl_SDF_Vertex.cpp`, which always reads three coordinates.
-- 2D with a `surface_mesh` geometry reads the outline, then stops in `compute_intersection_local_coordinate`
-  of `cl_GEN_Surface_Mesh_Geometry.cpp`. Its check on the third intersection looks inverted: it refuses one
-  beyond the edge, which is normal for a part with holes. With that check turned around, the run fails later
-  in XTK with "undefined template id". Moris' own `rhombus.obj` fails there too, while a circle with the same
-  settings works, so the sketch file is not the cause.
+- 2D with a `surface_mesh` geometry stops on `main` at an inverted check in
+  `cl_GEN_Surface_Mesh_Geometry.cpp`, and points on the outline were not recognized as on the interface.
+  PR 108 fixes both.
 
 ## Continue?
 
-Yes. The solver and its messages hold up on the cases tried. Next, in order: get 2D surface meshes
-through Moris; let regions refer to a sketch entity instead of triangle numbers; add
+Yes. The solver and its messages hold up on the cases tried. Next, in order: merge PR 108; let regions refer to a sketch entity instead of triangle numbers; add
 symmetry and a fillet helper; then a Blender panel for drawing.
 
 ## Tests
