@@ -43,14 +43,16 @@ def test_tools_are_plain_json_functions(tmp_path):
     assert result["side_sets"] == {"clamp": ["iside_b0_0_b1_2"], "push": ["iside_b0_0_b1_3"]}
     updated = json.loads(path.read_text())
     assert updated["keep_me"] is True and updated["regions"] == design["regions"]
-    helper = updated["solids"][1]
+    assert updated["solids"] == design["solids"]
+    helper = updated["region_helpers"][0]
     assert helper["helper_for"] == "clamp" and (tmp_path / helper["file"]).exists()
     assert updated["regions_plan"] == "helpers/regions_plan.json"
     names = tools.side_sets_for_regions(result["plan"])
     assert names["push"]["bc"] == "neumann" and names["push"]["value"] == [0, 0, -1000.0]
     # planning twice does not stack helpers
     tools.plan_region_helpers(str(path), str(tmp_path / "helpers"))
-    assert len(json.loads(path.read_text())["solids"]) == 3
+    again = json.loads(path.read_text())
+    assert len(again["solids"]) == 1 and len(again["region_helpers"]) == 2
     assert "paint_bpy.export_regions(bpy.data.objects['Cube']" in tools.blender_export_code("Cube", str(path))
 
 

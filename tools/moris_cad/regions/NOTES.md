@@ -180,7 +180,8 @@ for it.
   selector when it picks exactly the painted triangles, since `face_ids` do not
   survive a re-export.
 - Helper volumes are watertight (also checked with `manifold3d`).
-- Unknown keys in `design.json` are kept. Planning twice does not stack helpers.
+- Unknown keys in `design.json` are kept. Planning twice does not stack helpers,
+  and `solids` is never changed.
 
 ## What does not work, or is unverified
 
@@ -194,7 +195,8 @@ for it.
 - 3D only. Only `mesh` solids can carry regions; primitives are refused.
 - The default phase model is "first listed solid wins, the rest is void". A
   design with a `csg` tree needs the base table from feature 5, passed as
-  `base=`; the two were not run together.
+  `base=`; the two were not run together. Without it, a design that has a `csg`
+  tree gets a warning, because cut-outs are ignored.
 - Overlapping regions: the first one wins, with a warning.
 - The check is by sampling, so a defect smaller than the sample spacing can
   pass. Samples within a few percent of the helper thickness from the patch
@@ -210,7 +212,10 @@ All optional, all ignored by code that does not know them:
 
 - region `pair` (contact partner), region `painted_with`.
 - `box` selector keys: `min` and `max`, or `center` and `size`.
-- helper solids carry `helper_for: <region id>` and are not referenced by `csg`.
+- top-level `region_helpers`: the helper volumes, each with `id`, `kind`,
+  `helper_for` and `file` or `params`. They are deliberately not in `solids`:
+  without a `csg` tree a design means "join all solids", and an independent
+  review found that a unit cube with one painted load then measured 1.198.
 - top-level `regions_plan`: path of the saved plan.
 
 ## Should this continue?

@@ -153,7 +153,10 @@ def test_bracket_plan_names_and_samples(tmp_path):
 
     out = plan.apply_plan_to_design(design, p)
     assert out["custom_key"] == {"keep": 1} and out["regions"] == design["regions"]
-    assert [s["id"] for s in out["solids"] if s.get("helper_for")] == [g["id"] for g in p["geometries"][1:]]
+    # helpers never join the part: "solids" is untouched, they are listed under their own key
+    assert out["solids"] == design["solids"] and "csg" not in out
+    assert [h["id"] for h in out["region_helpers"]] == [g["id"] for g in p["geometries"][1:]]
+    assert all(h["helper_for"] and (tmp_path / h["file"]).exists() for h in out["region_helpers"])
     again, _ = plan.plan_regions(out, tmp_path, None)
     assert again["phase_table"] == p["phase_table"]
 
@@ -249,3 +252,31 @@ def test_contact_pair_between_two_solids(tmp_path):
     p2, ctx2 = plan.plan_regions(design, tmp_path, None, thickness=0.3)
     assert any("halved" in w for w in p2["warnings"])
     assert emulate.sampled_test(p2, ctx2, samples=3000)["accuracy"] == 1.0
+
+
+def test_helpers_do_not_change_the_part(tmp_path):
+    """Review finding on PR 109: a unit cube with one painted load grew from 1.0 to 1.198."""
+    v, f = shapes.box([0, 0, 0], [1, 1, 1], 2)
+    regions = [{"id": "load", "kind": "traction", "solid": "body", "value": [0, 0, -1.0],
+                "selector": {"type": "plane", "point": [0, 0, 0.5], "normal": [0, 0, 1], "tol": 1e-6}}]
+    design = _design(tmp_path, v, f, regions, domain=False)
+    p, _ = plan.plan_regions(design, tmp_path, tmp_path)
+    out = plan.apply_plan_to_design(design, p)
+    # what any other tool sees without a csg tree: the union of everything in "solids"
+    volume = sum(geometry.signed_volume(*read_obj(tmp_path / s["file"])) for s in out["solids"])
+    assert volume == pytest.approx(1.0)
+    assert [s["id"] for s in out["solids"]] == ["body"]
+    # a design written by the first version, with the helper inside "solids", is cleaned up
+    old = dict(design, solids=design["solids"] + [{"id": "region_load_helper", "kind": "mesh",
+                                                  "file": "region_load_helper.obj", "helper_for": "load"}])
+    assert [s["id"] for s in plan.apply_plan_to_design(old, p)["solids"]] == ["body"]
+
+
+def test_csg_without_base_model_warns(tmp_path):
+    v, f = shapes.box([0, 0, 0], [2, 1, 1], 2)
+    regions = [{"id": "end", "kind": "fixed", "solid": "body",
+                "selector": {"type": "plane", "point": [1, 0, 0], "normal": [1, 0, 0], "tol": 1e-6}}]
+    design = _design(tmp_path, v, f, regions)
+    assert not any("csg" in w for w in plan.plan_regions(design, tmp_path)[0]["warnings"])
+    design["csg"] = {"op": "difference", "args": ["body", "hole"]}
+    assert any("csg tree" in w and "cut-outs are ignored" in w for w in plan.plan_regions(design, tmp_path)[0]["warnings"])

@@ -125,6 +125,12 @@ def plan_regions(
         return meshes[solid_id]
 
     if base is None:
+        if isinstance(design.get("csg"), dict):
+            warnings.append(
+                "the design has a csg tree, but no base phase model was given: every solid is treated as a "
+                "separate body and cut-outs are ignored, so side-set names and phases will not match the real part; "
+                "pass base= from the Boolean compiler (moris_cad.csg)"
+            )
         used = [sid for sid in solids if any(r.get("solid") == sid for r in regions)]
         base = phases.default_base(used or list(solids))
     ctx = Context(domain=design.get("domain"))
@@ -390,22 +396,29 @@ def geometries_xml(geometries: list[Geometry], table: list[int]) -> str:
 
 
 def apply_plan_to_design(design: dict[str, Any], plan: dict[str, Any], plan_file: str = "regions_plan.json") -> dict[str, Any]:
-    """Copy of ``design`` with helper solids added and a pointer to the plan.
+    """Copy of ``design`` with the helpers listed under ``region_helpers``.
 
-    Helper solids carry ``helper_for`` so that other areas can skip them, and
-    they are not referenced by ``csg``. All other keys are kept as they are.
+    Helpers are **not** put into ``solids``: a design without a ``csg`` tree
+    means "join all solids", so every other tool would add the helper volumes
+    to the part. ``region_helpers`` is a key of its own that other areas keep
+    and ignore. Each entry has ``id``, ``kind``, ``helper_for`` and ``file``
+    or ``params``. Helper solids left in ``solids`` by an earlier version are
+    removed. All other keys are kept as they are.
     """
     out = copy.deepcopy(design)
-    out["solids"] = [s for s in out.get("solids", []) if "helper_for" not in s]
+    if "solids" in out:
+        out["solids"] = [s for s in out["solids"] if "helper_for" not in s]
+    helpers = []
     for entry in plan["regions"]:
         helper = entry.get("helper")
         if not helper:
             continue
-        solid = {"id": helper["id"], "kind": helper["kind"], "helper_for": entry["id"]}
+        item = {"id": helper["id"], "kind": helper["kind"], "helper_for": entry["id"]}
         if helper["kind"] == "mesh":
-            solid["file"] = helper["file"]
+            item["file"] = helper["file"]
         else:
-            solid["params"] = helper["params"]
-        out["solids"].append(solid)
+            item["params"] = helper["params"]
+        helpers.append(item)
+    out["region_helpers"] = helpers
     out["regions_plan"] = plan_file
     return out

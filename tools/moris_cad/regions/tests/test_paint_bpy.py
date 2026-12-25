@@ -48,6 +48,14 @@ def test_names():
         paint_bpy.region_name("fixed", "a:b")
 
 
+def test_units(scene):
+    scene.unit_settings.system, scene.unit_settings.scale_length = "METRIC", 1.0
+    assert paint_bpy._unit_scale({"units": "um"}) == pytest.approx(1e6)
+    assert paint_bpy._unit_scale({"units": "mm"}) == pytest.approx(1e3)
+    with pytest.raises(ValueError, match="unknown design units"):
+        paint_bpy._unit_scale({"units": "furlong"})
+
+
 def test_three_ways_to_paint_round_trip(scene, tmp_path):
     obj = _grid_cube()
     left = _polys(obj, lambda c, n: n.x < -0.9)

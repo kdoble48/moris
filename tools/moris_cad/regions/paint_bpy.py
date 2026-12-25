@@ -33,7 +33,8 @@ from .selectors import REGION_KINDS, fit_selector, select_faces
 
 PREFIX = "moris"
 _SUFFIX = re.compile(r"\.\d{3}$")
-_UNIT_IN_M = {"m": 1.0, "mm": 1e-3, "cm": 1e-2, "km": 1e3, "in": 0.0254, "ft": 0.3048}
+_UNIT_IN_M = {"m": 1.0, "dm": 0.1, "cm": 1e-2, "mm": 1e-3, "um": 1e-6, "nm": 1e-9, "km": 1e3,
+              "in": 0.0254, "ft": 0.3048, "yd": 0.9144, "mi": 1609.344}
 
 
 def region_name(kind: str, region_id: str) -> str:
@@ -199,7 +200,10 @@ def _unit_scale(design: dict[str, Any]) -> float:
     settings = bpy.context.scene.unit_settings
     if settings.system == "NONE":
         return 1.0
-    return settings.scale_length / _UNIT_IN_M.get(design.get("units", "m"), 1.0)
+    units = design.get("units", "m")
+    if units not in _UNIT_IN_M:
+        raise ValueError(f"unknown design units {units!r}; use one of {sorted(_UNIT_IN_M)}")
+    return settings.scale_length / _UNIT_IN_M[units]
 
 
 def _match_file(v: np.ndarray, tri: np.ndarray, fv: np.ndarray, ff: np.ndarray, design: dict[str, Any],

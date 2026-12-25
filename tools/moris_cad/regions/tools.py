@@ -56,8 +56,9 @@ def plan_region_helpers(design_path: str, out_dir: str = "", thickness: float = 
     """Build helper geometries, the phase table and side-set names for a design.
 
     Writes ``regions_plan.json`` and one OBJ per helper into ``out_dir`` (the
-    design's folder by default). With ``update_design`` the helpers are added
-    to the design's solids, marked ``helper_for``. ``thickness`` 0 means 2.5
+    design's folder by default). With ``update_design`` the helpers are listed
+    in the design under ``region_helpers`` (never in ``solids``, so they do
+    not become part of the part). ``thickness`` 0 means 2.5
     background elements. With ``verify_samples`` > 0 the plan is checked by
     sampling and the result is stored under ``"verification"``.
 
