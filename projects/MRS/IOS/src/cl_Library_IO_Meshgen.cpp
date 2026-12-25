@@ -8,6 +8,9 @@
  *
  */
 
+#include <algorithm>
+#include <cctype>
+
 #include "cl_Library_IO_Meshgen.hpp"
 #include "fn_Parsing_Tools.hpp"
 #include "fn_stringify_matrix.hpp"
@@ -930,26 +933,33 @@ namespace moris
                 }
                 // tGenParamList( 1 )( iGeom ).set( "discretization_mesh_index", -1 );
 
-                // FIXME: this functionality needs to get added
-                // tGenParamList( 1 )( iGeom ).set( "number_of_refinements", mGenNumRefinements );
-                // tGenParamList( 1 )( iGeom ).set( "refinement_mesh_index", mGenRefineMeshIndices );
+                // only request refinement if there is any, as it requires extra evaluations of the signed distance
+                if ( std::any_of( mGenNumRefinements.begin(), mGenNumRefinements.end(), []( uint aNum ) { return aNum > 0; } ) )
+                {
+                    tGenParamList( 1 )( iGeom ).set( "number_of_refinements", mGenNumRefinements );
+                    tGenParamList( 1 )( iGeom ).set( "refinement_mesh_index", mGenRefineMeshIndices );
+                }
 
                 // get the file name and check it for validity
                 std::string tFileName = "";
                 mXmlReader->get_from_buffer( "FileName", tFileName, std::string( "" ) );
                 MORIS_ERROR( tFileName != "",
                         "Library_IO_Meshgen::load_parameters_from_xml() - "
-                        "No object file name provided for geometry #%i. Please provide an .obj file using the tag 'FileName' ",
+                        "No object file name provided for geometry #%i. Please provide an .obj or .stl file using the tag 'FileName' ",
                         iGeom );
-                MORIS_ERROR( string_ends_with( tFileName, ".obj" ),
+                std::string tLowerCaseFileName = tFileName;
+                std::transform( tLowerCaseFileName.begin(), tLowerCaseFileName.end(), tLowerCaseFileName.begin(), []( unsigned char aChar ) { return std::tolower( aChar ); } );
+                MORIS_ERROR( string_ends_with( tLowerCaseFileName, ".obj" ) or string_ends_with( tLowerCaseFileName, ".stl" ),
                         "Library_IO_Meshgen::load_parameters_from_xml() - "
-                        "File provided is not an .obj file. STL data needs to be provided in this format." );
+                        "File '%s' provided for geometry #%i is not an .obj or .stl file.",
+                        tFileName.c_str(),
+                        iGeom );
                 tGenParamList( 1 )( iGeom ).set( tCrispEdges ? "file_path" : "sdf_object_path", tFileName );
 
                 // get the object offset
                 std::string tObjectOffsetStr = "";
                 mXmlReader->get_from_buffer( "ObjectOrigin", tObjectOffsetStr, std::string( "" ) );
-                MORIS_ERROR( tFileName != "",
+                MORIS_ERROR( tObjectOffsetStr != "",
                         "Library_IO_Meshgen::load_parameters_from_xml() - "
                         "No object origin provided for geometry #%i. "
                         "Please provide an origin/offset using the tag 'ObjectOrigin' in the the format e.g. '1.2,3.3' ",

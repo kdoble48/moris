@@ -48,6 +48,25 @@ namespace moris::gen
 
     //--------------------------------------------------------------------------------------------------------------
 
+    real
+    Signed_Distance_Field::get_field_value(
+            uint                    aNodeIndex,
+            const Matrix< DDRMat >& aCoordinates )
+    {
+        if ( mValues.numel() > 0 )
+        {
+            return this->get_field_value( aNodeIndex );
+        }
+
+        if ( not mObject )
+        {
+            mObject = std::make_unique< sdf::Object >( mObjectPath, mObjectOffset );
+        }
+        return mObject->compute_signed_distance( aCoordinates ) + mShift;
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
     const Matrix< DDRMat >& Signed_Distance_Field::get_dfield_dadvs( uint aNodeIndex )
     {
         MORIS_ERROR( false, "get_dfield_dadvs function is not implemented for a signed distance field." );
@@ -64,6 +83,9 @@ namespace moris::gen
         sdf::SDF_Generator tSDFGenerator( mObjectPath, mObjectOffset, true );
 
         tSDFGenerator.calculate_sdf( tMesh, mValues );
+
+        // from now on, the nodal values are used
+        mObject.reset();
 
         for ( uint Ik = 0; Ik < mValues.numel(); Ik++ )
         {
