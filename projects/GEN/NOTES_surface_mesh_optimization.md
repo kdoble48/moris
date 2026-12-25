@@ -106,9 +106,9 @@ through the raycast and the intersection node, with edges that run from outside 
 
 ## Remaining work for a full optimization run
 
-1. **Merge with feature 18.** After it lands: call `Object::invalidate_bvh()` at the end of
-   `Surface_Mesh_Geometry::update_vertex_coordinates()` (marked with a NOTE), switch the 3D test sections to the
-   raycast, and let the raycast return the facet index and barycentric weights so that
+1. **Finish the merge with feature 18.** Its branch (pull request 108) is merged into this one, and
+   `update_vertex_coordinates()` calls `Object::invalidate_bvh()`. Still to do: switch the 3D test sections to
+   the raycast, and let the raycast return the facet index and barycentric weights so that
    `find_intersected_facet()` (a loop over all facets per intersection node) can go.
 2. **End-to-end sensitivity check as a unit test** (done once by hand in 2D, see above): `Geometry_Engine` plus `PDV_Host_Manager` with a surface mesh
    that has ADVs, dIQI/dADV against finite differences (the level-set tests in
