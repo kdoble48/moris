@@ -57,6 +57,9 @@ The proposal adds one key to the contract's `domain`: `bspline_order`.
   factor of 3 each way. `estimate.calibrate` fits measured runs, and `--memory-model` uses the result.
 - Refinement is simulated from reading HMR, including its buffer. It has not been compared with a real run.
 - Wall and gap search samples the surface, so a very small feature on a large part can be missed.
-- 3D only. Up to 10 solids in the XML, as phase 1 for the part and 0 for the void. Materials are not
-  separated; the Boolean tree feature covers that.
-- `design.py` is a small reader of its own. It can move to `moris_cad.core` once that is merged.
+- 3D only, and up to 10 solids in the XML, because the phase map has 2^n entries.
+
+## Phase numbers
+
+Materials get phases 0, 1, ... in the order in which the Boolean tree first uses them, and void is last.
+`moris_cad.csg` uses the same numbers. They must agree, because Moris puts them into side set names.

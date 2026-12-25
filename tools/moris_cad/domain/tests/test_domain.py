@@ -14,7 +14,7 @@ from moris_cad.domain.design import load_obj, save_obj
 from moris_cad.domain.estimate import DEFAULT_MODEL, calibrate, memory
 from moris_cad.domain.features import measure
 from moris_cad.domain.grid import Refined, node_signs
-from moris_cad.domain.meshgen_xml import phase_map, validate_xml, write_xml
+from moris_cad.domain.meshgen_xml import phases, validate_xml, write_xml
 from moris_cad.domain.propose import clearance, flat_faces
 
 REPO = Path(__file__).resolve().parents[4]
@@ -357,7 +357,18 @@ def test_xml_of_native_shapes_and_the_written_mesh(tmp_path):
 
 def test_phase_map_uses_the_moris_bit_order(bracket):
     # body is geometry 0, the high bit; only inside body (0) and outside hole (1) is material: index 01
-    assert phase_map(Design.load(bracket)) == "0,0;1,1;2,0;3,0"
+    assert phases(Design.load(bracket)) == ([1, 0, 1, 1], ["steel", "void"])
+
+
+def test_phases_are_materials_in_order_of_first_use_with_void_last():
+    ball = {"kind": "sphere", "params": {"radius": 1.0}}
+    alone = Design({"solids": [ball | {"id": "a"}]})
+    assert phases(alone) == ([0, 1], ["solid", "void"])  # the Moris default table
+    solids_ = [ball | {"id": k, "material": m} for k, m in (("a", "steel"), ("b", "alu"), ("c", "wax"))]
+    tree = {"op": "difference", "args": [{"op": "union", "args": ["b", "a"]}, "c"]}
+    table, names = phases(Design({"solids": solids_, "csg": tree}))
+    assert names == ["alu", "steel", "void"]  # wax is only cut away
+    assert table == [2, 0, 2, 1, 2, 0, 2, 2]  # b wins where a and b overlap
 
 
 def test_validator_accepts_the_shipped_3d_examples_and_names_faults(bracket, tmp_path):
@@ -370,7 +381,7 @@ def test_validator_accepts_the_shipped_3d_examples_and_names_faults(bracket, tmp
         ('<MeshGrid ind="0">', "<MeshGrid>", "MeshGrids"),
         ("<PolynomialOrder>1", "<PolynomialOrder>4", "PolynomialOrder"),
         ("x_0_body.obj", "gone.obj", "gone.obj"),
-        ("0,0;1,1", "9,0;1,1", "PhaseMap"),
+        ("0,1;1,0", "9,1;1,0", "PhaseMap"),
         ("ForegroundMesh>", "Other>", "ForegroundMesh"),
     ):
         assert old in good

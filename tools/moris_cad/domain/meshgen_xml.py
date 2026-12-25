@@ -22,17 +22,23 @@ def _numbers(values) -> str:
     return ",".join(repr(float(v)) for v in values)
 
 
-def phase_map(design: Design) -> str:
-    """Map every combination of inside and outside to phase 1 (part) or 0 (void).
+def phases(design: Design) -> tuple[list[int], list[str]]:
+    """The phase of every combination of inside and outside, and the name of every phase.
+
+    Materials come first, in the order in which the Boolean tree first uses them, and void is last. A
+    material that never appears gets no phase. ``moris_cad.csg`` numbers phases the same way, which
+    matters because Moris puts these numbers into side set names.
 
     Geometry 0 is the most significant bit, and a bit is 1 outside, as in ``cl_GEN_Phase_Table.cpp``.
     """
-    names = list(design.solids)
-    entries = []
-    for index, outside in enumerate(itertools.product((False, True), repeat=len(names))):
-        part = design.combine({name: not out for name, out in zip(names, outside)})
-        entries.append(f"{index},{int(part)}")
-    return ";".join(entries)
+    ids = list(design.solids)
+    found = [
+        design.material_at({name: not out for name, out in zip(ids, outside)})
+        for outside in itertools.product((False, True), repeat=len(ids))
+    ]
+    names = [m for m in dict.fromkeys(design.materials[k] for k in design.leaves()) if m in found]
+    number = {name: k for k, name in enumerate(names)} | {None: len(names)}
+    return [number[name] for name in found], [*names, "void"]
 
 
 def write_xml(design: Design, grid: Grid, path) -> list[Path]:
@@ -75,7 +81,8 @@ def write_xml(design: Design, grid: Grid, path) -> list[Path]:
             add(entry, "FileName", file.name)
             add(entry, "ObjectOrigin", "0.0,0.0,0.0")
             add(entry, "SdfShift", "0.0")
-    add(geometries, "PhaseMap", phase_map(design))
+    table, _ = phases(design)
+    add(geometries, "PhaseMap", ";".join(f"{index},{phase}" for index, phase in enumerate(table)))
 
     background = add(root, "BackgroundMeshes")
     base = add(background, "BaseGrid")

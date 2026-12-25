@@ -7,7 +7,7 @@ from pathlib import Path
 from .design import Design
 from .estimate import load_model
 from .grid import Grid
-from .meshgen_xml import write_xml
+from .meshgen_xml import phases, write_xml
 from .propose import GridTooLarge, check, propose, refining_solids
 
 
@@ -45,7 +45,8 @@ def write_meshgen_xml(
     design_file: str, xml_file: str, memory_gb: float = 8.0, memory_model: str | None = None
 ) -> dict:
     """Write the input for ``moris --meshgen`` from the grid in the design file, or from a proposal
-    if it has none. A grid over ``memory_gb`` is refused and nothing is written."""
+    if it has none. A grid over ``memory_gb`` is refused and nothing is written.
+    ``phase_names`` lists the material of each phase number, with void last."""
     design = Design.load(design_file)
     if design.data.get("domain"):
         result = check(design, memory_gb=memory_gb, model=load_model(memory_model))
@@ -54,7 +55,7 @@ def write_meshgen_xml(
     if result["status"] == "refused":
         return result
     files = write_xml(design, Grid.from_domain(result["domain"]), xml_file)
-    return result | {"files": [str(file) for file in files]}
+    return result | {"files": [str(file) for file in files], "phase_names": phases(design)[1]}
 
 
 def preview_grid(design_file: str, blend_file: str, image_file: str | None = None) -> dict:

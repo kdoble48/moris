@@ -35,6 +35,9 @@ _BUILDERS = {
 }
 
 
+DEFAULT_MATERIAL = "solid"
+
+
 class DesignError(ValueError):
     """The design file cannot be used; the message says why."""
 
@@ -92,6 +95,7 @@ class Design:
             if not isinstance(name, str) or not name or name in self.solids:
                 raise DesignError(f"every solid needs its own id, got {name!r}")
             self.solids[name] = self._build(name, entry)
+        self.materials = {entry["id"]: entry.get("material") or DEFAULT_MATERIAL for entry in entries}
         self.csg = data.get("csg") or {"op": "union", "args": list(self.solids)}
         used = self._check_tree(self.csg)
         unused = [name for name in self.solids if name not in used]
@@ -171,6 +175,27 @@ class Design:
             else:
                 first = np.logical_and(first, np.logical_not(other))
         return first
+
+    def material_at(self, inside: dict, node=None):
+        """Material name for per-solid inside flags, or ``None`` in the void.
+
+        A union takes the first argument that covers the point. Other operations keep the material of
+        their first argument. This is the rule of ``moris_cad.csg``.
+        """
+        node = self.csg if node is None else node
+        if isinstance(node, str):
+            return self.materials[node] if inside[node] else None
+        if node["op"] == "union":
+            found = (self.material_at(inside, child) for child in node["args"])
+            return next((name for name in found if name is not None), None)
+        return self.material_at(inside, node["args"][0]) if self.combine(inside, node) else None
+
+    def leaves(self, node=None) -> list[str]:
+        """Solid ids in the order in which the tree first uses them."""
+        node = self.csg if node is None else node
+        if isinstance(node, str):
+            return [node]
+        return list(dict.fromkeys(name for child in node["args"] for name in self.leaves(child)))
 
     def bounds(self, node=None) -> np.ndarray:
         """Bounding box of the part. For a difference this is the box of the first argument."""
