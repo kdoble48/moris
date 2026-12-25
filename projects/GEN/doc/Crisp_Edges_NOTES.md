@@ -81,6 +81,10 @@ design derivatives here.
 - The derivatives of strain energy and volume match central finite differences to about 7 digits, for all variables of a
   crisp pocket and for control values of the free boundary that it cuts through.
 - MMA ran for 25 iterations with a crisp pocket and a free boundary. The pocket stayed round and sharp.
+- A 3D part with a crisp wall plate and load block, a ring, and a filtered free web (`adv_filter_radius`) was optimized on two
+  grids. The volume of the load block is exact in the designs that were measured.
+
+![Optimized 3D part with crisp and free surfaces](images/crisp_optimized_3d.png)
 
 ## Derivatives where geometries cross
 
