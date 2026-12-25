@@ -168,6 +168,7 @@ aParameterLists.set( "adv_filter_radius", 1.5 * h );            // physical unit
 - To keep the edges of a fixed CAD part crisp in a filtered design, describe the part with level
   sets of its own; see {doc}`LevelSet_CAD_Design`.
 - Keep the radius in physical units when the mesh is refined.
+- In 3D, finish the design on a finer grid; see [](#finish-on-a-finer-grid).
 - The filter is a parameter of level-set geometries on a B-spline mesh
   (`discretization_mesh_index` ≥ 0); properties and surface meshes do not have it. A negative
   radius is an error; a radius below the coefficient spacing logs a warning (the filter is then
@@ -204,6 +205,41 @@ the RMS distance of the boundary from its smoothed self, in cells.
   designs, which cost 8 % in strain energy.
 
 The study covers one 2D problem on one mesh.
+
+(finish-on-a-finer-grid)=
+## 3D: finish on a finer grid
+
+In 3D a coarse grid shows on the surface even with the filter: with linear elements every cut is
+flat, so a curved wall is a set of facets one cell wide. Running the whole optimization on a fine
+grid is slow. Optimize on the coarse grid first and use its design as the seed of a short run on a
+finer one:
+
+1. Set `output_mesh_file` in `GEN::GENERAL`. GEN then writes every level set as a nodal field, one
+   Exodus file per design.
+2. Save the nodal values of the design you want to refine on their regular grid.
+3. In the fine deck, return their trilinear interpolation from the `USER_DEFINED` seed field,
+   clipped to the coefficient bounds. The rest of the deck stays the same.
+
+```{figure} img/LevelSet_ADV_Filter_fine_finish.png
+:alt: A 3D part with a fixed load block and ring, joined by an optimized web, after the coarse run with visible facets and spikes and after the fine run with a smooth web.
+
+A 2 × 1 × 0.5 part with a fixed wall plate, load block and ring. Only half of it is analysed; the
+picture mirrors it. Both designs are filtered and drawn with flat facets, without any smoothing
+in the picture. This part is not one of the example's cases.
+```
+
+| | Coarse run, design 29 | Fine run, 16 steps later |
+|---|---|---|
+| Cells (half part) | 24 × 12 × 3 | 48 × 24 × 6 |
+| Filter radius | 0.167 (2 cells) | 0.125 (3 cells) |
+| `step_size` | 0.03 | 0.02 |
+| Mean angle between neighbouring facets of the web | 4.5° | 1.0° |
+| Volume of the half part, both on the fine grid | 0.2453 | 0.2432 |
+| Strain energy, both on the fine grid | 2.649 | 2.455 |
+
+Halving the cells alone halves the facet angle; the rest comes from the wider filter in cells and
+the extra steps. The fine run also removed the two loose pieces that the coarse design had. A
+small perimeter term (5 % of the initial objective) was added in the fine run only.
 
 ## What the test checks
 
