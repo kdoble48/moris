@@ -1,0 +1,7 @@
+numpy>=2.0
+scipy>=1.14
+manifold3d>=4.0
+netCDF4>=1.7
+# Tests only. bpy (GPL, about 400 MB) is optional: its test is skipped without it.
+# pytest>=8
+# bpy==5.3.1
