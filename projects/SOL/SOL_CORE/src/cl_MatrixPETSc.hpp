@@ -37,7 +37,7 @@ namespace moris
 
         void dirichlet_BC_vector(
                 moris::Matrix< DDUMat >&       aDirichletBCVec,
-                const moris::Matrix< DDUMat >& aMyConstraintDofs ) override;
+                const moris::Matrix< DDUMat >& aMyConstraintDofs );
 
       protected:
 

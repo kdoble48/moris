@@ -40,6 +40,9 @@ namespace moris::hmr
             hmr::Element*           aElement,
             const Matrix< DDRMat >& aElementLocalValues );
 
+    // User-defined estimate of the load of an element on the coarsest mesh, given the coordinates of its center
+    typedef real ( *Processor_Load_Function )( const Matrix< DDRMat >& aCoordinates );
+
     // User-defined refinement function
     typedef hmr::ElementalRefienmentIndicator ( *Refinement_Function_2 )(
             mtk::Cell*                    aElement,
@@ -59,8 +62,11 @@ namespace moris::hmr
         static const uint mLagrangeOutputPattern = 1;
 
       private:
-        //! Processor decomposition method.  1=Original MPI decomp (min processor interface). 2=Min mesh interface. 0=Manually Defined
+        //! Processor decomposition method.  1=Original MPI decomp (min processor interface). 2=Min mesh interface. 3=Balanced load. 0=Manually Defined
         uint mProcDecompMethod = 1;
+
+        //! estimate of the load of each element, needed if mProcDecompMethod is 3
+        Processor_Load_Function mProcessorLoadFunction = nullptr;
 
         //! Processor layout if mProcDecompMethod is 0 (user defined here). Product MUST = # of processors used. Can be 1, 2, or 3 dimensions.
         Vector< uint > mProcessorDimensions = { 2, 2 };
@@ -1073,6 +1079,20 @@ namespace moris::hmr
         get_basis_fuction_vtk_file_name() const
         {
             return mBasisFunctionVtkFileName;
+        }
+
+        /**
+         * Sets the function that estimates the load of an element, for processor decomposition method 3.
+         */
+        void set_processor_load_function( Processor_Load_Function aLoadFunction );
+
+        /**
+         * @return function that estimates the load of an element; nullptr if there is none
+         */
+        Processor_Load_Function
+        get_processor_load_function() const
+        {
+            return mProcessorLoadFunction;
         }
 
         /**
