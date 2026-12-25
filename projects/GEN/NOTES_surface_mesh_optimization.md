@@ -72,7 +72,7 @@ No MORIS build was available in the session, so this is what was actually run:
    match central finite differences that re-deform the mesh and search all facets again.
 2. The new test cases in `test/ut_GEN_Intersection_Surface_Mesh.cpp` run against the real `Surface_Mesh_Geometry`,
    `sdf::Object`, `ADV_Manager`, `ADV_Handler`, `Parent_Node` and `Intersection_Node_Surface_Mesh` classes, in a
-   harness that compiles only those MORIS sources (about 60 files, Armadillo, Ubuntu's Trilinos 13.2 headers)
+   harness that compiles only those MORIS sources (about 50 files, Armadillo, Ubuntu's Trilinos 13.2 headers)
    and leaves the rest of MORIS unresolved. All pass, in a debug-style and a release-style build.
 3. All changed files pass `-fsyntax-only` against the MORIS headers.
 
