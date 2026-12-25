@@ -30,9 +30,14 @@ ARG MORIS_REF=develop
 ARG MORIS_COMMIT=
 ARG JOBS=
 # Unit tests that are compiled into the image besides those that are on by default (INT,
-# MDL, MSI, VIS), and the linker. gold links moris in about 1 s, the default linker in about 7 s, and most edits relink
-# moris and every test program.
-ARG MORIS_CMAKE_ARGS="-DCMAKE_EXE_LINKER_FLAGS=-fuse-ld=gold -DMORIS_USE_TESTS=ON -DBUILD_GEN=ON -DBUILD_SDF=ON -DBUILD_HMR=ON"
+# MDL, MSI, VIS)
+ARG MORIS_CMAKE_ARGS="-DMORIS_USE_TESTS=ON -DBUILD_GEN=ON -DBUILD_SDF=ON -DBUILD_HMR=ON"
+
+# CMake takes its linker flags from here for every new build tree. gold links moris in
+# about 1 s, the default linker in about 7 s, and most edits relink moris. Without
+# --no-as-needed gold drops the MKL libraries that only other MKL libraries call, and
+# programs can stop with "undefined symbol: mkl_...".
+ENV LDFLAGS="-fuse-ld=gold -Wl,--no-as-needed"
 
 # Clone, build and cache share one layer: the sources stay older than the objects, and
 # the cache is part of the image instead of a build mount.
