@@ -28,7 +28,7 @@ from .tree import CsgError, Node, _key, evaluate, evaluate_material, leaves, to_
 #: ``auto`` uses a phase table up to this many solids. 2^8 = 256 entries is still readable and instant.
 AUTO_PHASE_TABLE_MAX = 8
 #: A phase table is refused above this many solids. See NOTES.md for the measurements.
-HARD_PHASE_TABLE_MAX = 20
+HARD_PHASE_TABLE_MAX = 18
 #: Moris: ``MAX_GEOMETRIES`` in projects/PRM/ENM/src/GEN_Data_Types.hpp
 MORIS_MAX_GEOMETRIES = 500
 ANALYTIC_KINDS = ("sphere", "plane", "ellipsoid", "box")

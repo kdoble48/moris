@@ -110,7 +110,10 @@ def validate_design(design: Design, samples: int = 20000, seed: int = 0, segment
         mesh = m.to_mesh()
         v, f = np.asarray(mesh.vert_properties)[:, :3].astype(float), np.asarray(mesh.tri_verts).astype(np.int64)
         inside_ref[name] = primitives.mesh_inside(v, f, test) if len(f) else np.zeros(len(test), dtype=bool)
-        result["volumes"][name] = {"manifold3d": float(m.volume())}
+        frac = min(max(float(m.volume()) / box_volume, 0.0), 1.0)
+        # three standard deviations of the sampled volume, plus the tessellation error of curved solids
+        result["volumes"][name] = {"manifold3d": float(m.volume()),
+                                   "tolerance": box_volume * (3 * np.sqrt(frac * (1 - frac) / samples) + 3 / samples) + 0.005 * float(m.volume())}
     for strategy in strategies:
         c = compile_design(design, strategy)
         phases = simulate_moris(c, design, test)
@@ -122,5 +125,4 @@ def validate_design(design: Design, samples: int = 20000, seed: int = 0, segment
             frac = float((all_phases == c.phase_names.index(name)).mean()) if name in c.phase_names else 0.0
             result["volumes"][name][f"sampled_{strategy}"] = frac * box_volume
         result["mismatches"][strategy] = bad
-    result["volume_sampling_error"] = box_volume * 0.5 / np.sqrt(samples) * 3  # 3 sigma bound for any fraction
     return result

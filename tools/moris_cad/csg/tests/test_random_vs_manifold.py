@@ -61,4 +61,4 @@ def test_random_tree_agrees_with_manifold(seed, tmp_path):
     assert res["mismatches"] == {"field_tree": 0, "phase_table": 0}, (tree, res)
     for name, vol in res["volumes"].items():
         for key in ("sampled_field_tree", "sampled_phase_table"):
-            assert abs(vol[key] - vol["manifold3d"]) < res["volume_sampling_error"], (name, vol)
+            assert abs(vol[key] - vol["manifold3d"]) < vol["tolerance"], (name, vol)

@@ -167,3 +167,22 @@ def test_parameter_names_exist_in_moris():
             assert f'"{k}"' in text, k
     for k in to_json(c)["gen"]["general"]:
         assert f'"{k}"' in text
+
+
+def test_larger_trees_agree_with_direct_evaluation():
+    """12 and 40 solids, two materials: emitted parameters reproduce the tree at every sampled point."""
+    rng = np.random.default_rng(5)
+    for n, strategies in ((12, ("phase_table", "field_tree")), (40, ("field_tree",))):
+        solids = [{"id": f"s{i}", "kind": "sphere", "params": {"center": rng.uniform(-2, 2, 3).tolist(), "radius": 1.0},
+                   "material": "steel" if i % 2 else "alu"} for i in range(n)]
+        tree = "s0"
+        for i in range(1, n):
+            op = ["union", "difference", "intersection"][int(rng.integers(0, 3)) if i % 5 == 0 else 0]
+            tree = {"op": op, "args": [tree, f"s{i}"]} if i % 4 else {"op": "union", "args": [f"s{i}", tree]}
+        d = design(tree, solids)
+        pts = rng.uniform(-3.2, 3.2, (20000, 3))
+        for strategy in strategies:
+            c = compile_design(d, strategy)
+            ref = reference_phases(d, c, pts)
+            assert len(set(ref.tolist())) == 3
+            assert np.array_equal(simulate_moris(c, d, pts), ref)

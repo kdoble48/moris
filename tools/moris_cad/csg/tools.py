@@ -35,4 +35,15 @@ def csg_validate(design_path: str, samples: int = 20000, seed: int = 0) -> dict:
     return validate_design(Design.load(design_path), samples=samples, seed=seed)
 
 
-TOOLS = {"csg_compile": csg_compile, "csg_validate": csg_validate}
+def csg_from_blender(design_path: str, object_name: str) -> dict:
+    """Read the Boolean modifier stack of a Blender object into a design file.
+
+    Writes one OBJ per solid next to the design file and sets ``solids`` and ``csg``; other keys are
+    kept. Runs in the current Python's ``bpy`` (Blender itself, or the ``bpy`` module).
+    """
+    from .modifiers_bpy import update_design
+
+    return update_design(design_path, object_name)
+
+
+TOOLS = {"csg_from_blender": csg_from_blender, "csg_compile": csg_compile, "csg_validate": csg_validate}
