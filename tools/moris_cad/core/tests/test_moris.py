@@ -1,6 +1,7 @@
 import json
 import os
 import stat
+import sys
 import time
 
 import pytest
@@ -63,6 +64,13 @@ def test_other_inputs_run_without_the_meshgen_flag(case):
     xml.write_text("<ParameterLists/>")
     assert run_moris(xml, work, command=fake('echo "$*"'))["status"] == "ok"
     assert (work / "moris.log").read_text() == "mesh.xml\n"
+
+
+def test_moris_is_told_the_work_folder(case):
+    xml, work, fake = case
+    script = "import os; print(os.environ['PWD'])"  # a shell would correct a wrong PWD itself
+    run_moris(xml, work, command=[sys.executable, "-c", script])
+    assert (work / "moris.log").read_text().strip() == str(work)
 
 
 def test_missing_executable(case):

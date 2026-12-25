@@ -157,6 +157,7 @@ def _execute(
             process = subprocess.Popen(
                 command,
                 cwd=workdir,
+                env=os.environ | {"PWD": str(workdir)},  # Moris finds its files through PWD
                 stdin=subprocess.DEVNULL,
                 stdout=output,
                 stderr=subprocess.STDOUT,

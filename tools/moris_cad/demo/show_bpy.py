@@ -64,6 +64,7 @@ edges.materials.append(material("moris_edges", (0.02, 0.03, 0.05, 1)))
 modifier = wire.modifiers.new("edges", "WIREFRAME")
 modifier.thickness = 0.004 * extent
 modifier.offset = 0
+modifier.use_even_offset = False  # avoids long spikes at the thin slivers of a cut mesh
 for obj in (surface, wire):
     obj.location = args["offset"]  # noqa: F821
     collection.objects.link(obj)
