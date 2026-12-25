@@ -42,7 +42,7 @@ the filter (radius 1.5 h). Documentation with figures: doc/examples/exa/optimiza
 # Checks
 - Analytic and finite-difference sensitivities agree for every design variable (relative to the largest entry, 1e-5)
 - The criteria at the initial design match reference values; the filtered case differs from the unfiltered one
-- Cases 2 and 3: the final design meets the volume limit; final strain energy and volume match reference values
+- Cases 2 and 3: the final design meets the volume limit; the final strain energy matches a reference value
 
 # Literature
 - Kreissl, S. and Maute, K. (2012), Levelset based fluid topology optimization using the extended finite element method,

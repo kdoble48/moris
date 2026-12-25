@@ -106,10 +106,12 @@ and a `VOLUME` IQI.
 
 **Optimization (OPT).** Cases 0 and 1: `SWEEP` with `finite_difference_type = "all"` and
 `finite_difference_epsilons = 1E-6` for every design variable (a single finite-difference mode
-skips the analytic gradients). Cases 2 and 3: the in-tree `MMA` algorithm with its
-conservative inner loop (`step_size` 0.05, `penalty` 5, `max_inner_its` 5, 100 iterations),
-objective strain energy divided by its initial value, constraint volume / 1.0 − 1. No
-level-set reinitialization.
+skips the analytic gradients). Cases 2 and 3: the in-tree `MMA` algorithm
+(`step_size` 0.05, `penalty` 100, 100 iterations), objective strain energy divided by its initial
+value, constraint volume / 1.0 − 1. No level-set reinitialization. The conservative inner loop is
+off (`max_inner_its` = 0). With it, cutting the thin member between two holes is rejected because
+it raises the strain energy, so the holes of the seed do not merge for many iterations. Rounding
+then decides when they do, and the final design depends on the build.
 
 ## Results
 
@@ -133,20 +135,22 @@ field, so its criteria differ from case 0.
 :alt: Cantilever starting design with 13 holes, and the final designs after 100 iterations without and with the filter, with zooms on the cell grid.
 
 Top: the starting design and the final designs after 100 iterations without (case 2) and with
-(case 3) the filter. Bottom: the same window of both final designs on the cell grid. Without
-the filter the members have kinked, ragged edges and a small stray hole. With the filter the
+(case 3) the filter. Bottom: the marked window of both final designs on the cell grid. Without
+the filter the members have kinked, ragged edges and small stray holes. With the filter the
 members are smooth and the layout is simpler.
 ```
 
 | | Case 2, no filter | Case 3, filter 1.5 h |
 |---|---|---|
-| Evaluations (100 iterations) | 324 | 340 |
-| Final volume (limit 1.0) | 1.000 | 0.9996 |
-| Final strain energy | 31.91 | 32.07 |
+| Evaluations (100 iterations) | 101 | 101 |
+| Final volume (limit 1.0) | 0.9995 | 1.0000 |
+| Final strain energy | 29.91 | 32.20 |
+| Turning of the boundary (degrees per cell of length) | 21.5 | 7.7 |
 
-At the same volume the filtered design is 0.5 % more compliant, a small price for the smoother
-boundary and simpler layout. Neither run is converged after 100 iterations; the example shows
-the trend, not optimal designs.
+At the same volume the filtered design is about 7 % more compliant: the unfiltered run keeps thin
+members and small holes that the filter removes. The filtered result is the same to six digits on
+two builds of MORIS. The unfiltered one is not: its strain energy was 29.91 and 30.18, because its
+path amplifies rounding. Neither run is a proven optimum; the example shows the trend.
 
 ## Using the filter in a deck
 
@@ -159,9 +163,16 @@ aParameterLists.set( "discretization_upper_bound", 3.0 * h );
 aParameterLists.set( "adv_filter_radius", 1.5 * h );            // physical units; 0 = off (default)
 ```
 
-- Use 1.5 cells in 2D and about 1.8 cells in 3D. A radius below the coefficient spacing changes
-  nothing (each coefficient is its own only neighbour).
+- Use at least 1.5 cells in 2D and about 1.8 cells in 3D. A radius below the coefficient spacing
+  changes nothing (each coefficient is its own only neighbour). For the final design on a fine
+  mesh, a radius of 4 cells gives a visibly smoother boundary; see
+  [](#choosing-the-radius).
+- Seed the design with holes and members wider than the filter radius. The filter also acts on the
+  starting design, and holes that are smaller than the radius disappear from it.
+- To keep the edges of a fixed CAD part crisp in a filtered design, describe the part with level
+  sets of its own; see {doc}`LevelSet_CAD_Design`.
 - Keep the radius in physical units when the mesh is refined.
+- In 3D, finish the design on a finer grid; see [](#finish-on-a-finer-grid).
 - The filter is a parameter of level-set geometries on a B-spline mesh
   (`discretization_mesh_index` ≥ 0); properties and surface meshes do not have it. A negative
   radius is an error; a radius below the coefficient spacing logs a warning (the filter is then
@@ -172,13 +183,75 @@ aParameterLists.set( "adv_filter_radius", 1.5 * h );            // physical unit
   ψ belong to the old basis); the workflow stops with an error in both cases.
 - Restart files hold the optimizer's variables ψ, so a warm restart continues the filtered run.
 
+(choosing-the-radius)=
+## Choosing the radius
+
+A parameter study on a finer mesh compared smoothing methods on the 2 × 1 cantilever: 80 × 40
+cells (h = 1/40), minimum strain energy, volume ≤ 1.0, two starting designs per method. Ripple is
+the RMS distance of the boundary from its smoothed self, in cells.
+
+| Method | Mean strain energy | Mean ripple (cells) |
+|---|---|---|
+| No filter | 30.28 | 0.128 |
+| This filter, radius 2.04 h | 30.15 | 0.104 |
+| This filter, radius 3.94 h | 29.89 | 0.087 |
+| Helmholtz (PDE) filter, length 0.66 h | 29.95 | 0.106 |
+| Helmholtz (PDE) filter, length 1.38 h | 30.28 | 0.088 |
+| Design mesh 2× coarser, no filter | 30.11 | 0.106 |
+| Design mesh 4× coarser, no filter | 31.57 | 0.065 |
+
+- The larger radius removed about a third of the ripple at no cost in stiffness. The differences
+  in strain energy are smaller than the 1–3.5 % between the two starting designs.
+- A Helmholtz filter of the same width gave the same result, and some of its runs stalled. MORIS
+  therefore has only the linear filter; the Helmholtz variant is on the branch
+  `study/ls-smoothing`.
+- The 4× coarser design mesh was smoothest but lost thin members from one of the two starting
+  designs, which cost 8 % in strain energy.
+
+The study covers one 2D problem on one mesh.
+
+(finish-on-a-finer-grid)=
+## 3D: finish on a finer grid
+
+In 3D a coarse grid shows on the surface even with the filter: with linear elements every cut is
+flat, so a curved wall is a set of facets one cell wide. Running the whole optimization on a fine
+grid is slow. Optimize on the coarse grid first and use its design as the seed of a short run on a
+finer one:
+
+1. Set `output_mesh_file` in `GEN::GENERAL`. GEN then writes every level set as a nodal field, one
+   Exodus file per design.
+2. Save the nodal values of the design you want to refine on their regular grid.
+3. In the fine deck, return their trilinear interpolation from the `USER_DEFINED` seed field,
+   clipped to the coefficient bounds. The rest of the deck stays the same.
+
+```{figure} img/LevelSet_ADV_Filter_fine_finish.png
+:alt: A 3D part with a fixed load block and ring, joined by an optimized web, after the coarse run with visible facets and spikes and after the fine run with a smooth web.
+
+A 2 × 1 × 0.5 part with a fixed wall plate, load block and ring. Only half of it is analysed; the
+picture mirrors it. Both designs are filtered and drawn with flat facets, without any smoothing
+in the picture. This part is not one of the example's cases.
+```
+
+| | Coarse run, design 29 | Fine run, 16 steps later |
+|---|---|---|
+| Cells (half part) | 24 × 12 × 3 | 48 × 24 × 6 |
+| Filter radius | 0.167 (2 cells) | 0.125 (3 cells) |
+| `step_size` | 0.03 | 0.02 |
+| Mean angle between neighbouring facets of the web | 4.5° | 1.0° |
+| Volume of the half part, both on the fine grid | 0.2453 | 0.2432 |
+| Strain energy, both on the fine grid | 2.649 | 2.455 |
+
+Halving the cells alone halves the facet angle; the rest comes from the wider filter in cells and
+the extra steps. The fine run also removed the two loose pieces that the coarse design had. A
+small perimeter term (5 % of the initial objective) was added in the fine run only.
+
 ## What the test checks
 
 - **Cases 0 and 1:** analytic and central-difference sensitivities agree for every design
   variable, within 10⁻⁵ of the largest analytic entry, for both criteria; the criteria at the
   initial design match reference values.
-- **Cases 2 and 3:** the final design meets the volume limit, and its strain energy and volume
-  match reference values (relative tolerance 10⁻⁶).
+- **Cases 2 and 3:** the final volume is at its limit (within 0.5 %), and the strain energy matches
+  a reference value, within 5 % without the filter and 0.1 % with it.
 
 The filter itself is unit-tested by `GEN-test.exe "[adv_filter]"`: identity when off, constants
 preserved, linear fields reproduced away from the edges, $F^\mathsf{T}$ the exact adjoint of
@@ -191,7 +264,7 @@ ctest -R LevelSet_ADV_Filter --output-on-failure     # in a build with MORIS_USE
 ```
 
 The four ctests are `LevelSet_ADV_Filter_<0..3>-1-procs`; cases 0 and 1 take about 5 s each,
-cases 2 and 3 about 80 s each.
+cases 2 and 3 about 70 s each.
 
 ## References
 
