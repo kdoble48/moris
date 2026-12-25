@@ -74,18 +74,22 @@ The same recipe on a more practical part: a wall bracket for four M12 bolts and 
 each bolt and for the fork that hangs on the pin.
 
 ```{figure} img/bolted_bracket.webp
-:alt: Four optimized brackets on a wall plate, each with four bolts and a pin.
+:alt: Three optimized brackets on a wall plate, each with four bolts and a pin, and one of them seen from below.
 
-Feasibility runs, stopped after 20 to 43 steps. The shapes are still changing.
+The designs after 60 steps. The wall, bolts and pin are drawn in; they are not part of the model.
 ```
 
-| Material limit | Steps | Mass | Compliance |
+| Material limit | Mass | Compliance | Same shape, grid twice as fine |
 |---|---|---|---|
-| Solid block | – | 3.98 kg | 0.16 J |
-| 35 % | 20 | 1.39 kg | 0.31 J (1.9 × solid) |
-| 25 % | 22 | 0.97 kg | 0.44 J (2.7 × solid) |
-| 25 %, other starting holes | 43 | 0.98 kg | 0.43 J (2.7 × solid) |
-| 15 % | 22 | 0.60 kg | 0.82 J (5.1 × solid) |
+| Solid block | 3.98 kg | 0.161 J | 0.179 J |
+| 35 % | 1.39 kg | 0.30 J (1.8 × solid) | 0.33 J |
+| 25 % | 1.00 kg | 0.40 J (2.5 × solid) | 0.45 J |
+| 15 % | 0.60 kg | 0.73 J (4.5 × solid) | 0.84 J |
 
-The bolt pads are held rigidly at the wall. Preload, slip, contact and bolt stretch are left out, and
-there is only one load case. Don't use these shapes as a finished bracket.
+Compliance changed by less than 0.5 % over the last 10 steps. On the finer grid every value is 10 to 16 %
+higher, so the grid still matters, but the order of the designs stays the same. The surfaces are still bumpy, and
+the picture shows a few loose specks of material.
+
+These shapes are not ready to build. The bolt pads are held rigidly at the wall: preload, slip, prying,
+wall contact and bolt stretch are left out. The only load is 10 kN straight down, and strength was not a
+design limit.
