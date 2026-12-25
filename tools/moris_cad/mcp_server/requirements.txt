@@ -1,0 +1,6 @@
+# mcp-for-blender 2.7.0 requires mcp<2, so stay on 1.x to share an environment with it.
+mcp>=1.26,<2
+# Optional: without it, summarize_results lists Exodus files but does not read them.
+netCDF4>=1.7
+# Tests only.
+pytest>=8

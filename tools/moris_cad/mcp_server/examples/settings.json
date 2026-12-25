@@ -1,0 +1,10 @@
+{
+  "workspace": "~/moris-workspace",
+  "backend": "docker",
+  "docker_image": "moris:latest",
+  "docker_binary": "moris",
+  "docker_memory": "8g",
+  "docker_cpus": 2,
+  "default_time_limit_s": 600,
+  "max_time_limit_s": 3600
+}

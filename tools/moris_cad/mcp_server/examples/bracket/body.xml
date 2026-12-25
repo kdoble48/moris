@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Meshes body.obj only, without the hole. The grid planes miss the flat faces at -1 and 1. -->
+<MeshGenerationParameterList>
+    <Geometries>
+        <Geometry field_type="object_file">
+            <FileName>body.obj</FileName>
+            <ObjectOrigin>0.0,0.0,0.0</ObjectOrigin>
+            <SdfShift>0.00</SdfShift>
+        </Geometry>
+    </Geometries>
+    <BackgroundMeshes>
+        <BaseGrid>
+            <Size>8,8,8</Size>
+            <Dimensions>3.1,3.1,3.1</Dimensions>
+            <Origin>-1.51,-1.52,-1.53</Origin>
+        </BaseGrid>
+        <MeshGrids>
+            <MeshGrid ind="0">
+                <InitialRefinements>0</InitialRefinements>
+                <InterfaceRefinements>0</InterfaceRefinements>
+            </MeshGrid>
+        </MeshGrids>
+        <BsplineMeshes>
+            <BsplineMesh ind="0">
+                <MeshGridIndex>0</MeshGridIndex>
+                <PolynomialOrder>1</PolynomialOrder>
+            </BsplineMesh>
+        </BsplineMeshes>
+    </BackgroundMeshes>
+    <ForegroundMesh>
+        <DecompositionGrid>0</DecompositionGrid>
+        <FgPolynomialOrder>1</FgPolynomialOrder>
+        <TriangulateAllFgElems>false</TriangulateAllFgElems>
+        <OutputExtractionOperators>false</OutputExtractionOperators>
+    </ForegroundMesh>
+</MeshGenerationParameterList>
