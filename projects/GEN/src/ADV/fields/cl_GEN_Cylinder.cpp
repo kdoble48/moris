@@ -97,4 +97,37 @@ namespace moris::gen
     }
 
     //--------------------------------------------------------------------------------------------------------------
+
+    uint
+    Cylinder::get_num_profile_faces() const
+    {
+        return 3;
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    Axisymmetric_Field::Profile
+    Cylinder::evaluate_profile_face(
+            uint aFace,
+            real aRadial,
+            real aHeight )
+    {
+        Profile tProfile;
+        if ( aFace == 0 )
+        {
+            tProfile.mValue      = aRadial - mADVHandler.get_variable( 6 );
+            tProfile.mDRadial    = 1.0;
+            tProfile.mDDims[ 0 ] = -1.0;
+        }
+        else
+        {
+            real tSign           = aFace == 1 ? -1.0 : 1.0;
+            tProfile.mValue      = tSign * aHeight - 0.5 * mADVHandler.get_variable( 7 );
+            tProfile.mDHeight    = tSign;
+            tProfile.mDDims[ 1 ] = -0.5;
+        }
+        return tProfile;
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
 }    // namespace moris::gen

@@ -78,5 +78,25 @@ namespace moris::gen
         Profile evaluate_profile(
                 real aRadial,
                 real aHeight ) override;
+
+        /**
+         * Gets the number of faces in the meridian half-plane: the side and both ends.
+         *
+         * @return Number of faces
+         */
+        uint get_num_profile_faces() const override;
+
+        /**
+         * Evaluates the side (0), the base (1), or the top (2) in the meridian half-plane.
+         *
+         * @param aFace Face index in the meridian half-plane
+         * @param aRadial Distance from the axis
+         * @param aHeight Height along the axis, measured from the center
+         * @return Signed distance from the face and derivatives
+         */
+        Profile evaluate_profile_face(
+                uint aFace,
+                real aRadial,
+                real aHeight ) override;
     };
 }    // namespace moris::gen

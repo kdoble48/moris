@@ -500,6 +500,10 @@ namespace moris
                     "Library_IO_Meshgen::load_parameters_from_xml() - "
                     "No type defined for this geometry. For all geometries an attribute 'type' needs to be defined." );
 
+            // check if the sharp edges of this geometry should be resolved by the mesh
+            bool tCrispEdges = false;
+            mXmlReader->get_from_buffer( "CrispEdges", tCrispEdges, false );
+
             // create parameter lists according to geometry type
             if ( tGeomType == "pre_defined" )
             {
@@ -853,8 +857,9 @@ namespace moris
                 // set parameters that are independent of the particular geometry used
                 tGenParamList( 1 )( iGeom ).set( "number_of_refinements", mGenNumRefinements );
                 tGenParamList( 1 )( iGeom ).set( "refinement_mesh_index", mGenRefineMeshIndices );
-                tGenParamList( 1 )( iGeom ).set( "use_multilinear_interpolation", tUseMultiLinearIntersections );
-                tGenParamList( 1 )( iGeom ).set( "discretization_mesh_index", -1 );
+                tGenParamList( 1 )( iGeom ).set( "use_multilinear_interpolation", tUseMultiLinearIntersections and not tCrispEdges );
+                tGenParamList( 1 )( iGeom ).set( "discretization_mesh_index", tCrispEdges ? -2 : -1 );    // crisp edges need the exact field, not stored nodal values
+                tGenParamList( 1 )( iGeom ).set( "crisp_edges", tCrispEdges );
 
             }    // end if: pre-defined geometry
 
@@ -913,9 +918,19 @@ namespace moris
 
             else if ( tGeomType == "object_file" )
             {
-                // initialize with the sdf field default parameter list
-                tGenParamList( 1 ).add_parameter_list( prm::create_level_set_geometry_parameter_list( gen::Field_Type::SIGNED_DISTANCE_OBJECT ) );
-                tGenParamList( 1 )( iGeom ).set( "use_multilinear_interpolation", false );
+                // A signed distance field rounds off sharp edges, because it is interpolated between nodes. For crisp edges, the
+                // surface itself is cut.
+                if ( tCrispEdges )
+                {
+                    tGenParamList( 1 ).add_parameter_list( prm::create_surface_mesh_geometry_parameter_list() );
+                    tGenParamList( 1 )( iGeom ).set( "crisp_edges", true );
+                }
+                else
+                {
+                    // initialize with the sdf field default parameter list
+                    tGenParamList( 1 ).add_parameter_list( prm::create_level_set_geometry_parameter_list( gen::Field_Type::SIGNED_DISTANCE_OBJECT ) );
+                    tGenParamList( 1 )( iGeom ).set( "use_multilinear_interpolation", false );
+                }
                 // tGenParamList( 1 )( iGeom ).set( "discretization_mesh_index", -1 );
 
                 // only request refinement if there is any, as it requires extra evaluations of the signed distance
@@ -939,7 +954,7 @@ namespace moris
                         "File '%s' provided for geometry #%i is not an .obj or .stl file.",
                         tFileName.c_str(),
                         iGeom );
-                tGenParamList( 1 )( iGeom ).set( "sdf_object_path", tFileName );
+                tGenParamList( 1 )( iGeom ).set( tCrispEdges ? "file_path" : "sdf_object_path", tFileName );
 
                 // get the object offset
                 std::string tObjectOffsetStr = "";
@@ -955,12 +970,29 @@ namespace moris
                         "Library_IO_Meshgen::load_parameters_from_xml() - "
                         "Number of entries in 'ObjectOrigin' vector for geometry %i does not match number of spatial dimensions.",
                         iGeom );
-                tGenParamList( 1 )( iGeom ).set( "sdf_object_offset", tObjectOffsetVec );
+                if ( tCrispEdges )
+                {
+                    tGenParamList( 1 )( iGeom ).set( "offset", tObjectOffsetStr );
+                }
+                else
+                {
+                    tGenParamList( 1 )( iGeom ).set( "sdf_object_offset", tObjectOffsetVec );
+                }
 
                 // get an offset in the sign distance value if input is provided
                 double tSdfShift = 0.0;
                 mXmlReader->get_from_buffer( "SdfShift", tSdfShift, 0.0 );
-                tGenParamList( 1 )( iGeom ).set( "sdf_shift", tSdfShift );
+                if ( tCrispEdges )
+                {
+                    MORIS_ERROR( tSdfShift == 0.0,
+                            "Library_IO_Meshgen::load_parameters_from_xml() - "
+                            "'SdfShift' cannot be combined with 'CrispEdges' for geometry #%i.",
+                            iGeom );
+                }
+                else
+                {
+                    tGenParamList( 1 )( iGeom ).set( "sdf_shift", tSdfShift );
+                }
 
             }    // end if: geometry from image file
             else

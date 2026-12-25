@@ -17,6 +17,7 @@
 #include "cl_GEN_ADV_Manager.hpp"
 #include "cl_GEN_Surface_Mesh_Deformation.hpp"
 #include "cl_GEN_Geometry.hpp"
+#include "cl_GEN_Surface_Mesh_Crease_Field.hpp"
 #include "GEN_Data_Types.hpp"
 
 namespace moris::gen
@@ -30,6 +31,8 @@ namespace moris::gen
         Vector< real > mOffsets;
         Vector< real > mScale;
         std::string    mFilePath;
+        bool           mCrispEdges;        // Resolve sharp edges of the surface mesh
+        real           mCrispEdgeAngle;    // Smallest angle between the normals of two facets at a sharp edge, in degrees
 
         // Shape variables, always stored for 3D: translation (x, y, z), rotation (x, y, z), uniform scale, stretch (x, y, z)
         Vector< Design_Variable > mShapeVariables;
@@ -58,6 +61,10 @@ namespace moris::gen
       private:
         Surface_Mesh_Parameters mParameters;
         std::string             mName;
+        Node_Manager*           mNodeManager = nullptr;
+
+        // Chains of connected sharp edges, each between the same two smooth faces
+        Vector< Vector< Sharp_Edge > > mCreases;
 
         // Map from the imported vertex positions to the current ones, and the variables that drive it
         Surface_Mesh_Deformation mDeformation;
@@ -90,6 +97,13 @@ namespace moris::gen
                 ADV_Manager&                   aADVManager );
 
         /**
+         * Sets a new node manager, which is needed to recognize nodes on this surface.
+         *
+         * @param aNodeManager Geometry engine node manager
+         */
+        void set_node_manager( Node_Manager& aNodeManager ) override;
+
+        /**
          * Gets the geometric region of a node, based on this geometry.
          *
          * @param aNodeIndex Node index
@@ -99,6 +113,61 @@ namespace moris::gen
         Geometric_Region get_geometric_region(
                 uint                    aNodeIndex,
                 const Matrix< DDRMat >& aNodeCoordinates ) override;
+
+        /**
+         * With crisp edges, the cells that only a sharp edge reaches into have to be found as well.
+         *
+         * @return If this geometry has crisp edges
+         */
+        bool can_change_region_inside_cell() const override;
+
+        /**
+         * Gets the region of a point that is not a node.
+         *
+         * @param aCoordinates Point coordinates
+         * @return Geometric region
+         */
+        Geometric_Region get_geometric_region_at_point( const Matrix< DDRMat >& aCoordinates ) override;
+
+        /**
+         * Gets whether the sharp edges of this geometry have to be resolved.
+         *
+         * @return If sharp edges are resolved
+         */
+        bool has_crisp_edges() const override;
+
+        /**
+         * Gets the number of creases this geometry could have.
+         *
+         * @return Number of creases
+         */
+        uint get_num_creases() override;
+
+        /**
+         * Finds the creases that carry a sharp edge inside a background cell.
+         *
+         * @param aCorners Corner coordinates of a QUAD4 or HEX8 cell, one row per corner in exodus order
+         * @param aIsIntersected If this geometry is already known to intersect the cell
+         * @param aIsNeeded For each crease, set to true if it is found in this cell. Other entries are not changed.
+         * @return If the surface of this geometry passes through the cell
+         */
+        bool find_creases(
+                const Matrix< DDRMat >& aCorners,
+                bool                    aIsIntersected,
+                Vector< bool >&         aIsNeeded ) override;
+
+        /**
+         * Creates a geometry whose interface is one of the creases.
+         *
+         * @param aCreaseIndex Crease index
+         * @param aTolerance Distance from the crease below which a node is on it
+         * @param aNodeManager Node manager
+         * @return Crease geometry
+         */
+        std::shared_ptr< Geometry > create_crease_geometry(
+                uint          aCreaseIndex,
+                real          aTolerance,
+                Node_Manager& aNodeManager ) override;
 
         /**
          * Creates an intersection node based on the given information. The intersection node may or may not represent an intersection;
@@ -338,6 +407,11 @@ namespace moris::gen
 
       private:
         /**
+         * Finds the sharp edges of the surface mesh at its current position, and sorts them into chains between the same two smooth faces.
+         */
+        void find_sharp_edges();
+
+        /**
          * Builds the deformation from the parameters, once the dimension of the imported mesh is known.
          */
         static Surface_Mesh_Deformation create_deformation(
@@ -357,7 +431,8 @@ namespace moris::gen
                 ADV_Manager*                   aADVManager );
 
         /**
-         * Stores the imported vertex positions, and deforms the surface if any variable is not at its default.
+         * Stores the imported vertex positions, and deforms the surface if any variable is not at its default. Then finds the sharp
+         * edges, if they have to be resolved.
          */
         void initialize_deformation();
 

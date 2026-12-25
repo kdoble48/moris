@@ -99,7 +99,149 @@ namespace moris::gen
                 const Matrix< DDRMat >& aCoordinates,
                 Matrix< DDRMat >&       aSensitivities ) final;
 
+        /**
+         * Gets the number of smooth faces.
+         *
+         * @return Number of faces
+         */
+        uint get_num_faces() const override;
+
+        /**
+         * Gets the face that this field follows at a point.
+         *
+         * @param aCoordinates Point coordinates
+         * @return Face index
+         */
+        uint get_active_face( const Matrix< DDRMat >& aCoordinates ) override;
+
+        /**
+         * Evaluates one face, which continues smoothly beyond its edges.
+         *
+         * @param aFace Face index
+         * @param aCoordinates Point coordinates
+         * @return Value of the face
+         */
+        real get_face_value(
+                uint                    aFace,
+                const Matrix< DDRMat >& aCoordinates ) override;
+
+        /**
+         * Appends the derivatives of one face with respect to its ADVs.
+         *
+         * @param aFace Face index
+         * @param aCoordinates Point coordinates
+         * @param aWeight Factor to apply to the derivatives
+         * @param aSensitivities Row of derivatives to append to
+         */
+        void append_face_dfield_dadvs(
+                uint                    aFace,
+                const Matrix< DDRMat >& aCoordinates,
+                real                    aWeight,
+                Matrix< DDRMat >&       aSensitivities ) override;
+
+        /**
+         * Gets whether two faces can meet in a sharp edge or point.
+         *
+         * @param aFirstFace Face index
+         * @param aSecondFace Face index
+         * @return If a crease between these faces is defined
+         */
+        bool has_crease(
+                uint aFirstFace,
+                uint aSecondFace ) const override;
+
+        /**
+         * Evaluates the crease between two faces.
+         *
+         * @param aFirstFace Face index
+         * @param aSecondFace Face index
+         * @param aCoordinates Point coordinates
+         * @return Crease value
+         */
+        real get_crease_value(
+                uint                    aFirstFace,
+                uint                    aSecondFace,
+                const Matrix< DDRMat >& aCoordinates ) override;
+
+        /**
+         * Appends the derivatives of a crease with respect to its ADVs.
+         *
+         * @param aFirstFace Face index
+         * @param aSecondFace Face index
+         * @param aCoordinates Point coordinates
+         * @param aWeight Factor to apply to the derivatives
+         * @param aSensitivities Row of derivatives to append to
+         */
+        void append_crease_dfield_dadvs(
+                uint                    aFirstFace,
+                uint                    aSecondFace,
+                const Matrix< DDRMat >& aCoordinates,
+                real                    aWeight,
+                Matrix< DDRMat >&       aSensitivities ) override;
+
       private:
+        /**
+         * Gets the number of faces in the meridian half-plane. The default is one smooth face.
+         *
+         * @return Number of faces
+         */
+        virtual uint get_num_profile_faces() const;
+
+        /**
+         * Evaluates one face in the meridian half-plane, which continues smoothly beyond its edges. The solid must be where all
+         * faces are negative.
+         *
+         * @param aFace Face index in the meridian half-plane
+         * @param aRadial Distance from the axis (never negative)
+         * @param aHeight Height along the axis, measured from the center
+         * @return Signed distance from the face and derivatives
+         */
+        virtual Profile evaluate_profile_face(
+                uint aFace,
+                real aRadial,
+                real aHeight );
+
+        /**
+         * Gets whether the first face reaches the axis in a pointed tip. That face is then split into four quarters around the
+         * axis, so that the creases between the quarters are two planes that cross at the tip.
+         *
+         * @return If there is a tip
+         */
+        virtual bool has_tip();
+
+        /**
+         * Evaluates one of two planes that contain the axis.
+         *
+         * @param aPlane Plane index, 0 or 1
+         * @param aPoint Point relative to the axis
+         * @param aAxisSensitivity If given, filled with the derivatives with respect to the axis variables
+         * @param aNormal Filled with the unit normal of the plane
+         * @return Signed distance from the plane
+         */
+        real evaluate_axial_plane(
+                uint              aPlane,
+                const Axis_Point& aPoint,
+                real*             aNormal,
+                real*             aAxisSensitivity = nullptr );
+
+        /**
+         * Gets the face in the meridian half-plane that a face of this field is a part of.
+         *
+         * @param aFace Face index in this field
+         * @return Face index in the meridian half-plane
+         */
+        static uint get_profile_face( uint aFace );
+
+        /**
+         * Fills the sensitivities with respect to all variables from the derivatives in the meridian half-plane.
+         *
+         * @param aPoint Point relative to the axis
+         * @param aProfile Signed distance in the meridian half-plane with its derivatives
+         */
+        void fill_sensitivities(
+                const Axis_Point& aPoint,
+                const Profile&    aProfile );
+
         /**
          * Evaluates the signed distance and its derivatives in the meridian half-plane.
          *

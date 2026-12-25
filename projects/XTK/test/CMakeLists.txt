@@ -44,6 +44,7 @@ set(TEST_SOURCES
     xtk/UT_XTK_Geometry_Resolution.cpp
     xtk/UT_XTK_Cut_Pathologies.cpp
     xtk/UT_XTK_Cut_Pathologies_MPI.cpp
+    xtk/UT_XTK_Crisp_Edges.cpp
     xtk/UT_XTK_Connectivity_Pathologies.cpp
     xtk/UT_XTK_Flood_Fill_Pathologies.cpp
     xtk/UT_XTK_Basis_Extention.cpp

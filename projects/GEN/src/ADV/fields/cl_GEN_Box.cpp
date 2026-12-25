@@ -85,10 +85,18 @@ namespace moris::gen
     const Matrix< DDRMat >&
     Box::get_dfield_dadvs( const Matrix< DDRMat >& aCoordinates )
     {
-        Local_Point tPoint = this->get_local_point( aCoordinates );
-        const real* tU     = tPoint.mCoordinates;
-        const real* tG     = tPoint.mDerivatives;
-        const real* tAxis  = tPoint.mDirections[ 2 ];
+        this->fill_sensitivities( this->get_local_point( aCoordinates ) );
+        return mSensitivities;
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    void
+    Box::fill_sensitivities( const Local_Point& aPoint )
+    {
+        const real* tU    = aPoint.mCoordinates;
+        const real* tG    = aPoint.mDerivatives;
+        const real* tAxis = aPoint.mDirections[ 2 ];
 
         // Derivative with respect to a turn about the axis
         real tTurn = tG[ 0 ] * tU[ 1 ] - tG[ 1 ] * tU[ 0 ];
@@ -106,24 +114,22 @@ namespace moris::gen
             mSensitivities( iDimension ) = 0.0;
             for ( uint iDirection = 0; iDirection < 3; iDirection++ )
             {
-                mSensitivities( iDimension ) -= tG[ iDirection ] * tPoint.mDirections[ iDirection ][ iDimension ];
+                mSensitivities( iDimension ) -= tG[ iDirection ] * aPoint.mDirections[ iDirection ][ iDimension ];
             }
 
             // Axis
-            real tTilt = ( tG[ 2 ] * tU[ 0 ] - tG[ 0 ] * tU[ 2 ] ) * tPoint.mDirections[ 0 ][ iDimension ]
-                       + ( tG[ 2 ] * tU[ 1 ] - tG[ 1 ] * tU[ 2 ] ) * tPoint.mDirections[ 1 ][ iDimension ];
-            mSensitivities( iDimension + 3 ) = tTilt / tPoint.mAxisLength;
+            real tTilt = ( tG[ 2 ] * tU[ 0 ] - tG[ 0 ] * tU[ 2 ] ) * aPoint.mDirections[ 0 ][ iDimension ]
+                       + ( tG[ 2 ] * tU[ 1 ] - tG[ 1 ] * tU[ 2 ] ) * aPoint.mDirections[ 1 ][ iDimension ];
+            mSensitivities( iDimension + 3 ) = tTilt / aPoint.mAxisLength;
 
             // Edge lengths
             mSensitivities( iDimension + 7 ) = -0.5 * std::abs( tG[ iDimension ] );
         }
-        mSensitivities( 3 ) += tTurnX / tPoint.mAxisLength;
-        mSensitivities( 4 ) += tTurnY / tPoint.mAxisLength;
+        mSensitivities( 3 ) += tTurnX / aPoint.mAxisLength;
+        mSensitivities( 4 ) += tTurnY / aPoint.mAxisLength;
 
         // Rotation about the axis
         mSensitivities( 6 ) = tTurn;
-
-        return mSensitivities;
     }
 
     //--------------------------------------------------------------------------------------------------------------
@@ -213,6 +219,65 @@ namespace moris::gen
         }
 
         return tPoint;
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    uint
+    Box::get_num_faces() const
+    {
+        return 6;
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    uint
+    Box::get_active_face( const Matrix< DDRMat >& aCoordinates )
+    {
+        // The solid is where all faces are negative, so the greatest one is active
+        Local_Point tPoint      = this->get_local_point( aCoordinates );
+        uint        tActiveFace = 0;
+        real        tMax        = -MORIS_REAL_MAX;
+        for ( uint iDirection = 0; iDirection < 3; iDirection++ )
+        {
+            real tDistance = std::abs( tPoint.mCoordinates[ iDirection ] ) - 0.5 * mADVHandler.get_variable( iDirection + 7 );
+            if ( tDistance > tMax )
+            {
+                tMax        = tDistance;
+                tActiveFace = 2 * iDirection + ( tPoint.mCoordinates[ iDirection ] < 0.0 ? 0 : 1 );
+            }
+        }
+        return tActiveFace;
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    real
+    Box::get_face_value(
+            uint                    aFace,
+            const Matrix< DDRMat >& aCoordinates )
+    {
+        real tCoordinate = this->get_local_point( aCoordinates ).mCoordinates[ aFace / 2 ];
+        return ( aFace % 2 == 0 ? -tCoordinate : tCoordinate ) - 0.5 * mADVHandler.get_variable( aFace / 2 + 7 );
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    void
+    Box::append_face_dfield_dadvs(
+            uint                    aFace,
+            const Matrix< DDRMat >& aCoordinates,
+            real                    aWeight,
+            Matrix< DDRMat >&       aSensitivities )
+    {
+        // Only the coordinate normal to this face matters
+        Local_Point tPoint = this->get_local_point( aCoordinates );
+        for ( uint iDirection = 0; iDirection < 3; iDirection++ )
+        {
+            tPoint.mDerivatives[ iDirection ] = iDirection == aFace / 2 ? ( aFace % 2 == 0 ? -1.0 : 1.0 ) : 0.0;
+        }
+        this->fill_sensitivities( tPoint );
+        append_weighted_row( mSensitivities, aWeight, aSensitivities );
     }
 
     //--------------------------------------------------------------------------------------------------------------

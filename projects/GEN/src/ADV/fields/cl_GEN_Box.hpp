@@ -118,7 +118,54 @@ namespace moris::gen
                 const Matrix< DDRMat >& aCoordinates,
                 Matrix< DDRMat >&       aSensitivities ) override;
 
+        /**
+         * Gets the number of smooth faces. There are two for each local direction, first the negative and then the positive one.
+         *
+         * @return Number of faces
+         */
+        uint get_num_faces() const override;
+
+        /**
+         * Gets the face that this field follows at a point.
+         *
+         * @param aCoordinates Point coordinates
+         * @return Face index
+         */
+        uint get_active_face( const Matrix< DDRMat >& aCoordinates ) override;
+
+        /**
+         * Evaluates one face, which continues smoothly beyond its edges.
+         *
+         * @param aFace Face index
+         * @param aCoordinates Point coordinates
+         * @return Value of the face
+         */
+        real get_face_value(
+                uint                    aFace,
+                const Matrix< DDRMat >& aCoordinates ) override;
+
+        /**
+         * Appends the derivatives of one face with respect to its ADVs.
+         *
+         * @param aFace Face index
+         * @param aCoordinates Point coordinates
+         * @param aWeight Factor to apply to the derivatives
+         * @param aSensitivities Row of derivatives to append to
+         */
+        void append_face_dfield_dadvs(
+                uint                    aFace,
+                const Matrix< DDRMat >& aCoordinates,
+                real                    aWeight,
+                Matrix< DDRMat >&       aSensitivities ) override;
+
       private:
+        /**
+         * Fills the sensitivities with respect to all variables from the derivatives of a point.
+         *
+         * @param aPoint Point with derivatives with respect to its local coordinates
+         */
+        void fill_sensitivities( const Local_Point& aPoint );
+
         /**
          * Expresses the given coordinates in the local directions of the box, and evaluates the field there.
          *

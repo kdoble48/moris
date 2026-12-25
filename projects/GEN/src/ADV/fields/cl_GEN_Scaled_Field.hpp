@@ -79,6 +79,21 @@ namespace moris::gen
                 const Node_Manager& aNodeManager ) override;
 
         /**
+         * Splits the value at a derived node into contributions of fields which are either evaluated exactly at the node, or
+         * interpolated from its locators. How the value follows a moving node is different for both.
+         *
+         * @param aDerivedNode Derived node
+         * @param aNodeManager Node manager
+         * @param aWeight Weight of this field
+         * @param aContributions Fields with their weights to append to
+         */
+        void append_contributing_fields(
+                const Derived_Node&                  aDerivedNode,
+                const Node_Manager&                  aNodeManager,
+                real                                 aWeight,
+                Vector< std::pair< Field*, real > >& aContributions ) override;
+
+        /**
          * Exact derived-node values if the scaled field has them.
          *
          * @return If derived-node values are exact point evaluations
@@ -189,5 +204,119 @@ namespace moris::gen
          * @return MTK field
          */
         std::shared_ptr< mtk::Field > get_mtk_field() override;
+
+        /**
+         * Gets the number of smooth faces.
+         *
+         * @return Number of faces
+         */
+        uint get_num_faces() const override;
+
+        /**
+         * Gets the face that this field follows at a point.
+         *
+         * @param aCoordinates Point coordinates
+         * @return Face index
+         */
+        uint get_active_face( const Matrix< DDRMat >& aCoordinates ) override;
+
+        /**
+         * Evaluates one face, which continues smoothly beyond its edges.
+         *
+         * @param aFace Face index
+         * @param aCoordinates Point coordinates
+         * @return Value of the face
+         */
+        real get_face_value(
+                uint                    aFace,
+                const Matrix< DDRMat >& aCoordinates ) override;
+
+        /**
+         * Appends the derivatives of one face with respect to its ADVs.
+         *
+         * @param aFace Face index
+         * @param aCoordinates Point coordinates
+         * @param aWeight Factor to apply to the derivatives
+         * @param aSensitivities Row of derivatives to append to
+         */
+        void append_face_dfield_dadvs(
+                uint                    aFace,
+                const Matrix< DDRMat >& aCoordinates,
+                real                    aWeight,
+                Matrix< DDRMat >&       aSensitivities ) override;
+
+        /**
+         * Appends the IDs of the ADVs that determine one face.
+         *
+         * @param aFace Face index
+         * @param aCoordinates Point coordinates
+         * @param aDeterminingADVIDs IDs to append to
+         */
+        void append_face_adv_ids(
+                uint                    aFace,
+                const Matrix< DDRMat >& aCoordinates,
+                Vector< sint >&         aDeterminingADVIDs ) override;
+
+        /**
+         * Gets whether two faces can meet in a sharp edge or point.
+         *
+         * @param aFirstFace Face index
+         * @param aSecondFace Face index
+         * @return If a crease between these faces is defined
+         */
+        bool has_crease(
+                uint aFirstFace,
+                uint aSecondFace ) const override;
+
+        /**
+         * Evaluates the crease between two faces.
+         *
+         * @param aFirstFace Face index
+         * @param aSecondFace Face index
+         * @param aCoordinates Point coordinates
+         * @return Crease value
+         */
+        real get_crease_value(
+                uint                    aFirstFace,
+                uint                    aSecondFace,
+                const Matrix< DDRMat >& aCoordinates ) override;
+
+        /**
+         * Appends the derivatives of a crease with respect to its ADVs.
+         *
+         * @param aFirstFace Face index
+         * @param aSecondFace Face index
+         * @param aCoordinates Point coordinates
+         * @param aWeight Factor to apply to the derivatives
+         * @param aSensitivities Row of derivatives to append to
+         */
+        void append_crease_dfield_dadvs(
+                uint                    aFirstFace,
+                uint                    aSecondFace,
+                const Matrix< DDRMat >& aCoordinates,
+                real                    aWeight,
+                Matrix< DDRMat >&       aSensitivities ) override;
+
+        /**
+         * Appends the IDs of the ADVs that determine a crease.
+         *
+         * @param aFirstFace Face index
+         * @param aSecondFace Face index
+         * @param aCoordinates Point coordinates
+         * @param aDeterminingADVIDs IDs to append to
+         */
+        void append_crease_adv_ids(
+                uint                    aFirstFace,
+                uint                    aSecondFace,
+                const Matrix< DDRMat >& aCoordinates,
+                Vector< sint >&         aDeterminingADVIDs ) override;
+
+        /**
+         * Appends every field whose creases have to be resolved to resolve the edges of this field.
+         *
+         * @param aCreasedFields Fields to append to
+         */
+        void append_creased_fields( Vector< Field* >& aCreasedFields ) override;
+
     };
 }    // namespace moris::gen

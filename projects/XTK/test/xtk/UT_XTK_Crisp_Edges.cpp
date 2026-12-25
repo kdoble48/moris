@@ -1,0 +1,201 @@
+/*
+ * Copyright (c) 2022 University of Colorado
+ * Licensed under the MIT license. See LICENSE.txt file in the MORIS root for details.
+ *
+ *------------------------------------------------------------------------------------
+ *
+ * UT_XTK_Crisp_Edges.cpp
+ *
+ * Decomposes a mesh of 2 x 2 x 2 cells with shapes that have flat faces. With crisp edges, the volume of the integration mesh is
+ * exact, because all edges and corners are resolved.
+ *
+ */
+
+#include <filesystem>
+#include <fstream>
+
+#include "catch.hpp"
+
+#include "cl_GEN_ADV_Manager.hpp"
+#include "cl_GEN_Combined_Fields.hpp"
+#include "cl_GEN_Surface_Mesh_Geometry.hpp"
+#include "fn_GEN_create_field.hpp"
+#include "cl_XTK_Cut_Pathology_Harness.hpp"
+
+namespace moris::xtk
+{
+    using namespace cut_pathology_test;
+
+    /**
+     * Unit cube with a few cells in each direction. With 2 cells, shapes around the center cut all of them, so the whole domain is decomposed.
+     */
+    struct Crisp_Edge_Mesh
+    {
+        hmr::Parameters                                mParameters;
+        std::unique_ptr< hmr::HMR >                    mHMR;
+        std::unique_ptr< hmr::Interpolation_Mesh_HMR > mMesh;
+
+        explicit Crisp_Edge_Mesh( uint aNumCells = 2 )
+        {
+            mParameters.set_number_of_elements_per_dimension( { aNumCells, aNumCells, aNumCells } );
+            mParameters.set_domain_dimensions( { 1.0, 1.0, 1.0 } );
+            mParameters.set_domain_offset( { 0.0, 0.0, 0.0 } );
+            mParameters.set_bspline_truncation( true );
+            mParameters.set_lagrange_orders( { 1 } );
+            mParameters.set_lagrange_patterns( { 0 } );
+            mParameters.set_bspline_orders( { 1 } );
+            mParameters.set_bspline_patterns( { 0 } );
+            mParameters.set_create_side_sets( true );
+
+            mHMR = std::make_unique< hmr::HMR >( mParameters );
+            mHMR->finalize();
+            mMesh.reset( mHMR->create_interpolation_mesh( 0 ) );
+        }
+    };
+
+    // ----------------------------------------------------------------------------------
+
+    static std::shared_ptr< gen::Field >
+    create_box( const Vector< std::pair< std::string, real > >& aValues )
+    {
+        gen::ADV_Manager tADVManager( 0 );
+        Parameter_List   tParameterList = prm::create_field_parameter_list( gen::Field_Type::BOX );
+        for ( const auto& iValue : aValues )
+        {
+            tParameterList.set( iValue.first, iValue.second );
+        }
+        return create_field( tParameterList, tADVManager );
+    }
+
+    // ----------------------------------------------------------------------------------
+
+    static std::shared_ptr< gen::Geometry >
+    create_level_set(
+            const std::shared_ptr< gen::Field >& aField,
+            bool                                 aCrispEdges )
+    {
+        gen::Level_Set_Parameters tParameters;
+        tParameters.mCrispEdges = aCrispEdges;
+        return std::make_shared< gen::Level_Set_Geometry >( aField, tParameters );
+    }
+
+    // ----------------------------------------------------------------------------------
+
+    static void
+    check_decomposition( const Case_Result& aResult )
+    {
+        INFO( aResult.mMessage );
+        REQUIRE_FALSE( aResult.mThrew );
+        CHECK( aResult.mTotalVolume == Approx( 1.0 ) );
+        CHECK( aResult.mNumNonPositive == 0 );
+        CHECK( aResult.mNumNoPhase == 0 );
+        CHECK( aResult.mNumMixedSign == 0 );
+        CHECK( aResult.mNumBadFacets == 0 );
+    }
+
+    // ----------------------------------------------------------------------------------
+
+    TEST_CASE( "XTK crisp edges", "[XTK][XTK_Crisp_Edges]" )
+    {
+        if ( par_size() > 1 )
+        {
+            return;
+        }
+        Crisp_Edge_Mesh tMesh;
+
+        // Tilted box, whose faces are not parallel to any grid plane
+        const Vector< std::pair< std::string, real > > tTilted = {
+            { "center_x", 0.51 }, { "center_y", 0.48 }, { "center_z", 0.53 }, { "axis_x", 0.2 }, { "axis_y", 0.1 }, { "axis_z", 1.0 }, { "rotation", 0.3 }, { "size_x", 0.52 }, { "size_y", 0.47 }, { "size_z", 0.55 }
+        };
+        const real tBoxVolume = 0.52 * 0.47 * 0.55;
+
+        SECTION( "Box" )
+        {
+            Case_Result tCrisp = decompose_case( tMesh.mMesh.get(), { create_level_set( create_box( tTilted ), true ) } );
+            check_decomposition( tCrisp );
+            CHECK( tCrisp.mNegativeVolume( 0 ) == Approx( tBoxVolume ).epsilon( 1.0e-7 ) );
+
+            // Without crisp edges, edges and corners are cut off
+            Case_Result tDefault = decompose_case( tMesh.mMesh.get(), { create_level_set( create_box( tTilted ), false ) } );
+            check_decomposition( tDefault );
+            CHECK( tDefault.mNegativeVolume( 0 ) < 0.98 * tBoxVolume );
+        }
+
+        SECTION( "Union with a reentrant edge" )
+        {
+            // L-shape from two boxes, which are flush on two sides. It does not cut all cells of this mesh, so facets next to uncut cells
+            // have one cell, and are not checked here.
+            Crisp_Edge_Mesh               tFinerMesh( 3 );
+            std::shared_ptr< gen::Field > tFirst  = create_box( { { "center_x", 0.5 }, { "center_y", 0.36 }, { "center_z", 0.49 }, { "size_x", 0.62 }, { "size_y", 0.22 }, { "size_z", 0.44 } } );
+            std::shared_ptr< gen::Field > tSecond = create_box( { { "center_x", 0.31 }, { "center_y", 0.51 }, { "center_z", 0.51 }, { "size_x", 0.24 }, { "size_y", 0.52 }, { "size_z", 0.56 } } );
+            auto                          tUnion  = std::make_shared< gen::Combined_Fields >( Vector< std::shared_ptr< gen::Field > >{ tFirst, tSecond } );
+            Case_Result                   tResult = decompose_case( tFinerMesh.mMesh.get(), { create_level_set( tUnion, true ) } );
+            INFO( tResult.mMessage );
+            REQUIRE_FALSE( tResult.mThrew );
+            CHECK( tResult.mTotalVolume == Approx( 1.0 ) );
+            CHECK( tResult.mNumNonPositive == 0 );
+            CHECK( tResult.mNumMixedSign == 0 );
+            CHECK( tResult.mNegativeVolume( 0 ) == Approx( 0.62 * 0.22 * 0.44 + 0.24 * 0.52 * 0.56 - 0.24 * 0.22 * 0.44 ).epsilon( 1.0e-7 ) );
+        }
+
+        SECTION( "Crisp geometry next to an interpolated geometry" )
+        {
+            // The plane x = 0.52 goes through the box, and is on both sides of it
+            const Vector< std::pair< std::string, real > > tStraight = {
+                { "center_x", 0.51 }, { "center_y", 0.48 }, { "center_z", 0.53 }, { "size_x", 0.5 }, { "size_y", 0.47 }, { "size_z", 0.55 }
+            };
+            gCornersA = { -0.52, 0.48, -0.52, 0.48, -0.52, 0.48, -0.52, 0.48 };
+            for ( bool iCrispFirst : { true, false } )
+            {
+                std::shared_ptr< gen::Geometry > tBox       = create_level_set( create_box( tStraight ), true );
+                std::shared_ptr< gen::Geometry > tFreeShape = create_geometry( &field_a, Regime::ANALYTIC );
+                Case_Result                      tResult    = decompose_case( tMesh.mMesh.get(), iCrispFirst ? Vector< std::shared_ptr< gen::Geometry > >{ tBox, tFreeShape } : Vector< std::shared_ptr< gen::Geometry > >{ tFreeShape, tBox } );
+                check_decomposition( tResult );
+                CHECK( tResult.mSignVolume( 0 ) == Approx( ( 0.52 - 0.26 ) * 0.47 * 0.55 ).epsilon( 1.0e-7 ) );
+                CHECK( tResult.mSignVolume( iCrispFirst ? 2 : 1 ) == Approx( ( 0.76 - 0.52 ) * 0.47 * 0.55 ).epsilon( 1.0e-7 ) );
+            }
+        }
+
+        SECTION( "Surface mesh" )
+        {
+            // Tetrahedron with outward facets, which has sharp corners and no edge parallel to the grid
+            const std::string tFileName = "crisp_edges_tetrahedron.obj";
+            std::ofstream     tFile( tFileName );
+            tFile << "v 0.17 0.21 0.23\nv 0.83 0.27 0.19\nv 0.41 0.86 0.31\nv 0.47 0.52 0.88\n"
+                  << "f 1 3 2\nf 1 2 4\nf 2 3 4\nf 3 1 4\n";
+            tFile.close();
+            const real tDeterminant = 0.66 * ( 0.65 * 0.65 - 0.08 * 0.31 ) - 0.06 * ( 0.24 * 0.65 - 0.08 * 0.30 ) - 0.04 * ( 0.24 * 0.31 - 0.65 * 0.30 );
+
+            // Use the tetrahedron as it is, and moved by constant shape variables, which the sharp edges have to follow
+            for ( bool iMoved : { false, true } )
+            {
+                Parameter_List tParameterList = prm::create_surface_mesh_geometry_parameter_list();
+                tParameterList.set( "file_path", "./" + tFileName );
+                tParameterList.set( "crisp_edges", true );
+                if ( iMoved )
+                {
+                    tParameterList.set( "translation_x", 0.03 );
+                    tParameterList.set( "translation_y", -0.02 );
+                    tParameterList.set( "rotation_z", 0.2 );
+                    tParameterList.set( "deformation_center", 0.47, 0.47, 0.4 );
+                }
+                gen::Surface_Mesh_Parameters tParameters( tParameterList );
+                Case_Result                  tResult = decompose_case( tMesh.mMesh.get(), { std::make_shared< gen::Surface_Mesh_Geometry >( tParameters ) } );
+                check_decomposition( tResult );
+                CHECK( tResult.mNegativeVolume( 0 ) == Approx( tDeterminant / 6.0 ).epsilon( 1.0e-7 ) );
+            }
+
+            // Nodes on sharp edges of a surface mesh have no derivatives, so its shape cannot be variable
+            Parameter_List tVariableParameterList = prm::create_surface_mesh_geometry_parameter_list();
+            tVariableParameterList.set( "file_path", "./" + tFileName );
+            tVariableParameterList.set( "translation_x", -0.1, 0.0, 0.1 );
+            gen::ADV_Manager tADVManager( 0 );
+            CHECK_NOTHROW( gen::Surface_Mesh_Geometry( gen::Surface_Mesh_Parameters( tVariableParameterList ), tADVManager ) );
+            tVariableParameterList.set( "crisp_edges", true );
+            CHECK_THROWS( gen::Surface_Mesh_Geometry( gen::Surface_Mesh_Parameters( tVariableParameterList ), tADVManager ) );
+            std::filesystem::remove( tFileName );
+        }
+    }
+
+    // ----------------------------------------------------------------------------------
+}    // namespace moris::xtk

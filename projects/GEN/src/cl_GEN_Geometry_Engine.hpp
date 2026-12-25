@@ -51,6 +51,11 @@ namespace moris::gen
         // Protected for access in test version
         Node_Manager                        mNodeManager;
         Vector< std::shared_ptr< Geometry > > mGeometries;
+
+        // Creases of the geometries with crisp edges, and the order in which geometries and creases are cut into the mesh.
+        // Crease i is geometry mGeometries.size() + i in this order. Creases do not separate phases.
+        Vector< std::shared_ptr< Geometry > > mCreases;
+        Vector< uint >                        mDecompositionOrder;
         Vector< std::shared_ptr< Property > > mProperties;
 
       private:
@@ -90,7 +95,7 @@ namespace moris::gen
         // IQIs
         Vector< std::string > mRequestedIQIs;
 
-        size_t      mActiveGeometryIndex = 0;
+        size_t      mActiveDecompositionStep = 0;
         std::string mGeometryFieldFile;
         std::string mOutputMeshFile;
         bool        mShapeSensitivities = false;
@@ -489,6 +494,62 @@ namespace moris::gen
          */
         size_t get_number_of_geometries();
 
+        /**
+         * Gets whether any geometry needs its sharp edges to be resolved.
+         *
+         * @return If there are geometries with crisp edges
+         */
+        bool has_crisp_edges() const;
+
+        /**
+         * Gets whether the sharp edges of a geometry have to be resolved.
+         *
+         * @param aGeometryIndex Geometry index
+         * @return If this geometry has crisp edges
+         */
+        bool has_crisp_edges( uint aGeometryIndex ) const;
+
+        /**
+         * Gets the number of creases that a geometry could have.
+         *
+         * @param aGeometryIndex Geometry index
+         * @return Number of creases
+         */
+        uint get_num_creases( uint aGeometryIndex );
+
+        /**
+         * Finds the creases of a geometry that carry a sharp edge inside a background cell.
+         *
+         * @param aGeometryIndex Geometry index
+         * @param aCorners Corner coordinates of a QUAD4 or HEX8 cell, one row per corner in exodus order
+         * @param aIsIntersected If this geometry is already known to intersect the cell
+         * @param aIsNeeded For each crease, set to true if it is found in this cell. Other entries are not changed.
+         * @return If the surface of this geometry passes through the cell
+         */
+        bool find_creases(
+                uint                    aGeometryIndex,
+                const Matrix< DDRMat >& aCorners,
+                bool                    aIsIntersected,
+                Vector< bool >&         aIsNeeded );
+
+        /**
+         * Creates the creases which have to be cut into the mesh, each before the geometry it belongs to. This replaces all
+         * creases from before.
+         *
+         * @param aIsNeeded For each geometry and crease, if it is needed. This has to be the same on all processors.
+         * @param aTolerance Distance from a crease below which a node is on it
+         */
+        void create_creases(
+                const Vector< Vector< bool > >& aIsNeeded,
+                real                            aTolerance );
+
+        /**
+         * Gets the number of surfaces to cut into the mesh, one after another. These are all geometries and creases.
+         *
+         * @return Number of decomposition steps
+         */
+        uint get_num_decomposition_steps() const;
+
         //-------------------------------------------------------------------------------
 
         /**
@@ -619,6 +680,19 @@ namespace moris::gen
         //-------------------------------------------------------------------------------
 
       private:
+        /**
+         * Removes all creases, so that the geometries are cut in the order they are given in.
+         */
+        void reset_decomposition_order();
+
+        /**
+         * Gets a geometry, or a crease if the index is not less than the number of geometries.
+         *
+         * @param aGeometryIndex Geometry index
+         * @return Geometry or crease
+         */
+        Geometry& get_geometry_or_crease( uint aGeometryIndex ) const;
+
         /**
          * Builds the ADV filter rows (mADVFilterRows) for every geometry with adv_filter_radius > 0 from the Greville
          * coordinates of its B-spline coefficients. Called at the end of distribute_advs(); serial only.

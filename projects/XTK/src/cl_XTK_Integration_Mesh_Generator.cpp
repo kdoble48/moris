@@ -553,11 +553,156 @@ namespace moris::xtk
             }
         }
 
+        // a crease does not end at its sharp edge, but only has to be cut there
+        uint tNumGeometries = mGeometryEngine->get_number_of_geometries();
+        if ( aGeometryIndex >= tNumGeometries )
+        {
+            this->keep_cells_next_to_sharp_edge( *aMeshGenerationData, aGeometryIndex - tNumGeometries, tIntersectedCells );
+        }
+
         if ( tNumAdded > 0 )
         {
             std::sort( tIntersectedCells.begin(), tIntersectedCells.end() );
             MORIS_LOG_INFO( "XTK - Geometry %u: %u decomposed cells intersected only at child vertices (MB-016)", aGeometryIndex, tNumAdded );
         }
+    }
+
+    // ----------------------------------------------------------------------------------
+
+    void
+    Integration_Mesh_Generator::keep_cells_next_to_sharp_edge(
+            Integration_Mesh_Generation_Data& aMeshGenerationData,
+            uint                              aCreaseIndex,
+            Vector< moris_index >&            aCells )
+    {
+        const mtk::Mesh&             tBackgroundMesh = mXTKModel->get_background_mesh();
+        const Vector< moris_index >& tSharpEdgeCells = aMeshGenerationData.mSharpEdgeBackgroundCellInds( aCreaseIndex );
+        const uint                   tNumDims        = tBackgroundMesh.get_spatial_dim();
+        const uint                   tNumCorners     = 1u << tNumDims;
+
+        // Position of the cells of this processor in the list of all cells with a sharp edge. The neighbor of a cell can be on
+        // another processor, and both have to agree on the cuts in the facet between them.
+        Matrix< DDUMat > tNumPerProcessor( par_size(), 1, 0 );
+        tNumPerProcessor( par_rank() ) = tSharpEdgeCells.size();
+        if ( par_size() > 1 )
+        {
+            tNumPerProcessor = sum_all_matrix( tNumPerProcessor );
+        }
+        uint tOffset = 0;
+        uint tNumAll = 0;
+        for ( moris_index iProcessor = 0; iProcessor < par_size(); iProcessor++ )
+        {
+            tOffset += iProcessor < par_rank() ? tNumPerProcessor( iProcessor ) : 0;
+            tNumAll += tNumPerProcessor( iProcessor );
+        }
+
+        // corner vertex IDs, which are the same on all processors, and bounding boxes of the cells with a sharp edge
+        Matrix< DDUMat > tCornerIds( tNumCorners, tNumAll, 0 );
+        Matrix< DDRMat > tBoxes( 2 * tNumDims, tNumAll, 0.0 );
+        for ( uint iCell = 0; iCell < tSharpEdgeCells.size(); iCell++ )
+        {
+            const mtk::Cell&       tCell        = tBackgroundMesh.get_mtk_cell( tSharpEdgeCells( iCell ) );
+            Vector< mtk::Vertex* > tVertices    = tCell.get_vertex_pointers();
+            Matrix< DDRMat >       tCoordinates = tCell.get_vertex_coords();
+            for ( uint iCorner = 0; iCorner < tNumCorners; iCorner++ )
+            {
+                tCornerIds( iCorner, tOffset + iCell ) = tVertices( iCorner )->get_id();
+            }
+            for ( uint iDim = 0; iDim < tNumDims; iDim++ )
+            {
+                real tMin = tCoordinates( 0, iDim );
+                real tMax = tCoordinates( 0, iDim );
+                for ( uint iCorner = 1; iCorner < tNumCorners; iCorner++ )
+                {
+                    tMin = std::min( tMin, tCoordinates( iCorner, iDim ) );
+                    tMax = std::max( tMax, tCoordinates( iCorner, iDim ) );
+                }
+
+                // vertices on the boundary of the cell are part of it, also with round-off
+                const real tTolerance                          = 1e-8 * ( tMax - tMin );
+                tBoxes( 2 * iDim, tOffset + iCell )     = tMin - tTolerance;
+                tBoxes( 2 * iDim + 1, tOffset + iCell ) = tMax + tTolerance;
+            }
+        }
+        if ( par_size() > 1 and tNumAll > 0 )
+        {
+            tCornerIds = sum_all_matrix( tCornerIds );
+            tBoxes     = sum_all_matrix( tBoxes );
+        }
+
+        std::unordered_map< moris_id, Vector< uint > > tBoxesAtVertex;
+        for ( uint iBox = 0; iBox < tNumAll; iBox++ )
+        {
+            for ( uint iCorner = 0; iCorner < tNumCorners; iCorner++ )
+            {
+                tBoxesAtVertex[ tCornerIds( iCorner, iBox ) ].push_back( iBox );
+            }
+        }
+
+        // keep cells that share a vertex with one of these cells, or are one of them
+        aMeshGenerationData.mSharpEdgeBoxesOfCell.clear();
+        Vector< moris_index > tKeptCells;
+        for ( const moris_index& iCell : aCells )
+        {
+            Vector< Vector< real > > tBoxesOfCell;
+            Vector< uint >           tBoxIndices;
+            Vector< mtk::Vertex* >   tVertices = tBackgroundMesh.get_mtk_cell( iCell ).get_vertex_pointers();
+            for ( uint iCorner = 0; iCorner < tNumCorners; iCorner++ )
+            {
+                auto tEntry = tBoxesAtVertex.find( tVertices( iCorner )->get_id() );
+                if ( tEntry != tBoxesAtVertex.end() )
+                {
+                    tBoxIndices.append( tEntry->second );
+                }
+            }
+            if ( tBoxIndices.size() > 0 )
+            {
+                unique( tBoxIndices );
+                for ( uint iBox : tBoxIndices )
+                {
+                    Vector< real > tBox( 2 * tNumDims );
+                    for ( uint iBound = 0; iBound < 2 * tNumDims; iBound++ )
+                    {
+                        tBox( iBound ) = tBoxes( iBound, iBox );
+                    }
+                    tBoxesOfCell.push_back( tBox );
+                }
+                aMeshGenerationData.mSharpEdgeBoxesOfCell[ iCell ] = tBoxesOfCell;
+                tKeptCells.push_back( iCell );
+            }
+        }
+        aCells = tKeptCells;
+    }
+
+    // ----------------------------------------------------------------------------------
+
+    bool
+    Integration_Mesh_Generator::is_edge_in_cell_with_sharp_edge(
+            const Integration_Mesh_Generation_Data& aMeshGenerationData,
+            moris_index                             aBackgroundCellIndex,
+            const Matrix< DDRMat >&                 aFirstCoordinates,
+            const Matrix< DDRMat >&                 aSecondCoordinates )
+    {
+        auto tEntry = aMeshGenerationData.mSharpEdgeBoxesOfCell.find( aBackgroundCellIndex );
+        if ( tEntry == aMeshGenerationData.mSharpEdgeBoxesOfCell.end() )
+        {
+            return false;
+        }
+        for ( const Vector< real >& iBox : tEntry->second )
+        {
+            bool tIsInside = true;
+            for ( uint iDim = 0; iDim < iBox.size() / 2; iDim++ )
+            {
+                tIsInside = tIsInside
+                        and std::min( aFirstCoordinates( iDim ), aSecondCoordinates( iDim ) ) >= iBox( 2 * iDim )
+                        and std::max( aFirstCoordinates( iDim ), aSecondCoordinates( iDim ) ) <= iBox( 2 * iDim + 1 );
+            }
+            if ( tIsInside )
+            {
+                return true;
+            }
+        }
+        return false;
     }
 
     // ----------------------------------------------------------------------------------
@@ -776,6 +921,12 @@ namespace moris::xtk
 
         unique( aMeshGenerationData.mAllIntersectedBgCellInds );
 
+        // sharp edges: find the creases to cut before the geometries, and the cells that only a sharp edge reaches into
+        if ( mGeometryEngine->has_crisp_edges() )
+        {
+            this->prepare_creases( aMeshGenerationData, aBackgroundMesh );
+        }
+
         if ( tNumInteriorOnly > 0 )
         {
             MORIS_LOG_INFO( "XTK - Cells intersected only inside (subdivision vertices, MB-031): %u", tNumInteriorOnly );
@@ -854,6 +1005,130 @@ namespace moris::xtk
         }
 
         return true;
+    }
+
+    // ----------------------------------------------------------------------------------
+
+    void
+    Integration_Mesh_Generator::prepare_creases(
+            Integration_Mesh_Generation_Data& aMeshGenerationData,
+            mtk::Mesh*                        aBackgroundMesh )
+    {
+        Tracer tTracer( "XTK", "Integration_Mesh_Generator", "Prepare creases", mXTKModel->mVerboseLevel, 1 );
+
+        uint tNumGeometries = mGeometryEngine->get_number_of_geometries();
+        uint tNumCells      = aBackgroundMesh->get_num_elems();
+        uint tNumDims       = aBackgroundMesh->get_spatial_dim();
+        uint tNumCorners    = 1u << tNumDims;
+
+        // all cut cells have to be on the same refinement level
+        moris_index tCutLevel = -1;
+        for ( const moris_index& iCell : aMeshGenerationData.mAllIntersectedBgCellInds )
+        {
+            tCutLevel = std::max( tCutLevel, (moris_index)aBackgroundMesh->get_mtk_cell( iCell ).get_level() );
+        }
+        tCutLevel = max_all( tCutLevel );
+
+        // find the creases in each cell
+        Vector< Vector< bool > >                  tIsNeeded( tNumGeometries );
+        Vector< Vector< Vector< moris_index > > > tCellsOfCrease( tNumGeometries );    // cells which a sharp edge of each crease passes through
+        Vector< moris_index >    tAddedCells;
+        uint                     tNumCoarseCells = 0;
+        real                     tCellSize       = MORIS_REAL_MAX;
+        for ( uint iGeom = 0; iGeom < tNumGeometries; iGeom++ )
+        {
+            if ( not mGeometryEngine->has_crisp_edges( iGeom ) )
+            {
+                continue;
+            }
+            uint tNumCandidates = mGeometryEngine->get_num_creases( iGeom );
+            tIsNeeded( iGeom ).resize( tNumCandidates, false );
+            tCellsOfCrease( iGeom ).resize( tNumCandidates );
+
+            // the cells intersected by this geometry
+            Vector< bool > tIsIntersected( tNumCells, false );
+            for ( const moris_index& iCell : aMeshGenerationData.mIntersectedBackgroundCellIndex( iGeom ) )
+            {
+                tIsIntersected( iCell ) = true;
+            }
+
+            for ( uint iCell = 0; iCell < tNumCells; iCell++ )
+            {
+                const mtk::Cell& tCell   = aBackgroundMesh->get_mtk_cell( (moris_index)iCell );
+                Matrix< DDRMat > tCoords = tCell.get_vertex_coords();
+                Matrix< DDRMat > tCorners( tNumCorners, tNumDims );
+                for ( uint iCorner = 0; iCorner < tNumCorners; iCorner++ )
+                {
+                    for ( uint iDim = 0; iDim < tNumDims; iDim++ )
+                    {
+                        tCorners( iCorner, iDim ) = tCoords( iCorner, iDim );
+                    }
+                }
+                tCellSize = std::min( tCellSize, norm( tCorners.get_row( 1 ) - tCorners.get_row( 0 ) ) );
+
+                Vector< bool > tIsInCell( tNumCandidates, false );
+                bool           tHasSharpEdge = mGeometryEngine->find_creases( iGeom, tCorners, tIsIntersected( iCell ), tIsInCell );
+
+                // cells on coarser levels cannot be cut, so a sharp edge that only just reaches into one is left out there
+                if ( not tIsIntersected( iCell ) and (moris_index)tCell.get_level() != tCutLevel )
+                {
+                    tNumCoarseCells += tHasSharpEdge;
+                    continue;
+                }
+
+                // the geometry selects an added cell itself, once the creases have put vertices on its sharp edges
+                if ( not tIsIntersected( iCell ) and tHasSharpEdge )
+                {
+                    tAddedCells.push_back( (moris_index)iCell );
+                }
+                for ( uint iCrease = 0; iCrease < tNumCandidates; iCrease++ )
+                {
+                    if ( tIsInCell( iCrease ) )
+                    {
+                        tIsNeeded( iGeom )( iCrease ) = true;
+                        tCellsOfCrease( iGeom )( iCrease ).push_back( (moris_index)iCell );
+                    }
+                }
+            }
+
+            // every processor has to cut the same creases in the same order
+            Matrix< DDUMat > tFlags( tIsNeeded( iGeom ).size(), 1, 0 );
+            for ( uint iCrease = 0; iCrease < tFlags.numel(); iCrease++ )
+            {
+                tFlags( iCrease ) = tIsNeeded( iGeom )( iCrease );
+            }
+            if ( par_size() > 1 and tFlags.numel() > 0 )
+            {
+                tFlags = sum_all_matrix( tFlags );
+            }
+            uint tNumCreases = 0;
+            for ( uint iCrease = 0; iCrease < tFlags.numel(); iCrease++ )
+            {
+                tIsNeeded( iGeom )( iCrease ) = tFlags( iCrease ) > 0;
+                if ( tIsNeeded( iGeom )( iCrease ) )
+                {
+                    aMeshGenerationData.mSharpEdgeBackgroundCellInds.push_back( tCellsOfCrease( iGeom )( iCrease ) );
+                    tNumCreases++;
+                }
+            }
+            MORIS_LOG_INFO( "XTK - Geometry %u: %u creases to cut for crisp edges", iGeom, tNumCreases );
+        }
+
+        if ( tNumCoarseCells > 0 )
+        {
+            MORIS_LOG_WARNING( "XTK - %u cells that a sharp edge reaches into are not on the refinement level of the cut cells. The edge is cut off there.", tNumCoarseCells );
+        }
+
+        // register the additional cells
+        aMeshGenerationData.mNumChildMeshes += tAddedCells.size();
+        aMeshGenerationData.mAllIntersectedBgCellInds.append( tAddedCells );
+        unique( aMeshGenerationData.mAllIntersectedBgCellInds );
+
+        // Create the creases. The cells to cut are selected right before each cut. A node closer to a crease than the tolerance is
+        // used as it is.
+        const real tRelativeTolerance = 1e-8;
+        mGeometryEngine->create_creases( tIsNeeded, tRelativeTolerance * min_all( tCellSize ) );
+        aMeshGenerationData.mIntersectedBackgroundCellIndex.resize( mGeometryEngine->get_num_decomposition_steps() );
     }
 
     // ----------------------------------------------------------------------------------
