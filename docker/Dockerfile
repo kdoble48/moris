@@ -20,7 +20,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         python3-dev pybind11-dev gdb \
         openmpi-bin libopenmpi-dev \
         libopenblas-dev libarpack2-dev libarmadillo-dev libeigen3-dev \
-        libsuperlu-dev libsuperlu-dist-dev libsuitesparse-dev \
+        libsuperlu-dev libsuitesparse-dev \
         libmumps-dev libscalapack-openmpi-dev \
         libhdf5-openmpi-dev libnetcdf-mpi-dev \
         libboost-filesystem-dev libboost-log-dev libboost-serialization-dev \
@@ -61,6 +61,28 @@ ARG ARBORX_VERSION=1.6
 ARG ARBORX_SHA256=c2230de185d62f1999d36c6b8b92825f19ab9fbf30bdae90595cab04e76561a4
 
 WORKDIR /tmp/tpls
+
+# Ubuntu's SuperLU_DIST has MC64 removed and aborts with the Amesos default settings.
+ARG SUPERLU_DIST_VERSION=8.1.2
+ARG SUPERLU_DIST_SHA256=7b16c442bb01ea8b298c0aab9a2584aa4615d09786aac968cb2f3118c058206b
+RUN curl -fsSL -o superlu_dist.tgz \
+        https://github.com/xiaoyeli/superlu_dist/archive/refs/tags/v${SUPERLU_DIST_VERSION}.tar.gz \
+    && echo "${SUPERLU_DIST_SHA256}  superlu_dist.tgz" | sha256sum -c - \
+    && mkdir superlu_dist && tar xzf superlu_dist.tgz -C superlu_dist --strip-components=1 \
+    && cmake -S superlu_dist -B superlu_dist-build -G Ninja \
+        -DCMAKE_BUILD_TYPE=Release \
+        -DCMAKE_INSTALL_PREFIX=/opt/superlu_dist \
+        -DCMAKE_INSTALL_LIBDIR=lib \
+        -DBUILD_SHARED_LIBS=ON \
+        -DTPL_ENABLE_PARMETISLIB=OFF \
+        -DTPL_ENABLE_INTERNAL_BLASLIB=OFF \
+        -DTPL_BLAS_LIBRARIES=/usr/lib/$(gcc -print-multiarch)/libopenblas.so \
+        -DXSDK_ENABLE_Fortran=OFF \
+        -Denable_openmp=OFF -Denable_tests=OFF -Denable_examples=OFF \
+    && cmake --build superlu_dist-build --parallel ${JOBS} \
+    && cmake --install superlu_dist-build > /dev/null \
+    && rm -rf /tmp/tpls/*
+
 RUN curl -fsSL -o trilinos.tgz \
         https://github.com/trilinos/Trilinos/archive/refs/tags/trilinos-release-${TRILINOS_VERSION}.tar.gz \
     && echo "${TRILINOS_SHA256}  trilinos.tgz" | sha256sum -c - \
@@ -69,7 +91,7 @@ RUN curl -fsSL -o trilinos.tgz \
     && cmake -S trilinos -B trilinos-build -G Ninja \
         -DCMAKE_BUILD_TYPE=Release \
         -DCMAKE_INSTALL_PREFIX=/opt/trilinos \
-        -DCMAKE_INSTALL_RPATH=/opt/trilinos/lib \
+        -DCMAKE_INSTALL_RPATH='/opt/trilinos/lib;/opt/superlu_dist/lib' \
         -DCMAKE_CXX_STANDARD=17 \
         -DBUILD_SHARED_LIBS=ON \
         -DTrilinos_ENABLE_TESTS=OFF \
@@ -127,7 +149,8 @@ RUN curl -fsSL -o trilinos.tgz \
         -DTPL_BLACS_INCLUDE_DIRS=/usr/include \
         -DTPL_BLACS_LIBRARIES=$libdir/libscalapack-openmpi.so \
         -DTPL_ENABLE_SuperLUDist=ON \
-        -DSuperLUDist_INCLUDE_DIRS=/usr/include/superlu-dist \
+        -DSuperLUDist_INCLUDE_DIRS=/opt/superlu_dist/include \
+        -DTPL_SuperLUDist_LIBRARIES=/opt/superlu_dist/lib/libsuperlu_dist.so \
         -DAmesos_Allow_SuperLUDist_Without_ParMETIS=ON \
     && cmake --build trilinos-build --parallel ${JOBS} \
     && cmake --install trilinos-build > /dev/null \
@@ -150,6 +173,7 @@ FROM toolchain AS deps
 
 COPY --from=tpls /opt/trilinos /opt/trilinos
 COPY --from=tpls /opt/arborx /opt/arborx
+COPY --from=tpls /opt/superlu_dist /opt/superlu_dist
 
 # The variables share/spack/make_moris_resource.sh would write to ~/.bashrc_moris.
 ENV USER=moris \
@@ -159,8 +183,9 @@ ENV USER=moris \
     Trilinos_DIR=/opt/trilinos \
     Kokkos_DIR=/opt/trilinos \
     ARBORX_DIR=/opt/arborx \
+    SuperLU_DIST_DIR=/opt/superlu_dist \
     HDF5_DIR=/usr/lib/x86_64-linux-gnu/hdf5/openmpi \
-    LD_LIBRARY_PATH=/opt/trilinos/lib:/usr/lib/x86_64-linux-gnu \
+    LD_LIBRARY_PATH=/opt/trilinos/lib:/opt/superlu_dist/lib:/usr/lib/x86_64-linux-gnu \
     OMP_NUM_THREADS=1 \
     OMPI_MCA_rmaps_base_oversubscribe=1 \
     OMPI_MCA_btl=^tcp \
