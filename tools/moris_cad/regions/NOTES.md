@@ -147,6 +147,10 @@ for it.
 - **Not run in Moris.** Unknown: whether XTK is robust where a helper wall
   crosses the body's surface at a sharp edge, and how badly the signed-distance
   route rounds a helper that is 2.5 elements thick.
+- Helper volumes are often concave (the helper for a hole wall is a tube). The
+  feature 2 thread reported that `check_if_node_is_inside_triangles` in
+  `projects/GEN/SDF/src/fn_SDF_Raycast.cpp` on main loses inside points for
+  concave parts, so such helpers depend on that being fixed (feature 18).
 - 3D only. Only `mesh` solids can carry regions; primitives are refused.
 - The default phase model is "first listed solid wins, the rest is void". A
   design with a `csg` tree needs the base table from feature 5, passed as
