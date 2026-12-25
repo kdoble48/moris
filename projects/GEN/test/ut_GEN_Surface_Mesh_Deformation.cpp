@@ -435,7 +435,7 @@ namespace moris::gen
 
     //------------------------------------------------------------------------------------------------------------------
 
-    TEST_CASE( "Surface Mesh Intersection Sensitivities", "[gen], [surface mesh deformation], [intersection], [sensitivity]" )
+    TEST_CASE( "Surface Mesh Deformation Intersection Sensitivities", "[gen], [surface mesh deformation], [intersection], [sensitivity]" )
     {
         // Full chain: design variables -> deformed surface mesh -> intersection of a background edge with the mesh.
         // The finite difference deforms the whole mesh and searches all facets again, so it does not share any of the

@@ -64,20 +64,20 @@ respect to the lattice variables is unaffected, because the weights only depend 
 
 ## What was tested, and how
 
-No MORIS build was available in the session, so this is what was actually run:
+1. **Full GEN test executable** (`GEN-test.exe`, `develop` plus this change, optimized build in the project's
+   Docker image with Trilinos 15.1.1, serial). All 11 surface mesh test cases pass: the 7 in
+   `test/ut_GEN_Surface_Mesh_Deformation.cpp` and the 4 in `test/ut_GEN_Intersection_Surface_Mesh.cpp`, which
+   includes the existing "Engine Surface Mesh Intersections" case. Derivatives of the map, of the edge-facet
+   intersection, and of the full chain (design variables to deformed mesh to intersection node coordinates, 2D
+   and 3D, rigid motion, scale, stretch, lattice with both bases) match central finite differences.
+2. Of the 58 GEN test cases in that build, 50 pass. The 8 that fail (ADV filter, B-spline fields, level-set
+   intersections, property) all stop with `Linear_Solver_Amesos::solve_linear_system - solver not implemented`,
+   which is the image's Trilinos configuration and not touched by this change.
+3. `test/ut_GEN_Surface_Mesh_Deformation.cpp` also builds and passes standalone (g++ 13, only Catch and the new
+   header).
 
-1. `test/ut_GEN_Surface_Mesh_Deformation.cpp` standalone (g++ 13, only Catch and the new header): all 7 test
-   cases pass. Derivatives of the map, of the edge-facet intersection, and of the full chain (design variables to
-   deformed mesh to intersection point, 2D rhombus and 3D octahedron, with and without lattice, both bases)
-   match central finite differences that re-deform the mesh and search all facets again.
-2. The new test cases in `test/ut_GEN_Intersection_Surface_Mesh.cpp` run against the real `Surface_Mesh_Geometry`,
-   `sdf::Object`, `ADV_Manager`, `ADV_Handler`, `Parent_Node` and `Intersection_Node_Surface_Mesh` classes, in a
-   harness that compiles only those MORIS sources (about 50 files, Armadillo, Ubuntu's Trilinos 13.2 headers)
-   and leaves the rest of MORIS unresolved. All pass, in a debug-style and a release-style build.
-3. All changed files pass `-fsyntax-only` against the MORIS headers.
-
-Not run: the full GEN test executable, `Design_Factory` with a surface mesh that has design variables (compiled
-only), the "Engine Surface Mesh Intersections" test, anything in parallel, and any optimization.
+Not run: `Design_Factory` with a surface mesh that has design variables (compiled only; the tests create the ADVs
+the same way by hand), a debug build with assertions, anything in parallel, and any optimization.
 
 ## Found on the way (not fixed here, feature 18 owns the function)
 
