@@ -12,8 +12,11 @@ from moris_cad.csg.validate import manifold_materials, validate_design  # noqa: 
 MATERIALS = ["steel", "alu", "rubber"]
 
 
-def random_solid(rng, i, tmp_path):
-    kind = rng.choice(["box", "sphere", "ellipsoid", "cylinder", "capsule", "cone", "torus", "plane", "mesh"])
+KINDS = ["box", "sphere", "ellipsoid", "cylinder", "capsule", "cone", "torus", "plane", "mesh"]
+
+
+def random_solid(rng, i, tmp_path, kinds=KINDS):
+    kind = rng.choice(kinds)
     c = rng.uniform(-0.6, 0.6, 3).round(3).tolist()
     axis = rng.normal(size=3).round(3).tolist()
     r = float(rng.uniform(0.35, 0.8))

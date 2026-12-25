@@ -4,7 +4,10 @@ Feature 5 of the Moris CAD roadmap. Exploration slice, not production code.
 
 ```
 PYTHONPATH=tools python -m moris_cad.csg design.json --out build/ [--strategy auto|phase_table|field_tree] [--validate]
-PYTHONPATH=tools python -m pytest tools/moris_cad/csg/tests      # 40 tests, about 75 s
+PYTHONPATH=tools python -m pytest tools/moris_cad/csg/tests
+
+# with a Moris binary (see moris_run.py for the two variables)
+MORIS_BIN=... MORIS_INPUT_FLAGS="..." PYTHONPATH=tools python -m moris_cad.csg.moris_run design.json work/
 ```
 
 ## What it does
@@ -13,110 +16,140 @@ PYTHONPATH=tools python -m pytest tools/moris_cad/csg/tests      # 40 tests, abo
 | --- | --- | --- |
 | Blender Boolean modifier stack to `solids` + `csg` | `modifiers_bpy.py` | works, tested in windowless `bpy` 5.3.1 |
 | Tree checks, flattening, inside/outside and material evaluation | `tree.py` | works |
-| (a) Phase table, one geometry per solid | `compiler.py` | works in simulation |
-| (b) Field tree of `COMBINED_FIELDS` / `SCALED_FIELD`, one geometry per material | `compiler.py` | works in simulation |
-| Output as JSON, as a C++ `GENParameterList` function, as a meshgen `<Geometries>` block | `emit.py` | written and checked for names, **not compiled or run in Moris** |
+| (a) One geometry per solid, phase table or generated phase function | `compiler.py` | **runs in Moris** |
+| (b) Field tree of `COMBINED_FIELDS` / `SCALED_FIELD`, one geometry per material | `compiler.py` | **runs in Moris** for one material; several materials can stop XTK |
+| Output: JSON, a complete C++ input file, a meshgen `<Geometries>` block | `emit.py` | C++ and XML both run in Moris |
 | Comparison with `manifold3d` | `validate.py` | works |
+| Run in Moris and compare the mesh with the tree | `moris_run.py`, `check_moris_mesh.py` | works |
 | Agent tools `csg_compile`, `csg_validate`, `csg_from_blender` | `tools.py` | works |
 
-"Works in simulation" means: `simulate_moris` evaluates the emitted parameter lists the way the Moris
-sources say they are evaluated (sphere, plane, superellipsoid, scaled field, min/max, geometry order,
-phase table index) and the result is compared with `manifold3d`. No Moris binary was available, so
-nothing here has been run through Moris itself. That is the first thing to do next.
+## Test results
 
-## Validation result
+65 tests: 38 need no Moris, 27 need a Moris binary or Blender and are skipped without them.
 
+Without Moris:
 * 24 random trees of 1 to 6 solids (all nine kinds, tilted axes, OBJ meshes, shared operands, nesting,
   three materials): zero mismatches against `manifold3d` at every sampled point farther than 1 % of the
-  scene diagonal from any surface, for both strategies, and per-material volumes within sampling error.
-* Trees of 12 solids (both strategies) and 40 solids (field tree) reproduce the direct evaluation at
-  20 000 points each.
+  scene diagonal from any surface, for both strategies, and per-material volumes within tolerance.
 * A Blender scene (rotated cube, cylinder cut used twice, a sphere that is itself cut, two materials):
   the extracted tree gives the same volume as Blender's own exact Boolean result to 1e-4.
 
-## Choices made here
+In Moris (test build of main 1cc76be: no STK, PETSc or GCMMA, asserts off; `moris --meshgen`): every
+element of the output mesh is compared with the tree at its centroid, skipping centroids within 2 % of
+the scene diagonal of a surface.
+* Phase table as meshgen XML (two spheres and a plane, two materials): 0 of 10 114 elements wrong.
+* Bracket (box, cylinder OBJ, sphere, two materials) as C++ input: 0 wrong for both strategies; steel
+  volume 7.015 and 7.001 against 6.995 exact.
+* 8 random trees (no torus) for each strategy: 16 of 16 correct. The field tree runs use one material.
+* 24 overlapping spheres, one material, field tree, 16 elements per axis: correct.
+* Closer than 2 % to a surface the mesh and the exact shape differ, as expected from linear cuts on a
+  coarse grid: about 3 % of all elements for either strategy on the bracket.
 
-* **Material rule.** A union takes the material of the first argument that contains the point; an
-  intersection or difference takes the material of its first argument. Solids that are only subtracted
-  need no material.
-* **Phase numbering.** Materials in order of first use, void last. One solid then gives `0,1`, which is
-  Moris' default table. `void_phase="first"` flips it.
-* **Solids that cannot matter** (for example `b` in `a | (a & b)`) are dropped, which halves the table.
-  Materials that never occur get no phase. Table entries where two solids with disjoint bounding boxes
-  are both "inside" are counted as infeasible, and a material that only lives there is reported as empty.
-* **Kinds without a Moris field** (cylinder, capsule, cone, torus) are written as tessellated OBJ files.
-  A box is exact: the maximum of six planes. Feature 15 can replace the OBJ stand-ins.
-* Primitive conventions follow `tools/README.md` of feature 1. `top_radius` on a cone is an addition here.
+## Answer to the open question: two geometries on the same surface
 
-## Findings in Moris that shaped the output
+Not safe. Three observations in Moris:
+* Box minus ellipsoid plus sphere, two materials, field tree: ran, phases and volumes correct, total
+  volume conserved, 20 % fewer elements than one geometry per solid.
+* A random three-material field tree: XTK stopped with "Cut_Integration_Mesh::add_cell_to_cell_group() -
+  Cell Index out of bounds". The same tree with one material ran correctly.
+* An object-file solid listed as a geometry on the same surface as the combined field: XTK crashed in
+  `Node_Hierarchy_Interface::sort_nodes_3d` in 2 of 8 random trees.
 
-1. **Helper fields must not be in `GEN::GEOMETRIES`.** `Geometry_Engine::create_phase_table`
-   (`projects/GEN/src/cl_GEN_Geometry_Engine.cpp`, about line 2017) takes the number of geometries from
-   `aParameterLists( 1 ).size()`, the number of *parameter lists* in the geometry submodule. A plain field
-   there is counted as a geometry, so the table size check in `Phase_Table` fails or the bit weights shift.
-   The compiler puts helper fields in `GEN::PROPERTIES`, built with `prm::create_field_parameter_list`.
-   The geometry engine appends that submodule to the geometry lists before the design factory runs, and
-   a list without `design_type` only makes a field.
-2. **Geometry indices follow build order, not list order.** `Design_Factory`
-   (`projects/GEN/src/ADV/cl_GEN_Design_Factory.cpp`) sweeps the lists repeatedly and builds a geometry
-   once its dependencies exist. A geometry with dependencies (a box, any combined field) is therefore
-   numbered after later geometries without any. Because geometry 0 is the top bit of the table index,
-   a wrong order silently swaps materials. `design_factory_order` reproduces the loop and the table is
-   written in that order; the generated C++ sets `print_phase_table` so a run can confirm it.
-3. **The phase table string is parsed in quadratic time.** `string_to_matrix`
-   (`projects/MRS/IOS/src/fn_Parsing_Tools.hpp`) copies the rest of the string after every value.
-4. **Meshgen XML cannot hold a field tree.** `cl_Library_IO_Meshgen.cpp` knows `pre_defined`,
-   `image_file` and `object_file` only, and its 3D ellipsoid branch reads the semi-diameters from the
-   `Point` tag. So XML is emitted only for a phase table of spheres, planes and object files, with a
-   `PhaseMap`; everything else needs the C++ input file (or feature 13's answer on generic XML).
+Consequences in the compiler: `auto` never picks a field tree for several materials, an explicit request
+gets a warning, and the helper geometries of object files get an isocontour far away so they cut nothing.
 
-## Where the phase table stops being practical
+## What Moris required (all found by running it, none visible from simulation)
 
-`bench/phase_table_parse.cpp` is the Moris parsing loop in a standalone program (g++ -O2, this container,
-not inside Moris). `bench/measure_compile.py` times this package.
+1. **A level-set geometry cannot wait for its dependencies.** `Design_Factory`
+   (`projects/GEN/src/ADV/cl_GEN_Design_Factory.cpp`) defers plain fields, but a level-set geometry whose
+   dependencies are not built falls into the `else` branch: "GEN does not recognize geometry type:
+   level_set". `GEN::PROPERTIES` is read after `GEN::GEOMETRIES`, so helper fields must be in
+   `GEN::GEOMETRIES`, before their users. (My first version put them in `PROPERTIES`; it failed.)
+2. **Then `phase_table` cannot be used.** `Geometry_Engine::create_phase_table`
+   (`cl_GEN_Geometry_Engine.cpp`, about line 2017) sizes the table by the number of lists in
+   `GEN::GEOMETRIES`, helper fields included. The C++ output therefore defines a phase function and sets
+   `phase_function_name`. For one geometry per solid the function walks the tree, so there is no 2^n
+   table at all. The explicit table is kept for meshgen XML, where every list is a geometry.
+3. **An object-file field ignores its `name`** and is named after its file path
+   (`Signed_Distance_Field` passes `aObjectPath` as the name), so dependencies use the path.
+4. **An object-file field is only evaluated when a geometry owns it.** `Combined_Fields` and
+   `Scaled_Field` do not forward `reset_nodal_data`, so an object file inside a field tree is read before
+   it is filled ("Mat::operator(): index out of bounds"). Such solids are also listed as geometries.
+5. **A `.so` must define every module.** `Library_IO::load_parameters_from_shared_object_library`
+   clears each module the `.so` has no function for, so `moris --meshgen input.so mesh.xml` fails in the
+   HMR reader unless the `.so` has (empty) `HMRParameterList`, `XTKParameterList`, and the rest. The
+   generated input file includes them.
+6. **Many surfaces in the same coarse cells crash XTK.** Six overlapping spheres as six geometries:
+   segmentation fault in `Cut_Integration_Mesh::get_subphase_bulk_phase` at 16 elements per axis, correct
+   at 32. Twelve spheres needed 64. The single-material field tree of 24 spheres ran at 16.
+7. **A torus OBJ loses volume on main** unless its axis is x (1.05 instead of 1.42, no error). The build
+   with PR 108 meshes it correctly; `MORIS_HAS_PR108=1` switches the test's expectation.
+8. Meshgen XML knows only single geometries, and its 3D ellipsoid branch reads the semi-diameters from
+   the `Point` tag, so XML is emitted only for spheres, planes and object files.
+9. The `phase_table` string is parsed in quadratic time (`string_to_matrix` in
+   `projects/MRS/IOS/src/fn_Parsing_Tools.hpp`); see the table below.
+
+Suggested small C++ fixes, not made here because the files belong to no brief of mine: let
+`Design_Factory` defer a level-set geometry like a field; count only geometries in `create_phase_table`;
+forward `reset_nodal_data` in `Combined_Fields` and `Scaled_Field`; pass the name to
+`Signed_Distance_Field`; do not clear modules a `.so` leaves out.
+
+## Choosing between the two
+
+| | One geometry per solid | Field tree |
+| --- | --- | --- |
+| Geometries in Moris | one per solid | one per material (plus object files, which cut nothing) |
+| Phase logic | table of 2^n for XML, generated function for C++ | first material that is inside |
+| Mesh | cut along every solid's whole surface | cut along the result only |
+| Several materials | safe | can stop XTK |
+| Many overlapping solids | XTK needs a fine grid | fine on a coarse grid (one material) |
+| Dimensions as design variables | each solid separate | only the winning field has sensitivities |
+
+`auto`: up to 8 solids, one geometry per solid (also valid as XML; 256 entries can be read by eye). Above
+8 solids with one material, the field tree. Above 8 solids with several materials, one geometry per
+solid with the phase function, and a warning to use a fine grid.
+
+### Size of the explicit table
+
+`bench/phase_table_parse.cpp` is the Moris parsing loop in a standalone program (g++ -O2, not inside
+Moris). `bench/measure_compile.py` times this package.
 
 | Solids | Entries | Table string | Moris parse (standalone) | Compile here |
 | ---: | ---: | ---: | ---: | ---: |
 | 8 | 256 | 0.5 kB | < 0.1 ms | 1 ms |
 | 12 | 4 096 | 8 kB | 0.5 ms | 5 ms |
-| 14 | 16 384 | 33 kB | 5 ms | 14 ms |
 | 16 | 65 536 | 131 kB | 0.11 s | 0.07 s |
-| 18 | 262 144 | 524 kB | 1.6 s | 0.6 s |
-| 20 | 1 048 576 | 2.1 MB | 69 s | not allowed |
+| 18 | 262 144 | 524 kB | 1.6 s | 0.8 s |
+| 20 | 1 048 576 | 2.1 MB | 69 s | no table written |
 
-Each two more solids cost roughly 15 to 40 times more parse time, so 22 solids would take most of an hour
-and 24 about a day, long before the 500-geometry cap or the 32-bit entry index (31 solids) matter. The
-field tree for 499 solids compiles in 5 s to 2 geometries and about 2 300 helper fields.
+No explicit table is written above 18 solids. With the phase function, 499 solids compile in 0.1 s as one
+geometry per solid and in 7 s as a field tree (2 geometries, about 2 300 helper fields). Neither was run
+in Moris at that size.
 
-**Rule used by `auto`:** phase table up to 8 solids (256 entries, still printable and checkable by eye),
-field tree above; a phase table is refused above 18 solids. Reasons to prefer the table while it is
-small: every solid stays its own geometry, so each surface is cut once, no two geometries share a
-surface, and each solid's dimensions stay separate design variables. Reasons to prefer the field tree:
-size grows linearly, and only the surface of the result is cut, not the parts of tool solids that lie
-in void or inside material.
+## Choices made here
 
-## What does not work, or is unknown
+* **Material rule.** A union takes the material of the first argument that contains the point; an
+  intersection or difference takes the material of its first argument.
+* **Phase numbering.** Materials in order of first use, void last (`void_phase="first"` flips it).
+* Solids that cannot change the result are dropped; materials that never occur get no phase; table
+  entries where two solids with disjoint bounding boxes are both "inside" are counted as infeasible.
+* Cylinder, capsule, cone and torus are written as tessellated OBJ files; a box is the maximum of six
+  planes. Feature 15 can replace the OBJ stand-ins.
+* Primitive conventions follow `tools/README.md` of feature 1. `top_radius` on a cone is an addition.
 
-* **Not run in Moris.** In particular unverified: a plain field list inside `GEN::PROPERTIES`, the
-  `Vector< real >` form of `sdf_object_offset` in the C++ output, and `SIGNED_DISTANCE_OBJECT` as a
-  dependency of a combined field.
-* **Field tree with several materials** puts two geometries on the surface where two materials meet
-  (and where a material meets void, each geometry has its own surface, which is fine). How XTK treats
-  exactly coincident interfaces is untested; the compiler warns. A gray-coded set of selector fields may
-  avoid it and is worth a look.
-* Min/max fields have kinks, and `Combined_Fields` returns sensitivities of the winning field only.
-  Feature 16 (smooth Booleans) addresses that; the tree here has no blend radius yet.
-* 2D designs are refused. `$param` values are resolved to numbers, so design-variable bounds are not yet
-  carried into the Moris parameters.
+## Not done or unknown
+
+* Only `--meshgen` was run. A full analysis or optimization with these geometries was not.
+* The test build has asserts off; a debug build may stop earlier in the cases that crashed.
+* Min/max fields have kinks and `Combined_Fields` returns sensitivities of the winning field only
+  (feature 16). No blend radius in the tree yet.
+* 2D designs are refused. `$param` values become numbers, so design-variable bounds are not carried over.
 * Very deep trees (about 900 levels) would hit Python's recursion limit.
-* Solid meshes from Blender are not checked for being closed; that is feature 2's check.
-* Reachability uses bounding boxes only. A sampled or exact overlap test would find more empty entries.
+* Solid meshes from Blender are not checked for being closed (feature 2's check).
 
 ## Continue?
 
-Yes. The logic is cheap, exact in simulation, and it exposed two ordering traps that would otherwise
-show up as wrong materials. Next steps, in order: run both outputs through a Moris build and compare
-the printed phase table and cell phases with `simulate_moris`; settle the coincident-interface question;
-switch to `moris_cad.core` for loading; carry design-variable bounds through; use feature 15's fields.
-A small C++ fix would remove the two traps at the source: count only lists with `design_type ==
-"geometry"` in `create_phase_table`, and number geometries by list position in `Design_Factory`.
+Yes. Both outputs now run in Moris and give the right phases, and running them exposed nine concrete
+Moris behaviors that any tool emitting geometry will hit. Next: the five small C++ fixes above (they
+remove most of the workarounds), a debug-build run of the three XTK crashes with minimal inputs for an
+issue, loading through `moris_cad.core`, and design-variable bounds.

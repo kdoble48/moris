@@ -10,7 +10,7 @@ from __future__ import annotations
 import numpy as np
 
 from . import primitives
-from .compiler import HARD_PHASE_TABLE_MAX, _material_index, compile_design, simulate_moris
+from .compiler import _material_index, compile_design, simulate_moris
 from .design import Design
 from .tree import Node
 
@@ -98,7 +98,7 @@ def validate_design(design: Design, samples: int = 20000, seed: int = 0, segment
     mats = manifold_materials(design, segments, diag)
     box_volume = float(np.prod(hi - lo))
     result: dict = {"points_sampled": samples, "points_tested": int(clear.sum()), "mismatches": {}, "volumes": {}}
-    strategies = ["field_tree"] + (["phase_table"] if len(design.used) <= HARD_PHASE_TABLE_MAX else [])
+    strategies = ["field_tree", "phase_table"]
     inside_ref = {}
     c0, sz = (lo + hi) / 2, hi - lo
     bv, bf = primitives.tessellate({"kind": "box", "params": {"center": c0.tolist(), "size": sz.tolist()}})

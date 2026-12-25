@@ -68,19 +68,34 @@ def test_single_solid_matches_moris_default_table():
     assert compile_design(design("a"), void_phase="first").phase_table == [1, 0]
 
 
-def test_geometry_order_follows_design_factory():
-    """A box needs six helper planes, so Moris builds it after the dependency-free sphere."""
+def test_lists_are_in_an_order_moris_can_build():
+    """Moris stops at a geometry whose dependencies are not built yet, so helpers come first."""
     solids = [{"id": "body", "kind": "box", "params": {"center": [0, 0, 0], "size": [2, 2, 2]}, "material": "steel"},
               {"id": "ball", "kind": "sphere", "params": {"center": [1, 0, 0], "radius": 0.5}, "material": "alu"}]
     d = design({"op": "union", "args": ["body", "ball"]}, solids)
+    for strategy in ("phase_table", "field_tree"):
+        c = compile_design(d, strategy)
+        seen = set()
+        for p in c.lists:
+            assert all(dep in seen for dep in p["set"].get("dependencies", [])), p["name"]
+            seen.add(p["name"])
+        assert design_factory_order(c.lists) == c.geometry_order
+        pts = np.random.default_rng(0).uniform(-2, 2, (5000, 3))
+        assert np.array_equal(simulate_moris(c, d, pts), reference_phases(d, c, pts))
     c = compile_design(d, "phase_table")
-    assert [p["name"] for p in c.geometries] == ["body", "ball"]
-    assert c.geometry_order == ["ball", "body"]
-    assert design_factory_order(c.geometries, c.helpers) == ["ball", "body"]
-    # helper fields never go into GEOMETRIES: Moris sizes the phase table by that list
-    assert len(c.geometries) == 2 and len(c.phase_table) == 4 and len(c.helpers) == 6
-    pts = np.random.default_rng(0).uniform(-2, 2, (5000, 3))
-    assert np.array_equal(simulate_moris(c, d, pts), reference_phases(d, c, pts))
+    assert c.geometry_order == ["body", "ball"] and len(c.helpers) == 6 and len(c.phase_table) == 4
+    with pytest.raises(CsgError, match="before its dependencies"):
+        design_factory_order(list(reversed(c.lists)))
+
+
+def test_object_file_fields_are_named_by_path_and_owned_by_a_geometry():
+    solids = [SPHERES[0], {"id": "t", "kind": "torus", "params": {"major_radius": 1, "minor_radius": 0.3}}]
+    c = compile_design(design({"op": "difference", "args": ["a", "t"]}, solids), "field_tree")
+    assert c.geometry_order == ["t.obj", "mat_steel"]  # Moris names the field after the file
+    assert [p for p in c.lists if p["name"] == "not_t.obj"][0]["set"]["dependencies"] == ["t.obj"]
+    assert c.phase_function == ["if ( !aGeometrySigns.test( 1 ) ) return 0;    // mat_steel", "return 1;    // void"]
+    assert c.phase_table == [0, 1, 0, 1]  # the sign of t.obj is ignored
+    assert any("also listed as geometries" in w for w in c.warnings)
 
 
 def test_shared_and_nested_operands_share_fields():
@@ -108,14 +123,15 @@ def test_disjoint_bounding_boxes_flag_empty_phase():
 
 def test_strategy_choice():
     assert choose_strategy(AUTO_PHASE_TABLE_MAX, 1)[0] == "phase_table"
-    s, why = choose_strategy(AUTO_PHASE_TABLE_MAX + 1, 2)
+    s, why = choose_strategy(AUTO_PHASE_TABLE_MAX + 1, 1)
     assert s == "field_tree" and "512" in why
+    s, why = choose_strategy(AUTO_PHASE_TABLE_MAX + 1, 2)  # several materials: never two geometries on one surface
+    assert s == "phase_table" and "phase function" in why
     many = [{"id": f"s{i}", "kind": "sphere", "params": {"center": [i * 0.5, 0, 0], "radius": 1.0}} for i in range(30)]
     d = design({"op": "union", "args": [s["id"] for s in many]}, many)
     c = compile_design(d)
     assert c.strategy == "field_tree" and len(c.phase_table) == 2 and len(c.geometries) == 1
-    with pytest.raises(CsgError, match="2\\^30"):
-        compile_design(d, "phase_table")
+    assert len(compile_design(d, "phase_table").phase_function) > 30
 
 
 def test_outputs_for_contract_example(tmp_path):
@@ -125,14 +141,19 @@ def test_outputs_for_contract_example(tmp_path):
     assert res["strategy"] == "phase_table" and res["phase_names"] == ["steel", "void"]
     assert res["paths"]["meshgen_xml"] is None  # the box needs combined fields
     cpp = (tmp_path / "out" / "csg_gen_parameters.cpp").read_text()
-    assert 'aParameterLists.set( "phase_table", "' in cpp
+    assert 'aParameterLists.set( "phase_function_name", "csg_phase_function" );' in cpp
+    assert 'aParameterLists.set( "number_of_phases", 2 );' in cpp and 'set( "phase_table"' not in cpp
+    assert "bool tR2 = tIn0 && !tIn1;" in cpp and "return tM2 < 0 ? 1 : tPhases[ tM2 ];" in cpp
     assert "aParameterLists( GEN::GEOMETRIES ).add_parameter_list( prm::create_level_set_geometry_parameter_list( gen::Field_Type::COMBINED_FIELDS ) );" in cpp
-    assert "aParameterLists( GEN::PROPERTIES ).add_parameter_list( prm::create_field_parameter_list( gen::Field_Type::PLANE ) );" in cpp
+    assert "aParameterLists( GEN::GEOMETRIES ).add_parameter_list( prm::create_field_parameter_list( gen::Field_Type::PLANE ) );" in cpp
+    assert cpp.index('"body__zhi"') < cpp.index("Field_Type::COMBINED_FIELDS")  # helpers first
+    full = (tmp_path / "out" / "csg_input.cpp").read_text()
+    assert "void HMRParameterList( Module_Parameter_Lists& ) {}" in full
     assert 'aParameterLists.set( "dependencies", "body__xlo", "body__xhi"' in cpp
     obj = (tmp_path / "out" / "hole.obj").read_text().splitlines()
     assert all(len(l.split()) == 4 and l[0] in "vf" and "/" not in l for l in obj)
     data = json.loads((tmp_path / "out" / "csg_moris.json").read_text())
-    assert data["gen"]["general"]["phase_table"] == ",".join(map(str, data["phase_table"]))
+    assert data["gen"]["general"] == {"phase_function_name": "csg_phase_function", "number_of_phases": 2}
     # the hole radius comes from the parameter
     d = Design.load(tmp_path / "design.json")
     assert d.solids["hole"]["params"]["radius"] == 0.2
@@ -161,11 +182,11 @@ def test_parameter_names_exist_in_moris():
                         {"id": "t", "kind": "torus", "params": {"major_radius": 1, "minor_radius": 0.2}},
                         {"id": "bx", "kind": "box", "params": {"size": [1, 1, 1]}}]
     c = compile_design(design({"op": "difference", "args": [{"op": "union", "args": ["a", "b", "e", "bx"]}, "t", "c"]}, solids), "field_tree")
-    for p in c.geometries + c.helpers:
+    for p in c.lists:
         assert f"gen::Field_Type::{p['field_type']}" in text
         for k in ["name"] + list(p["set"]):
             assert f'"{k}"' in text, k
-    for k in to_json(c)["gen"]["general"]:
+    for k in list(to_json(c)["gen"]["general"]) + ["phase_table", "print_phase_table"]:
         assert f'"{k}"' in text
 
 
