@@ -14,6 +14,7 @@ set(${SDF}_VERSION ${MORIS_VERSION})
 # List header files
 set(HEADERS
     cl_SDF_Arguments.hpp
+    cl_SDF_BVH.hpp
     cl_SDF_Cell.hpp
     cl_SDF_Core.hpp
     cl_SDF_Facet_Vertex.hpp
@@ -39,6 +40,7 @@ set(HEADERS
 # List library source files
 set(LIB_SOURCES
     cl_SDF_Arguments.cpp
+    cl_SDF_BVH.cpp
     cl_SDF_Cell.cpp
     cl_SDF_Core.cpp
     cl_SDF_Facet_Vertex.cpp
