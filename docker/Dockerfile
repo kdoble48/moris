@@ -21,11 +21,19 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         openmpi-bin libopenmpi-dev \
         libopenblas-dev libarpack2-dev libarmadillo-dev libeigen3-dev \
         libsuperlu-dev libsuperlu-dist-dev libsuitesparse-dev \
+        libmumps-dev libscalapack-openmpi-dev \
         libhdf5-openmpi-dev libnetcdf-mpi-dev \
         libboost-filesystem-dev libboost-log-dev libboost-serialization-dev \
         libboost-system-dev libboost-thread-dev libboost-timer-dev \
         libssl-dev zlib1g-dev \
+        libmkl-intel-lp64 libmkl-sequential libmkl-core \
+        libmkl-def libmkl-mc3 libmkl-avx libmkl-avx2 libmkl-avx512 \
+    && cd /tmp && apt-get download libmkl-dev && dpkg-deb -x libmkl-dev_*.deb mkl \
+    && cp -r mkl/usr/include/mkl /usr/include/ && rm -rf mkl libmkl-dev_*.deb \
     && rm -rf /var/lib/apt/lists/*
+
+# MKL is here for its PARDISO solver only; BLAS and LAPACK come from OpenBLAS.
+# The libmkl-dev package would pull in more than 1 GB, so only its headers are used.
 
 # MORIS looks for Armadillo's own CMake config, which Ubuntu does not package.
 COPY docker/ArmadilloConfig.cmake /usr/lib/cmake/Armadillo/ArmadilloConfig.cmake
@@ -107,6 +115,20 @@ RUN curl -fsSL -o trilinos.tgz \
         -DTPL_Netcdf_LIBRARIES=$libdir/netcdf/mpi/libnetcdf.so \
         -DTPL_ENABLE_UMFPACK=ON \
         -DUMFPACK_INCLUDE_DIRS=/usr/include/suitesparse \
+        -DTPL_ENABLE_PARDISO_MKL=ON \
+        -DAmesos_ENABLE_PARDISO_MKL=ON \
+        -DPARDISO_MKL_INCLUDE_DIRS=/usr/include/mkl \
+        -DTPL_PARDISO_MKL_LIBRARIES="$libdir/libmkl_intel_lp64.so;$libdir/libmkl_sequential.so;$libdir/libmkl_core.so" \
+        -DTPL_ENABLE_MUMPS=ON \
+        -DTPL_MUMPS_LIBRARIES="$libdir/libdmumps.so;$libdir/libmumps_common.so;$libdir/libpord.so" \
+        -DTPL_ENABLE_SCALAPACK=ON \
+        -DTPL_SCALAPACK_LIBRARIES=$libdir/libscalapack-openmpi.so \
+        -DTPL_ENABLE_BLACS=ON \
+        -DTPL_BLACS_INCLUDE_DIRS=/usr/include \
+        -DTPL_BLACS_LIBRARIES=$libdir/libscalapack-openmpi.so \
+        -DTPL_ENABLE_SuperLUDist=ON \
+        -DSuperLUDist_INCLUDE_DIRS=/usr/include/superlu-dist \
+        -DAmesos_Allow_SuperLUDist_Without_ParMETIS=ON \
     && cmake --build trilinos-build --parallel ${JOBS} \
     && cmake --install trilinos-build > /dev/null \
     && rm -rf /tmp/tpls/*

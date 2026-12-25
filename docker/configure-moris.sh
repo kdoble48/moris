@@ -10,8 +10,8 @@
 # usage: configure-moris <build directory> [extra cmake options]
 #
 # Later options win, so any default below can be overridden.
-# GCMMA, SNOPT and L-BFGS-B are in private repositories. PETSc, SLEPc, PARDISO and
-# MUMPS are off by default in share/install/InstallScript.sh as well.
+# GCMMA, SNOPT and L-BFGS-B are in private repositories. PETSc and SLEPc are off by
+# default in share/install/InstallScript.sh as well.
 
 set -e
 
@@ -25,8 +25,8 @@ exec cmake -S "$MORISROOT" -B "$builddir" \
     -DMORIS_USE_LTO=OFF \
     -DMORIS_HAVE_PETSC=OFF \
     -DMORIS_HAVE_SLEPC=OFF \
-    -DMORIS_USE_PARDISO=OFF \
-    -DMORIS_USE_MUMPS=OFF \
+    -DMORIS_USE_PARDISO=ON \
+    -DMORIS_USE_MUMPS=ON \
     -DMORIS_HAVE_GCMMA=OFF \
     -DMORIS_HAVE_SNOPT=OFF \
     -DMORIS_HAVE_LBFGS=OFF \

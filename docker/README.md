@@ -50,5 +50,5 @@ The `deps` image does not contain MORIS, so it serves any branch: mount another 
 ## What is left out
 
 - GCMMA, SNOPT and L-BFGS-B, because their sources are in private repositories. Optimization runs that select them stop with an error.
-- PETSc, SLEPc, PARDISO and MUMPS, which are also off by default in `share/install/InstallScript.sh`. The Trilinos solvers (Amesos KLU and UMFPACK, AztecOO, Belos, ML, Ifpack) are available.
+- PETSc and SLEPc, which are also off by default in `share/install/InstallScript.sh`. The Trilinos solvers (Amesos with KLU, UMFPACK, PARDISO, MUMPS and SuperLU_DIST; AztecOO, Belos, ML, Ifpack) are available. PARDISO comes from Intel MKL, which is under the Intel Simplified Software License.
 - Link-time optimization, to keep build times down. Turn it on with `-DMORIS_USE_LTO=ON`.
