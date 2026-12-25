@@ -11,12 +11,14 @@
 #pragma once
 
 #include <cl_SDF_Facet_Vertex.hpp>
+#include <memory>
 #include <string>
 
 #include "moris_typedefs.hpp"
 #include "cl_Vector.hpp"
 #include "cl_SDF_Triangle.hpp"
 #include "cl_SDF_Line.hpp"
+#include "cl_SDF_BVH.hpp"
 
 namespace moris::sdf
 {
@@ -119,6 +121,46 @@ namespace moris::sdf
         get_facet_max_coord(
                 uint aFacetIndex,
                 uint aAxis );
+
+        //-------------------------------------------------------------------------------
+        // Search tree
+        //-------------------------------------------------------------------------------
+
+      private:
+        // search tree over the facets, built on first use by get_bvh() in fn_SDF_Raycast and dropped when the facets move
+        std::shared_ptr< BVH > mBVH;
+
+      public:
+        //-------------------------------------------------------------------------------
+
+        /**
+         * Search tree over the facets, or nullptr if it has not been built or the facets have moved since.
+         * Use sdf::get_bvh( aObject ) to get a tree that is up to date.
+         */
+        const std::shared_ptr< BVH >&
+        get_bvh_pointer() const
+        {
+            return mBVH;
+        }
+
+        //-------------------------------------------------------------------------------
+
+        void
+        set_bvh_pointer( const std::shared_ptr< BVH >& aBVH )
+        {
+            mBVH = aBVH;
+        }
+
+        //-------------------------------------------------------------------------------
+
+        /**
+         * Must be called by anything that moves facet vertices without going through rotate(), scale(), shift() or reset_coordinates()
+         */
+        void
+        invalidate_bvh()
+        {
+            mBVH.reset();
+        }
 
         //-------------------------------------------------------------------------------
         // MTK

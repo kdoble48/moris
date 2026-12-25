@@ -17,6 +17,7 @@
 #include "moris_typedefs.hpp"
 #include "SDF_Tools.hpp"
 
+#include "cl_SDF_BVH.hpp"
 #include "cl_SDF_Object.hpp"
 
 namespace moris::sdf
@@ -32,10 +33,24 @@ namespace moris::sdf
     };
 
     /**
-     * Conducts a raycast to determine if aPoint is inside or outside of the object. Casts rays in each coordinate direction until the point is resolved.
-     * Also determines intersection locations along the coordinate axes of aPoint with each facet.
+     * Returns the search tree over the facets of the object, and builds it if the object has none or has moved.
+     * Building is not thread safe: call this once before querying the same object from several threads.
+     * The queries themselves do not modify the object or the tree.
      *
-     * @param aPoint coordinate point in which the ray will originate
+     * @param aObject collection of facets
+     */
+    const BVH&
+    get_bvh( Object& aObject );
+
+    //-------------------------------------------------------------------------------
+
+    /**
+     * Determines if aPoint is inside or outside of the object. Uses the search tree of the object.
+     * The object is not modified, the result is deterministic and the function always returns: see BVH::get_region().
+     *
+     * @param aObject closed collection of facets. Surfaces with gaps are handled through the winding number
+     * @param aPoint coordinate point to check
+     * @return INSIDE or OUTSIDE, or UNSURE if and only if the point lies on a facet (within BVH::get_surface_tolerance())
      */
     Object_Region
     raycast_point(
@@ -45,15 +60,57 @@ namespace moris::sdf
     //-------------------------------------------------------------------------------
 
     /**
-     * Casts in the aAxis direction and returns the distance to every facet the ray hits
+     * Legacy version of raycast_point(): tests every facet, casts along the coordinate axes and rotates the whole
+     * object by random angles until a cast succeeds, which may take arbitrarily long. Kept as reference for tests.
+     */
+    Object_Region
+    raycast_point_legacy(
+            Object&                 aObject,
+            const Matrix< DDRMat >& aPoint );
+
+    //-------------------------------------------------------------------------------
+
+    /**
+     * Intersects the ray aOrigin + t * aDirection, t >= 0, with the facets of the object in global coordinates.
+     * The direction does not need to be a coordinate axis and the object is not modified.
      *
-     * @param aObject water tight collection of facets to cast on to
-     * @param aPoint Point in space that lies within the bounding plane of the candidate triangles
+     * @param aObject collection of facets
+     * @param aOrigin origin of the ray
+     * @param aDirection direction of the ray, does not need to be normalized
+     * @return ray parameters t of all intersections, sorted in ascending order, without duplicates.
+     *         With aDirection = second point - first point, t = 0 is the first and t = 1 the second point
+     */
+    Vector< real >
+    compute_ray_facet_intersections(
+            Object&                 aObject,
+            const Matrix< DDRMat >& aOrigin,
+            const Matrix< DDRMat >& aDirection );
+
+    //-------------------------------------------------------------------------------
+
+    /**
+     * Casts in the positive aAxis direction and returns the aAxis coordinate of every location where the ray hits a facet.
+     * Uses the search tree of the object.
+     *
+     * @param aObject collection of facets to cast on to
+     * @param aPoint origin of the ray
      * @param aAxis direction in which the ray is cast
-     * @return intersection coordinate locations
+     * @return intersection coordinate locations, sorted in ascending order
      */
     Vector< real >
     compute_distance_to_facets(
+            Object&           aObject,
+            Matrix< DDRMat >& aPoint,
+            uint              aAxis );
+
+    //-------------------------------------------------------------------------------
+
+    /**
+     * Legacy version of compute_distance_to_facets(): tests every facet. Kept as reference for tests.
+     * Note that in 2D it may also return locations slightly behind aPoint.
+     */
+    Vector< real >
+    compute_distance_to_facets_legacy(
             Object&           aObject,
             Matrix< DDRMat >& aPoint,
             uint              aAxis );
