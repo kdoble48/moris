@@ -79,10 +79,12 @@ Run with `moris --meshgen` (main 1cc76be, test build) on a 1 m block with extra 
 | Block and bore, as two geometries | 0.05 | -0.4% | pass |
 | Block, fin and 0.03 slot, as two geometries | 0.025 | -0.1% | pass |
 | Block with a bore, as one OBJ file | 0.1 | -20.4% | the wall beside the bore is reported missing |
+| The same file, with the fix in pull request 108 | 0.1 | -2.6% | nothing lost |
+| Block, fin and slot as one OBJ file, with that fix | 0.1 | -2.7% | the fin and the slot are reported, nothing else |
 
-- **The last row is a Moris bug, not a grid limit.** `check_if_node_is_inside_triangles` in
+- **The 20% loss is a Moris bug, not a grid limit.** `check_if_node_is_inside_triangles` in
   `fn_SDF_Raycast.cpp` keeps only the last pair of ray crossings, so material in front of a hole
-  counts as outside. Until it is fixed (see pull request 108), give holes to Moris as separate geometries.
+  counts as outside. Pull request 108 fixes it. Without that fix, give holes to Moris as separate geometries.
 - Moris cuts off edges and corners inside a cell, so a coarse grid loses about 2% on this block. Use
   a larger `--tolerance` there. Lost walls are reported whatever the tolerance is.
 - With the 0.03 slot as a separate geometry and cells of 0.1, Moris itself stopped with an error in
