@@ -22,7 +22,7 @@ def run_demo(
     workdir: str | os.PathLike,
     *,
     hole_radius: float = SIZE["hole_radius"],
-    element_size: float = 4.0,
+    element_size: float = 2.0,
     backend: str = "bpy",
     render: bool = True,
     **moris_options: Any,

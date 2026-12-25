@@ -128,6 +128,7 @@ def test_docker_command(case, monkeypatch):
     assert run["status"] == "ok"
     log = (work / "moris.log").read_text()
     assert f"source={work},target=/work" in log
+    assert "--env PWD=/work" in log
     assert log.endswith("moris:test moris --meshgen mesh.xml\n")
 
 

@@ -144,6 +144,7 @@ def _docker_command(image: str, container: str, workdir: Path) -> list[str]:
         # Without this, results would belong to root.
         "--user", f"{os.getuid()}:{os.getgid()}",
         "--mount", f"type=bind,source={workdir},target=/work", "--workdir", "/work",
+        "--env", "PWD=/work",  # Docker does not set it, and Moris needs it
         image,
     ]  # fmt: skip
 

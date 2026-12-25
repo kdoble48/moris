@@ -6,8 +6,8 @@ Moris command, locally or through Docker, with `run.json`.
 **Checked by hand.** The socket backend against the real `mcp-for-blender` 2.7.0 add-on, with its check for a
 window bypassed. The automated tests use a stand-in that speaks the same protocol.
 
-**Not tested here.** `run_moris` has only run against stand-in executables, because no Moris
-binary or Docker daemon was available. The Docker command line is checked as text only.
+**Checked with Moris.** `run_moris` has meshed the demo bracket with a local Moris build. The automated
+tests use stand-in executables, and the Docker command line is checked there as text only.
 
 **Limits.**
 

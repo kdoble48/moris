@@ -8,18 +8,25 @@ The demo models a bracket with two holes in Blender, writes `design.json`, `brac
 `meshgen.xml`, meshes the part with Moris, and puts the mesh next to the model in Blender. It
 saves `bracket.blend` and `bracket.png`, and compares the volume of the mesh with the exact one.
 
-**Works.** Modeling, export, the grid and the Moris input. Reading an Exodus mesh back into
-Blender works on files that the tests write, including hexahedra next to cut elements that are
-split into 24 tetrahedra, as XTK does.
+## Results with Moris
 
-**Not tested yet.** Moris itself has not run on this input, because no binary was available. The
-tests use a stand-in that writes a block-shaped mesh. The block names (`..._p0` is the solid)
-come from reading `cl_XTK_Enriched_Integration_Mesh.cpp`.
+Run on 2026-12-25 with a test build of Moris (no Docker, asserts off), volume error of the mesh:
 
-**Limits.**
+| Element size | `main` (1cc76be) | `main` with PR 108 | Time |
+|---|---|---|---|
+| 4 mm | -19.9% | -5.3% | 2 s |
+| 3 mm | -13.2% | -2.8% | 3 s |
+| 2 mm (default) | -9.3% | -0.9% | 5 s |
+
+**Parts with holes need PR 108.** On `main`, Moris decides wrongly whether points level with a
+hole are inside the part, and the mesh loses whole pieces. The run still reports success, which is
+why the demo compares volumes and warns above 5%. With PR 108 the error shrinks steadily as the
+elements do. What remains is mostly rounding of sharp edges, because the shape is interpolated
+between grid points.
+
+## Limits
 
 - The export, grid and Exodus code here is the least the demo needs, so that it runs with `core`
   alone. Features 2, 3 and 10 have the general versions.
 - The holes are part of the mesh, so Moris cannot optimize their radius.
-- The default grid has 4,485 elements of 4 mm. An example in the repository reports about 10 GB
-  for 4,913 elements, so try a larger `--element-size` first if memory is short.
+- The automated tests use a stand-in for Moris that writes a block-shaped mesh.
