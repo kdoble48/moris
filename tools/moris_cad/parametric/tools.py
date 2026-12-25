@@ -82,7 +82,7 @@ def parametric_apply_optimized(design: str, values: str, output: str = "",
 
     `values` is a JSON file of dimension names and values, or a Moris
     `ADV_Alg_*_Iter_*.hdf5` file. For the latter, `names` gives the dimension of
-    each entry if it differs from the order of the links in `solids`.
+    each entry, in case it does not follow the order of the links in `solids`.
     """
     try:
         model = Model.load(design)

@@ -11,8 +11,9 @@ def read_values(path, model, names=None, tolerance=1e-6):
 
     JSON may be `{"hole_r": 0.21}` or a design file. A Moris `ADV_Alg_*_Iter_*.hdf5`
     file holds an unnamed vector, so `names` gives the dimension of each entry.
-    Without `names`, the entries are taken to follow the links in `solids`. The
-    stored bounds must then agree with the design, or the file is rejected.
+    Without `names`, the entries are taken to follow the links in `solids`, with one
+    entry per dimension if the Moris input shares one `Design_Variable` between its
+    uses, or one per use if it does not. The stored bounds must agree with the design.
     """
     path = Path(path)
     if path.suffix.lower() in (".hdf5", ".h5"):
@@ -43,10 +44,17 @@ def _read_advs(path, model, names, tolerance):
         except KeyError:
             raise ParametricError(f"{path.name} is not a Moris ADV file") from None
 
-    names = list(names) if names else model.link_order()
-    if len(names) != len(values):
-        raise ParametricError(f"{path.name} has {len(values)} values but the design links "
-                              f"{len(names)} design variables; pass their names in order")
+    if not names:
+        uses = model.link_order()
+        shared = list(dict.fromkeys(uses))
+        names = shared if len(shared) == len(values) else uses
+        if len(names) != len(values):
+            raise ParametricError(
+                f"{path.name} has {len(values)} values, but the design has {len(shared)} linked "
+                f"design variables with {len(uses)} uses; pass the names in order")
+    elif len(names) != len(values):
+        raise ParametricError(
+            f"{path.name} has {len(values)} values, but {len(names)} names were given")
     variables, found = model.design_variables(), {}
     for index, name in enumerate(names):
         if name not in variables:

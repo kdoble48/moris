@@ -323,7 +323,7 @@ def test_optimized_values_from_json(plate, tmp_path):
 
 
 def test_optimized_values_from_a_moris_adv_file(plate, tmp_path):
-    """The file imitates Algorithm::write_advs_to_file; no real Moris run was involved."""
+    """The files imitate those of Algorithm::write_advs_to_file."""
     h5py = pytest.importorskip("h5py")
     tools.parametric_rebuild(str(plate))
     path = tmp_path / "ADV_Alg_0_Iter_7.hdf5"
@@ -337,10 +337,14 @@ def test_optimized_values_from_a_moris_adv_file(plate, tmp_path):
     write([5.0] * 6)
     result = tools.parametric_apply_optimized(str(plate), str(path))
     assert result["volume"] == pytest.approx(plate_volume(radius=5), rel=1e-9)
-    write([5.0])
-    assert "links 6 design" in tools.parametric_apply_optimized(str(plate), str(path))["error"]
-    result = tools.parametric_apply_optimized(str(plate), str(path), names=["hole_r"])
-    assert result["status"] == "ok"
+    write([5.5])                                # one variable shared by all six holes
+    result = tools.parametric_apply_optimized(str(plate), str(path))
+    assert result["applied"] == {"hole_r": 5.5}
+    write([5.0] * 2)
+    error = tools.parametric_apply_optimized(str(plate), str(path))["error"]
+    assert "1 linked design variables with 6 uses" in error
+    error = tools.parametric_apply_optimized(str(plate), str(path), names=["hole_r"])["error"]
+    assert "1 names were given" in error
     write([5.0] * 5 + [6.0])
     assert "apart" in tools.parametric_apply_optimized(str(plate), str(path))["error"]
     write([5.0] * 6, upper=9.0)
