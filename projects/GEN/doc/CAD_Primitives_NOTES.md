@@ -51,6 +51,12 @@ In the mesh generator, `Axis`, `Rotation` and `TopRadius` are optional:
 - A torus whose major radius is smaller than its minor radius has the right shape, but its field is
   not the exact distance inside.
 
+## Numbers in XML files
+
+A solver input in XML picks its geometry by a number in `field_type`. The new shapes use 16 (box),
+17 (cylinder), 18 (capsule), 19 (cone) and 20 (torus). Numbers 0 to 15 mean what they did before,
+including 14 for a surface mesh and 15 for voxels. Mesh generation files use names instead.
+
 ## What was checked
 
 - Derivatives match finite differences at 500 random points for each of seven shapes.

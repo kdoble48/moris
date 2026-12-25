@@ -63,7 +63,7 @@ namespace moris::prm
         if ( aFieldType != gen::Field_Type::NONE )
         {
             // Set field type
-            aParameterList.insert( "field_type", gen::Field_Type::NONE, gen::Field_Type::CONSTANT, gen::Field_Type::USER_DEFINED );
+            aParameterList.insert( "field_type", gen::Field_Type::NONE, gen::Field_Type::CONSTANT, gen::Field_Type::TORUS );
             aParameterList.set( "field_type", aFieldType );
 
             // Field name
@@ -73,6 +73,8 @@ namespace moris::prm
             switch ( aFieldType )
             {
                 case gen::Field_Type::NONE:
+                case gen::Field_Type::SURFACE_MESH:    // not a field
+                case gen::Field_Type::VOXEL:           // not a field
                     break;
                 case gen::Field_Type::CONSTANT:
                 {

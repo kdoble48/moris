@@ -32,6 +32,8 @@ namespace moris::gen
         VOXEL )
 
     // Field type enum
+    // XML input files and parameter receipts store these numbers, so add new types only at the end.
+    // SURFACE_MESH and VOXEL are not fields. They hold the numbers that XML files use for those two geometry types.
     ENUM_MACRO ( Field_Type,
         NONE,
         CONSTANT,
@@ -41,17 +43,19 @@ namespace moris::gen
         PLANE,
         SPHERE,
         SUPERELLIPSOID,
-        BOX,
-        CYLINDER,
-        CAPSULE,
-        CONE,
-        TORUS,
         SCALED_FIELD,
         COMBINED_FIELDS,
         NODAL_FROM_FILE,
         SIGNED_DISTANCE_OBJECT,
         SIGNED_DISTANCE_IMAGE,
-        USER_DEFINED )
+        USER_DEFINED,
+        SURFACE_MESH,
+        VOXEL,
+        BOX,
+        CYLINDER,
+        CAPSULE,
+        CONE,
+        TORUS )
 
     // PDV type enum
     ENUM_MACRO( PDV_Type,

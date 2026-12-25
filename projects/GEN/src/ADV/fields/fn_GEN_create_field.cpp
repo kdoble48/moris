@@ -57,6 +57,8 @@ namespace moris::gen
         switch ( tFieldType )
         {
             case Field_Type::NONE:
+            case Field_Type::SURFACE_MESH:
+            case Field_Type::VOXEL:
             {
                 MORIS_ERROR( false, "A field must be created with a field type." );
                 break;
