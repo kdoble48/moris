@@ -44,17 +44,20 @@ Give the file name from the Moris input, such as `Beam.exo`, to load every `Beam
 
 - Files in this repository: `mat1.e`, `beam_temperature_quadratic.e` and `sandwich.e` in the tests; `hmr_Field_IO_Test.exo` and
   `frf_background.exo` (150,698 tetrahedra, about 3 s including the picture) by hand.
-- Generated files: a bending beam over time, iterations with different meshes, a two-processor run, and every element type below.
+- Generated files: a bending beam over time, iterations with different meshes, a two-processor split, and every element type below.
+- Fresh Moris runs (main at 1cc76be): five designs of a plate with a growing hole, and a 3D pressure vessel cut from a grid, each on
+  one and two processors. Both give the same blocks, side sets and field ranges. Part of the plate run is a test (`tests/data`).
+  This found one fault, now fixed: `node_num_map` differs per processor, so parallel files are joined by the `Node_Id` field.
 - By hand, next to the open branches of features 1 and 4: the tools were found and called through the Moris MCP server, and the
   code ran through `run_in_blender` and through the `execute_code` function of `mcp-for-blender` 2.7.0. All without a window.
 
 ## Not checked, or does not work
 
-- **No file from a fresh Moris run**, because no binary was available. The iteration and parallel file names come from reading
-  `cl_VIS_Output_Manager.cpp` and `cl_MTK_Writer_Exodus.cpp`, and are tested on generated files only.
 - Not tried in a Blender window, or with Blender Lab's MCP server.
 - `mcp-for-blender` with `BLENDER_MCP_SAFE_MODE=1` refuses the generated code, because it imports `sys`. Open the
   `.blend` file from `render` instead.
+- The runs used a test build without GCMMA, so the iterations are a sweep over given designs, not an optimizer's own steps.
+- Parallel files without a `Node_Id` field, such as `xtk_temp.exo`, are shown with the faces between processors left in.
 - Shown: TRI3/6, QUAD4/8/9, TET4/10, HEX8/20/27, PRISM6/WEDGE15, PYRAMID5. Other sizes use the corner nodes only. Bars and
   points are skipped with a warning.
 - Where a refined region meets a coarser one, faces of different size do not cancel. The extra faces are inside the solid.
@@ -64,4 +67,4 @@ Give the file name from the Moris input, such as `Beam.exo`, to load every `Beam
 
 ## Continue?
 
-Yes. It is useful now for looking at results. Next: run it on a real optimization, then add a step stride and side-set fields.
+Yes. It is useful now for looking at results. Next: try it in a Blender window, then add a step stride and side-set fields.

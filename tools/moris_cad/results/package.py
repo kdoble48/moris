@@ -106,6 +106,14 @@ def build(path: str | Path, displacement: list[str] | None = None) -> tuple[dict
             raise ValueError(f"displacement fields {missing} do not exist; nodal fields are {sorted(nodal_names)}")
     header["displacement"] = displacement or find_displacement(sorted(nodal_names), header["dim"])
     header["default_field"] = default_field(header)
+    if header["displacement"]:
+        ranges = [header["fields"][name]["range"] or [0.0, 0.0] for name in header["displacement"]]
+        largest = max(abs(value) for pair in ranges for value in pair)
+        coords = np.concatenate([arrays[key] for key in arrays if key.endswith("/coords")] or [np.zeros((1, 3))])
+        size = float(np.ptp(coords, axis=0).max())
+        if largest > size > 0:
+            warn(f"displacements reach {largest:.3g}, more than the model size {size:.3g}; "
+                 f"a displacement scale near {0.1 * size / largest:.1g} is easier to read")
     return header, arrays
 
 

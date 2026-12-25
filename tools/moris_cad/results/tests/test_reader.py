@@ -12,6 +12,7 @@ from moris_cad.results import colormap, exodus, package, surface, tools
 from . import exodus_files
 
 EXAMPLES = Path(__file__).resolve().parents[4] / "projects"
+DATA = Path(__file__).parent / "data"
 MAT1 = EXAMPLES / "EXA/structure/thermo_elastic/MOPAR/mat1.e"
 BEAM = EXAMPLES / "EXA/structure/linear/Beam_Temperature_Field/beam_temperature_quadratic.e"
 SANDWICH = EXAMPLES / "XTK/test/test_exodus_files/sandwich.e"
@@ -175,6 +176,29 @@ def test_parallel_files_are_joined(tmp_path):
     (tmp_path / "parallel.exo.2.0").unlink()
     with pytest.raises(ValueError, match=r"processors \[0\]"):
         package.build(tmp_path / "parallel.exo")
+
+
+def test_real_moris_iterations():
+    header, arrays = package.build(DATA / "serial.exo")
+    assert [(step["iteration"], step["time"]) for step in header["steps"]] == [(1, 11.0), (5, 51.0)]
+    assert header["displacement"] == ["UX", "UY"] and header["default_field"] == "UX"
+    assert "displacement scale" in header["warnings"][0]
+    for step in header["steps"]:
+        objects = {item["name"]: arrays[item["key"] + "/coords"] for item in step["objects"]}
+        assert np.allclose(objects["SideSet_4_n_p1"][:, 0], 0.0)  # Moris side 4 is x = 0 and side 2 is x = 6
+        assert np.allclose(objects["SideSet_2_n_p1"][:, 0], 6.0)
+
+
+def test_real_parallel_run_equals_the_serial_run():
+    """Moris numbers nodes per processor in node_num_map, so the join has to use the Node_Id field."""
+    (serial, serial_arrays), (parallel, parallel_arrays) = (package.build(DATA / f"{name}.exo") for name in ("serial", "parallel"))
+    for one, two in zip(serial["steps"], parallel["steps"], strict=True):
+        assert one["elements"] == two["elements"]
+        assert [item["name"] for item in one["objects"]] == [item["name"] for item in two["objects"]]
+        for a, b in zip(one["objects"], two["objects"], strict=True):
+            assert len(serial_arrays[a["key"] + "/coords"]) == len(parallel_arrays[b["key"] + "/coords"])
+    for field in ("UX", "UY", "TEMP", "ENERGY"):
+        assert parallel["fields"][field]["range"] == pytest.approx(serial["fields"][field]["range"], rel=1e-6)
 
 
 def test_displacement_names():

@@ -127,6 +127,11 @@ def _read_file(path: Path, time_index: int | None) -> Mesh:
 
         for i, name in enumerate(_names(ds, "name_nod_var", _dim(ds, "num_nod_var"), "nodal")):
             mesh.nodal[name] = _nodal_values(ds, i, time_index)
+        # Moris numbers the nodes in node_num_map separately on each processor, so nodes shared by
+        # two processors get two numbers. The ids of the mesh itself are in the field Node_Id.
+        real_ids = mesh.nodal.get("Node_Id")
+        if real_ids is not None and np.isfinite(real_ids).all():
+            mesh.node_ids = real_ids.astype(np.int64)
         for i, name in enumerate(_names(ds, "name_elem_var", _dim(ds, "num_elem_var"), "elemental")):
             mesh.elemental[name] = []
             for b, block in enumerate(blocks):
