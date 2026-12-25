@@ -20,10 +20,16 @@ set -e
 cd "$MORISROOT"
 
 case "${1:-}" in
-    '') ;;
-    *[!0-9]*) git fetch origin "$1" && git checkout --detach FETCH_HEAD ;;
-    *) git fetch origin "pull/$1/head" && git checkout --detach FETCH_HEAD ;;
+    '') ref= ;;
+    *[!0-9]*) ref=$1 ;;
+    *) ref=pull/$1/head ;;
 esac
+
+# Separate commands, so that a failed fetch or checkout stops the script.
+if [ -n "$ref" ]; then
+    git fetch origin "$ref"
+    git checkout --detach FETCH_HEAD
+fi
 
 # shellcheck disable=SC2086  # several targets
 exec cmake --build "$MORISROOT/$MORISBUILDOPT" --target ${TARGETS:-moris} ${JOBS:+--parallel "$JOBS"}
