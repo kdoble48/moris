@@ -44,5 +44,4 @@ Before `down -v`, remove the runner under **Settings > Actions > Runners**.
 
 It uses up to 16 processors and 24 GB of memory. Change `cpus` and `mem_limit` in `compose.yaml`.
 
-`bashrc_moris` turns off PETSc, SLEPc, PARDISO, MUMPS, GCMMA, SNOPT and L-BFGS-B, which the image
-does not contain. Tests that need them fail here.
+`bashrc_moris` turns off PETSc, SLEPc, GCMMA, SNOPT and L-BFGS-B, which the image does not contain. Tests that need them fail here.

@@ -8,8 +8,6 @@ cmake() {
             -DMORIS_USE_LTO=OFF \
             -DMORIS_HAVE_PETSC=OFF \
             -DMORIS_HAVE_SLEPC=OFF \
-            -DMORIS_USE_PARDISO=OFF \
-            -DMORIS_USE_MUMPS=OFF \
             -DMORIS_HAVE_GCMMA=OFF \
             -DMORIS_HAVE_SNOPT=OFF \
             -DMORIS_HAVE_LBFGS=OFF
