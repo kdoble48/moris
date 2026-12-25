@@ -49,9 +49,9 @@ within 0.4% of exact at the default grid size. They are not in the repository.
 Three imported parts were meshed with `moris --meshgen` (a scratch build of `main` at 1cc76be, without asserts).
 The OBJ files needed no change. The solid volume of the Moris mesh, as a share of the exact CAD volume:
 
-| Part | Element | `main` | `main` with the one-line fix |
+| Part | Element | `main` | `main` with pull request 108 |
 |---|---:|---:|---:|
-| Tilted rod, 40 mm across | 6 mm | 96.3% | not run |
+| Tilted rod, 40 mm across | 6 mm | 96.3% | 96.3% |
 | Tilted rod, 40 mm across | 3 mm | 98.9% | 98.9% |
 | Test bracket, 2 holes | 4 mm | 89.2% | 96.7% |
 | Test bracket, 2 holes | 2.5 mm | 91.2% | 99.2% |
@@ -60,9 +60,8 @@ The OBJ files needed no change. The solid volume of the Moris mesh, as a share o
 
 **On `main`, parts with holes or inner corners lose material, and a finer grid does not cure it.** Moris wrongly
 treats 4 to 7% of the volume, well inside the part, as empty. The cause is `check_if_node_is_inside_triangles`,
-which keeps only the last pair of ray hits. Pull request 108 fixes it. The last column has only that missing
-`break` added, patched into the running program; pull request 108 itself was not run. What is still missing then
-lies within half an element of the surface and shrinks as the grid gets finer.
+which keeps only the last pair of ray hits. Pull request 108 (built at deef5e3)
+fixes it. What is still missing then lies within half an element of the surface and shrinks as the grid gets finer.
 
 Only the mesh was checked. No analysis was run, and face selections were not followed into the Moris mesh.
 
