@@ -48,5 +48,6 @@ reading; they take the length from the data and add up repeated IDs.
 
 ## Recommendation
 
-Continue. Worthwhile next steps are a full optimization run with a blended geometry, and the radius as a design variable
-(its derivative is `( sum( w_i^2 ) - 1 ) / 2`).
+Continue. A short 2D optimization of a slot made of three blended circles runs, with shape gradients that match finite
+differences to about 2e-7. Worthwhile next steps are a 3D case, and the radius as a design variable (its derivative is
+`( sum( w_i^2 ) - 1 ) / 2`).
