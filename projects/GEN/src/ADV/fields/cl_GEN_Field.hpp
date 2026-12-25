@@ -200,6 +200,125 @@ namespace moris::gen
         virtual real get_field_value_at_point( const Matrix< DDRMat >& aCoordinates );
 
         /**
+         * Gets the number of smooth faces of this field. The zero isocontour of a field like the minimum of two others, or the
+         * distance to a box, consists of several smooth faces that meet in sharp edges. Away from those edges, the field
+         * follows one face. A field with just one face (the default) has no sharp edges.
+         *
+         * @return Number of faces, including the faces of fields which this field depends on
+         */
+        virtual uint get_num_faces() const;
+
+        /**
+         * Gets the face that this field follows at a point. Only valid for fields that have exact derived-node values.
+         *
+         * @param aCoordinates Point coordinates
+         * @return Face index
+         */
+        virtual uint get_active_face( const Matrix< DDRMat >& aCoordinates );
+
+        /**
+         * Evaluates one face, which continues smoothly beyond its edges.
+         *
+         * @param aFace Face index
+         * @param aCoordinates Point coordinates
+         * @return Value of the face, negative on the same side as the field
+         */
+        virtual real get_face_value(
+                uint                    aFace,
+                const Matrix< DDRMat >& aCoordinates );
+
+        /**
+         * Appends the derivatives of one face with respect to its ADVs, in the order of append_face_adv_ids().
+         *
+         * @param aFace Face index
+         * @param aCoordinates Point coordinates
+         * @param aWeight Factor to apply to the derivatives
+         * @param aSensitivities Row of derivatives to append to
+         */
+        virtual void append_face_dfield_dadvs(
+                uint                    aFace,
+                const Matrix< DDRMat >& aCoordinates,
+                real                    aWeight,
+                Matrix< DDRMat >&       aSensitivities );
+
+        /**
+         * Appends the IDs of the ADVs that determine one face.
+         *
+         * @param aFace Face index
+         * @param aCoordinates Point coordinates
+         * @param aDeterminingADVIDs IDs to append to
+         */
+        virtual void append_face_adv_ids(
+                uint                    aFace,
+                const Matrix< DDRMat >& aCoordinates,
+                Vector< sint >&         aDeterminingADVIDs );
+
+        /**
+         * Gets whether two faces can meet in a sharp edge or point.
+         *
+         * @param aFirstFace Face index
+         * @param aSecondFace Face index
+         * @return If a crease between these faces is defined
+         */
+        virtual bool has_crease(
+                uint aFirstFace,
+                uint aSecondFace ) const;
+
+        /**
+         * Evaluates the crease between two faces. Its zero isocontour is a smooth surface that contains the sharp edge
+         * and separates the region of the first face from the region of the second one. The default is the difference of the
+         * faces.
+         *
+         * @param aFirstFace Face index
+         * @param aSecondFace Face index
+         * @param aCoordinates Point coordinates
+         * @return Crease value
+         */
+        virtual real get_crease_value(
+                uint                    aFirstFace,
+                uint                    aSecondFace,
+                const Matrix< DDRMat >& aCoordinates );
+
+        /**
+         * Appends the derivatives of a crease with respect to its ADVs, in the order of append_crease_adv_ids().
+         *
+         * @param aFirstFace Face index
+         * @param aSecondFace Face index
+         * @param aCoordinates Point coordinates
+         * @param aWeight Factor to apply to the derivatives
+         * @param aSensitivities Row of derivatives to append to
+         */
+        virtual void append_crease_dfield_dadvs(
+                uint                    aFirstFace,
+                uint                    aSecondFace,
+                const Matrix< DDRMat >& aCoordinates,
+                real                    aWeight,
+                Matrix< DDRMat >&       aSensitivities );
+
+        /**
+         * Appends the IDs of the ADVs that determine a crease.
+         *
+         * @param aFirstFace Face index
+         * @param aSecondFace Face index
+         * @param aCoordinates Point coordinates
+         * @param aDeterminingADVIDs IDs to append to
+         */
+        virtual void append_crease_adv_ids(
+                uint                    aFirstFace,
+                uint                    aSecondFace,
+                const Matrix< DDRMat >& aCoordinates,
+                Vector< sint >&         aDeterminingADVIDs );
+
+        /**
+         * Appends every field whose creases have to be resolved to resolve the edges of this field, in the order in which this has
+         * to happen. This is the field itself if it has several faces, after any fields with sharp edges of their own which
+         * it blends into one face.
+         *
+         * @param aCreasedFields Fields to append to
+         */
+        virtual void append_creased_fields( Vector< Field* >& aCreasedFields );
+
+        /**
          * Gets an interpolated field value based on given basis nodes.
          *
          * @param aBasisNodes Basis nodes of a derived node
@@ -339,6 +458,18 @@ namespace moris::gen
         virtual std::shared_ptr< mtk::Field > get_mtk_field() = 0;
 
       protected:
+        /**
+         * Appends a weighted row of derivatives to another one.
+         *
+         * @param aRow Row to append
+         * @param aWeight Factor to apply to the row
+         * @param aSensitivities Row of derivatives to append to
+         */
+        static void append_weighted_row(
+                const Matrix< DDRMat >& aRow,
+                real                    aWeight,
+                Matrix< DDRMat >&       aSensitivities );
+
         /**
          * Creates an MTK field based on this field on a given mesh. Should only need to be called by discrete fields.
          *

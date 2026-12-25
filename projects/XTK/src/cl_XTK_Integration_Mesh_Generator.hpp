@@ -50,6 +50,10 @@ namespace moris::xtk
         // All intersected background cells (uniques removed from the concatenated version of mIntersectedBackgroundCellIndex)
         Vector< moris_index > mAllIntersectedBgCellInds;
 
+        // outer cell: crease that is cut before a geometry with crisp edges
+        // inner cell: background cells which a sharp edge on that crease passes through
+        Vector< Vector< moris_index > > mSharpEdgeBackgroundCellInds;
+
         // all non-intersected background cells needed to triangulate all BG-cells in post
         Vector< moris_index > mAllNonIntersectedBgCellInds;
 
@@ -337,6 +341,20 @@ namespace moris::xtk
 
         // ----------------------------------------------------------------------------------
 
+        /**
+         * @brief Removes all cells from a list which are not connected to a cell with a sharp edge through other cells in the
+         * list. Two cells are connected if they share a vertex, also across processors.
+         *
+         * @param aSharpEdgeCells Background cells which a sharp edge passes through
+         * @param aCells Background cells to be cut by the crease of this sharp edge
+         */
+        void
+        keep_cells_connected_to_sharp_edge(
+                const Vector< moris_index >& aSharpEdgeCells,
+                Vector< moris_index >&       aCells );
+
+        // ----------------------------------------------------------------------------------
+
         enum Subdivision_Method
         determine_order_elevation_template();
 
@@ -379,6 +397,20 @@ namespace moris::xtk
                 Integration_Mesh_Generation_Data& aMeshGenerationData,
                 Cut_Integration_Mesh*             aCutIntegrationMesh,
                 moris::mtk::Mesh*                 aBackgroundMesh );
+
+        // ----------------------------------------------------------------------------------
+
+        /**
+         * @brief Finds the creases that have to be cut into the mesh before the geometries with crisp edges, and adds the cells
+         * which only a sharp edge reaches into to the cells to be decomposed.
+         *
+         * @param aMeshGenerationData Cells intersected by each geometry; extended by this function
+         * @param aBackgroundMesh Background mesh
+         */
+        void
+        prepare_creases(
+                Integration_Mesh_Generation_Data& aMeshGenerationData,
+                mtk::Mesh*                        aBackgroundMesh );
 
         // ----------------------------------------------------------------------------------
 

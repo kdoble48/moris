@@ -155,4 +155,103 @@ namespace moris::gen
 
     //--------------------------------------------------------------------------------------------------------------
 
+    uint Scaled_Field::get_num_faces() const
+    {
+        return mField->get_num_faces();
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    uint Scaled_Field::get_active_face( const Matrix< DDRMat >& aCoordinates )
+    {
+        return mField->get_active_face( aCoordinates );
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    real Scaled_Field::get_face_value(
+            uint                    aFace,
+            const Matrix< DDRMat >& aCoordinates )
+    {
+        return mADVHandler.get_variable( 0 ) * mField->get_face_value( aFace, aCoordinates );
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    void Scaled_Field::append_face_dfield_dadvs(
+            uint                    aFace,
+            const Matrix< DDRMat >& aCoordinates,
+            real                    aWeight,
+            Matrix< DDRMat >&       aSensitivities )
+    {
+        mField->append_face_dfield_dadvs( aFace, aCoordinates, aWeight * mADVHandler.get_variable( 0 ), aSensitivities );
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    void Scaled_Field::append_face_adv_ids(
+            uint                    aFace,
+            const Matrix< DDRMat >& aCoordinates,
+            Vector< sint >&         aDeterminingADVIDs )
+    {
+        mField->append_face_adv_ids( aFace, aCoordinates, aDeterminingADVIDs );
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    bool Scaled_Field::has_crease(
+            uint aFirstFace,
+            uint aSecondFace ) const
+    {
+        return mField->has_crease( aFirstFace, aSecondFace );
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    real Scaled_Field::get_crease_value(
+            uint                    aFirstFace,
+            uint                    aSecondFace,
+            const Matrix< DDRMat >& aCoordinates )
+    {
+        // Scaling does not move the crease
+        return mField->get_crease_value( aFirstFace, aSecondFace, aCoordinates );
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    void Scaled_Field::append_crease_dfield_dadvs(
+            uint                    aFirstFace,
+            uint                    aSecondFace,
+            const Matrix< DDRMat >& aCoordinates,
+            real                    aWeight,
+            Matrix< DDRMat >&       aSensitivities )
+    {
+        mField->append_crease_dfield_dadvs( aFirstFace, aSecondFace, aCoordinates, aWeight, aSensitivities );
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    void Scaled_Field::append_crease_adv_ids(
+            uint                    aFirstFace,
+            uint                    aSecondFace,
+            const Matrix< DDRMat >& aCoordinates,
+            Vector< sint >&         aDeterminingADVIDs )
+    {
+        mField->append_crease_adv_ids( aFirstFace, aSecondFace, aCoordinates, aDeterminingADVIDs );
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    void Scaled_Field::append_creased_fields( Vector< Field* >& aCreasedFields )
+    {
+        // This field has the same creases as the one it scales, so it takes its place
+        Vector< Field* > tCreasedFields;
+        mField->append_creased_fields( tCreasedFields );
+        for ( Field* iField : tCreasedFields )
+        {
+            aCreasedFields.push_back( iField == mField.get() ? this : iField );
+        }
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
 }    // namespace moris::gen

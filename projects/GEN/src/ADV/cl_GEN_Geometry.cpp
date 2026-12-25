@@ -46,4 +46,39 @@ namespace moris::gen
 
     //--------------------------------------------------------------------------------------------------------------
 
+    bool Geometry::has_crisp_edges() const
+    {
+        return false;
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    uint Geometry::get_num_creases()
+    {
+        return 0;
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    bool Geometry::find_creases(
+            const Matrix< DDRMat >& aCorners,
+            bool                    aIsIntersected,
+            Vector< bool >&         aIsNeeded )
+    {
+        return aIsIntersected;
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    std::shared_ptr< Geometry > Geometry::create_crease_geometry(
+            uint          aCreaseIndex,
+            real          aTolerance,
+            Node_Manager& aNodeManager )
+    {
+        MORIS_ERROR( false, "Geometry::create_crease_geometry() - not supported by this geometry." );
+        return nullptr;
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
 }

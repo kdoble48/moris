@@ -368,4 +368,198 @@ namespace moris::gen
 
     //--------------------------------------------------------------------------------------------------------------
 
+    uint Combined_Fields::get_num_faces() const
+    {
+        // A blend leaves no sharp edges between the input fields
+        if ( mBlendRadius > 0.0 )
+        {
+            return 1;
+        }
+
+        uint tNumFaces = 0;
+        for ( const auto& iField : mFields )
+        {
+            tNumFaces += iField->get_num_faces();
+        }
+        return tNumFaces;
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    std::pair< uint, uint > Combined_Fields::locate_face( uint aFace ) const
+    {
+        uint tFieldIndex = 0;
+        while ( aFace >= mFields( tFieldIndex )->get_num_faces() )
+        {
+            aFace -= mFields( tFieldIndex )->get_num_faces();
+            tFieldIndex++;
+        }
+        return { tFieldIndex, aFace };
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    uint Combined_Fields::get_active_face( const Matrix< DDRMat >& aCoordinates )
+    {
+        if ( mBlendRadius > 0.0 )
+        {
+            return 0;
+        }
+
+        // Find the minimum, using the first field if there is a tie, and count the faces before it
+        uint tNumFaces  = 0;
+        uint tFirstFace = 0;
+        uint tMinField  = 0;
+        real tMin       = MORIS_REAL_MAX;
+        for ( uint iFieldIndex = 0; iFieldIndex < mFields.size(); iFieldIndex++ )
+        {
+            real tScaledValue = mScale * mFields( iFieldIndex )->get_field_value_at_point( aCoordinates );
+            if ( tScaledValue < tMin )
+            {
+                tMin       = tScaledValue;
+                tMinField  = iFieldIndex;
+                tFirstFace = tNumFaces;
+            }
+            tNumFaces += mFields( iFieldIndex )->get_num_faces();
+        }
+        return tFirstFace + mFields( tMinField )->get_active_face( aCoordinates );
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    real Combined_Fields::get_face_value(
+            uint                    aFace,
+            const Matrix< DDRMat >& aCoordinates )
+    {
+        if ( mBlendRadius > 0.0 )
+        {
+            return this->get_field_value_at_point( aCoordinates );
+        }
+        auto [ tFieldIndex, tFace ] = this->locate_face( aFace );
+        return mFields( tFieldIndex )->get_face_value( tFace, aCoordinates );
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    void Combined_Fields::append_face_dfield_dadvs(
+            uint                    aFace,
+            const Matrix< DDRMat >& aCoordinates,
+            real                    aWeight,
+            Matrix< DDRMat >&       aSensitivities )
+    {
+        if ( mBlendRadius > 0.0 )
+        {
+            Field::append_face_dfield_dadvs( aFace, aCoordinates, aWeight, aSensitivities );
+            return;
+        }
+        auto [ tFieldIndex, tFace ] = this->locate_face( aFace );
+        mFields( tFieldIndex )->append_face_dfield_dadvs( tFace, aCoordinates, aWeight, aSensitivities );
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    void Combined_Fields::append_face_adv_ids(
+            uint                    aFace,
+            const Matrix< DDRMat >& aCoordinates,
+            Vector< sint >&         aDeterminingADVIDs )
+    {
+        if ( mBlendRadius > 0.0 )
+        {
+            Field::append_face_adv_ids( aFace, aCoordinates, aDeterminingADVIDs );
+            return;
+        }
+        auto [ tFieldIndex, tFace ] = this->locate_face( aFace );
+        mFields( tFieldIndex )->append_face_adv_ids( tFace, aCoordinates, aDeterminingADVIDs );
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    bool Combined_Fields::has_crease(
+            uint aFirstFace,
+            uint aSecondFace ) const
+    {
+        auto [ tFirstFieldIndex, tFirstFace ]   = this->locate_face( aFirstFace );
+        auto [ tSecondFieldIndex, tSecondFace ] = this->locate_face( aSecondFace );
+        return tFirstFieldIndex != tSecondFieldIndex or mFields( tFirstFieldIndex )->has_crease( tFirstFace, tSecondFace );
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    real Combined_Fields::get_crease_value(
+            uint                    aFirstFace,
+            uint                    aSecondFace,
+            const Matrix< DDRMat >& aCoordinates )
+    {
+        // An input field knows best how its own faces meet
+        auto [ tFirstFieldIndex, tFirstFace ]   = this->locate_face( aFirstFace );
+        auto [ tSecondFieldIndex, tSecondFace ] = this->locate_face( aSecondFace );
+        if ( tFirstFieldIndex == tSecondFieldIndex )
+        {
+            return mFields( tFirstFieldIndex )->get_crease_value( tFirstFace, tSecondFace, aCoordinates );
+        }
+        return Field::get_crease_value( aFirstFace, aSecondFace, aCoordinates );
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    void Combined_Fields::append_crease_dfield_dadvs(
+            uint                    aFirstFace,
+            uint                    aSecondFace,
+            const Matrix< DDRMat >& aCoordinates,
+            real                    aWeight,
+            Matrix< DDRMat >&       aSensitivities )
+    {
+        auto [ tFirstFieldIndex, tFirstFace ]   = this->locate_face( aFirstFace );
+        auto [ tSecondFieldIndex, tSecondFace ] = this->locate_face( aSecondFace );
+        if ( tFirstFieldIndex == tSecondFieldIndex )
+        {
+            mFields( tFirstFieldIndex )->append_crease_dfield_dadvs( tFirstFace, tSecondFace, aCoordinates, aWeight, aSensitivities );
+            return;
+        }
+        Field::append_crease_dfield_dadvs( aFirstFace, aSecondFace, aCoordinates, aWeight, aSensitivities );
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    void Combined_Fields::append_crease_adv_ids(
+            uint                    aFirstFace,
+            uint                    aSecondFace,
+            const Matrix< DDRMat >& aCoordinates,
+            Vector< sint >&         aDeterminingADVIDs )
+    {
+        auto [ tFirstFieldIndex, tFirstFace ]   = this->locate_face( aFirstFace );
+        auto [ tSecondFieldIndex, tSecondFace ] = this->locate_face( aSecondFace );
+        if ( tFirstFieldIndex == tSecondFieldIndex )
+        {
+            mFields( tFirstFieldIndex )->append_crease_adv_ids( tFirstFace, tSecondFace, aCoordinates, aDeterminingADVIDs );
+            return;
+        }
+        Field::append_crease_adv_ids( aFirstFace, aSecondFace, aCoordinates, aDeterminingADVIDs );
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    void Combined_Fields::append_creased_fields( Vector< Field* >& aCreasedFields )
+    {
+        // The faces of input fields are faces of this field too, unless they are part of a blend. A blend of input fields with
+        // sharp edges is only smooth between the creases of those fields, so they have to be resolved first.
+        for ( const auto& iField : mFields )
+        {
+            Vector< Field* > tInputFields;
+            iField->append_creased_fields( tInputFields );
+            for ( Field* iInputField : tInputFields )
+            {
+                if ( mBlendRadius > 0.0 or iInputField != iField.get() )
+                {
+                    aCreasedFields.push_back( iInputField );
+                }
+            }
+        }
+        if ( this->get_num_faces() > 1 )
+        {
+            aCreasedFields.push_back( this );
+        }
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
 }    // namespace moris::gen

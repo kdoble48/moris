@@ -303,4 +303,119 @@ namespace moris::gen
     }
 
     //--------------------------------------------------------------------------------------------------------------
+
+    uint Field::get_num_faces() const
+    {
+        return 1;
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    uint Field::get_active_face( const Matrix< DDRMat >& aCoordinates )
+    {
+        return 0;
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    real Field::get_face_value(
+            uint                    aFace,
+            const Matrix< DDRMat >& aCoordinates )
+    {
+        return this->get_field_value_at_point( aCoordinates );
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    void Field::append_face_dfield_dadvs(
+            uint                    aFace,
+            const Matrix< DDRMat >& aCoordinates,
+            real                    aWeight,
+            Matrix< DDRMat >&       aSensitivities )
+    {
+        // Fields with exact derived-node values ignore the node index
+        append_weighted_row( this->get_dfield_dadvs( 0, aCoordinates ), aWeight, aSensitivities );
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    void Field::append_face_adv_ids(
+            uint                    aFace,
+            const Matrix< DDRMat >& aCoordinates,
+            Vector< sint >&         aDeterminingADVIDs )
+    {
+        aDeterminingADVIDs.append( this->get_determining_adv_ids( 0, aCoordinates ) );
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    bool Field::has_crease(
+            uint aFirstFace,
+            uint aSecondFace ) const
+    {
+        return aFirstFace != aSecondFace;
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    real Field::get_crease_value(
+            uint                    aFirstFace,
+            uint                    aSecondFace,
+            const Matrix< DDRMat >& aCoordinates )
+    {
+        return this->get_face_value( aFirstFace, aCoordinates ) - this->get_face_value( aSecondFace, aCoordinates );
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    void Field::append_crease_dfield_dadvs(
+            uint                    aFirstFace,
+            uint                    aSecondFace,
+            const Matrix< DDRMat >& aCoordinates,
+            real                    aWeight,
+            Matrix< DDRMat >&       aSensitivities )
+    {
+        this->append_face_dfield_dadvs( aFirstFace, aCoordinates, aWeight, aSensitivities );
+        this->append_face_dfield_dadvs( aSecondFace, aCoordinates, -aWeight, aSensitivities );
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    void Field::append_crease_adv_ids(
+            uint                    aFirstFace,
+            uint                    aSecondFace,
+            const Matrix< DDRMat >& aCoordinates,
+            Vector< sint >&         aDeterminingADVIDs )
+    {
+        this->append_face_adv_ids( aFirstFace, aCoordinates, aDeterminingADVIDs );
+        this->append_face_adv_ids( aSecondFace, aCoordinates, aDeterminingADVIDs );
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    void Field::append_creased_fields( Vector< Field* >& aCreasedFields )
+    {
+        if ( this->get_num_faces() > 1 )
+        {
+            aCreasedFields.push_back( this );
+        }
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    void Field::append_weighted_row(
+            const Matrix< DDRMat >& aRow,
+            real                    aWeight,
+            Matrix< DDRMat >&       aSensitivities )
+    {
+        uint tLength = aSensitivities.numel();
+        aSensitivities.resize( 1, tLength + aRow.numel() );
+        for ( uint iEntry = 0; iEntry < aRow.numel(); iEntry++ )
+        {
+            aSensitivities( tLength + iEntry ) = aWeight * aRow( iEntry );
+        }
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
 }    // namespace moris::gen

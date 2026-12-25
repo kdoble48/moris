@@ -188,6 +188,48 @@ namespace moris::gen
                 uint                          aADVOffsetID ) = 0;
 
         /**
+         * Gets whether the sharp edges of this geometry have to be resolved. Its creases, smooth surfaces that contain the
+         * sharp edges, are then cut into the mesh before the geometry itself.
+         *
+         * @return If sharp edges are resolved
+         */
+        virtual bool has_crisp_edges() const;
+
+        /**
+         * Gets the number of creases this geometry could have. This is the same on all processors.
+         *
+         * @return Number of creases
+         */
+        virtual uint get_num_creases();
+
+        /**
+         * Finds the creases that carry a sharp edge inside a background cell.
+         *
+         * @param aCorners Corner coordinates of a QUAD4 or HEX8 cell, one row per corner in exodus order
+         * @param aIsIntersected If this geometry is already known to intersect the cell
+         * @param aIsNeeded For each crease, set to true if it is found in this cell. Other entries are not changed.
+         * @return If the surface of this geometry passes through the cell. This finds edges and corners that only reach into
+         * a cell between its vertices.
+         */
+        virtual bool find_creases(
+                const Matrix< DDRMat >& aCorners,
+                bool                    aIsIntersected,
+                Vector< bool >&         aIsNeeded );
+
+        /**
+         * Creates a geometry whose interface is one of the creases.
+         *
+         * @param aCreaseIndex Crease index
+         * @param aTolerance Distance from the crease below which a node is on it
+         * @param aNodeManager Node manager
+         * @return Crease geometry
+         */
+        virtual std::shared_ptr< Geometry > create_crease_geometry(
+                uint          aCreaseIndex,
+                real          aTolerance,
+                Node_Manager& aNodeManager );
+
+        /**
          * Sets the position of this geometry in the geometry engine. The node hierarchy decomposes the geometries in
          * this order, so a geometry with a lower index is decomposed before the intersection nodes of a higher one.
          *

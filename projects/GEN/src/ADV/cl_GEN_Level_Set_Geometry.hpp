@@ -28,6 +28,7 @@ namespace moris::gen
         real mIntersectionTolerance;    // Interface tolerance based on intersecction distance
         bool mUseAnalyticIntersection;  // Analytic fields: intersections on the field itself (bracketed root along the parent edge)
         uint mAnalyticIntersectionMaxIterations;    // Iteration limit of that root; beyond it the edge takes the linear crossing
+        bool mCrispEdges;                           // Resolve the sharp edges where smooth faces of an analytic field meet
         uint mFeatureRefinementSamples;             // > 0: sub-cell feature refinement, lattice sub-intervals per direction (MB-084)
         real mFeatureRefinementLipschitz;           // bound on |grad phi| for certified gaps; 0 = off
         real mFeatureRefinementDepthTolerance;      // significance of a hidden feature, relative to the cell size
@@ -126,6 +127,46 @@ namespace moris::gen
          */
         bool last_analytic_intersection_fell_back() const;
         uint get_number_of_analytic_intersection_fallbacks() const;
+
+        /**
+         * Gets whether the sharp edges of this geometry have to be resolved.
+         *
+         * @return If sharp edges are resolved
+         */
+        bool has_crisp_edges() const override;
+
+        /**
+         * Gets the number of creases this geometry could have.
+         *
+         * @return Number of creases
+         */
+        uint get_num_creases() override;
+
+        /**
+         * Finds the creases that carry a sharp edge inside a background cell.
+         *
+         * @param aCorners Corner coordinates of a QUAD4 or HEX8 cell, one row per corner in exodus order
+         * @param aIsIntersected If this geometry is already known to intersect the cell
+         * @param aIsNeeded For each crease, set to true if it is found in this cell. Other entries are not changed.
+         * @return If the surface of this geometry passes through the cell
+         */
+        bool find_creases(
+                const Matrix< DDRMat >& aCorners,
+                bool                    aIsIntersected,
+                Vector< bool >&         aIsNeeded ) override;
+
+        /**
+         * Creates a geometry whose interface is one of the creases.
+         *
+         * @param aCreaseIndex Crease index
+         * @param aTolerance Distance from the crease below which a node is on it
+         * @param aNodeManager Node manager
+         * @return Crease geometry
+         */
+        std::shared_ptr< Geometry > create_crease_geometry(
+                uint          aCreaseIndex,
+                real          aTolerance,
+                Node_Manager& aNodeManager ) override;
 
         /**
          * Gets if this geometry depends on ADVs.

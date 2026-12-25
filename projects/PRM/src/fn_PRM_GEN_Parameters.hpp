@@ -327,6 +327,7 @@ namespace moris::prm
         tLevelSetParameterList.insert( "isocontour_threshold", 0.0 );              // Level set isocontour level
         tLevelSetParameterList.insert( "use_analytic_intersection", false );       // Analytic fields only: edge intersections by a bracketed root of the analytic field itself (not the linear interpolant of the end values)
         tLevelSetParameterList.insert( "analytic_intersection_max_iterations", 200u );    // Iteration limit of that root (Illinois); an edge that does not converge takes the linear crossing
+        tLevelSetParameterList.insert( "crisp_edges", false );                            // Analytic fields only: put mesh edges on the sharp edges where smooth faces of the field meet (sides and ends of a cylinder, input fields of a combined field); implies use_analytic_intersection
         tLevelSetParameterList.insert( "feature_refinement_samples", 0u );                // Analytic fields only (MB-084): > 0 refines the Lagrange mesh (refinement_mesh_index) until no cell hides a sub-cell feature, at most number_of_refinements times; sub-intervals per cell direction of the detection lattice (even, e.g. 8 in 2D, 4 in 3D); 0 = off
         tLevelSetParameterList.insert( "feature_refinement_lipschitz", 0.0 );             // Bound L >= |grad phi| of the field (1 for signed distances and their min/max compositions): certified gaps between samples, bisected otherwise; 0 = lattice samples only
         tLevelSetParameterList.insert( "feature_refinement_depth_tolerance", 0.02 );      // Hidden features shallower than this times the cell size (|phi| / |grad phi|) are counted but not refined (near-tangent chords, sub-resolution slivers)
@@ -353,6 +354,8 @@ namespace moris::prm
         tSurfaceMeshParameterList.insert( "offset", "0,0,0" );                                 // offset all points in the geometry by this much
         tSurfaceMeshParameterList.insert( "scale", "1.0,1.0,1.0" );                            // scaling factor for all points in the geometry
         tSurfaceMeshParameterList.insert( "file_path", "" );                                   // path to .obj file
+        tSurfaceMeshParameterList.insert( "crisp_edges", false );                              // put mesh edges on the sharp edges of the surface
+        tSurfaceMeshParameterList.insert( "crisp_edge_angle", 40.0 );                          // an edge is sharp if the normals of its facets differ by more than this angle (degrees)
         tSurfaceMeshParameterList.set( "geometry_type", "surface_mesh" );                      // set the geometry type to surface mesh
         tSurfaceMeshParameterList.erase( "field_type" );
 

@@ -82,10 +82,7 @@ namespace moris::gen
                 "Number of geometries exceeds MAX_GEOMETRIES, please change this in GEN_Data_Types.hpp" );
 
         // Tell each geometry its position in the decomposition order
-        for ( uint iGeometryIndex = 0; iGeometryIndex < mGeometries.size(); iGeometryIndex++ )
-        {
-            mGeometries( iGeometryIndex )->set_decomposition_index( iGeometryIndex );
-        }
+        this->reset_decomposition_order();
 
         // Set requested PDVs
         Vector< std::string > tRequestedPDVNames = aParameterLists( 0 )( 0 ).get_vector< std::string >( "PDV_types" );
@@ -127,10 +124,7 @@ namespace moris::gen
         Tracer tTracer( "GEN", "Create geometry engine" );
 
         // Tell each geometry its position in the decomposition order
-        for ( uint iGeometryIndex = 0; iGeometryIndex < mGeometries.size(); iGeometryIndex++ )
-        {
-            mGeometries( iGeometryIndex )->set_decomposition_index( iGeometryIndex );
-        }
+        this->reset_decomposition_order();
 
         // Create integration mesh
         mtk::Integration_Mesh* tIntegrationMesh = create_integration_mesh_from_interpolation_mesh(
@@ -631,13 +625,13 @@ namespace moris::gen
             Vector< std::shared_ptr< moris::Matrix< moris::DDRMat > > >* aNodeCoordinates )
     {
         // Get first geometric region
-        Geometric_Region tFirstNodeGeometricRegion = mGeometries( aGeometryIndex )->get_geometric_region( aNodeIndices( 0 ), *( *aNodeCoordinates )( aNodeIndices( 0 ) ) );
+        Geometric_Region tFirstNodeGeometricRegion = this->get_geometry_or_crease( aGeometryIndex ).get_geometric_region( aNodeIndices( 0 ), *( *aNodeCoordinates )( aNodeIndices( 0 ) ) );
 
         // Test nodes for other geometric regions
         for ( uint iNodeInEntityIndex = 0; iNodeInEntityIndex < aNodeIndices.length(); iNodeInEntityIndex++ )
         {
             // Get test geometric region
-            Geometric_Region tTestGeometricRegion = mGeometries( aGeometryIndex )->get_geometric_region( aNodeIndices( iNodeInEntityIndex ), *( *aNodeCoordinates )( aNodeIndices( iNodeInEntityIndex ) ) );
+            Geometric_Region tTestGeometricRegion = this->get_geometry_or_crease( aGeometryIndex ).get_geometric_region( aNodeIndices( iNodeInEntityIndex ), *( *aNodeCoordinates )( aNodeIndices( iNodeInEntityIndex ) ) );
 
             // Test if it is different from the first region. If so, the entity is intersected
             if ( tTestGeometricRegion != tFirstNodeGeometricRegion )
@@ -655,7 +649,7 @@ namespace moris::gen
     bool
     Geometry_Engine::can_change_region_inside_cell( uint aGeometryIndex )
     {
-        return mGeometries( aGeometryIndex )->can_change_region_inside_cell();
+        return this->get_geometry_or_crease( aGeometryIndex ).can_change_region_inside_cell();
     }
 
     //--------------------------------------------------------------------------------------------------------------
@@ -700,16 +694,16 @@ namespace moris::gen
         }
 
         // Interpolated fields are bounded by the node values: nothing to find inside (MB-031)
-        if ( aInteriorPoints.size() == 0 or not mGeometries( aGeometryIndex )->can_change_region_inside_cell() )
+        if ( aInteriorPoints.size() == 0 or not this->get_geometry_or_crease( aGeometryIndex ).can_change_region_inside_cell() )
         {
             return false;
         }
 
         // All nodes share the region of the first node; compare the interior points against it
-        Geometric_Region tNodeGeometricRegion = mGeometries( aGeometryIndex )->get_geometric_region( aNodeIndices( 0 ), *( *aNodeCoordinates )( aNodeIndices( 0 ) ) );
+        Geometric_Region tNodeGeometricRegion = this->get_geometry_or_crease( aGeometryIndex ).get_geometric_region( aNodeIndices( 0 ), *( *aNodeCoordinates )( aNodeIndices( 0 ) ) );
         for ( const Matrix< DDRMat >& iPoint : aInteriorPoints )
         {
-            if ( mGeometries( aGeometryIndex )->get_geometric_region_at_point( iPoint ) != tNodeGeometricRegion )
+            if ( this->get_geometry_or_crease( aGeometryIndex ).get_geometric_region_at_point( iPoint ) != tNodeGeometricRegion )
             {
                 return true;
             }
@@ -746,7 +740,7 @@ namespace moris::gen
         Parent_Node tSecondParentNode( mNodeManager.get_node( aEdgeSecondNodeIndex ), aEdgeSecondNodeParametricCoordinates );
 
         // Have the active geometry create a new intersection node
-        mQueuedIntersectionNode = mGeometries( mActiveGeometryIndex )->create_intersection_node( mNodeManager.get_total_number_of_nodes(), tBackgroundNodes, tFirstParentNode, tSecondParentNode, aBackgroundGeometryType, aBackgroundInterpolationOrder );
+        mQueuedIntersectionNode = this->get_geometry_or_crease( this->get_active_geometry_index() ).create_intersection_node( mNodeManager.get_total_number_of_nodes(), tBackgroundNodes, tFirstParentNode, tSecondParentNode, aBackgroundGeometryType, aBackgroundInterpolationOrder );
 
         // Return if queued intersected node is on the parent edge
         return mQueuedIntersectionNode->parent_edge_is_intersected();
@@ -959,6 +953,114 @@ namespace moris::gen
 
     //--------------------------------------------------------------------------------------------------------------
 
+    void
+    Geometry_Engine::reset_decomposition_order()
+    {
+        // Any nodes on creases must have been deleted before
+        mCreases.clear();
+        mActiveDecompositionStep = 0;
+
+        // Tell each geometry its position in the decomposition order
+        mDecompositionOrder.resize( mGeometries.size() );
+        for ( uint iGeometryIndex = 0; iGeometryIndex < mGeometries.size(); iGeometryIndex++ )
+        {
+            mDecompositionOrder( iGeometryIndex ) = iGeometryIndex;
+            mGeometries( iGeometryIndex )->set_decomposition_index( iGeometryIndex );
+        }
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    Geometry&
+    Geometry_Engine::get_geometry_or_crease( uint aGeometryIndex ) const
+    {
+        return aGeometryIndex < mGeometries.size() ? *mGeometries( aGeometryIndex ) : *mCreases( aGeometryIndex - mGeometries.size() );
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    bool
+    Geometry_Engine::has_crisp_edges() const
+    {
+        for ( const auto& iGeometry : mGeometries )
+        {
+            if ( iGeometry->has_crisp_edges() )
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    bool
+    Geometry_Engine::has_crisp_edges( uint aGeometryIndex ) const
+    {
+        return mGeometries( aGeometryIndex )->has_crisp_edges();
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    uint
+    Geometry_Engine::get_num_creases( uint aGeometryIndex )
+    {
+        return mGeometries( aGeometryIndex )->get_num_creases();
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    bool
+    Geometry_Engine::find_creases(
+            uint                    aGeometryIndex,
+            const Matrix< DDRMat >& aCorners,
+            bool                    aIsIntersected,
+            Vector< bool >&         aIsNeeded )
+    {
+        return mGeometries( aGeometryIndex )->find_creases( aCorners, aIsIntersected, aIsNeeded );
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    void
+    Geometry_Engine::create_creases(
+            const Vector< Vector< bool > >& aIsNeeded,
+            real                            aTolerance )
+    {
+        this->reset_decomposition_order();
+        mDecompositionOrder.clear();
+
+        for ( uint iGeometryIndex = 0; iGeometryIndex < mGeometries.size(); iGeometryIndex++ )
+        {
+            // Creases come before their geometry
+            for ( uint iCreaseIndex = 0; iCreaseIndex < aIsNeeded( iGeometryIndex ).size(); iCreaseIndex++ )
+            {
+                if ( aIsNeeded( iGeometryIndex )( iCreaseIndex ) )
+                {
+                    auto tCrease = mGeometries( iGeometryIndex )->create_crease_geometry( iCreaseIndex, aTolerance, mNodeManager );
+                    tCrease->set_node_manager( mNodeManager );
+                    tCrease->set_decomposition_index( mDecompositionOrder.size() );
+                    mDecompositionOrder.push_back( mGeometries.size() + mCreases.size() );
+                    mCreases.push_back( tCrease );
+                }
+            }
+
+            // Geometry itself
+            mGeometries( iGeometryIndex )->set_decomposition_index( mDecompositionOrder.size() );
+            mDecompositionOrder.push_back( iGeometryIndex );
+        }
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    uint
+    Geometry_Engine::get_num_decomposition_steps() const
+    {
+        return mDecompositionOrder.size();
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
     size_t
     Geometry_Engine::get_num_bulk_phase()
     {
@@ -970,7 +1072,7 @@ namespace moris::gen
     size_t
     Geometry_Engine::get_active_geometry_index()
     {
-        return mActiveGeometryIndex;
+        return mDecompositionOrder( mActiveDecompositionStep );
     }
 
     //--------------------------------------------------------------------------------------------------------------
@@ -978,9 +1080,9 @@ namespace moris::gen
     void
     Geometry_Engine::advance_geometry_index()
     {
-        MORIS_ASSERT( mActiveGeometryIndex < mGeometries.size(),
+        MORIS_ASSERT( mActiveDecompositionStep < mDecompositionOrder.size(),
                 "Trying to advance past the number of geometries in the geometry engine" );
-        mActiveGeometryIndex += 1;
+        mActiveDecompositionStep += 1;
     }
 
     //--------------------------------------------------------------------------------------------------------------
@@ -1769,7 +1871,7 @@ namespace moris::gen
         mPDVHostManager.reset();
 
         // Reset info related to the mesh
-        mActiveGeometryIndex = 0;
+        this->reset_decomposition_order();
         for ( uint tGeometryIndex = 0; tGeometryIndex < mGeometries.size(); tGeometryIndex++ )
         {
             mGeometries( tGeometryIndex )->reset_nodal_data( aMesh );

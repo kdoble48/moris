@@ -68,9 +68,12 @@ namespace moris::xtk
         mBackgroundMesh     = aBackgroundMesh;
         mGenerator          = aMeshGenerator;
 
-        // iterate through geometries
-        for ( moris::uint iGeom = 0; iGeom < mGeometryEngine->get_number_of_geometries(); iGeom++ )
+        // iterate through geometries, and the creases that are cut before geometries with crisp edges
+        for ( moris::uint iStep = 0; iStep < mGeometryEngine->get_num_decomposition_steps(); iStep++ )
         {
+            // geometry or crease to cut in this step
+            moris::uint iGeom = mGeometryEngine->get_active_geometry_index();
+
             // set a new decomposition data
             *aDecompositionData           = Decomposition_Data();
             aDecompositionData->mDecompId = 10000 * iGeom + this->get_signature();
@@ -147,10 +150,7 @@ namespace moris::xtk
             aMeshGenerator->commit_new_ig_cells_to_cut_mesh( aMeshGenerationData, aDecompositionData, aCutIntegrationMesh, aBackgroundMesh, this );
 
             // Advance geometry index
-            if ( iGeom != mGeometryEngine->get_number_of_geometries() )
-            {
-                mGeometryEngine->advance_geometry_index();
-            }
+            mGeometryEngine->advance_geometry_index();
         }
 
         // trim data of CutIntegration mesh

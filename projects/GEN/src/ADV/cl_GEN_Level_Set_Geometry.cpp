@@ -18,6 +18,7 @@
 #include "cl_GEN_Parent_Node.hpp"
 #include "cl_GEN_Basis_Node.hpp"
 #include "cl_GEN_Interpolation.hpp"
+#include "cl_GEN_Crease_Field.hpp"
 #include "cl_MTK_Interpolation_Function_Base.hpp"
 #include "cl_MTK_Interpolation_Function_Factory.hpp"
 #include "fn_dot.hpp"
@@ -37,6 +38,7 @@ namespace moris::gen
             , mIntersectionTolerance( aParameterList.get< real >( "intersection_tolerance" ) )
             , mUseAnalyticIntersection( aParameterList.exists( "use_analytic_intersection" ) and aParameterList.get< bool >( "use_analytic_intersection" ) )
             , mAnalyticIntersectionMaxIterations( aParameterList.exists( "analytic_intersection_max_iterations" ) ? aParameterList.get< uint >( "analytic_intersection_max_iterations" ) : 200 )
+            , mCrispEdges( aParameterList.exists( "crisp_edges" ) and aParameterList.get< bool >( "crisp_edges" ) )
             , mFeatureRefinementSamples( aParameterList.exists( "feature_refinement_samples" ) ? aParameterList.get< uint >( "feature_refinement_samples" ) : 0 )
             , mFeatureRefinementLipschitz( aParameterList.exists( "feature_refinement_lipschitz" ) ? aParameterList.get< real >( "feature_refinement_lipschitz" ) : 0.0 )
             , mFeatureRefinementDepthTolerance( aParameterList.exists( "feature_refinement_depth_tolerance" ) ? aParameterList.get< real >( "feature_refinement_depth_tolerance" ) : 0.02 )
@@ -53,6 +55,13 @@ namespace moris::gen
             , Design_Field( std::move( aField ), aParameters, aNodeManager )
             , mParameters( aParameters )
     {
+        // Edges are only sharp if the surface is cut where the field itself is zero
+        MORIS_ERROR( not mParameters.mCrispEdges or ( mParameters.mDiscretizationIndex < -1 and mField->has_exact_derived_node_values() and not this->use_multilinear_interpolation() ),
+                "Level_Set_Geometry: crisp_edges needs an analytic field that is not discretized (discretization_mesh_index < -1), and "
+                "excludes use_multilinear_interpolation / use_cell_order_intersection. A free shape on B-splines has no sharp edges of its "
+                "own. Where it meets a geometry with crisp_edges, give both as separate geometries." );
+        mParameters.mUseAnalyticIntersection = mParameters.mUseAnalyticIntersection or mParameters.mCrispEdges;
+
         MORIS_ERROR( not mParameters.mUseAnalyticIntersection or ( mField->has_exact_derived_node_values() and not this->use_multilinear_interpolation() ),
                 "Level_Set_Geometry: use_analytic_intersection needs an analytic field (exact derived-node values) and "
                 "excludes use_multilinear_interpolation / use_cell_order_intersection." );
@@ -1090,4 +1099,174 @@ namespace moris::gen
 
     //--------------------------------------------------------------------------------------------------------------
 
+    bool Level_Set_Geometry::has_crisp_edges() const
+    {
+        return mParameters.mCrispEdges;
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    uint Level_Set_Geometry::get_num_creases()
+    {
+        // Every pair of faces in each creased field
+        Vector< Field* > tCreasedFields;
+        mField->append_creased_fields( tCreasedFields );
+        uint tNumCreases = 0;
+        for ( Field* iField : tCreasedFields )
+        {
+            tNumCreases += iField->get_num_faces() * iField->get_num_faces();
+        }
+        return tNumCreases;
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    bool Level_Set_Geometry::find_creases(
+            const Matrix< DDRMat >& aCorners,
+            bool                    aIsIntersected,
+            Vector< bool >&         aIsNeeded )
+    {
+        // Get creased fields
+        Vector< Field* > tCreasedFields;
+        mField->append_creased_fields( tCreasedFields );
+        if ( tCreasedFields.size() == 0 )
+        {
+            return aIsIntersected;
+        }
+
+        uint tNumDimensions = aCorners.n_cols();
+        uint tNumCorners    = 1u << tNumDimensions;
+
+        // Without an intersection, only an edge that reaches into the cell can bring in the surface. Then the corners follow different faces.
+        if ( not aIsIntersected )
+        {
+            bool tHasDifferentFaces = false;
+            for ( Field* iField : tCreasedFields )
+            {
+                uint tFirstFace = iField->get_active_face( aCorners.get_row( 0 ) );
+                for ( uint iCorner = 1; iCorner < tNumCorners and not tHasDifferentFaces; iCorner++ )
+                {
+                    tHasDifferentFaces = iField->get_active_face( aCorners.get_row( iCorner ) ) != tFirstFace;
+                }
+            }
+            if ( not tHasDifferentFaces )
+            {
+                return false;
+            }
+        }
+
+        // Sample the region and the active faces on a lattice
+        const uint tNumIntervals = tNumDimensions == 2 ? 8 : 4;
+        const uint tNumSamples   = tNumIntervals + 1;
+        const uint tNumPoints    = tNumDimensions == 2 ? tNumSamples * tNumSamples : tNumSamples * tNumSamples * tNumSamples;
+
+        Vector< bool >           tIsNegative( tNumPoints );
+        Vector< Vector< uint > > tActiveFaces( tCreasedFields.size(), Vector< uint >( tNumPoints ) );
+        Matrix< DDRMat >         tPoint( 1, tNumDimensions );
+        for ( uint iPoint = 0; iPoint < tNumPoints; iPoint++ )
+        {
+            real tX = real( iPoint % tNumSamples ) / tNumIntervals;
+            real tY = real( iPoint / tNumSamples % tNumSamples ) / tNumIntervals;
+            real tZ = real( iPoint / ( tNumSamples * tNumSamples ) ) / tNumIntervals;
+
+            // Interpolate between the corners, which are numbered counterclockwise
+            tPoint.fill( 0.0 );
+            for ( uint iCorner = 0; iCorner < tNumCorners; iCorner++ )
+            {
+                real tWeight = ( iCorner % 4 == 1 or iCorner % 4 == 2 ? tX : 1.0 - tX ) * ( iCorner % 4 > 1 ? tY : 1.0 - tY );
+                if ( tNumDimensions == 3 )
+                {
+                    tWeight *= iCorner > 3 ? tZ : 1.0 - tZ;
+                }
+                for ( uint iDimension = 0; iDimension < tNumDimensions; iDimension++ )
+                {
+                    tPoint( iDimension ) += tWeight * aCorners( iCorner, iDimension );
+                }
+            }
+
+            tIsNegative( iPoint ) = mField->get_field_value_at_point( tPoint ) < mParameters.mIsocontourThreshold;
+            for ( uint iField = 0; iField < tCreasedFields.size(); iField++ )
+            {
+                tActiveFaces( iField )( iPoint ) = tCreasedFields( iField )->get_active_face( tPoint );
+            }
+        }
+
+        // An edge is where the faces change next to the surface
+        bool       tIsIntersected = aIsIntersected;
+        const uint tNumLayers     = tNumDimensions == 2 ? 1 : tNumIntervals;
+        for ( uint iLayer = 0; iLayer < tNumLayers; iLayer++ )
+        {
+            for ( uint iInterval = 0; iInterval < tNumIntervals * tNumIntervals; iInterval++ )
+            {
+                // Lattice points at the corners of this part of the cell
+                uint tFirstPoint = ( iLayer * tNumSamples + iInterval / tNumIntervals ) * tNumSamples + iInterval % tNumIntervals;
+                uint tPoints[ 8 ];
+                bool tChangesRegion = false;
+                for ( uint iCorner = 0; iCorner < tNumCorners; iCorner++ )
+                {
+                    tPoints[ iCorner ] = tFirstPoint + iCorner % 2 + iCorner / 2 % 2 * tNumSamples + iCorner / 4 * tNumSamples * tNumSamples;
+                    tChangesRegion     = tChangesRegion or tIsNegative( tPoints[ iCorner ] ) != tIsNegative( tPoints[ 0 ] );
+                }
+                if ( not tChangesRegion )
+                {
+                    continue;
+                }
+                tIsIntersected = true;
+
+                // Register all pairs of faces found here
+                uint tFirstCrease = 0;
+                for ( uint iField = 0; iField < tCreasedFields.size(); iField++ )
+                {
+                    uint tNumFaces = tCreasedFields( iField )->get_num_faces();
+                    for ( uint iCorner = 1; iCorner < tNumCorners; iCorner++ )
+                    {
+                        for ( uint iOtherCorner = 0; iOtherCorner < iCorner; iOtherCorner++ )
+                        {
+                            uint tFace      = tActiveFaces( iField )( tPoints[ iCorner ] );
+                            uint tOtherFace = tActiveFaces( iField )( tPoints[ iOtherCorner ] );
+                            if ( tCreasedFields( iField )->has_crease( tFace, tOtherFace ) )
+                            {
+                                aIsNeeded( tFirstCrease + std::min( tFace, tOtherFace ) * tNumFaces + std::max( tFace, tOtherFace ) ) = true;
+                            }
+                        }
+                    }
+                    tFirstCrease += tNumFaces * tNumFaces;
+                }
+            }
+        }
+        return tIsIntersected;
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    std::shared_ptr< Geometry > Level_Set_Geometry::create_crease_geometry(
+            uint          aCreaseIndex,
+            real          aTolerance,
+            Node_Manager& aNodeManager )
+    {
+        // Find the creased field
+        Vector< Field* > tCreasedFields;
+        mField->append_creased_fields( tCreasedFields );
+        uint tFieldIndex = 0;
+        uint tNumFaces   = tCreasedFields( 0 )->get_num_faces();
+        while ( aCreaseIndex >= tNumFaces * tNumFaces )
+        {
+            aCreaseIndex -= tNumFaces * tNumFaces;
+            tNumFaces = tCreasedFields( ++tFieldIndex )->get_num_faces();
+        }
+
+        // The interface of the new geometry is where the crease is exactly zero
+        Level_Set_Parameters tParameters;
+        tParameters.mUseAnalyticIntersection = true;
+        tParameters.mIsocontourTolerance     = aTolerance;
+        auto tCrease                         = std::make_shared< Crease_Field >(
+                mField,
+                tCreasedFields( tFieldIndex ),
+                aCreaseIndex / tNumFaces,
+                aCreaseIndex % tNumFaces,
+                this->get_name() + "_crease_" + std::to_string( aCreaseIndex ) );
+        return std::make_shared< Level_Set_Geometry >( tCrease, tParameters, aNodeManager );
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
 }    // namespace moris::gen
