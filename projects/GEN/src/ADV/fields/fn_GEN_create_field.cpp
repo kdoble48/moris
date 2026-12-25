@@ -129,8 +129,9 @@ namespace moris::gen
             }
             case Field_Type::COMBINED_FIELDS:
             {
-                bool tUseMinimum = aFieldParameterList.get< bool >( "use_minimum" );
-                tField           = std::make_shared< Combined_Fields >( aFieldDependencies, tUseMinimum, tName );
+                bool tUseMinimum  = aFieldParameterList.get< bool >( "use_minimum" );
+                real tBlendRadius = aFieldParameterList.get< real >( "blend_radius" );
+                tField            = std::make_shared< Combined_Fields >( aFieldDependencies, tUseMinimum, tName, tBlendRadius );
                 break;
             }
             case Field_Type::NODAL_FROM_FILE:
