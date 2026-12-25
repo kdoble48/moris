@@ -10,7 +10,7 @@
  * coefficients. Each case is its own TEST_CASE and ctest process (tags [EXA_LevelSet_ADV_Filter_<0..3>]); the
  * optimization cases 2 and 3 also carry [EXA_LevelSet_ADV_Filter], the tag of the gallery's showcase run.
  *
- * Cases 0 (no filter) and 1 (filter): sensitivity sweep of a plate with one hole
+ * Cases 0 (no filter) and 1 (filter): sensitivity sweep of a plate with one hole, on 1 and 4 processors (cases 2 and 3: 1)
  *   - analytic dObjective/dADV and dConstraint/dADV agree with central finite differences for every ADV
  *     (relative to the largest analytic entry);
  *   - the criteria at the initial design match reference values; case 1 differs from case 0 (the fields use F psi).
@@ -191,13 +191,17 @@ namespace exa_levelset_adv_filter
         char  tString2[] = "LevelSet_ADV_Filter.so";
         char* argv[ 2 ]  = { tString1, tString2 };
 
-        if ( par_size() == 1 )
+        // the sensitivity cases also run in parallel: same criteria, and every gradient entry checked on processor 0
+        if ( par_size() == 1 or aCaseIndex < 2 )
         {
             int tRet = fn_WRK_Workflow_Main_Interface( argc, argv );
             REQUIRE( tRet == 0 );
             if ( aCaseIndex < 2 )
             {
-                check_results( aCaseIndex );
+                if ( par_rank() == 0 )
+                {
+                    check_results( aCaseIndex );
+                }
             }
             else
             {

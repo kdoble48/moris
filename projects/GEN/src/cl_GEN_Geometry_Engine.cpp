@@ -309,7 +309,7 @@ namespace moris::gen
     bool
     Geometry_Engine::has_adv_filter() const
     {
-        return mADVFilterRows.size() > 0;
+        return mHasADVFilter;
     }
 
     //--------------------------------------------------------------------------------------------------------------
@@ -360,10 +360,12 @@ namespace moris::gen
 
     //--------------------------------------------------------------------------------------------------------------
 
-    // filter rows of every geometry with adv_filter_radius > 0, on processor 0's full ADV vector
+    // filter rows of every geometry with adv_filter_radius > 0, on processor 0's full ADV vector. The optimizer's ADVs and
+    // the criteria sensitivities live on processor 0 only, so F and F^T act there and no other processor needs the rows
     void
     Geometry_Engine::build_adv_filter()
     {
+        mHasADVFilter = false;
         mADVFilterRows.clear();
         mUnfilteredADVs.clear();
 
@@ -383,7 +385,7 @@ namespace moris::gen
             {
                 continue;
             }
-            MORIS_ERROR( par_size() == 1, "Geometry_Engine: adv_filter_radius (%s) is implemented for serial runs only.", iGeometry->get_name().c_str() );
+            mHasADVFilter = true;
 
             // the filter acts on B-spline coefficients
             std::shared_ptr< BSpline_Field > tBSplineField = std::dynamic_pointer_cast< BSpline_Field >( iGeometry->get_field() );
@@ -391,10 +393,18 @@ namespace moris::gen
                     "Geometry_Engine: adv_filter_radius needs a B-spline discretized level set (discretization_mesh_index >= 0): %s",
                     iGeometry->get_name().c_str() );
 
-            // Greville coordinates and ADV IDs of the coefficients
+            // Greville coordinates and ADV IDs of the coefficients of all processors
             Matrix< DDRMat > tCoordinates;
             Vector< sint >   tADVIds;
             tBSplineField->get_coefficient_coordinates( tCoordinates, tADVIds );
+            if ( par_size() > 1 )
+            {
+                Geometry_Engine::gather_coefficient_coordinates( tCoordinates, tADVIds );
+                if ( par_rank() > 0 )
+                {
+                    continue;
+                }
+            }
 
             // filter rows of this field
             uint tNumEntries      = this->add_adv_filter_rows( tCoordinates, tADVIds, tRadius, tPositionOfId );
@@ -413,6 +423,56 @@ namespace moris::gen
                     tRadius,
                     tNumCoefficients,
                     tNumCoefficients > 0 ? (real)tNumEntries / tNumCoefficients : 0.0 );
+        }
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    // coordinates and ADV IDs of all processors' coefficients on processor 0
+    void
+    Geometry_Engine::gather_coefficient_coordinates(
+            Matrix< DDRMat >& aCoordinates,
+            Vector< sint >&   aADVIds )
+    {
+        // ADV IDs as a matrix, for the communication
+        Matrix< IdMat > tLocalIds( aADVIds.size(), 1 );
+        for ( uint iCoefficient = 0; iCoefficient < aADVIds.size(); iCoefficient++ )
+        {
+            tLocalIds( iCoefficient ) = aADVIds( iCoefficient );
+        }
+
+        Vector< Matrix< DDRMat > > tAllCoordinates;
+        Vector< Matrix< IdMat > >  tAllIds;
+        gatherv_mats( aCoordinates, tAllCoordinates );
+        gatherv_mats( tLocalIds, tAllIds );
+
+        // only processor 0 receives
+        aADVIds.clear();
+        if ( par_rank() > 0 )
+        {
+            aCoordinates.set_size( 0, 0 );
+            return;
+        }
+
+        // stack the processors' lists
+        uint tNumDimensions   = aCoordinates.n_cols();
+        uint tNumCoefficients = 0;
+        for ( const Matrix< IdMat >& iIds : tAllIds )
+        {
+            tNumCoefficients += iIds.numel();
+        }
+        aCoordinates.set_size( tNumCoefficients, tNumDimensions );
+        aADVIds.reserve( tNumCoefficients );
+        for ( uint iProcessor = 0; iProcessor < tAllIds.size(); iProcessor++ )
+        {
+            for ( uint iCoefficient = 0; iCoefficient < tAllIds( iProcessor ).numel(); iCoefficient++ )
+            {
+                for ( uint iDimension = 0; iDimension < tNumDimensions; iDimension++ )
+                {
+                    aCoordinates( aADVIds.size(), iDimension ) = tAllCoordinates( iProcessor )( iCoefficient, iDimension );
+                }
+                aADVIds.push_back( tAllIds( iProcessor )( iCoefficient ) );
+            }
         }
     }
 
@@ -460,7 +520,7 @@ namespace moris::gen
         uint tNumEntries = 0;
         for ( uint iCoefficient = 0; iCoefficient < tNumCoefficients; iCoefficient++ )
         {
-            // coefficients without an ADV on this processor have no row
+            // coefficients without an ADV have no row
             ADV_Position_Map::const_iterator tRowPosition = aPositionOfId.find( aADVIds( iCoefficient ) );
             if ( tRowPosition == aPositionOfId.end() )
             {

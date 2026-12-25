@@ -71,7 +71,7 @@ namespace moris::gen
 
         // Kreissl-Maute ADV filter (adv_filter_radius; Kreissl and Maute 2012, SMO 46:311-326, Eq. 12, with r = r_s h): the
         // filtered rows of F (coefficients = F * ADVs) on the full ADV vector; positions without a row are identity rows.
-        // Built on processor 0 by build_adv_filter().
+        // Built on processor 0, which holds the full ADV vector, by build_adv_filter(); empty on the other processors.
         struct ADV_Filter_Row
         {
             uint           mPosition;    // position of the filtered coefficient in the full ADV vector
@@ -84,8 +84,9 @@ namespace moris::gen
         using Filter_Bucket_Key = std::array< sint, 3 >;
         using Filter_Buckets    = std::map< Filter_Bucket_Key, Vector< uint > >;
         using ADV_Position_Map  = std::unordered_map< sint, uint >;
+        bool                     mHasADVFilter = false;    // same value on every processor
         Vector< ADV_Filter_Row > mADVFilterRows;
-        Vector< real >           mUnfilteredADVs;    // the optimizer's ADVs last passed to set_advs()
+        Vector< real >           mUnfilteredADVs;    // the optimizer's ADVs last passed to set_advs() (processor 0)
 
         // IQIs
         Vector< std::string > mRequestedIQIs;
@@ -153,7 +154,7 @@ namespace moris::gen
          * get_advs() exchange the optimizer's variables psi, the fields use F * psi, and get_dcriteria_dadv() returns
          * F^T times the coefficient sensitivities.
          *
-         * @return true if an ADV filter is active
+         * @return true if an ADV filter is active (the same on every processor)
          */
         bool has_adv_filter() const;
 
@@ -621,9 +622,22 @@ namespace moris::gen
       private:
         /**
          * Builds the ADV filter rows (mADVFilterRows) for every geometry with adv_filter_radius > 0 from the Greville
-         * coordinates of its B-spline coefficients. Called at the end of distribute_advs(); serial only.
+         * coordinates of its B-spline coefficients. Called at the end of distribute_advs() on every processor; the rows
+         * are built on processor 0 from the coefficients of all processors, so F does not depend on the partition.
          */
         void build_adv_filter();
+
+        /**
+         * Gathers the coefficient coordinates and ADV IDs of all processors on processor 0. Each processor passes the
+         * coefficients it owns, so none appears twice. Collective.
+         *
+         * @param aCoordinates In: this processor's coordinates, one row per coefficient. Out: those of all processors on
+         * processor 0, empty elsewhere
+         * @param aADVIds Global ADV ID of each coefficient, in the same order
+         */
+        static void gather_coefficient_coordinates(
+                Matrix< DDRMat >& aCoordinates,
+                Vector< sint >&   aADVIds );
 
         /**
          * Appends the filter rows of one B-spline field to mADVFilterRows: for each coefficient i with an ADV, the

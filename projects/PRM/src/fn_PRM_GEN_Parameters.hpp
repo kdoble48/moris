@@ -265,7 +265,7 @@ namespace moris::prm
         tLevelSetParameterList.insert( "feature_refinement_depth_tolerance", 0.02 );      // Hidden features shallower than this times the cell size (|phi| / |grad phi|) are counted but not refined (near-tangent chords, sub-resolution slivers)
         tLevelSetParameterList.insert( "isocontour_tolerance", 1e-12 );            // Interface tolerance based on geometry value
         tLevelSetParameterList.insert( "intersection_tolerance", 1e-12 );          // Interface tolerance based on intersection distance
-        tLevelSetParameterList.insert( "adv_filter_radius", 0.0 );                 // Kreissl-Maute linear filter (SMO 46:311-326, Eq. 12) of the B-spline coefficients (ADVs): radius in physical units, 0 = off (serial only)
+        tLevelSetParameterList.insert( "adv_filter_radius", 0.0 );                 // Kreissl-Maute linear filter (SMO 46:311-326, Eq. 12) of the B-spline coefficients (ADVs): radius in physical units, 0 = off
 
         return tLevelSetParameterList;
     }

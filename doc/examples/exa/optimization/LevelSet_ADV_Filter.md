@@ -166,7 +166,9 @@ aParameterLists.set( "adv_filter_radius", 1.5 * h );            // physical unit
   (`discretization_mesh_index` ≥ 0); properties and surface meshes do not have it. A negative
   radius is an error; a radius below the coefficient spacing logs a warning (the filter is then
   the identity).
-- The filter runs on one processor only; a parallel run with the filter stops with an error.
+- The filter works on any number of processors and gives the same filtered field and gradients,
+  up to round-off. The order of the design variables does depend on the processor count, so
+  match them by ID (`IjklIds` in the `ADV_Alg_*.hdf5` files) when you compare two runs.
 - The in-place level-set reinitialization (`reinit_in_place`) writes coefficient values directly
   and is not supported with the filter, nor is remeshing during the optimization (the variables
   ψ belong to the old basis); the workflow stops with an error in both cases.
@@ -174,7 +176,7 @@ aParameterLists.set( "adv_filter_radius", 1.5 * h );            // physical unit
 
 ## What the test checks
 
-- **Cases 0 and 1:** analytic and central-difference sensitivities agree for every design
+- **Cases 0 and 1, on 1 and on 4 processors:** analytic and central-difference sensitivities agree for every design
   variable, within 10⁻⁵ of the largest analytic entry, for both criteria; the criteria at the
   initial design match reference values.
 - **Cases 2 and 3:** the final design meets the volume limit, and its strain energy and volume

@@ -12,6 +12,6 @@
 moris_add_example(
     NAME       LevelSet_ADV_Filter
     TEST_BASE  LevelSet_ADV_Filter
-    PROCS      1
+    PROCS      1 4
     CASES      0 1 2 3
 )
