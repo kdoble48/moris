@@ -106,6 +106,34 @@ def make_solid(
     return result
 
 
+def _csg_uses(node: Any) -> tuple[set[str], bool]:
+    """Return the solids a `csg` tree uses, and whether it only joins them."""
+    if isinstance(node, str):
+        return {node}, True
+    if not isinstance(node, dict) or not isinstance(node.get("args"), list):
+        return set(), False
+    parts = [_csg_uses(arg) for arg in node["args"]]
+    joins = node.get("op") == "union" and all(only_joins for _, only_joins in parts)
+    return set().union(*(used for used, _ in parts)), joins
+
+
+def _join_part(design: dict[str, Any], solid_id: str, is_new: bool) -> bool:
+    """Make a solid that was just added part of `csg`, and say whether `csg` uses it.
+
+    A design without `csg` means all solids joined. While the part is that, a new
+    solid joins it. Any other `csg` was chosen by someone, so it stays as it is.
+    """
+    ids = [solid["id"] for solid in design["solids"]]
+    csg = design.get("csg")
+    if csg:
+        used, only_joins = _csg_uses(csg)
+        joins_all = only_joins and used == set(ids) - {solid_id}
+        if not (is_new and joins_all):
+            return solid_id in used
+    design["csg"] = ids[0] if len(ids) == 1 else {"op": "union", "args": ids}
+    return True
+
+
 def add_solid(
     design_path: str | Path, solid_id: str, recipe: dict[str, Any], material: str | None = None
 ) -> dict[str, Any]:
@@ -113,6 +141,9 @@ def add_solid(
 
     `recipe["file"]` is relative to the design file. An existing solid with this id
     is replaced only if it also came from a sketch.
+
+    If the part is all solids joined, the new solid joins it too. Any other `csg` is
+    left alone; then `in_csg` in the result is false and `warning` says so.
     """
     path = Path(design_path)
     dimension = 2 if recipe.get("operation") == "outline" else 3
@@ -154,7 +185,12 @@ def add_solid(
         solids.append(entry)
     else:
         old.update(entry)
-    design.setdefault("csg", solid_id)
+    result["in_csg"] = _join_part(design, solid_id, is_new=old is None)
+    if not result["in_csg"]:
+        result["warning"] = (
+            f"Solid '{solid_id}' was saved but is not part of the shape, because the design's "
+            "'csg' does not use it. Add it to 'csg' to join it or cut it out."
+        )
     write_json(path, design)
     return result
 

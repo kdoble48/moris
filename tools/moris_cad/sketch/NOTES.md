@@ -30,6 +30,8 @@ python -m moris_cad.sketch rebuild design.json --set width=0.11
   loads can be re-attached after a rebuild (feature 6).
 - **Design file:** a solid is an ordinary `mesh` solid with an extra `sketch` key that says how to
   remake it. Dimensions in the design win over those in the sketch. A failed rebuild changes nothing.
+  While the part is all solids joined, a new solid joins it. Any other `csg` is left as it is, and the
+  result then warns that the new solid is not in the part.
 - **Blender:** `sketch_bpy.show_design` creates or updates the objects and keeps their modifiers.
 
 ## Choices

@@ -50,11 +50,51 @@ def test_an_existing_design_is_kept_and_its_dimensions_win(folder):
     write(folder / "design.json", design)
     assert extrude(folder)["ok"]
     after = json.loads((folder / "design.json").read_text())
-    assert after["custom"] == [1, 2] and after["csg"] == "other"
+    assert after["custom"] == [1, 2]
+    assert after["csg"] == {"op": "union", "args": ["other", "body"]}
     assert after["parameters"]["width"] == {"value": 0.1, "max": 0.2}
     assert [solid["id"] for solid in after["solids"]] == ["other", "body"]
     _, points, _ = read_like_moris(folder / "body.obj")
     assert max(x for x, _, _ in points) == pytest.approx(0.1)
+
+
+def add_to(folder, csg):
+    """Add a sketch to a design with a box and a pin; return the result and the new csg."""
+    design = {
+        "schema": "moris-cad/1", "name": "mine", "units": "m", "dimension": 3,
+        "solids": [{"id": "box", "kind": "box"}, {"id": "pin", "kind": "cylinder"}],
+    }  # fmt: skip
+    if csg is not None:
+        design["csg"] = csg
+    write(folder / "design.json", design)
+    result = extrude(folder)
+    assert result["ok"], result
+    return result, json.loads((folder / "design.json").read_text())["csg"]
+
+
+@pytest.mark.parametrize(
+    "csg", [None, {"op": "union", "args": ["box", {"op": "union", "args": ["pin"]}]}]
+)
+def test_a_sketch_joins_a_part_made_of_all_solids(folder, csg):
+    result, after = add_to(folder, csg)
+    assert after == {"op": "union", "args": ["box", "pin", "body"]}
+    assert result["in_csg"] and "warning" not in result
+
+
+@pytest.mark.parametrize("csg", ["box", {"op": "difference", "args": ["box", "pin"]}])
+def test_a_chosen_csg_is_kept_and_the_unused_sketch_is_reported(folder, csg):
+    result, after = add_to(folder, csg)
+    assert after == csg
+    assert not result["in_csg"] and "'body'" in result["warning"]
+    again = extrude(folder)
+    assert not again["in_csg"] and "warning" in again
+
+
+def test_two_sketches_in_a_new_design_are_both_in_the_part(folder):
+    sketch, design = str(folder / "bracket.sketch.json"), folder / "design.json"
+    for solid_id in ("one", "two", "two"):
+        assert TOOLS["sketch_extrude"](str(design), solid_id, sketch, 0.02)["in_csg"]
+    assert json.loads(design.read_text())["csg"] == {"op": "union", "args": ["one", "two"]}
 
 
 def test_rebuild_after_a_dimension_changes(folder):
