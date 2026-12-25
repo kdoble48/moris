@@ -50,3 +50,15 @@ In the mesh generator, `Axis`, `Rotation` and `TopRadius` are optional:
   Fix one component, or bound all three.
 - A torus whose major radius is smaller than its minor radius has the right shape, but its field is
   not the exact distance inside.
+
+## What was checked
+
+- Derivatives match finite differences at 500 random points for each of seven shapes.
+- Moris meshed every shape with a tilted axis on a 24 x 24 x 24 grid. The volumes are 1.9% to 2.9% below
+  the exact ones, because flat cuts clip curved faces and sharp edges. On a 48 x 48 x 48 grid the box
+  and the cylinder are within 0.5%.
+- No optimization has been run with these shapes yet.
+
+## Recommendation
+
+Continue. The next useful step is a small optimization that changes the radius of a cylindrical hole.

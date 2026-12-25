@@ -13,10 +13,10 @@ set(TEST_SOURCES
 	test_main.cpp
 	ut_GEN_PDV.cpp
 	ut_GEN_Field.cpp
-	ut_GEN_CAD_Primitives.cpp
 	ut_GEN_Property.cpp
 	ut_GEN_Intersection_Level_Set.cpp
 	ut_GEN_Intersection_Cell_Order.cpp
+	ut_GEN_CAD_Primitives.cpp
 	ut_GEN_Cell_Feature_Detector.cpp
 	ut_GEN_Intersection_Analytic.cpp
 	ut_GEN_ADV_Filter.cpp
