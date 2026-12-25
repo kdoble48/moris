@@ -270,12 +270,13 @@ namespace moris::gen
         }
 
         // Recompute the facet data (normal, center, bounding box, ...)
-        // NOTE: once sdf::Object caches a search tree of its facets (feature 18, Object::invalidate_bvh()), that
-        // cache has to be dropped here as well, since the vertices were moved without going through the object.
         for ( uint iFacet = 0; iFacet < this->get_num_facets(); iFacet++ )
         {
             this->get_facet( iFacet ).update_data();
         }
+
+        // The vertices were moved without going through the object, so drop its cached facet search tree
+        this->invalidate_bvh();
     }
 
     //--------------------------------------------------------------------------------------------------------------
