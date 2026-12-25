@@ -28,12 +28,14 @@ def reconstruct_part(
     fit_shapes: bool = True,
     min_thickness: float | None = None,
     max_volume_change: float = 0.02,
+    thickness: float | None = None,
 ) -> dict:
     """Turn the solid blocks of an optimization result into a clean, checked part.
 
     Writes STL, OBJ, 3MF, a design file and a full report. ``blocks`` are names
     or wildcards, such as ``["HMR_dummy_*_p1"]``. Marked regions of
     ``design_file`` and the named side sets stay flat (or round) and in place.
+    A 2D result needs a ``thickness`` and becomes a plate.
     ``ok`` is false if a limit was missed; ``checks`` says which one.
     """
     options = Options(
@@ -45,6 +47,7 @@ def reconstruct_part(
         fit_shapes=fit_shapes,
         min_thickness=min_thickness,
         max_volume_change=max_volume_change,
+        thickness=thickness,
     )
     report = reconstruct(result_file, output_dir, design_file, options)
     # Face lists can be long, and they are in the report file.

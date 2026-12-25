@@ -32,6 +32,11 @@ def _resolve(value, parameters: dict):
     return value
 
 
+def _three(values, fill: float = 0.0) -> np.ndarray:
+    """A point or direction of a 2D design gets a third coordinate."""
+    return np.array([*values, *[fill] * (3 - len(values))], dtype=float)
+
+
 def _fit(points: np.ndarray, normals: np.ndarray, areas: np.ndarray, tolerance: float):
     """Plane or cylinder through a patch, or None if it is neither."""
     real = areas > 0
@@ -61,14 +66,26 @@ def from_design(surface: Surface, design: dict, folder: Path, reach: float) -> t
         kind = selector.get("type")
         shape = None
         if kind == "plane":
-            direction = np.array(selector["normal"], dtype=float)
-            shape = Plane(np.array(selector["point"], dtype=float), direction / np.linalg.norm(direction))
+            direction = _three(selector["normal"])
+            shape = Plane(_three(selector["point"]), direction / np.linalg.norm(direction))
             near = np.abs(shape.signed_distance(surface.vertices)) <= max(reach, selector.get("tol", 0.0))
             mask = near[surface.faces].all(axis=1) & (normal @ shape.normal > 0.9)
         elif kind == "box" and "min" in selector and "max" in selector:
-            mask = ((centre >= np.array(selector["min"])) & (centre <= np.array(selector["max"]))).all(axis=1)
+            low, high = (_three(selector[k], fill) for k, fill in (("min", -np.inf), ("max", np.inf)))
+            thin = np.flatnonzero(high - low <= 1e-6 * surface.element_size)
+            # A box without depth marks a flat face; the result may lie a little beside it.
+            low[thin], high[thin] = low[thin] - reach, high[thin] + reach
+            mask = ((centre >= low) & (centre <= high)).all(axis=1)
+            if len(thin) == 1:
+                axis = int(thin[0])
+                mask &= np.abs(normal[:, axis]) > 0.9
+                if mask.any():
+                    point, direction = np.zeros(3), np.zeros(3)
+                    point[axis] = (low[axis] + high[axis]) / 2
+                    direction[axis] = np.sign(normal[mask, axis].sum()) or 1.0
+                    shape = Plane(point, direction)
         elif kind == "sphere":
-            mask = np.linalg.norm(centre - np.array(selector["center"]), axis=1) <= selector["radius"]
+            mask = np.linalg.norm(centre - _three(selector["center"]), axis=1) <= selector["radius"]
         elif kind == "face_ids":
             solid = next((s for s in design.get("solids", []) if s.get("id") == region.get("solid")), None)
             if solid is None or "file" not in solid:
@@ -96,7 +113,7 @@ def from_design(surface: Surface, design: dict, folder: Path, reach: float) -> t
         if not len(found):
             warnings.append(f"region '{region.get('id')}' has no faces left in the result")
             continue
-        if kind in ("box", "sphere"):
+        if kind in ("box", "sphere") and shape is None:
             shape = _fit(centre[found], normal[found], surface.areas()[found], 0.05 * surface.element_size)
         held.append(Held(region["id"], found, shape, region))
     return held, warnings

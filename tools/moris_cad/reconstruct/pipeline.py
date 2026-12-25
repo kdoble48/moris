@@ -12,6 +12,7 @@ import numpy as np
 from . import export, inspect_part
 from . import held as holding
 from .exodus import ReconstructError, read_exodus, read_field
+from .plate import clean_plate, raw_plate
 from .shapes import find_shapes
 from .simplify import simplify
 from .smooth import apply_holds, taubin
@@ -27,6 +28,7 @@ class Options:
     field_name: str | None = None
     threshold: float = 0.5
     step: int = -1
+    thickness: float | None = None  # for 2D results, which are extruded
     units: str | None = None  # default: the design file's units, or metres
     hold_side_sets: list[str] = field(default_factory=list)
     hold_reach_elements: float = 0.6
@@ -135,12 +137,20 @@ def reconstruct(
     export.unit_scale(units)
 
     mesh = read_exodus(result_file)
-    blocks = mesh.select_blocks(options.blocks)
     keep = None
     if options.field_name:
         keep = read_field(result_file, mesh, options.field_name, options.step) >= options.threshold
-    raw = extract(mesh, blocks, keep)
-    raw, dropped = _drop_small(raw, options.drop_pieces_elements)
+    flat = mesh.dimension == 2
+    if flat:
+        if options.thickness is None:
+            raise ReconstructError("this is a 2D result: give a thickness to turn it into a plate")
+    elif options.thickness is not None:
+        raise ReconstructError("a thickness is only for 2D results, and this one is 3D")
+    blocks = mesh.select_blocks(options.blocks)
+    if flat:
+        raw, outline, dropped = raw_plate(mesh, blocks, options.thickness, keep, options.drop_pieces_elements)
+    else:
+        raw, dropped = _drop_small(extract(mesh, blocks, keep), options.drop_pieces_elements)
 
     warnings: list[str] = []
     held: list[holding.Held] = []
@@ -158,7 +168,13 @@ def reconstruct(
     if not design_file and not options.units:
         warnings.append("no units were given, so coordinates are taken as metres")
 
-    clean, label, patches, notes = rebuild(raw, held, options)
+    if flat:
+        clean, label = clean_plate(
+            raw, outline, options.thickness, held, options.smooth_iterations, options.simplify_elements
+        )
+        patches, notes = [], {"smoothed_volume": clean.volume(), "snapped_volume": clean.volume()}
+    else:
+        clean, label, patches, notes = rebuild(raw, held, options)
     report = _report(raw, clean, label, held, patches, notes, options, units)
     report.update(source=str(result_file), blocks=[b.name for b in blocks], removed=dropped)
     report["warnings"] = warnings + report["warnings"]
@@ -189,10 +205,12 @@ def _design(design: dict, name: str, units: str, obj: str, held: list, label: np
         ids = np.flatnonzero(label == i + 1).tolist()
         regions.append({**patch.source, "solid": "body", "selector": {"type": "face_ids", "ids": ids}})
     result = {k: v for k, v in design.items() if k not in ("solids", "csg", "regions", "units", "name")}
+    if design.get("dimension") == 2:
+        result.pop("domain", None)  # a 2D grid does not fit the plate
     return {
         "schema": "moris-cad/1",
-        "dimension": 3,
         **result,
+        "dimension": 3,
         "name": name,
         "units": units,
         "solids": [solid],

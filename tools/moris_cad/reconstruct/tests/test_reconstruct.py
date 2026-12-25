@@ -307,7 +307,7 @@ def test_field_threshold_selects_elements(tmp_path):
 @pytest.mark.parametrize(
     "name, message",
     [
-        ("projects/EXA/structure/thermo_elastic/MOPAR/exomesh.e", "no hexahedra"),
+        ("projects/EXA/structure/thermo_elastic/MOPAR/mat1.e", "no hexahedra"),
         ("missing.e", "file not found"),
         ("README.md", "not a readable Exodus file"),
     ],
@@ -353,3 +353,38 @@ def test_restored_sharp_edges_are_explained(tmp_path):
     report = reconstruct(file, tmp_path, options=Options(blocks=["*"], units="m", max_volume_change=0.001))
     assert not report["checks"]["volume_change"]
     assert any("cuts sharp edges off" in w for w in report["warnings"])
+
+
+# ---------------------------------------------------------------- 2D results
+
+
+def test_real_optimized_2d_shape_becomes_a_plate(tmp_path):
+    """The last step of a cantilever that Moris (develop, 2564292) optimized for stiffness."""
+    data = Path(__file__).parent / "data"
+    file = data / "moris_cantilever_2d.exo"
+    with pytest.raises(ReconstructError, match="give a thickness"):
+        reconstruct(file, tmp_path)
+    options = Options(blocks=["HMR_dummy_*_p1"], thickness=0.2)
+    report = reconstruct(file, tmp_path, data / "moris_cantilever_2d.design.json", options)
+    assert report["ok"], report["checks"]
+    assert report["volume"]["after"] == pytest.approx(0.9997 * 0.2, rel=0.01)
+    assert report["topology"]["self_intersecting_edges"] == 0 and len(report["pieces"]) == 1
+    part = Surface(*read_obj(report["files"]["obj"]))
+    assert set(np.unique(part.vertices[:, 2])) == {0.0, 0.2}
+    design = json.loads(Path(report["files"]["design"]).read_text())
+    assert design["dimension"] == 3 and "domain" not in design
+    wall, load = (part.corners[r["selector"]["ids"]].reshape(-1, 3) for r in design["regions"])
+    assert np.ptp(wall, axis=0) == pytest.approx([0, 1, 0.2])
+    assert load.min(axis=0) == pytest.approx([2, 0.4, 0]) and load.max(axis=0) == pytest.approx([2, 0.6, 0.2])
+
+
+def test_refined_2d_mesh_with_a_hole_and_hanging_nodes(tmp_path):
+    data = REPOSITORY / "projects/HMR/test/data/hmr_Field_IO_Test.exo"
+    mesh = read_exodus(data)
+    centre = np.concatenate([mesh.points[b.corners].mean(axis=1) for b in mesh.blocks])
+    corners = mesh.points[mesh.blocks[0].corners]
+    area = np.prod(np.ptp(corners, axis=1), axis=1)
+    options = Options(units="mm", thickness=1.0, max_volume_change=1)
+    report = reconstruct(data, tmp_path, options=options)
+    assert len(centre) == 91 and report["checks"]["watertight"]
+    assert report["volume"]["before"] == pytest.approx(area.sum(), rel=1e-6)

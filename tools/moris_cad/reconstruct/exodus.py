@@ -20,7 +20,7 @@ TET_SIDES = ((0, 1, 3), (1, 2, 3), (0, 3, 2), (0, 2, 1))
 WEDGE_SIDES = ((0, 1, 4, 3), (1, 2, 5, 4), (0, 3, 5, 2), (0, 2, 1), (3, 4, 5))
 
 SIDES = {"hex": HEX_SIDES, "tet": TET_SIDES, "wedge": WEDGE_SIDES}
-CORNERS = {"hex": 8, "tet": 4, "wedge": 6}
+CORNERS = {"hex": 8, "tet": 4, "wedge": 6, "quad": 4, "tri": 3}
 
 
 class ReconstructError(ValueError):
@@ -30,7 +30,14 @@ class ReconstructError(ValueError):
 def _shape(elem_type: str) -> str | None:
     """Map an Exodus element type, such as ``HEX8`` or ``tetra4``, to a shape."""
     name = elem_type.lower()
-    for prefix, shape in (("hex", "hex"), ("tet", "tet"), ("wedge", "wedge"), ("prism", "wedge")):
+    for prefix, shape in (
+        ("hex", "hex"),
+        ("tet", "tet"),
+        ("wedge", "wedge"),
+        ("prism", "wedge"),
+        ("quad", "quad"),
+        ("tri", "tri"),
+    ):
         if name.startswith(prefix):
             return shape
     return None
@@ -64,12 +71,12 @@ class ExodusMesh:
         return [b.name for b in self.blocks]
 
     def select_blocks(self, patterns: list[str] | None) -> list[Block]:
-        """Return the non-empty 3D blocks matching the names or wildcards."""
-        solid = [b for b in self.blocks if len(b.connectivity) and b.shape]
+        """Return the non-empty blocks matching the names or wildcards: solids in 3D, faces in 2D."""
+        shapes = ("quad", "tri") if self.dimension == 2 else SIDES
+        solid = [b for b in self.blocks if len(b.connectivity) and b.shape in shapes]
         if not solid:
-            raise ReconstructError(
-                f"no hexahedra, tetrahedra or wedges in the file (blocks: {', '.join(self.block_names) or 'none'})"
-            )
+            wanted = "quads or triangles" if self.dimension == 2 else "hexahedra, tetrahedra or wedges"
+            raise ReconstructError(f"no {wanted} in the file (blocks: {', '.join(self.block_names) or 'none'})")
         if not patterns:
             if len(solid) == 1:
                 return solid
@@ -81,7 +88,7 @@ class ExodusMesh:
                 raise ReconstructError(f"no block matches '{pattern}' (blocks: {', '.join(self.block_names)})")
         chosen = [b for b in solid if any(fnmatch.fnmatchcase(b.name, p) for p in patterns)]
         if not chosen:
-            raise ReconstructError("the selected blocks hold no 3D elements")
+            raise ReconstructError("the selected blocks hold no elements of the right kind")
         return chosen
 
 

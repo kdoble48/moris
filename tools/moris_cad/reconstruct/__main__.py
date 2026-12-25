@@ -21,6 +21,7 @@ def main(arguments: list[str] | None = None) -> int:
     parser.add_argument("--field", help="keep only elements where this field reaches the threshold")
     parser.add_argument("--threshold", type=float, default=Options.threshold)
     parser.add_argument("--step", type=int, default=Options.step)
+    parser.add_argument("--thickness", type=float, help="extrude a 2D result to this thickness")
     parser.add_argument("--units", help="unit of the coordinates: m, cm, mm, um, in or ft")
     parser.add_argument("--smooth", type=int, default=Options.smooth_iterations, help="smoothing iterations")
     parser.add_argument("--no-shapes", action="store_true", help="do not fit planes and cylinders")
@@ -44,6 +45,7 @@ def main(arguments: list[str] | None = None) -> int:
                 threshold=options.threshold,
                 step=options.step,
                 units=options.units,
+                thickness=options.thickness,
                 hold_side_sets=options.hold,
                 smooth_iterations=options.smooth,
                 fit_shapes=not options.no_shapes,

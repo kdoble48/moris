@@ -64,10 +64,22 @@ extraction problem showed up, also where cut and uncut elements or two refinemen
 - The cleaned box, L shape and sphere were loaded back into Moris as OBJ files. The box and the L shape gave the same
   element counts as the originals and the same volume within 0.002 %.
 
+## On a real optimized shape
+
+A 2D cantilever that Moris (develop, 2564292) optimized for stiffness, extruded to a 0.2 thick plate:
+
+| Triangles | Volume change | Largest deviation | Self-intersections | Pieces |
+|---|---|---|---|---|
+| 3,264 to 496 | -0.4 % | 0.42 h | 0 | 1 |
+
+The fixed wall and the load patch kept their exact position and size. Four tiny pores were filled. 2D results need
+`--thickness`. The outline is smoothed as curves (`plate.py`) and extruded once, because smoothing an extruded triangle
+mesh gave self-intersections.
+
 ## Limits
 
-- **No optimized shape was used.** The parts above are meshed from known geometry, because the available build has no
-  gradient optimizer. Shapes from an optimizer are rougher and can have thin members.
+- **Only one optimized shape was used, and it is 2D.** No optimized 3D shape has been tried yet.
+- Outlines of 2D results are smoothed lines. No arcs are fitted, and `face_ids` selectors were not tried on them.
 - **Thin parts fail.** With walls 4 elements thick, the stepped bracket changed volume by 5 % and had
   near-zero-thickness spots. The `component` block of `frf_background.exo`, less than one element thick, lost 28 %.
   Both are reported as `ok: false`. Use `fit_shapes=False` or a finer result.
@@ -77,7 +89,7 @@ extraction problem showed up, also where cut and uncut elements or two refinemen
 - The result is a triangle solid, not STEP. `shapes` in the report has what a STEP writer would need.
 - Quadriflow sometimes leaves holes, so up to six seeds are tried; check `watertight`. Quads soften sharp edges.
 - Pieces and pores of up to 8 element volumes are removed, with a warning.
-- Time: 5 to 30 s for 4,000 to 20,000 triangles, mostly shape fitting. 2D results are refused.
+- Time: 5 to 30 s for 4,000 to 20,000 triangles, mostly shape fitting. A 2D result takes about 1 s.
 - `box` selectors need `min` and `max`, and `sphere` selectors `center` and `radius`; the contract does not define them.
 
 ## Continue?

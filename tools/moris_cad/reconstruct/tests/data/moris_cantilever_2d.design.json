@@ -1,0 +1,17 @@
+{
+  "schema": "moris-cad/1",
+  "name": "short_cantilever",
+  "units": "m",
+  "dimension": 2,
+  "solids": [
+    {"id": "envelope", "kind": "box", "material": "aluminum", "params": {"center": [1.0, 0.5], "size": [2.0, 1.0]}}
+  ],
+  "csg": "envelope",
+  "regions": [
+    {"id": "wall", "kind": "fixed", "solid": "envelope",
+     "selector": {"type": "plane", "point": [0, 0], "normal": [-1, 0]}},
+    {"id": "load", "kind": "traction", "solid": "envelope", "value": [0, -1000000.0],
+     "selector": {"type": "box", "min": [2.0, 0.4], "max": [2.0, 0.6]}}
+  ],
+  "domain": {"origin": [0.0, 0.0], "size": [2.0, 1.0], "elements": [40, 20]}
+}
