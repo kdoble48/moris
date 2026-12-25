@@ -221,6 +221,11 @@ Linear_Solver_Amesos::set_solver_internal_parameters()
     params.set( "Refactorize", mParameterList.get< bool >( "Refactorize" ) );
     params.set( "AddZeroToDiag", mParameterList.get< bool >( "AddZeroToDiag" ) );
 
+    if ( mParameterList.get< moris::real >( "AddToDiag" ) != 0.0 )
+    {
+        params.set( "AddToDiag", mParameterList.get< moris::real >( "AddToDiag" ) );
+    }
+
     std::string tSolverType = mParameterList.get< std::string >( "Solver_Type" );
 
     // Create a parameter sub list for MUMPS solver

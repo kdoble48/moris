@@ -14,9 +14,11 @@
  *
  * Environment variables, for studies only (the test uses the defaults):
  *   BRACKET_CELL   cell size along x, mostly along the plate (default 5)
+ *   BRACKET_REFINE halve the cells at the joint n times      (default 0)
  *   BRACKET_SOLID  1 = mesh the plate as an ordinary solid   (default 0)
  */
 
+#include <algorithm>
 #include <cmath>
 #include <cstdlib>
 #include <string>
@@ -26,6 +28,7 @@
 #include "linalg_typedefs.hpp"
 #include "cl_Bitset.hpp"
 #include "cl_FEM_Field_Interpolator_Manager.hpp"
+#include "cl_HMR_Element.hpp"
 #include "cl_MSI_Equation_Object.hpp"
 #include "cl_TSA_Time_Solver.hpp"
 #include "cl_DLA_Solver_Interface.hpp"
@@ -51,7 +54,9 @@ namespace moris
     }
 
     // The plate bends where it leaves the block, so the cells are short along x. They can be long across and through the plate.
-    const real tCellSize[ 3 ] = { get_setting( "BRACKET_CELL", 5.0 ), 14.0, 10.0 };
+    // With local refinement at the joint, the cells start as cubes of 10 instead.
+    const uint tRefine        = (uint)get_setting( "BRACKET_REFINE", 0.0 );
+    const real tCellSize[ 3 ] = { get_setting( "BRACKET_CELL", tRefine > 0 ? 10.0 : 5.0 ), tRefine > 0 ? 10.0 : 14.0, 10.0 };
     const real tCell          = tCellSize[ 2 ];    // through the plate
     const bool tSolidPlate    = get_setting( "BRACKET_SOLID", 0.0 ) > 0.5;
 
@@ -84,7 +89,7 @@ namespace moris
     const real tJoint[ 3 ] = { tBlockFront, 58.6, 63.4 };
 
     // The surface needs grid functions on one side only. This thin layer below it supplies them; it has no stiffness of its own.
-    const real tLayer = 0.3 * tCell;
+    const real tLayer = 0.3 * tCell / std::pow( 2.0, tRefine );
 
     // surface loads and thin-plate factors
     const real tPressure = tForce / ( tWidth * tLength );
@@ -111,6 +116,31 @@ namespace moris
     real Block_Y1( const Matrix< DDRMat >& aX, const Vector< real >& ) { return aX( 1 ) - tBlockMax[ 0 ]; }
     real Block_Z0( const Matrix< DDRMat >& aX, const Vector< real >& ) { return aX( 2 ) - tBlockMin[ 1 ]; }
     real Block_Z1( const Matrix< DDRMat >& aX, const Vector< real >& ) { return aX( 2 ) - tBlockMax[ 1 ]; }
+
+    // Smaller cells along the joint, where the plate goes over into the block: 1 = refine, 0 = keep
+    sint
+    Refine_Joint( hmr::Element* aElement, const Matrix< DDRMat >& )
+    {
+        Matrix< DDRMat > tCorners = aElement->get_vertex_coords();
+        Matrix< DDRMat > tCenter( 1, 3, 0.0 );
+        real             tSize = 0.0;
+        for ( uint iDim = 0; iDim < 3; iDim++ )
+        {
+            real tMin = tCorners( 0, iDim );
+            real tMax = tMin;
+            for ( uint iNode = 1; iNode < tCorners.n_rows(); iNode++ )
+            {
+                tMin = std::min( tMin, tCorners( iNode, iDim ) );
+                tMax = std::max( tMax, tCorners( iNode, iDim ) );
+            }
+            tCenter( iDim ) = 0.5 * ( tMin + tMax );
+            tSize           = std::max( tSize, tMax - tMin );
+        }
+
+        return std::abs( tCenter( 0 ) - tBlockFront ) < 1.5 * tSize
+            && std::abs( distance( n, tCenter ) ) < 1.5 * tSize
+            && std::abs( distance( e2, tCenter ) ) < 0.5 * tWidth + tSize;
+    }
 
     // 0 = empty, 1 = block and plate layer, 2 = empty space above the plate.
     // Block and plate share phase 1, so they share one displacement field and the joint carries force and moment.
@@ -421,6 +451,8 @@ namespace moris
         aParameterLists.set( "bspline_orders", "2" );
         aParameterLists.set( "bspline_pattern", "0" );
         aParameterLists.set( "lagrange_to_bspline", "0" );
+
+        aParameterLists.set( "refinement_function_names", "Refine_Joint" );
     }
 
     void
@@ -443,6 +475,13 @@ namespace moris
         {
             aParameterLists( GEN::GEOMETRIES ).add_parameter_list( prm::create_level_set_geometry_parameter_list( gen::Field_Type::USER_DEFINED ) );
             aParameterLists.set( "field_function_name", tName );
+
+            if ( tName == "Plate_Top" && tRefine > 0 )
+            {
+                aParameterLists.set( "number_of_refinements", tRefine );
+                aParameterLists.set( "refinement_mesh_index", 0u );
+                aParameterLists.set( "refinement_function_index", 0 );
+            }
         }
     }
 
@@ -541,6 +580,9 @@ namespace moris
     {
         aParameterLists( SOL::LINEAR_ALGORITHMS ).add_parameter_list( sol::SolverType::AMESOS_IMPL );
         aParameterLists.set( "Solver_Type", "Amesos_Klu" );
+
+        // coarse and fine B-splines are redundant in the thin layer below the plate, which makes the matrix singular
+        if ( tRefine > 0 ) aParameterLists.set( "AddToDiag", 1.0e-6 );
 
         aParameterLists( SOL::LINEAR_SOLVERS ).add_parameter_list();
 

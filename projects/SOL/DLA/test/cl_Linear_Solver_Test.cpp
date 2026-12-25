@@ -8,6 +8,9 @@
  *
  */
 
+#include <cmath>
+#include <memory>
+
 #include "catch.hpp"
 #include "fn_equal_to.hpp"       // ALG/src
 #include "moris_typedefs.hpp"    // COR/src
@@ -261,6 +264,60 @@ namespace moris::dla
             // delete local variables
             delete ( tSolverInterface );
             delete ( tLinProblem );
+        }
+    }
+
+    TEST_CASE( "Linear Solver Amesos diagonal shift", "[Linear Solver Amesos diagonal shift],[Linear Solver],[DistLinAlg]" )
+    {
+        if ( par_size() == 1 )
+        {
+            // Two redundant dofs: [ 1 1; 1 1 ] * x = [ 2; 2 ]. The matrix is singular, but solutions exist.
+            Solver_Interface_Proxy tSolverInterface( 1 );
+            tSolverInterface.mNumDofsPerElement           = 2;
+            tSolverInterface.mNumMyDofs                   = 2;
+            tSolverInterface.mNumElements                 = 1;
+            tSolverInterface.mMyGlobalElements            = { { 0 }, { 1 } };
+            tSolverInterface.mMyGlobalElementsOverlapping = { { 0 }, { 1 } };
+            tSolverInterface.mEleDofConectivity           = { { 0 }, { 1 } };
+            tSolverInterface.mMyConstraintDofs.set_size( 0, 0 );
+            tSolverInterface.mElementMatrixValues = { { 1.0, 1.0 }, { 1.0, 1.0 } };
+            tSolverInterface.mMyRHSValues( 0 )    = { { 2.0 }, { 2.0 } };
+
+            Solver_Factory                    tSolFactory;
+            std::unique_ptr< Linear_Problem > tLinProblem( tSolFactory.create_linear_system( &tSolverInterface, sol::MapType::Epetra ) );
+            tLinProblem->assemble_jacobian();
+            tLinProblem->assemble_residual();
+
+            Parameter_List tParameterList = prm::create_linear_algorithm_parameter_list_amesos();
+            tParameterList.set( "Solver_Type", "Amesos_Klu" );
+
+            SECTION( "off by default: KLU rejects the singular matrix" )
+            {
+                CHECK( tParameterList.get< real >( "AddToDiag" ) == 0.0 );
+
+                std::shared_ptr< Linear_Solver_Algorithm > tLinSolver = tSolFactory.create_solver( tParameterList );
+                CHECK_THROWS( tLinSolver->solve_linear_system( tLinProblem.get(), 0 ) );
+            }
+
+            SECTION( "shift set: the shifted system is solved, and the assembled matrix stays the same" )
+            {
+                const real tShift = 1.0e-3;
+                tParameterList.set( "AddToDiag", tShift );
+
+                std::shared_ptr< Linear_Solver_Algorithm > tLinSolver = tSolFactory.create_solver( tParameterList );
+                tLinSolver->solve_linear_system( tLinProblem.get(), 0 );
+
+                Matrix< DDRMat > tSol;
+                tLinProblem->get_solution( tSol );
+
+                REQUIRE( tSol.numel() == 2 );
+                CHECK( std::abs( std::abs( tSol( 0 ) ) - 2.0 / ( 2.0 + tShift ) ) < 1.0e-10 );
+                CHECK( std::abs( tSol( 0 ) - tSol( 1 ) ) < 1.0e-10 );
+
+                // with the shift in the assembled matrix, this residual would be zero
+                Matrix< DDRMat > tResidual = tLinProblem->compute_residual_of_linear_system();
+                CHECK( std::abs( tResidual( 0 ) - tShift / ( 2.0 + tShift ) ) < 1.0e-10 );
+            }
         }
     }
 
