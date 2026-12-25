@@ -92,33 +92,44 @@ namespace moris::gen
             const Parent_Node&                aFirstParentNode,
             const Parent_Node&                aSecondParentNode )
     {
-        // transform the interface geometry to local coordinates
-        uint tRotatedAxis = this->transform_surface_mesh_to_local_coordinate( aFirstParentNode, aSecondParentNode );
+        // The parent edge is intersected with the surface mesh in global coordinates. The surface mesh is not
+        // transformed, so its search tree stays valid for all edges, and the function could be called concurrently.
+        const Matrix< DDRMat >& tFirstParentCoordinates  = aFirstParentNode.get_global_coordinates();
+        const Matrix< DDRMat >& tSecondParentCoordinates = aSecondParentNode.get_global_coordinates();
 
-        // Compute the distance to the facets
-        Matrix< DDRMat > tCastPoint( this->get_dimension(), 1 );
-        tCastPoint.fill( 0.0 );
-        Vector< real > tLocalCoordinate = sdf::compute_distance_to_facets( *this, tCastPoint, tRotatedAxis );
+        Matrix< DDRMat > tParentVector( this->get_dimension(), 1 );
+        for ( uint iAxis = 0; iAxis < this->get_dimension(); iAxis++ )
+        {
+            tParentVector( iAxis ) = tSecondParentCoordinates( iAxis ) - tFirstParentCoordinates( iAxis );
+        }
+
+        // Ray parameters of the intersections: 0 at the first parent, 1 at the second parent
+        Vector< real > tLocalCoordinate = sdf::compute_ray_facet_intersections( *this, tFirstParentCoordinates, tParentVector );
 
         // shift local coordinate to be between -1 and 1
         for ( uint iIntersection = 0; iIntersection < tLocalCoordinate.size(); iIntersection++ )
         {
-            tLocalCoordinate( iIntersection ) += -1.0;
+            tLocalCoordinate( iIntersection ) = 2.0 * tLocalCoordinate( iIntersection ) - 1.0;
         }
 
-        // reset the object
-        this->reset_coordinates();
+        // count the intersections between the two parents. The intersections are sorted
+        uint tNumIntersectionsOnEdge = 0;
+        while ( tNumIntersectionsOnEdge < tLocalCoordinate.size() and tLocalCoordinate( tNumIntersectionsOnEdge ) <= 1.0 )
+        {
+            tNumIntersectionsOnEdge++;
+        }
 
-        if ( tLocalCoordinate.size() == 0 )
+        // An edge that crosses the surface an even number of times has both parents on the same side of it:
+        // the surface enters and leaves between two nodes, like a corner or a thin wall that the grid does not resolve.
+        // Such an edge is not intersected, the same way a level set with equal signs at both parents is not.
+        // Reporting the first crossing instead would make the edge intersected while its parents are in the same region,
+        // and the decomposition cannot handle that.
+        if ( tNumIntersectionsOnEdge % 2 == 0 )
         {
             return MORIS_REAL_MAX;
         }
-        // FIXME: the case where 3 or more intersections occur between the two parents needs to be carefully considered
-        else if ( tLocalCoordinate.size() > 2 )
-        {
-            MORIS_ERROR( tLocalCoordinate( 2 ) <= 1.0, "GEN - Intersection Node Surface Mesh: Parent nodes are in different geometric regions, and multiple intersections detected along parent edge." );
-        }
 
+        // The parents are on different sides. With three or more crossings the first one is used.
         return tLocalCoordinate( 0 );
     }
 
