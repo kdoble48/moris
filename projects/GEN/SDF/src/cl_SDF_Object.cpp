@@ -393,6 +393,9 @@ namespace moris::sdf
     void
     Object::rotate( const Matrix< DDRMat >& aRotationMatrix )
     {
+        // the search tree holds a copy of the coordinates, it is rebuilt on next use
+        mBVH.reset();
+
         // go through each facet and rotate its vertices
         for ( uint iFacet = 0; iFacet < mFacets.size(); iFacet++ )
         {
@@ -414,6 +417,9 @@ namespace moris::sdf
     void
     Object::scale( const Vector< real >& aScaling )
     {
+        // the search tree holds a copy of the coordinates, it is rebuilt on next use
+        mBVH.reset();
+
         MORIS_ASSERT( aScaling.size() == mDimension, "SDF_Object: scale_object() - Scaling factors must be equal to object dimension." );
 
         // go through each facet and scale its vertices
@@ -437,6 +443,9 @@ namespace moris::sdf
     void
     Object::shift( const Vector< real >& aShift )
     {
+        // the search tree holds a copy of the coordinates, it is rebuilt on next use
+        mBVH.reset();
+
         MORIS_ASSERT( aShift.size() == mDimension, "SDF_Object::shift_object() - Shift must be equal to object dimension." );
 
         // go through each facet and shift its vertices
@@ -460,6 +469,9 @@ namespace moris::sdf
     void
     Object::reset_coordinates()
     {
+        // the search tree holds a copy of the coordinates, it is rebuilt on next use
+        mBVH.reset();
+
         // go through each facet and reset its coordinates
         for ( uint iFacet = 0; iFacet < mFacets.size(); iFacet++ )
         {

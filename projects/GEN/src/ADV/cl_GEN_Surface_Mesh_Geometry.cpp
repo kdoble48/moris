@@ -92,22 +92,25 @@ namespace moris::gen
             const Parent_Node&                aFirstParentNode,
             const Parent_Node&                aSecondParentNode )
     {
-        // transform the interface geometry to local coordinates
-        uint tRotatedAxis = this->transform_surface_mesh_to_local_coordinate( aFirstParentNode, aSecondParentNode );
+        // The parent edge is intersected with the surface mesh in global coordinates. The surface mesh is not
+        // transformed, so its search tree stays valid for all edges, and the function could be called concurrently.
+        const Matrix< DDRMat >& tFirstParentCoordinates  = aFirstParentNode.get_global_coordinates();
+        const Matrix< DDRMat >& tSecondParentCoordinates = aSecondParentNode.get_global_coordinates();
 
-        // Compute the distance to the facets
-        Matrix< DDRMat > tCastPoint( this->get_dimension(), 1 );
-        tCastPoint.fill( 0.0 );
-        Vector< real > tLocalCoordinate = sdf::compute_distance_to_facets( *this, tCastPoint, tRotatedAxis );
+        Matrix< DDRMat > tParentVector( this->get_dimension(), 1 );
+        for ( uint iAxis = 0; iAxis < this->get_dimension(); iAxis++ )
+        {
+            tParentVector( iAxis ) = tSecondParentCoordinates( iAxis ) - tFirstParentCoordinates( iAxis );
+        }
+
+        // Ray parameters of the intersections: 0 at the first parent, 1 at the second parent
+        Vector< real > tLocalCoordinate = sdf::compute_ray_facet_intersections( *this, tFirstParentCoordinates, tParentVector );
 
         // shift local coordinate to be between -1 and 1
         for ( uint iIntersection = 0; iIntersection < tLocalCoordinate.size(); iIntersection++ )
         {
-            tLocalCoordinate( iIntersection ) += -1.0;
+            tLocalCoordinate( iIntersection ) = 2.0 * tLocalCoordinate( iIntersection ) - 1.0;
         }
-
-        // reset the object
-        this->reset_coordinates();
 
         if ( tLocalCoordinate.size() == 0 )
         {

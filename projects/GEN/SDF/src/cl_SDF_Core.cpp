@@ -133,6 +133,10 @@ namespace moris::sdf
             mMesh.get_vertex( iNodeIndex )->reset();
         }
 
+        // build the search tree of the object once. The queries below do not modify the object,
+        // so this loop is safe to run in parallel once the mesh vertices are flagged thread safely
+        get_bvh( mObject );
+
         for ( uint iNodeIndex = 0; iNodeIndex < tNumberOfNodes; ++iNodeIndex )
         {
             if ( mMesh.get_vertex( iNodeIndex )->is_flagged() )
