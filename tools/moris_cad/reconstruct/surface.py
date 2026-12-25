@@ -131,18 +131,20 @@ def extract(mesh: ExodusMesh, blocks: list[Block], keep: np.ndarray | None = Non
         ids = np.arange(len(corners)) + block.first_element
         if keep is not None:
             corners, ids = corners[keep[ids]], ids[keep[ids]]
-        # A mirrored element would flip its faces, so orient by signed volume.
-        centre = points[corners].mean(axis=1)
+        # A mirrored element would flip its faces, so orient by signed volume. Use the
+        # nodes before welding, and trust the node order of elements that are nearly flat.
+        nodes = mesh.points[block.corners[ids - block.first_element]]
+        centre = nodes.mean(axis=1)
         signed = np.zeros(len(corners))
         for side in SIDES[block.shape]:
-            ring = points[corners[:, side]]
+            ring = nodes[:, side]
             origin = ring.mean(axis=1)
             for i in range(len(side)):
                 p, q = ring[:, i] - origin, ring[:, (i + 1) % len(side)] - origin
                 signed += np.einsum("ij,ij->i", np.cross(p, q), origin - centre)
         for number, side in enumerate(SIDES[block.shape]):
             quad = corners[:, side if len(side) == 4 else (*side, side[-1])]
-            quad = np.where(signed[:, None] < 0, quad[:, ::-1], quad)
+            quad = np.where(signed[:, None] < -1e-9 * size**3, quad[:, ::-1], quad)
             polygons.append(quad)
             elements.append(ids)
             sides.append(np.full(len(ids), number))
@@ -151,21 +153,8 @@ def extract(mesh: ExodusMesh, blocks: list[Block], keep: np.ndarray | None = Non
     if not len(polygons):
         raise ReconstructError("no elements are left after the field threshold")
 
-    # Triangles are stored as quads with a repeated node; collapsed sides vanish.
-    distinct = np.sort(polygons, axis=1)
-    count = 1 + np.count_nonzero(np.diff(distinct, axis=1), axis=1)
-    alive = count >= 3
-    polygons, elements, sides, distinct = polygons[alive], elements[alive], sides[alive], distinct[alive]
-    # Give equal node sets an equal key whichever node a triangle repeats.
-    repeat = count[alive] == 3
-    for column in range(3):
-        same = repeat & (distinct[:, column] == distinct[:, column + 1])
-        distinct[same, column + 1 :] = np.column_stack(
-            [distinct[same][:, column + 2 :], np.full(np.count_nonzero(same), -1)]
-        )
-    _, key, uses = np.unique(distinct, axis=0, return_inverse=True, return_counts=True)
-    single = uses[key.ravel()] == 1
-    polygons, elements, sides = polygons[single], elements[single], sides[single]
+    chosen = _boundary(polygons)
+    polygons, elements, sides = polygons[chosen], elements[chosen], sides[chosen]
 
     points, faces, origin = _cancel_overlaps(points, polygons, size)
     faces, origin = _stitch(points, faces, origin, size)
@@ -183,6 +172,38 @@ def extract(mesh: ExodusMesh, blocks: list[Block], keep: np.ndarray | None = Non
             f"the boundary has {problems['open_edges']} open edges; the elements do not form a closed solid"
         )
     return split_non_manifold(surface)
+
+
+def _boundary(polygons: np.ndarray) -> np.ndarray:
+    """Indices of the sides that no opposite side cancels.
+
+    Triangles are stored as quads with a repeated node. Welding can flatten a thin
+    element, so that three or more sides fall on the same nodes. Counting them
+    with their direction leaves exactly the boundary in that case too.
+    """
+    twin = polygons == np.roll(polygons, -1, axis=1)
+    distinct = 1 + np.count_nonzero(np.diff(np.sort(polygons, axis=1), axis=1), axis=1)
+    repeats = np.count_nonzero(twin, axis=1)
+    alive = np.flatnonzero((distinct == 4) | ((distinct == 3) & (repeats == 1)))
+    # Start each ring at its repeated node, then drop that node: triangles become (-1, a, b, c).
+    rows, start = np.arange(len(alive))[:, None], twin[alive].argmax(axis=1)
+    ring = polygons[alive][rows, (start[:, None] + np.arange(4)) % 4]
+    small = distinct[alive] == 3
+    ring[small, 0] = -1
+    # Turn the lowest node to the front. The next and the last one then give the direction.
+    for part, width in ((small, 3), (~small, 4)):
+        tail = ring[part][:, 4 - width :]
+        turn = (tail.argmin(axis=1)[:, None] + np.arange(width)) % width
+        ring[part, 4 - width :] = np.take_along_axis(tail, turn, axis=1)
+    sign = np.where(ring[np.arange(len(ring)), np.where(small, 2, 1)] < ring[:, 3], 1, -1)
+    _, key = np.unique(np.sort(ring, axis=1), axis=0, return_inverse=True)
+    key = key.ravel()
+    net = np.bincount(key, weights=sign).astype(int)
+    useful = np.flatnonzero(sign == np.sign(net[key]))
+    order = useful[np.argsort(key[useful], kind="stable")]
+    first = np.flatnonzero(np.diff(key[order], prepend=-1))
+    rank = np.arange(len(order)) - np.repeat(first, np.diff(np.append(first, len(order))))
+    return alive[np.sort(order[rank < np.abs(net[key[order]])])]
 
 
 def _triangles(polygons: np.ndarray, origin: np.ndarray) -> tuple[np.ndarray, np.ndarray]:

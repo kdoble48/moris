@@ -62,7 +62,7 @@ def from_design(surface: Surface, design: dict, folder: Path, reach: float) -> t
     centre, normal = surface.corners.mean(axis=1), surface.normals()
     parameters = design.get("parameters", {})
     for region in design.get("regions", []):
-        selector = {k: _resolve(v, parameters) for k, v in region.get("selector", {}).items()}
+        selector = _resolve_all(region.get("selector", {}), parameters)
         kind = selector.get("type")
         shape = None
         if kind == "plane":
@@ -136,3 +136,32 @@ def from_side_sets(surface: Surface, names: list[str]) -> tuple[list[Held], list
         )
         held.append(Held(name, found, shape, {"id": name, "kind": "side_set"}))
     return held, warnings
+
+
+def from_domain(surface: Surface, design: dict, taken: list[Held]) -> list[Held]:
+    """Outer faces where the material ends at the box that the optimizer worked in. They are flat by design."""
+    domain = _resolve_all(design.get("domain", {}), design.get("parameters", {}))
+    if len(domain.get("origin", ())) != 3 or len(domain.get("size", ())) != 3:
+        return []
+    low = np.array(domain["origin"], dtype=float)
+    high = low + np.array(domain["size"], dtype=float)
+    free = np.ones(len(surface.faces), dtype=bool)
+    for patch in taken:
+        free[patch.faces] = False
+    held, normal = [], surface.normals()
+    for axis, letter in enumerate("xyz"):
+        for name, level, sign in (("min", low[axis], -1.0), ("max", high[axis], 1.0)):
+            on = np.abs(surface.corners[..., axis] - level).max(axis=1) < 1e-4 * surface.element_size
+            found = np.flatnonzero(free & on & (sign * normal[:, axis] > 0.9))
+            if surface.areas()[found].sum() < 4 * surface.element_size**2:
+                continue
+            point, direction = np.zeros(3), np.zeros(3)
+            point[axis], direction[axis] = level, sign
+            held.append(
+                Held(f"domain_{letter}_{name}", found, Plane(point, direction), {"id": name, "kind": "side_set"})
+            )
+    return held
+
+
+def _resolve_all(values: dict, parameters: dict) -> dict:
+    return {key: _resolve(value, parameters) for key, value in values.items()}

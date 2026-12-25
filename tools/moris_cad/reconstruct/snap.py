@@ -18,17 +18,20 @@ def assign_faces(
     label: np.ndarray,
     reach: float,
     fixed: np.ndarray | None = None,
+    exact: np.ndarray | None = None,
 ) -> np.ndarray:
     """Spread each shape's label over the rounded strip that smoothing left at its rim.
 
     ``label`` holds the shape index per face, or -1. A strip face joins the shape
     that its vertices, before smoothing, were closest to. ``fixed`` faces keep
-    their label.
+    their label. ``exact`` marks shapes whose rim is already sharp, so they do not spread.
     """
     label = label.copy()
     if not shapes:
         return label
     distance = np.column_stack([np.abs(s.signed_distance(original))[surface.faces].mean(axis=1) for s in shapes])
+    if exact is not None:
+        distance[:, exact] = np.inf
     pairs = face_neighbours(surface.faces)
     pairs = np.concatenate([pairs, pairs[:, ::-1]])
 

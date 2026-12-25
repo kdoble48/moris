@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import os
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 
 import numpy as np
@@ -75,6 +75,15 @@ def rebuild(surface: Surface, held: list[holding.Held], options: Options) -> tup
         fresh = patch.faces[held_label[patch.faces] < 0]
         held_label[fresh] = i
     holds = [(np.unique(surface.faces[held_label == i]), patch.shape) for i, patch in enumerate(held)]
+    # The outline of a patch may slide along a sharp edge, but not across a larger flat face.
+    for i, patch in enumerate(held):
+        if patch.shape is None:
+            continue
+        near = np.abs(patch.shape.signed_distance(surface.vertices)) < 0.01 * size
+        beside = (held_label != i) & near[surface.faces].all(axis=1)
+        border = np.intersect1d(surface.faces[held_label == i], surface.faces[beside])
+        if len(border):
+            holds.append((border, None))
     limit = options.move_limit_elements * size
     smooth = taubin(surface, options.smooth_iterations, limit, holds)
 
@@ -93,8 +102,17 @@ def rebuild(surface: Surface, held: list[holding.Held], options: Options) -> tup
         if shape is None:
             pinned[index] = True
     free_before = label < 0
-    label = assign_faces(smooth, surface.vertices, shapes, label, 0.75 * size, held_label >= 0)
+    # Cut meshes meet a marked plane exactly; only stepped input leaves a rounded rim to fill.
+    exact = np.zeros(len(shapes), dtype=bool)
+    for k, (i, shape) in enumerate(shaped):
+        corners = surface.vertices[np.unique(surface.faces[held_label == i])]
+        exact[k] = len(corners) > 0 and np.abs(shape.signed_distance(corners)).max() < 0.01 * size
+    label = assign_faces(smooth, surface.vertices, shapes, label, 0.75 * size, held_label >= 0, exact)
     label[free_before & (held_label >= 0)] = -1
+    # A marked patch takes back its rounded rim, but not the flat face around it.
+    for k, (i, patch_shape) in enumerate(shaped):
+        around = np.abs(patch_shape.signed_distance(surface.vertices))[surface.faces].max(axis=1) < 0.01 * size
+        label[(label == k) & (held_label != i) & around] = -1
     result = snap(smooth, surface.vertices, shapes, label, options.snap_limit_elements * size, pinned)
     # Marked faces have the last word where they meet a fitted shape.
     result.vertices = apply_holds(result.vertices, surface.vertices, holds, 30)
@@ -160,6 +178,8 @@ def reconstruct(
         )
     more, extra = holding.from_side_sets(raw, options.hold_side_sets)
     held, warnings = held + more, warnings + extra
+    if not flat:
+        held += holding.from_domain(raw, design, held)
     if any(entry["count"] for entry in dropped.values()):
         warnings.append(
             f"{dropped['specks']['count']} loose specks were removed and {dropped['pores']['count']} pores filled; "
@@ -175,6 +195,14 @@ def reconstruct(
         patches, notes = [], {"smoothed_volume": clean.volume(), "snapped_volume": clean.volume()}
     else:
         clean, label, patches, notes = rebuild(raw, held, options)
+        if patches and inspect_part.self_intersections(clean):
+            plain = rebuild(raw, held, replace(options, fit_shapes=False))
+            if not inspect_part.self_intersections(plain[0]):
+                clean, label, patches, notes = plain
+                warnings.append(
+                    "fitting flat and round faces made the surface cross itself, which happens with thin parts, "
+                    "so the smoothed shape without fitted faces is used"
+                )
     report = _report(raw, clean, label, held, patches, notes, options, units)
     report.update(source=str(result_file), blocks=[b.name for b in blocks], removed=dropped)
     report["warnings"] = warnings + report["warnings"]
@@ -260,7 +288,9 @@ def _report(raw, clean, label, held, patches, notes, options, units) -> dict:
         "watertight": edges["open_edges"] == 0 and edges["non_manifold_edges"] == 0,
         "volume_change": abs(change) <= options.max_volume_change,
         "deviation": offset["max"] <= options.max_deviation_elements * size,
-        "held_faces": all(h["triangles"] and h.get("max_offset", 0.0) <= 1e-6 * size for h in held_report),
+        "held_faces": all(
+            h.get("max_offset", 0.0) <= 1e-6 * size and 0.7 <= h["area"] / h["area_before"] <= 1.4 for h in held_report
+        ),
     }
     if options.min_thickness is not None:
         limits["thickness"] = thickness["min"] is not None and thickness["min"] >= options.min_thickness

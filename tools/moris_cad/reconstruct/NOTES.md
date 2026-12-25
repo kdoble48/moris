@@ -20,9 +20,11 @@ with the marked regions as `face_ids`, and `.report.json`. The exit code is 1 if
    nodes, so overlapping opposite faces are cancelled by area and hanging nodes are stitched.
    Parts that touch only at an edge or a point are separated.
 2. **Smooth** with Taubin steps, then restore the volume. Marked faces stay on their design plane or cylinder.
-   Their outline may slide within it. Marked areas that are neither are pinned; later merging can still move those
+   Their outline may slide along a sharp edge, but not across a larger flat face. Outer faces that end at the
+   design's `domain` box are held flat too (3D). Marked areas that are neither are pinned; later merging can still move those
    by about 0.05 elements.
 3. **Fit** planes and cylinders, move the surface onto them, and put edges and corners on the intersections.
+   If that makes the surface cross itself and the smoothed one does not, the smoothed one is used, with a warning.
 4. **Merge** triangles with `manifold3d`, keeping the borders between fitted shapes.
 5. **Check** and export.
 
@@ -64,21 +66,30 @@ extraction problem showed up, also where cut and uncut elements or two refinemen
 - The cleaned box, L shape and sphere were loaded back into Moris as OBJ files. The box and the L shape gave the same
   element counts as the originals and the same volume within 0.002 %.
 
-## On a real optimized shape
+## On real optimized shapes
 
-A 2D cantilever that Moris (develop, 2564292) optimized for stiffness, extruded to a 0.2 thick plate:
+Two cantilevers that Moris optimized for stiffness. The 2D one is extruded to a 0.2 thick plate.
 
-| Triangles | Volume change | Largest deviation | Self-intersections | Pieces |
-|---|---|---|---|---|
-| 3,264 to 496 | -0.4 % | 0.42 h | 0 | 1 |
+| Case | Triangles | Volume change | Largest deviation | Self-intersections | Pieces |
+|---|---|---|---|---|---|
+| 2D | 3,264 to 496 | -0.4 % | 0.42 h | 0 | 1 |
+| 3D, 24 x 12 x 6 elements | 20,042 to 6,938 | +0.01 % | 0.38 h | 0 | 1 |
 
-The fixed wall and the load patch kept their exact position and size. Four tiny pores were filled. 2D results need
+The fixed wall and the load patch kept their exact position and size in both.
+
+**3D.** The outer faces come back flat and sharp. The free surfaces inside are smooth triangles without fitted shapes,
+because fitting made the surface cross itself, so the fallback of step 3 was used. That is why the triangle count
+stays high there. The inner web is under one element thick (0.14 h at the thinnest sampled spot), so neither the
+analysis nor this result can be trusted for its thickness. One loose speck was removed. The mesh holds 4,723 nearly
+flat tetrahedra, which first left 46 open edges; the extraction now counts coincident sides with their direction.
+
+**2D.** Four tiny pores were filled. 2D results need
 `--thickness`. The outline is smoothed as curves (`plate.py`) and extruded once, because smoothing an extruded triangle
 mesh gave self-intersections.
 
 ## Limits
 
-- **Only one optimized shape was used, and it is 2D.** No optimized 3D shape has been tried yet.
+- **Only two optimized shapes were used**, and no plane or cylinder was fitted to a free surface in either.
 - Outlines of 2D results are smoothed lines. No arcs are fitted, and `face_ids` selectors were not tried on them.
 - **Thin parts fail.** With walls 4 elements thick, the stepped bracket changed volume by 5 % and had
   near-zero-thickness spots. The `component` block of `frf_background.exo`, less than one element thick, lost 28 %.
@@ -94,5 +105,5 @@ mesh gave self-intersections.
 
 ## Continue?
 
-Yes. Cut meshes are what Moris writes, and they work best. Next: run it on a real optimized shape, then write
-the fitted shapes as STEP with the code of feature 9.
+Yes. Cut meshes are what Moris writes, and they work best. Next: optimize a 3D part on a finer grid, so that its walls
+are several elements thick, then write the fitted shapes as STEP with the code of feature 9.

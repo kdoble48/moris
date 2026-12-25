@@ -139,6 +139,17 @@ def test_mirrored_elements_still_give_positive_volume(tmp_path):
     assert boundary(file).volume() == pytest.approx(2)
 
 
+@pytest.mark.parametrize("outer", [False, True])
+def test_elements_flattened_by_welding_leave_no_open_edges(tmp_path, outer):
+    """Moris writes tetrahedra so thin that their corners are welded, inside the part or on its surface."""
+    points = np.array([[0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 1, 1e-13], [0, 0, 1], [0, 0, -1]], dtype=float)
+    tets = [[0, 1, 3, 4], [0, 1, 2, 3], [0, 2, 1, 5]]
+    file = write_exodus(tmp_path / "thin.e", points, [("solid", "TET4", np.array(tets[: 2 if outer else 3]))])
+    surface = boundary(file)
+    assert edge_report(surface.faces) == {"open_edges": 0, "non_manifold_edges": 0}
+    assert surface.volume() == pytest.approx(1 / 6 if outer else 1 / 3)
+
+
 # ---------------------------------------------------------------- held faces
 
 
@@ -196,6 +207,29 @@ def test_marked_faces_stay_flat_in_place_and_marked(tmp_path):
         assert np.abs(corners[..., axis] - level).max() < 1e-9
         assert part.areas()[region["selector"]["ids"]].sum() == pytest.approx(area, rel=0.15)
     assert push["value"] == [0, 0, -1000.0]
+
+
+def test_load_patch_inside_a_flat_domain_face_keeps_its_size(tmp_path):
+    """Material that ends at the optimization domain stays flat there, and the load does not spread over it."""
+    points, whole, tets = shapes.cut_mesh(
+        lambda p: 0.27 - np.linalg.norm(p[:, [0, 2]] - [1.02, 0.52], axis=1), (20, 10, 10), 0.1, (0, 0, 0)
+    )
+    file = write_exodus(tmp_path / "block.e", points, [("n", "HEX8", whole), ("c", "TET4", tets)])
+    selector = {"type": "box", "min": [2.0, 0.3, 0.0], "max": [2.0, 0.7, 1.0]}
+    design = {
+        "units": "m",
+        "regions": [{"id": "load", "kind": "traction", "solid": "block", "selector": selector}],
+        "domain": {"origin": [0, 0, 0], "size": [2, 1, 1]},
+    }
+    path = tmp_path / "design.json"
+    path.write_text(json.dumps(design))
+    report = reconstruct(file, tmp_path / "out", path, Options(blocks=["*"]))
+    held = {h["id"]: h for h in report["held"]}
+    assert report["ok"] and report["topology"]["self_intersecting_edges"] == 0
+    assert held["load"]["area"] == pytest.approx(0.4, rel=1e-9)
+    assert held["domain_x_max"]["area"] == pytest.approx(0.6, rel=1e-9)
+    assert len(held) == 7 and all(h["max_offset"] < 1e-9 for h in held.values())
+    assert report["volume"]["after"] == pytest.approx(2 - np.pi * 0.27**2, rel=0.005)
 
 
 def test_side_set_is_held(tmp_path):
