@@ -34,8 +34,11 @@ XTK **produces** the mesh-set names that FEM consumes; see coupling C5 in {doc}`
 
 - **Geometry types:** `LEVEL_SET`, `SURFACE_MESH`, `VOXEL`.
 - **Field types:** `CONSTANT`, `LINE`, `CIRCLE`, `SUPERELLIPSE`, `PLANE`, `SPHERE`,
-  `SUPERELLIPSOID`, `SCALED_FIELD`, `COMBINED_FIELDS`, `NODAL_FROM_FILE`,
+  `SUPERELLIPSOID`, `BOX`, `CYLINDER`, `CAPSULE`, `CONE`, `TORUS`, `SCALED_FIELD`, `COMBINED_FIELDS`, `NODAL_FROM_FILE`,
   `SIGNED_DISTANCE_OBJECT`, `SIGNED_DISTANCE_IMAGE`, `USER_DEFINED`.
+- **CAD primitives** (`BOX` to `TORUS`) are exact signed distances with an arbitrary axis, and
+  every dimension can be a design variable. The center is halfway along the height, a
+  cone's axis points from base to top, and a capsule's height includes both round ends.
 - **Field arrays** tile a primitive over a box (`lower/upper_bound_*`, `number_of_fields_*`)
   — the usual way to seed holes in a level-set design.
 - **Design variables (ADVs)** enter in one of two ways: a level-set field with

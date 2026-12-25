@@ -20,6 +20,11 @@
 #include "cl_GEN_Sphere.hpp"
 #include "cl_GEN_Superellipsoid.hpp"
 #include "cl_GEN_Plane.hpp"
+#include "cl_GEN_Box.hpp"
+#include "cl_GEN_Cylinder.hpp"
+#include "cl_GEN_Capsule.hpp"
+#include "cl_GEN_Cone.hpp"
+#include "cl_GEN_Torus.hpp"
 #include "cl_GEN_User_Defined_Field.hpp"
 #include "cl_GEN_Combined_Fields.hpp"
 #include "cl_GEN_Field_Array_Factory.hpp"
@@ -119,6 +124,74 @@ namespace moris::gen
                 ADV  tSemidiameterZ = aADVManager.create_adv( aFieldParameterList.get< Design_Variable >( "semidiameter_z" ) );
                 real tExponent      = aFieldParameterList.get< real >( "exponent" );
                 tField              = std::make_shared< Superellipsoid >( tCenterX, tCenterY, tCenterZ, tSemidiameterX, tSemidiameterY, tSemidiameterZ, tExponent, tName );
+                break;
+            }
+            case Field_Type::BOX:
+            {
+                ADV tCenterX  = aADVManager.create_adv( aFieldParameterList.get< Design_Variable >( "center_x" ) );
+                ADV tCenterY  = aADVManager.create_adv( aFieldParameterList.get< Design_Variable >( "center_y" ) );
+                ADV tCenterZ  = aADVManager.create_adv( aFieldParameterList.get< Design_Variable >( "center_z" ) );
+                ADV tAxisX    = aADVManager.create_adv( aFieldParameterList.get< Design_Variable >( "axis_x" ) );
+                ADV tAxisY    = aADVManager.create_adv( aFieldParameterList.get< Design_Variable >( "axis_y" ) );
+                ADV tAxisZ    = aADVManager.create_adv( aFieldParameterList.get< Design_Variable >( "axis_z" ) );
+                ADV tRotation = aADVManager.create_adv( aFieldParameterList.get< Design_Variable >( "rotation" ) );
+                ADV tSizeX    = aADVManager.create_adv( aFieldParameterList.get< Design_Variable >( "size_x" ) );
+                ADV tSizeY    = aADVManager.create_adv( aFieldParameterList.get< Design_Variable >( "size_y" ) );
+                ADV tSizeZ    = aADVManager.create_adv( aFieldParameterList.get< Design_Variable >( "size_z" ) );
+                tField        = std::make_shared< Box >( tCenterX, tCenterY, tCenterZ, tAxisX, tAxisY, tAxisZ, tRotation, tSizeX, tSizeY, tSizeZ, tName );
+                break;
+            }
+            case Field_Type::CYLINDER:
+            {
+                ADV tCenterX = aADVManager.create_adv( aFieldParameterList.get< Design_Variable >( "center_x" ) );
+                ADV tCenterY = aADVManager.create_adv( aFieldParameterList.get< Design_Variable >( "center_y" ) );
+                ADV tCenterZ = aADVManager.create_adv( aFieldParameterList.get< Design_Variable >( "center_z" ) );
+                ADV tAxisX   = aADVManager.create_adv( aFieldParameterList.get< Design_Variable >( "axis_x" ) );
+                ADV tAxisY   = aADVManager.create_adv( aFieldParameterList.get< Design_Variable >( "axis_y" ) );
+                ADV tAxisZ   = aADVManager.create_adv( aFieldParameterList.get< Design_Variable >( "axis_z" ) );
+                ADV tRadius  = aADVManager.create_adv( aFieldParameterList.get< Design_Variable >( "radius" ) );
+                ADV tHeight  = aADVManager.create_adv( aFieldParameterList.get< Design_Variable >( "height" ) );
+                tField       = std::make_shared< Cylinder >( tCenterX, tCenterY, tCenterZ, tAxisX, tAxisY, tAxisZ, tRadius, tHeight, tName );
+                break;
+            }
+            case Field_Type::CAPSULE:
+            {
+                ADV tCenterX = aADVManager.create_adv( aFieldParameterList.get< Design_Variable >( "center_x" ) );
+                ADV tCenterY = aADVManager.create_adv( aFieldParameterList.get< Design_Variable >( "center_y" ) );
+                ADV tCenterZ = aADVManager.create_adv( aFieldParameterList.get< Design_Variable >( "center_z" ) );
+                ADV tAxisX   = aADVManager.create_adv( aFieldParameterList.get< Design_Variable >( "axis_x" ) );
+                ADV tAxisY   = aADVManager.create_adv( aFieldParameterList.get< Design_Variable >( "axis_y" ) );
+                ADV tAxisZ   = aADVManager.create_adv( aFieldParameterList.get< Design_Variable >( "axis_z" ) );
+                ADV tRadius  = aADVManager.create_adv( aFieldParameterList.get< Design_Variable >( "radius" ) );
+                ADV tHeight  = aADVManager.create_adv( aFieldParameterList.get< Design_Variable >( "height" ) );
+                tField       = std::make_shared< Capsule >( tCenterX, tCenterY, tCenterZ, tAxisX, tAxisY, tAxisZ, tRadius, tHeight, tName );
+                break;
+            }
+            case Field_Type::CONE:
+            {
+                ADV tCenterX   = aADVManager.create_adv( aFieldParameterList.get< Design_Variable >( "center_x" ) );
+                ADV tCenterY   = aADVManager.create_adv( aFieldParameterList.get< Design_Variable >( "center_y" ) );
+                ADV tCenterZ   = aADVManager.create_adv( aFieldParameterList.get< Design_Variable >( "center_z" ) );
+                ADV tAxisX     = aADVManager.create_adv( aFieldParameterList.get< Design_Variable >( "axis_x" ) );
+                ADV tAxisY     = aADVManager.create_adv( aFieldParameterList.get< Design_Variable >( "axis_y" ) );
+                ADV tAxisZ     = aADVManager.create_adv( aFieldParameterList.get< Design_Variable >( "axis_z" ) );
+                ADV tRadius    = aADVManager.create_adv( aFieldParameterList.get< Design_Variable >( "radius" ) );
+                ADV tHeight    = aADVManager.create_adv( aFieldParameterList.get< Design_Variable >( "height" ) );
+                ADV tTopRadius = aADVManager.create_adv( aFieldParameterList.get< Design_Variable >( "top_radius" ) );
+                tField         = std::make_shared< Cone >( tCenterX, tCenterY, tCenterZ, tAxisX, tAxisY, tAxisZ, tRadius, tHeight, tTopRadius, tName );
+                break;
+            }
+            case Field_Type::TORUS:
+            {
+                ADV tCenterX     = aADVManager.create_adv( aFieldParameterList.get< Design_Variable >( "center_x" ) );
+                ADV tCenterY     = aADVManager.create_adv( aFieldParameterList.get< Design_Variable >( "center_y" ) );
+                ADV tCenterZ     = aADVManager.create_adv( aFieldParameterList.get< Design_Variable >( "center_z" ) );
+                ADV tAxisX       = aADVManager.create_adv( aFieldParameterList.get< Design_Variable >( "axis_x" ) );
+                ADV tAxisY       = aADVManager.create_adv( aFieldParameterList.get< Design_Variable >( "axis_y" ) );
+                ADV tAxisZ       = aADVManager.create_adv( aFieldParameterList.get< Design_Variable >( "axis_z" ) );
+                ADV tMajorRadius = aADVManager.create_adv( aFieldParameterList.get< Design_Variable >( "major_radius" ) );
+                ADV tMinorRadius = aADVManager.create_adv( aFieldParameterList.get< Design_Variable >( "minor_radius" ) );
+                tField           = std::make_shared< Torus >( tCenterX, tCenterY, tCenterZ, tAxisX, tAxisY, tAxisZ, tMajorRadius, tMinorRadius, tName );
                 break;
             }
             case Field_Type::SCALED_FIELD:

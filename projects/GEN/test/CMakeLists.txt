@@ -13,6 +13,7 @@ set(TEST_SOURCES
 	test_main.cpp
 	ut_GEN_PDV.cpp
 	ut_GEN_Field.cpp
+	ut_GEN_CAD_Primitives.cpp
 	ut_GEN_Property.cpp
 	ut_GEN_Intersection_Level_Set.cpp
 	ut_GEN_Intersection_Cell_Order.cpp

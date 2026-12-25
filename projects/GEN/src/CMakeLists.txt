@@ -65,6 +65,12 @@ set(HEADERS
 	ADV/fields/cl_GEN_Sphere.hpp
 	ADV/fields/cl_GEN_Superellipsoid.hpp
 	ADV/fields/cl_GEN_Plane.hpp
+	ADV/fields/cl_GEN_Axisymmetric_Field.hpp
+	ADV/fields/cl_GEN_Box.hpp
+	ADV/fields/cl_GEN_Cylinder.hpp
+	ADV/fields/cl_GEN_Capsule.hpp
+	ADV/fields/cl_GEN_Cone.hpp
+	ADV/fields/cl_GEN_Torus.hpp
 	ADV/fields/cl_GEN_Mesh_Field.hpp
 	ADV/fields/cl_GEN_Stored_Field.hpp
 	ADV/fields/cl_GEN_Signed_Distance_Field.hpp
@@ -130,6 +136,12 @@ set(LIB_SOURCES
 	ADV/fields/cl_GEN_Sphere.cpp
 	ADV/fields/cl_GEN_Superellipsoid.cpp
 	ADV/fields/cl_GEN_Plane.cpp
+	ADV/fields/cl_GEN_Axisymmetric_Field.cpp
+	ADV/fields/cl_GEN_Box.cpp
+	ADV/fields/cl_GEN_Cylinder.cpp
+	ADV/fields/cl_GEN_Capsule.cpp
+	ADV/fields/cl_GEN_Cone.cpp
+	ADV/fields/cl_GEN_Torus.cpp
 	ADV/fields/cl_GEN_Mesh_Field.cpp
 	ADV/fields/cl_GEN_Stored_Field.cpp
 	ADV/fields/cl_GEN_Signed_Distance_Field.cpp

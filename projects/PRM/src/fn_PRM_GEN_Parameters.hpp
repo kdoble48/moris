@@ -77,6 +77,7 @@ namespace moris::prm
                 case gen::Field_Type::CONSTANT:
                 {
                     aParameterList.insert< Design_Variable >( "constant", 0.0 );
+                    break;
                 }
                 case gen::Field_Type::LINE:
                 {
@@ -129,6 +130,69 @@ namespace moris::prm
                     aParameterList.insert< Design_Variable >( "semidiameter_y", 1.0, 0.0, MORIS_REAL_MAX );
                     aParameterList.insert< Design_Variable >( "semidiameter_z", 1.0, 0.0, MORIS_REAL_MAX );
                     aParameterList.insert( "exponent", 2.0 );
+                    break;
+                }
+                case gen::Field_Type::BOX:
+                {
+                    aParameterList.insert< Design_Variable >( "center_x", 0.0 );
+                    aParameterList.insert< Design_Variable >( "center_y", 0.0 );
+                    aParameterList.insert< Design_Variable >( "center_z", 0.0 );
+                    aParameterList.insert< Design_Variable >( "axis_x", 0.0 );    // axis does not need to have unit length
+                    aParameterList.insert< Design_Variable >( "axis_y", 0.0 );
+                    aParameterList.insert< Design_Variable >( "axis_z", 1.0 );
+                    aParameterList.insert< Design_Variable >( "rotation", 0.0 );    // rotation about the axis, in radians
+                    aParameterList.insert< Design_Variable >( "size_x", 1.0, 0.0, MORIS_REAL_MAX );
+                    aParameterList.insert< Design_Variable >( "size_y", 1.0, 0.0, MORIS_REAL_MAX );
+                    aParameterList.insert< Design_Variable >( "size_z", 1.0, 0.0, MORIS_REAL_MAX );
+                    break;
+                }
+                case gen::Field_Type::CYLINDER:
+                {
+                    aParameterList.insert< Design_Variable >( "center_x", 0.0 );
+                    aParameterList.insert< Design_Variable >( "center_y", 0.0 );
+                    aParameterList.insert< Design_Variable >( "center_z", 0.0 );
+                    aParameterList.insert< Design_Variable >( "axis_x", 0.0 );    // axis does not need to have unit length
+                    aParameterList.insert< Design_Variable >( "axis_y", 0.0 );
+                    aParameterList.insert< Design_Variable >( "axis_z", 1.0 );
+                    aParameterList.insert< Design_Variable >( "radius", 1.0, 0.0, MORIS_REAL_MAX );
+                    aParameterList.insert< Design_Variable >( "height", 1.0, 0.0, MORIS_REAL_MAX );
+                    break;
+                }
+                case gen::Field_Type::CAPSULE:
+                {
+                    aParameterList.insert< Design_Variable >( "center_x", 0.0 );
+                    aParameterList.insert< Design_Variable >( "center_y", 0.0 );
+                    aParameterList.insert< Design_Variable >( "center_z", 0.0 );
+                    aParameterList.insert< Design_Variable >( "axis_x", 0.0 );    // axis does not need to have unit length
+                    aParameterList.insert< Design_Variable >( "axis_y", 0.0 );
+                    aParameterList.insert< Design_Variable >( "axis_z", 1.0 );
+                    aParameterList.insert< Design_Variable >( "radius", 1.0, 0.0, MORIS_REAL_MAX );
+                    aParameterList.insert< Design_Variable >( "height", 3.0, 0.0, MORIS_REAL_MAX );    // includes both round ends, so at least twice the radius
+                    break;
+                }
+                case gen::Field_Type::CONE:
+                {
+                    aParameterList.insert< Design_Variable >( "center_x", 0.0 );
+                    aParameterList.insert< Design_Variable >( "center_y", 0.0 );
+                    aParameterList.insert< Design_Variable >( "center_z", 0.0 );
+                    aParameterList.insert< Design_Variable >( "axis_x", 0.0 );    // axis does not need to have unit length
+                    aParameterList.insert< Design_Variable >( "axis_y", 0.0 );
+                    aParameterList.insert< Design_Variable >( "axis_z", 1.0 );
+                    aParameterList.insert< Design_Variable >( "radius", 1.0, 0.0, MORIS_REAL_MAX );    // radius at the base; the axis points from the base to the top
+                    aParameterList.insert< Design_Variable >( "height", 1.0, 0.0, MORIS_REAL_MAX );
+                    aParameterList.insert< Design_Variable >( "top_radius", 0.0 );    // zero for a pointed cone (no range is given here, because ranges exclude their limits)
+                    break;
+                }
+                case gen::Field_Type::TORUS:
+                {
+                    aParameterList.insert< Design_Variable >( "center_x", 0.0 );
+                    aParameterList.insert< Design_Variable >( "center_y", 0.0 );
+                    aParameterList.insert< Design_Variable >( "center_z", 0.0 );
+                    aParameterList.insert< Design_Variable >( "axis_x", 0.0 );    // axis does not need to have unit length
+                    aParameterList.insert< Design_Variable >( "axis_y", 0.0 );
+                    aParameterList.insert< Design_Variable >( "axis_z", 1.0 );
+                    aParameterList.insert< Design_Variable >( "major_radius", 1.0, 0.0, MORIS_REAL_MAX );
+                    aParameterList.insert< Design_Variable >( "minor_radius", 0.25, 0.0, MORIS_REAL_MAX );
                     break;
                 }
                 case gen::Field_Type::SCALED_FIELD:
