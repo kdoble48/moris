@@ -32,7 +32,7 @@ The default is off, and meshes without `crisp_edges` do not change.
 </Geometry>
 ```
 
-An `object_file` with `CrispEdges` is cut with the surface mesh itself instead of an interpolated distance field, so
+An `object_file` (OBJ or STL) with `CrispEdges` is cut with the surface mesh itself instead of an interpolated distance field, so
 `SdfShift` cannot be used with it.
 
 ## Crisp shapes and free shapes in one optimization
@@ -43,8 +43,9 @@ no exact edges.
 
 ![Plate with a crisp pocket and a free boundary after 25 iterations](images/crisp_optimized.png)
 
-Position, axis and size of the CAD shape can be design variables. A surface mesh can be crisp, but its shape has no
-design derivatives here.
+Position, axis and size of the CAD shape can be design variables. A surface mesh can be crisp and can be moved by constant
+shape variables such as `translation_x`. If its shape or lattice has design variables, Moris stops with an error, because
+nodes on its sharp edges have no shape derivatives and the gradients would be wrong.
 
 ## How it works
 

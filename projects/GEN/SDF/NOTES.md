@@ -67,12 +67,16 @@ Run the benchmark with `SDF-test "[SDF_BVH_benchmark]"`. It is hidden from the d
 | Sketch outline with holes, 2D (from the sketch thread) | crashes | runs |
 | `tetrahedron.obj`, 3D, 12 x 12 x 12 cells of 0.1 | aborts | runs, inside volume 0.1166, exact 0.1179 |
 
+| Cube with faces at quarter-cell positions, 3D | not run | runs, inside volume 0.1236, exact 0.125 |
+
 The remaining difference is at corners and sharp edges that fall inside one cell. The total area and volume are exact.
 
 Two changes were needed for this, on top of the faster queries:
 
 - An edge with two crossings (a corner or thin wall between two nodes) was reported as intersected although both nodes are on the same side. The decomposition has no template for that. Such edges are now not intersected, as for a level set.
 - Nodes that the decomposition creates on the surface were classified as inside or outside by raycast, more or less at random. Cells next to the surface then went to the wrong side: the rhombus lost 11% of its area. They are now reported as on the interface.
+
+A third change came from the independent review: a grid edge that only touches a sharp edge of the surface hits two facets at one point. The two hits were merged into one before the even/odd count, so the edge looked cut although both of its nodes are outside, and the cube case stopped in XTK. `compute_ray_facet_intersections()` now has `aKeepDuplicates`, and the cut decision uses it. `ut_SDF_BVH` checks 72 such segments on a cube.
 
 ## Bugs found in the old code
 
@@ -101,7 +105,7 @@ Yes. The change is self-contained, removes the main cost for detailed CAD meshes
 
 **In MORIS, Docker image `moris:deps` (GCC 11, Trilinos 15.1.1), warnings as errors:** `configure-moris build_opt -DBUILD_MAIN=OFF -DBUILD_GEN=ON -DBUILD_SDF=ON -DMORIS_USE_TESTS=ON`, then `ninja SDF-test GEN-test`.
 
-- `SDF-test`: all 6 test cases pass (211 assertions), including `ut_SDF_Core` and the new `ut_SDF_BVH`.
+- `SDF-test`: all 6 test cases pass (359 assertions), including `ut_SDF_Core` and the new `ut_SDF_BVH`.
 - `GEN-test`: 19 of 23 test cases pass, including both surface mesh cases. The 4 that fail are level set and field tests that stop with "Linear_Solver_Amesos::solve_linear_system - solver not implemented", a solver the image does not have. They do not use a surface mesh.
 
 **Standalone, before the image existed.** MORIS itself needs Trilinos and more, so the SDF library and its tests were first built on their own:
