@@ -166,13 +166,34 @@ namespace moris::xtk
             tFile.close();
             const real tDeterminant = 0.66 * ( 0.65 * 0.65 - 0.08 * 0.31 ) - 0.06 * ( 0.24 * 0.65 - 0.08 * 0.30 ) - 0.04 * ( 0.24 * 0.31 - 0.65 * 0.30 );
 
-            gen::Surface_Mesh_Parameters tParameters;
-            tParameters.mFilePath   = "./" + tFileName;
-            tParameters.mCrispEdges = true;
-            Case_Result tResult     = decompose_case( tMesh.mMesh.get(), { std::make_shared< gen::Surface_Mesh_Geometry >( tParameters ) } );
+            // Use the tetrahedron as it is, and moved by constant shape variables, which the sharp edges have to follow
+            for ( bool iMoved : { false, true } )
+            {
+                Parameter_List tParameterList = prm::create_surface_mesh_geometry_parameter_list();
+                tParameterList.set( "file_path", "./" + tFileName );
+                tParameterList.set( "crisp_edges", true );
+                if ( iMoved )
+                {
+                    tParameterList.set( "translation_x", 0.03 );
+                    tParameterList.set( "translation_y", -0.02 );
+                    tParameterList.set( "rotation_z", 0.2 );
+                    tParameterList.set( "deformation_center", 0.47, 0.47, 0.4 );
+                }
+                gen::Surface_Mesh_Parameters tParameters( tParameterList );
+                Case_Result                  tResult = decompose_case( tMesh.mMesh.get(), { std::make_shared< gen::Surface_Mesh_Geometry >( tParameters ) } );
+                check_decomposition( tResult );
+                CHECK( tResult.mNegativeVolume( 0 ) == Approx( tDeterminant / 6.0 ).epsilon( 1.0e-7 ) );
+            }
+
+            // Nodes on sharp edges of a surface mesh have no derivatives, so its shape cannot be variable
+            Parameter_List tVariableParameterList = prm::create_surface_mesh_geometry_parameter_list();
+            tVariableParameterList.set( "file_path", "./" + tFileName );
+            tVariableParameterList.set( "translation_x", -0.1, 0.0, 0.1 );
+            gen::ADV_Manager tADVManager( 0 );
+            CHECK_NOTHROW( gen::Surface_Mesh_Geometry( gen::Surface_Mesh_Parameters( tVariableParameterList ), tADVManager ) );
+            tVariableParameterList.set( "crisp_edges", true );
+            CHECK_THROWS( gen::Surface_Mesh_Geometry( gen::Surface_Mesh_Parameters( tVariableParameterList ), tADVManager ) );
             std::filesystem::remove( tFileName );
-            check_decomposition( tResult );
-            CHECK( tResult.mNegativeVolume( 0 ) == Approx( tDeterminant / 6.0 ).epsilon( 1.0e-7 ) );
         }
     }
 

@@ -56,6 +56,21 @@ namespace moris::gen
                 tFieldIndex++;
                 aADVManager.register_parameter_ids( get_active_parameter_ids( iParameterList ) );
             }
+
+            // Surface meshes do not have a field, but their shape variables can be design variables
+            if ( iParameterList.exists( "geometry_type" ) and iParameterList.get< std::string >( "geometry_type" ) == "surface_mesh" )
+            {
+                aADVManager.register_parameter_ids( get_active_parameter_ids( iParameterList ) );
+
+                // Make room for the ADVs of the control lattice. They get their final IDs when the geometry is built;
+                // registering this many unique IDs only makes the ADV manager allocate enough space.
+                Vector< sint > tLatticeIDs( Surface_Mesh_Geometry::get_num_lattice_advs( iParameterList ) );
+                for ( sint& iLatticeID : tLatticeIDs )
+                {
+                    iLatticeID = Design_Variable( 0.0, 0.0, 1.0 ).get_id();
+                }
+                aADVManager.register_parameter_ids( tLatticeIDs );
+            }
         }
 
         // Perform resizes
@@ -184,7 +199,7 @@ namespace moris::gen
                         }
                         else if ( tGeometryType == "surface_mesh" )
                         {
-                            mGeometries( tGeometryIndex++ ) = std::make_shared< Surface_Mesh_Geometry >( Surface_Mesh_Parameters( iParameterList ) );
+                            mGeometries( tGeometryIndex++ ) = std::make_shared< Surface_Mesh_Geometry >( Surface_Mesh_Parameters( iParameterList ), aADVManager );
                             tSomethingHasBeenBuilt = true;
                         }
                         else
