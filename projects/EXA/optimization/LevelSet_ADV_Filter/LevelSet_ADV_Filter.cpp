@@ -457,12 +457,13 @@ namespace moris
 
         if ( is_optimization() )
         {
-            // native MMA with the GCMMA conservativeness inner loop; no level-set reinitialization
+            // native MMA without the conservativeness inner loop; no level-set reinitialization. With the loop the holes of the
+            // seed do not merge for many iterations, and rounding decides when they do: the final design depends on the build
             aParameterLists( OPT::ALGORITHMS ).add_parameter_list( opt::Optimization_Algorithm_Type::MMA );
             aParameterLists.set( "step_size", 0.05 );
-            aParameterLists.set( "penalty", 5.0 );
+            aParameterLists.set( "penalty", 100.0 );
             aParameterLists.set( "max_its", moris::exa::pick( 100, 300 ) );    // showcase: run toward convergence
-            aParameterLists.set( "max_inner_its", 5 );
+            aParameterLists.set( "max_inner_its", 0 );
             aParameterLists.set( "norm_drop", 1e-9 );
             return;
         }

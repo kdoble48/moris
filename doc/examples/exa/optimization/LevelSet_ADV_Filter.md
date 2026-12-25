@@ -106,10 +106,12 @@ and a `VOLUME` IQI.
 
 **Optimization (OPT).** Cases 0 and 1: `SWEEP` with `finite_difference_type = "all"` and
 `finite_difference_epsilons = 1E-6` for every design variable (a single finite-difference mode
-skips the analytic gradients). Cases 2 and 3: the in-tree `MMA` algorithm with its
-conservative inner loop (`step_size` 0.05, `penalty` 5, `max_inner_its` 5, 100 iterations),
-objective strain energy divided by its initial value, constraint volume / 1.0 − 1. No
-level-set reinitialization.
+skips the analytic gradients). Cases 2 and 3: the in-tree `MMA` algorithm
+(`step_size` 0.05, `penalty` 100, 100 iterations), objective strain energy divided by its initial
+value, constraint volume / 1.0 − 1. No level-set reinitialization. The conservative inner loop is
+off (`max_inner_its` = 0). With it, cutting the thin member between two holes is rejected because
+it raises the strain energy, so the holes of the seed do not merge for many iterations. Rounding
+then decides when they do, and the final design depends on the build.
 
 ## Results
 
@@ -133,20 +135,22 @@ field, so its criteria differ from case 0.
 :alt: Cantilever starting design with 13 holes, and the final designs after 100 iterations without and with the filter, with zooms on the cell grid.
 
 Top: the starting design and the final designs after 100 iterations without (case 2) and with
-(case 3) the filter. Bottom: the same window of both final designs on the cell grid. Without
-the filter the members have kinked, ragged edges and a small stray hole. With the filter the
+(case 3) the filter. Bottom: the marked window of both final designs on the cell grid. Without
+the filter the members have kinked, ragged edges and small stray holes. With the filter the
 members are smooth and the layout is simpler.
 ```
 
 | | Case 2, no filter | Case 3, filter 1.5 h |
 |---|---|---|
-| Evaluations (100 iterations) | 324 | 340 |
-| Final volume (limit 1.0) | 1.000 | 0.9996 |
-| Final strain energy | 31.91 | 32.07 |
+| Evaluations (100 iterations) | 101 | 101 |
+| Final volume (limit 1.0) | 0.9995 | 1.0000 |
+| Final strain energy | 29.91 | 32.20 |
+| Turning of the boundary (degrees per cell of length) | 21.5 | 7.7 |
 
-At the same volume the filtered design is 0.5 % more compliant, a small price for the smoother
-boundary and simpler layout. Neither run is converged after 100 iterations; the example shows
-the trend, not optimal designs.
+At the same volume the filtered design is about 7 % more compliant: the unfiltered run keeps thin
+members and small holes that the filter removes. The filtered result is the same to six digits on
+two builds of MORIS. The unfiltered one is not: its strain energy was 29.91 and 30.18, because its
+path amplifies rounding. Neither run is a proven optimum; the example shows the trend.
 
 ## Using the filter in a deck
 
@@ -246,8 +250,8 @@ small perimeter term (5 % of the initial objective) was added in the fine run on
 - **Cases 0 and 1:** analytic and central-difference sensitivities agree for every design
   variable, within 10⁻⁵ of the largest analytic entry, for both criteria; the criteria at the
   initial design match reference values.
-- **Cases 2 and 3:** the final design meets the volume limit, and its strain energy and volume
-  match reference values (relative tolerance 10⁻⁶).
+- **Cases 2 and 3:** the final volume is at its limit (within 0.5 %), and the strain energy matches
+  a reference value, within 5 % without the filter and 0.1 % with it.
 
 The filter itself is unit-tested by `GEN-test.exe "[adv_filter]"`: identity when off, constants
 preserved, linear fields reproduced away from the edges, $F^\mathsf{T}$ the exact adjoint of
@@ -260,7 +264,7 @@ ctest -R LevelSet_ADV_Filter --output-on-failure     # in a build with MORIS_USE
 ```
 
 The four ctests are `LevelSet_ADV_Filter_<0..3>-1-procs`; cases 0 and 1 take about 5 s each,
-cases 2 and 3 about 80 s each.
+cases 2 and 3 about 70 s each.
 
 ## References
 
