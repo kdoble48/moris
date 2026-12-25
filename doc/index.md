@@ -14,6 +14,7 @@ fork and tracks its `develop` branch.
 | If you want to… | Read |
 |---|---|
 | see what MORIS computes | {doc}`examples/example-gallery` · {doc}`examples/catalog` |
+| mesh or optimize a CAD part | {doc}`cad/index` |
 | build MORIS and run an example | {doc}`getting-started/index` |
 | write or debug an input deck | {doc}`user-guide/index` |
 | understand why a deck fails silently | {doc}`user-guide/interlinks` |
@@ -57,6 +58,17 @@ user-guide/modules
 user-guide/interlinks
 user-guide/deck-api-v2
 user-guide/workflow
+```
+
+```{toctree}
+:hidden:
+:caption: CAD
+
+cad/index
+cad/imported-parts
+cad/primitives
+cad/optimized-part
+cad/tools
 ```
 
 ```{toctree}
