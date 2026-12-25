@@ -1,0 +1,20 @@
+{
+  "schema": "moris-cad/1",
+  "name": "bracket",
+  "units": "m",
+  "dimension": 3,
+  "parameters": {
+    "hole_r": {"value": 0.2, "min": 0.1, "max": 0.3, "design_variable": true}
+  },
+  "solids": [
+    {"id": "body", "kind": "mesh", "file": "body.obj", "material": "steel"},
+    {"id": "hole", "kind": "cylinder",
+     "params": {"center": [0, 0, 0], "axis": [0, 0, 1], "radius": {"$param": "hole_r"}, "height": 2.0}}
+  ],
+  "csg": {"op": "difference", "args": ["body", "hole"]},
+  "regions": [
+    {"id": "clamp", "kind": "fixed", "solid": "body", "selector": {"type": "plane", "point": [-1, 0, 0], "normal": [-1, 0, 0], "tol": 1e-4}},
+    {"id": "push", "kind": "traction", "solid": "body", "selector": {"type": "face_ids", "ids": [4, 5]}, "value": [0, 0, -1000.0]}
+  ],
+  "domain": {"origin": [-1.5, -1.5, -1.5], "size": [3, 3, 3], "elements": [30, 30, 30], "initial_refinement": 0, "interface_refinement": 1}
+}
