@@ -43,7 +43,8 @@ the scene diagonal of a surface.
 * 8 random trees (no torus) for each strategy: 16 of 16 correct. The field tree runs use one material.
 * 24 overlapping spheres, one material, field tree, 16 elements per axis: correct.
 * Closer than 2 % to a surface the mesh and the exact shape differ, as expected from linear cuts on a
-  coarse grid: about 3 % of all elements for either strategy on the bracket.
+  coarse grid: 2.7 % of all elements (one geometry per solid) and 3.9 % (field tree) on the box, ellipsoid
+  and sphere design below.
 
 ## Answer to the open question: two geometries on the same surface
 

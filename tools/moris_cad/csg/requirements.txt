@@ -3,5 +3,7 @@ numpy>=2.0
 manifold3d>=3.0
 # optional: reading Boolean modifier stacks (GPL, only imported by *_bpy.py)
 bpy==5.3.1
+# optional: reading Moris' Exodus output in check_moris_mesh.py
+netCDF4
 # tests
 pytest
