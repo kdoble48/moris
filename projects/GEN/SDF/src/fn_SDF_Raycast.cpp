@@ -95,7 +95,8 @@ namespace moris::sdf
     compute_ray_facet_intersections(
             Object&                 aObject,
             const Matrix< DDRMat >& aOrigin,
-            const Matrix< DDRMat >& aDirection )
+            const Matrix< DDRMat >& aDirection,
+            bool                    aKeepDuplicates )
     {
         uint tDimension = aObject.get_dimension();
 
@@ -127,12 +128,14 @@ namespace moris::sdf
         std::vector< BVH_Hit > tHits;
         tBVH.intersect_line( tOrigin, tDirection, -tTolerance, std::numeric_limits< real >::infinity(), tHits );
 
-        // hits are sorted. A ray that grazes the surface gives two hits at the same location, keep one of each
+        // Hits are sorted. A ray that grazes the surface at an edge or vertex without passing through it gives
+        // either no hit or two hits at the same location. Keeping both keeps the number of hits equal to the number
+        // of times the ray changes side, which is what a caller that looks at even or odd counts needs.
         Vector< real > tParameters;
         tParameters.reserve( tHits.size() );
         for ( const BVH_Hit& tHit : tHits )
         {
-            if ( tParameters.size() == 0 or tHit.mParameter - tParameters( tParameters.size() - 1 ) > tTolerance )
+            if ( aKeepDuplicates or tParameters.size() == 0 or tHit.mParameter - tParameters( tParameters.size() - 1 ) > tTolerance )
             {
                 tParameters.push_back( tHit.mParameter );
             }
