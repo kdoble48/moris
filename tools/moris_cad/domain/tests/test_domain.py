@@ -11,7 +11,7 @@ import pytest
 from moris_cad.domain import Design, DesignError, Grid, GridTooLarge, check, count_cells, propose, solids, tools
 from moris_cad.domain.__main__ import main
 from moris_cad.domain.design import load_obj, save_obj
-from moris_cad.domain.estimate import DEFAULT_MODEL, calibrate, memory
+from moris_cad.domain.estimate import DEFAULT_MODEL, RUNS, calibrate, memory
 from moris_cad.domain.features import measure
 from moris_cad.domain.grid import Refined, node_signs
 from moris_cad.domain.meshgen_xml import phases, validate_xml, write_xml
@@ -82,27 +82,29 @@ def brute_force(grid, insides, refining):
 
     level = grid.initial_refinement
     leaves = {(level, cell) for cell in itertools.product(*(range(n) for n in grid.shape(level)))}
-    ring = range(-max(grid.order - 1, 1), max(grid.order - 1, 1) + 1)
+
+    def around(level, cell, ring):
+        for step in itertools.product(range(-ring, ring + 1), repeat=3):
+            near = tuple(c + s for c, s in zip(cell, step))
+            if all(0 <= c < n for c, n in zip(near, grid.shape(level))):
+                yield near
 
     def refine(level, cell):
-        if (level, cell) not in leaves:
-            if level > grid.initial_refinement:
-                parent = tuple(c // 2 for c in cell)
-                if (level - 1, parent) in leaves:
-                    refine(level - 1, parent)
-            if (level, cell) not in leaves:
-                return
-        leaves.remove((level, cell))
-        for step in itertools.product((0, 1), repeat=3):
-            leaves.add((level + 1, tuple(2 * c + s for c, s in zip(cell, step))))
+        """Split a cell, after splitting every coarser cell within ``order`` cells of it."""
+        for near in around(level, cell, grid.order) if level > grid.initial_refinement else ():
+            parent = tuple(c // 2 for c in near)
+            if (level - 1, parent) in leaves:
+                refine(level - 1, parent)
+        if (level, cell) in leaves:
+            leaves.remove((level, cell))
+            for step in itertools.product((0, 1), repeat=3):
+                leaves.add((level + 1, tuple(2 * c + s for c, s in zip(cell, step))))
 
     for fine in range(level, level + grid.interface_refinement):
         flagged = [c for lv, c in sorted(leaves) if lv == fine and any(cut(lv, c, n) for n in refining)]
         for cell in flagged:
-            for step in itertools.product(ring, repeat=3):
-                near = tuple(c + s for c, s in zip(cell, step))
-                if all(0 <= c < n for c, n in zip(near, grid.shape(fine))):
-                    refine(fine, near)
+            for near in around(fine, cell, max(grid.order - 1, 1)):
+                refine(fine, near)
     return len(leaves), sum(any(cut(lv, c, name) for name in insides) for lv, c in leaves)
 
 
@@ -248,7 +250,7 @@ def test_oversized_request_is_refused_with_a_grid_that_fits(bracket):
         propose(design, memory_gb=4, cell=0.005)
     suggestion = caught.value.suggestion
     assert suggestion["estimate"]["memory_gb"] <= 4
-    assert "rough" in suggestion["estimate"]["quality"]
+    assert "measured" in suggestion["estimate"]["quality"]
     assert propose(design, memory_gb=4, cell=suggestion["cell_at_surface"])["status"] == "ok"
     with pytest.raises(GridTooLarge) as caught:
         propose(design, memory_gb=0.01)
@@ -270,8 +272,22 @@ def test_check_reports_lost_geometry_and_parts_outside_the_grid():
     assert result["counts"]["cut_cells"] == 0  # the plate slips between the nodes
     assert "cannot see" in " ".join(result["warnings"])
     assert "Only 0.2 cells" in " ".join(result["warnings"])
+    assert "No cell is cut" in " ".join(result["warnings"])
     outside = check(plate, Grid((-0.4, -0.73, -0.45), (1.5, 1.5, 0.9), (15, 15, 9)))
     assert "leaves the grid" in " ".join(outside["warnings"])
+
+
+def test_check_reports_what_moris_cannot_run():
+    parts = [
+        {"id": "s", "kind": "sphere", "params": {"radius": 0.6}},
+        {"id": "c", "kind": "cylinder", "params": {"axis": TILT, "radius": 0.25, "height": 2.0}},
+    ]
+    design = Design({"solids": parts, "csg": {"op": "difference", "args": ["s", "c"]}})
+    mixed = check(design, Grid((-1.21, -1.22, -1.23), (2.4,) * 3, (14,) * 3, 0, 1))
+    assert "different refinement levels" in " ".join(mixed["warnings"])  # this run aborted
+    slow = check(one("torus", major_radius=0.6, minor_radius=0.25), Grid((-1.03,) * 3, (2.1,) * 3, (70,) * 3))
+    assert slow["estimate"]["distance_minutes"] == pytest.approx(6.3, abs=0.1)
+    assert "every facet" in " ".join(slow["warnings"])
 
 
 def test_check_refuses_a_huge_grid_without_counting_it(bracket):
@@ -283,31 +299,38 @@ def test_check_refuses_a_huge_grid_without_counting_it(bracket):
 # -- memory ----------------------------------------------------------------------------------------------------
 
 
-def test_estimate_reproduces_the_documented_dragon():
+def test_estimate_matches_the_measured_runs_and_the_documented_dragon():
+    for run in json.loads(RUNS.read_text()):
+        estimate = memory(run["cells"], run["cut_cells"], run["order"])
+        assert estimate["memory_gb_low"] <= run["peak_gb"] <= estimate["memory_gb_high"], run["name"]
     dragon = load_obj(REPO / "share/doc/mesh_generation/examples/Dragon.obj")
     counts = count_cells(Grid((70, 70, -3), (80, 80, 70), (80, 80, 70)), {"dragon": dragon})
     assert counts.cells == 448000
-    estimate = memory(counts.cells, counts.cut_cells)
-    assert estimate["memory_gb"] == pytest.approx(10, rel=0.05)
-    assert estimate["quality"] == "rough, not calibrated"
+    assert memory(counts.cells, counts.cut_cells)["memory_gb"] == pytest.approx(10, rel=0.1)
 
 
 def test_calibration_recovers_known_costs():
-    truth = DEFAULT_MODEL | {"fixed": 5e8, "per_cell": 4e3, "per_cut_cell": 9e4}
-    sizes = [(1000, 500, 1), (50000, 4000, 1), (90000, 20000, 2), (400000, 9000, 1)]
-    runs = []
-    for cells, cut, order in sizes:
-        factor = {1: 1.0, 2: 27 / 8}[order]
-        peak = truth["fixed"] + factor * (truth["per_cell"] * cells + truth["per_cut_cell"] * cut)
-        runs.append({"cells": cells, "cut_cells": cut, "order": order, "peak_gb": peak / 1e9})
+    runs = [
+        {"cells": n, "cut_cells": c, "order": 2, "peak_gb": (DEFAULT_MODEL["fixed"] + 4e4 * n + 9e4 * c) / 1e9}
+        for n, c in ((1000, 500), (50000, 4000), (90000, 20000))
+    ]
     model = calibrate(runs)
-    for key in ("fixed", "per_cell", "per_cut_cell"):
-        assert model[key] == pytest.approx(truth[key], rel=1e-6)
-    assert "calibrated on" in memory(1, 1, model=model)["quality"]
-    with pytest.raises(ValueError, match="three"):
-        calibrate(runs[:2])
-    with pytest.raises(ValueError, match="vary both"):
-        calibrate([runs[0]] * 3)
+    assert model["per_cell"] == pytest.approx([16e3, 4e4, 250e3])
+    assert model["per_cut_cell"] == pytest.approx([90e3, 9e4, 400e3])
+    assert memory(1, 1, model=model)["quality"] == "custom model"
+    for bad in (runs[:1], [runs[0]] * 3):
+        with pytest.raises(ValueError, match="different shares"):
+            calibrate(bad)
+
+
+@pytest.mark.parametrize(
+    "order,levels,elements,cells,cut", [(1, 1, 12, 5585, 670), (1, 2, 12, 19935, 2684), (2, 2, 10, 15420, 1894), (3, 2, 9, 20735, 1532)]
+)
+def test_refined_counts_match_real_moris_meshes(order, levels, elements, cells, cut):
+    """Reference counts were read from foreground_mesh.exo, written by Moris 1cc76be."""
+    grid = Grid((-1.0, -1.1, -1.2), (2.4, 2.4, 2.4), (elements,) * 3, 0, levels, order)
+    counts = count_cells(grid, {"s": solids.Sphere((0.1, 0.05, -0.02), 0.6)}, ["s"])
+    assert (counts.cells, counts.cut_cells) == (cells, cut)
 
 
 # -- XML -----------------------------------------------------------------------------------------------------------

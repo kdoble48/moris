@@ -7,12 +7,14 @@ import math
 import numpy as np
 
 from .design import Design
-from .estimate import load_model, memory
+from .estimate import distance_minutes, load_model, memory
 from .features import Features, measure
 from .grid import MAX_LATTICE_NODES, Grid, count_cells
 
 COINCIDENT = 1e-3  # closer than this share of a cell counts as lying on the grid plane
 WANTED_CLEARANCE = 0.15
+CHECKED_LEVELS = 2  # cell counts match Moris up to here; with three levels Moris adds some coarse cells
+SLOW_MINUTES = 5.0
 
 
 class GridTooLarge(ValueError):
@@ -40,7 +42,7 @@ def propose(
     across=None,
     curvature=0.02,
     padding=1.5,
-    max_refinement=3,
+    max_refinement=2,
     meshes_refine=False,
     model=None,
     features: Features | None = None,
@@ -292,7 +294,8 @@ def _report(design, features, grid, result, reasons, refining) -> dict:
         if close:
             shown = ", ".join(f"{c:.6g}" for c in close[:4]) + (", ..." if len(close) > 4 else "")
             warnings.append(
-                f"Flat faces at {'xyz'[axis]} = {shown} lie on grid planes, which gives zero-volume cuts. "
+                f"Flat faces at {'xyz'[axis]} = {shown} lie on grid planes. Moris then cuts the "
+                "cells on both sides, which adds slivers and cut cells that are not counted here. "
                 "Shift the origin by a fraction of a cell."
             )
     for what, value, where in (
@@ -312,6 +315,24 @@ def _report(design, features, grid, result, reasons, refining) -> dict:
             "the mesh generator ignores it for object files."
         )
     counts = result["counts"]
+    if counts and counts.cut_cells == 0:
+        warnings.append("No cell is cut, so Moris does not see the part at all; it has crashed on such input.")
+    if counts and np.count_nonzero(list(counts.cut_cells_by_level.values())) > 1:
+        warnings.append(
+            "Cut cells lie on different refinement levels, and Moris stops with an error. "
+            "Set the interface refinement to 0 and use a finer base grid."
+        )
+    if refining and grid.interface_refinement > CHECKED_LEVELS:
+        warnings.append(f"Above {CHECKED_LEVELS} interface levels Moris makes more cells than counted here.")
+    minutes = distance_minutes(
+        sum(len(solid.faces) for solid in design.solids.values() if not solid.native),
+        counts.cells * grid.order**3 if counts else 0,
+    )
+    if minutes > SLOW_MINUTES:
+        warnings.append(
+            f"Finding the nodes inside the meshes may take about {minutes:.0f} minutes, because Moris tests "
+            "every node against every facet. Fewer facets help."
+        )
     if counts and sum(counts.hidden_crossings.values()):
         names = [f"{name} ({n})" for name, n in counts.hidden_crossings.items() if n]
         warnings.append(
@@ -324,7 +345,7 @@ def _report(design, features, grid, result, reasons, refining) -> dict:
         "cell_at_surface": cell,
         "features": features.as_dict(),
         "counts": counts.as_dict() if counts else None,
-        "estimate": result["estimate"],
+        "estimate": result["estimate"] | {"distance_minutes": round(minutes, 1)},
         "reasons": reasons,
         "warnings": warnings,
     }

@@ -100,6 +100,7 @@ class CellCount:
     cut_cells: int
     cut_cells_by_solid: dict
     cells_by_level: dict
+    cut_cells_by_level: dict
     hidden_crossings: dict = field(default_factory=dict)
     hidden_at: list | None = None
 
@@ -191,8 +192,9 @@ def _parents(mask) -> np.ndarray:
 class Refined:
     """Leaf cells and cut leaf cells per level, following the Moris refinement loop.
 
-    Only solids in ``refining`` start a refinement. Each pass refines the finest cut cells plus a
+    Only solids in ``refining`` start a refinement. Each pass refines the cut cells of one level plus a
     buffer of ``max(order - 1, 1)`` rings, as set in ``Library_IO_Meshgen::load_HMR_parameters_from_xml``.
+    A second buffer of ``order`` rings, from ``Parameters::get_staircase_buffer``, keeps levels graded.
     """
 
     def __init__(self, grid: Grid, solids: dict, refining=()):
@@ -214,17 +216,31 @@ class Refined:
         shape = tuple(grid.shape(start))
         refined = {level: np.zeros(tuple(grid.shape(level)), bool) for level in cuts}
         active = {start: np.ones(shape, bool)}
-        for level in range(start, last):
-            want = np.zeros_like(active[level])
-            for name in refining:
-                want |= cuts[level][name] & active[level]
-            want = _dilate(want, max(grid.order - 1, 1))
-            refined[level] |= want
-            for upper in range(level, start, -1):  # a refined cell needs refined ancestors
-                refined[upper - 1] |= _parents(refined[upper])
-            for lower in range(start, level + 1):
+
+        def refine(level, want):
+            refined[level] |= _dilate(want, max(grid.order - 1, 1))
+            for upper in range(level, start, -1):
+                # around a refined cell, cells up to ``order`` away must have at least its level
+                refined[upper - 1] |= _parents(_dilate(refined[upper], grid.order))
+            for lower in range(start, last):
                 active[lower + 1] = _children(refined[lower])
                 refined[lower] &= active[lower]
+
+        def cut_leaves(level):
+            found = np.zeros_like(active[level])
+            for name in refining:
+                found |= cuts[level][name]
+            return found & active[level] & ~refined[level]
+
+        for level in range(start, last):
+            refine(level, cut_leaves(level))
+        # The buffer can split a coarse cell whose children turn out to be cut. Moris then repeats until
+        # every cut cell is on the finest level (queue_low_level_elements_for_refinement).
+        while True:
+            left = [level for level in range(start, last) if cut_leaves(level).any()]
+            if not left:
+                break
+            refine(left[0], cut_leaves(left[0]))
         self.leaves = {level: active[level] & ~refined[level] for level in active}
         self.cut = {
             level: {name: mask & self.leaves[level] for name, mask in cuts[level].items()}
@@ -252,6 +268,7 @@ def count_cells(grid: Grid, solids: dict, refining=()) -> CellCount:
             for name in solids
         },
         cells_by_level={str(level): int(np.count_nonzero(m)) for level, m in refined.leaves.items()},
+        cut_cells_by_level={str(lv): int(np.count_nonzero(refined.cut_any(lv))) for lv in refined.leaves},
         hidden_crossings=hidden,
         hidden_at=where,
     )
