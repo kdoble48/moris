@@ -42,6 +42,31 @@ def test_cantilever_energy_matches_beam_theory(tmp_path):
     assert values["IQIArea_tip"] == pytest.approx(0.01, rel=1e-6)
 
 
+def test_total_force_on_a_mesh_face(tmp_path):
+    """A steel bar as a closed mesh, off the grid. The force and the loaded area must not depend on the grid."""
+    trimesh = pytest.importorskip("trimesh")
+    bar = trimesh.creation.box(extents=(0.8, 0.1, 0.1))
+    bar.export(tmp_path / "bar.obj")
+    x = bar.triangles_center[:, 0]
+    faces = {side: [int(i) for i in (abs(x - end) < 1e-9).nonzero()[0]] for side, end in (("held", -0.4), ("pulled", 0.4))}
+    design = {
+        "schema": "moris-cad/1", "name": "bar", "units": "m", "dimension": 3,
+        "solids": [{"id": "bar", "kind": "mesh", "file": "bar.obj", "material": "steel"}], "csg": "bar",
+        "regions": [{"id": "held", "kind": "fixed", "solid": "bar", "value": [0, None, None],
+                     "selector": {"type": "face_ids", "ids": faces["held"]}},
+                    {"id": "corner", "kind": "fixed", "solid": "bar",
+                     "selector": {"type": "sphere", "center": [-0.4, 0, 0], "radius": 0.03}},
+                    {"id": "pulled", "kind": "force", "solid": "bar", "value": [1e5, 0, 0],
+                     "selector": {"type": "face_ids", "ids": faces["pulled"]}}],
+        "domain": {"origin": [-0.4617, -0.0823, -0.0771], "size": [0.92, 0.16, 0.16], "elements": [23, 4, 4]},
+    }
+    (tmp_path / "design.json").write_text(json.dumps(design))
+    values = run("linear_elasticity", tmp_path / "design.json", tmp_path / "run")
+    assert values["IQIArea_pulled"] == pytest.approx(0.01, rel=1e-5)
+    # F^2 L / 2 E A. The small support in the middle of the held end only stops sliding.
+    assert values["IQIStrainEnergy"] == pytest.approx(1e10 * 0.8 / (2 * 210e9 * 0.01), rel=0.01)
+
+
 def test_heated_bar_matches_the_exact_solution(tmp_path):
     netcdf = pytest.importorskip("netCDF4")
     assert run("heat_conduction", EXAMPLES / "heated_bar.json", tmp_path)["IQIVolume"] == pytest.approx(0.2, rel=1e-6)
@@ -53,10 +78,12 @@ def test_heated_bar_matches_the_exact_solution(tmp_path):
     assert used.any() and abs(temperature[used] - exact[used]).max() < 1e-6
 
 
-def test_optimization_gradients_match_finite_differences(tmp_path):
+@pytest.mark.parametrize("load", ["traction", "force"])
+def test_optimization_gradients_match_finite_differences(tmp_path, load):
     h5py = pytest.importorskip("h5py")
     design = json.loads((EXAMPLES / "short_cantilever.json").read_text())
     design["domain"]["elements"] = [12, 6]
+    design["regions"][1]["kind"] = load
     # Without the perimeter term, whose gradient is not exact where the free edge meets a pad. See NOTES.md.
     run("compliance_minimization", design, tmp_path, algorithm="sweep", perimeter_penalty=0.0)
     with h5py.File(tmp_path / "short_cantilever_sweep.hdf5") as file:

@@ -637,6 +637,9 @@ namespace moris::fem
             // set whether FD is used for computing jacobian
             mIWGs( iIWG )->set_is_fd_jacobian( not tIWGParameter.get< bool >( "analytical_jacobian" ) );    // warning: this is a negation
 
+            // set the IQI that measures the loaded area
+            mIWGs( iIWG )->set_load_area_IQI_name( tIWGParameter.get< std::string >( "load_area_IQI" ) );
+
             // initialize string for leader or follower
             std::string          tIsLeaderString = "leader";
             mtk::Leader_Follower tIsLeader       = mtk::Leader_Follower::LEADER;

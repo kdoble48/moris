@@ -182,6 +182,9 @@ namespace moris::MSI
             mFemSets( tSetIndex )->free_matrix_memory();
         }
 
+        // loads given as totals also change with the loaded area
+        this->compute_total_load_sensitivities();
+
         // global assembly to switch entries to the right processor
         mExplicitdQidp->vector_global_assembly();
 
@@ -286,6 +289,9 @@ namespace moris::MSI
 
         // add implicit contribution to dQIdp
         mdQIdp->vec_plus_vec( 1.0, *mImplicitdQidp, 1.0 );
+
+        // add the effect of changing loaded areas
+        this->add_total_load_dQIdp( *mdQIdp );
 
         // return dQIdp
         return mdQIdp;

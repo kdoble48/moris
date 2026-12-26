@@ -53,6 +53,8 @@
 // FEM/MSI/src
 #include "cl_MSI_Equation_Object.hpp"
 #include "cl_MSI_Dof_Type_Enums.hpp"
+// SOL/src
+#include "cl_SOL_Dist_Vector.hpp"
 // FEM/VIS/src
 #include "cl_VIS_Output_Enums.hpp"
 // GEN/src
@@ -1171,6 +1173,239 @@ namespace moris::fem
             // increase the counter by 1
             iIQICounter++;
         }
+    }
+
+    //------------------------------------------------------------------------------
+
+    void
+    FEM_Model::update_load_scales()
+    {
+        // collect the names from the parameters, because the sets may differ between the processors
+        mTotalLoads.clear();
+        if ( mParameterList.size() < 5 )
+        {
+            return;
+        }
+        Vector< std::string > tAreaIQINames;
+        for ( const Parameter_List &iIWGParameters : mParameterList( 3 ) )
+        {
+            const std::string &tName = iIWGParameters.get< std::string >( "load_area_IQI" );
+            if ( !tName.empty() and std::find( tAreaIQINames.begin(), tAreaIQINames.end(), tName ) == tAreaIQINames.end() )
+            {
+                tAreaIQINames.push_back( tName );
+                mTotalLoads.push_back( { tName, {} } );
+            }
+        }
+        if ( tAreaIQINames.empty() )
+        {
+            return;
+        }
+
+        Tracer tTracer( "FEM", "Model", "Measure loaded areas" );
+
+        // check the IQIs
+        this->create_IQI_map();
+        for ( const std::string &iName : tAreaIQINames )
+        {
+            MORIS_ERROR( mIQINameToIndexMap.key_exists( iName ),
+                    "FEM_Model::update_load_scales() - There is no IQI with the name %s given as load_area_IQI.",
+                    iName.c_str() );
+            const moris_index tIQIIndex = mIQINameToIndexMap.find( iName );
+            MORIS_ERROR( mParameterList( 4 )( tIQIIndex ).get< fem::IQI_Type >( "IQI_type" ) == fem::IQI_Type::VOLUME,
+                    "FEM_Model::update_load_scales() - The load_area_IQI %s must have the type VOLUME.",
+                    iName.c_str() );
+            MORIS_ERROR( mParameterList( 4 )( tIQIIndex ).get< std::string >( "normalization" ) == "none",
+                    "FEM_Model::update_load_scales() - The load_area_IQI %s must not be normalized.",
+                    iName.c_str() );
+        }
+
+        // evaluate only the areas, on a time slab of length 1
+        const Vector< std::string > tRequestedIQINames = mRequestedIQINames;
+        const Matrix< DDRMat >      tTime              = mTime;
+        mRequestedIQINames                             = tAreaIQINames;
+        mTime                                          = { { 0.0 }, { 1.0 } };
+        this->initialize_IQIs();
+
+        Matrix< DDRMat > tLocalAreas( tAreaIQINames.size(), 1, 0.0 );
+        for ( MSI::Equation_Set *iEquationSet : mFemSets )
+        {
+            fem::Set *tSet = static_cast< fem::Set * >( iEquationSet );
+
+            // each load must cover exactly the sets of its area
+            tSet->create_requested_IQI_list();
+            tSet->create_requested_IQI_type_map();
+            for ( const std::string &iName : tAreaIQINames )
+            {
+                bool tIsLoaded = false;
+                for ( const std::shared_ptr< IWG > &iIWG : tSet->get_IWGs() )
+                {
+                    tIsLoaded = tIsLoaded or iIWG->get_load_area_IQI_name() == iName;
+                }
+                bool tIsMeasured = false;
+                for ( const std::shared_ptr< IQI > &iIQI : tSet->get_requested_IQIs() )
+                {
+                    tIsMeasured = tIsMeasured or iIQI->get_name() == iName;
+                }
+                MORIS_ERROR( tIsLoaded == tIsMeasured,
+                        "FEM_Model::update_load_scales() - The load and its load_area_IQI %s must be on the same mesh sets, "
+                        "but only the %s is on %s.",
+                        iName.c_str(),
+                        tIsLoaded ? "load" : "IQI",
+                        tSet->get_set_name().c_str() );
+                MORIS_ERROR( !tIsLoaded or tSet->get_element_type() == fem::Element_Type::SIDESET,
+                        "FEM_Model::update_load_scales() - load_area_IQI only works on side sets, not on %s.",
+                        tSet->get_set_name().c_str() );
+            }
+
+            if ( tSet->get_number_of_requested_IQIs() == 0 )
+            {
+                continue;
+            }
+            for ( const std::shared_ptr< IQI > &iIQI : tSet->get_requested_IQIs() )
+            {
+                iIQI->set_set_pointer( tSet );
+            }
+            for ( MSI::Equation_Object *iElement : tSet->get_equation_object_list() )
+            {
+                iElement->compute_geometric_QI();
+                for ( uint iArea = 0; iArea < tAreaIQINames.size(); iArea++ )
+                {
+                    tLocalAreas( iArea ) += tSet->get_QI()( iArea )( 0 );
+                }
+            }
+            tSet->free_matrix_memory();
+        }
+        const Matrix< DDRMat > tAreas = sum_all_matrix( tLocalAreas );
+
+        // restore the requests of the solver
+        mRequestedIQINames = tRequestedIQINames;
+        mTime              = tTime;
+        this->initialize_IQIs();
+
+        // scale the loads
+        for ( uint iArea = 0; iArea < tAreaIQINames.size(); iArea++ )
+        {
+            MORIS_ERROR( tAreas( iArea ) > MORIS_REAL_EPS,
+                    "FEM_Model::update_load_scales() - The total load with the load_area_IQI %s has no area to act on.",
+                    tAreaIQINames( iArea ).c_str() );
+            MORIS_LOG_SPEC( "Loaded area " + tAreaIQINames( iArea ), tAreas( iArea ) );
+        }
+        for ( MSI::Equation_Set *iEquationSet : mFemSets )
+        {
+            for ( const std::shared_ptr< IWG > &iIWG : static_cast< fem::Set * >( iEquationSet )->get_IWGs() )
+            {
+                for ( uint iArea = 0; iArea < tAreaIQINames.size(); iArea++ )
+                {
+                    if ( iIWG->get_load_area_IQI_name() == tAreaIQINames( iArea ) )
+                    {
+                        iIWG->set_load_scale( 1.0 / tAreas( iArea ) );
+                    }
+                }
+            }
+        }
+    }
+
+    //------------------------------------------------------------------------------
+
+    void
+    FEM_Model::compute_total_load_sensitivities()
+    {
+        if ( mTotalLoads.empty() )
+        {
+            return;
+        }
+        MORIS_ERROR( mIsAdjointSensitivityAnalysis,
+                "FEM_Model::compute_total_load_sensitivities() - load_area_IQI needs the adjoint sensitivity analysis." );
+
+        for ( Total_Load &iLoad : mTotalLoads )
+        {
+            if ( iLoad.mAdjointTimesResidual.numel() == 0 )
+            {
+                iLoad.mAdjointTimesResidual.set_size( mRequestedIQINames.size(), 1, 0.0 );
+            }
+
+            for ( MSI::Equation_Set *iEquationSet : mFemSets )
+            {
+                // switch off everything else on the set
+                Vector< std::shared_ptr< IWG > > &tIWGs     = static_cast< fem::Set * >( iEquationSet )->get_IWGs();
+                bool                              tIsLoaded = false;
+                Vector< real >                    tLoadScales( tIWGs.size() );
+                for ( uint iIWG = 0; iIWG < tIWGs.size(); iIWG++ )
+                {
+                    tLoadScales( iIWG ) = tIWGs( iIWG )->get_load_scale();
+                    tIsLoaded           = tIsLoaded or tIWGs( iIWG )->get_load_area_IQI_name() == iLoad.mAreaIQIName;
+                }
+                if ( !tIsLoaded )
+                {
+                    continue;
+                }
+                for ( const std::shared_ptr< IWG > &iIWG : tIWGs )
+                {
+                    if ( iIWG->get_load_area_IQI_name() != iLoad.mAreaIQIName )
+                    {
+                        iIWG->set_load_scale( 0.0 );
+                    }
+                }
+
+                iEquationSet->initialize_set();
+                for ( MSI::Equation_Object *iElement : iEquationSet->get_equation_object_list() )
+                {
+                    iElement->add_adjoint_times_residual( iLoad.mAdjointTimesResidual );
+                }
+                iEquationSet->free_matrix_memory();
+
+                for ( uint iIWG = 0; iIWG < tIWGs.size(); iIWG++ )
+                {
+                    tIWGs( iIWG )->set_load_scale( tLoadScales( iIWG ) );
+                }
+            }
+        }
+    }
+
+    //------------------------------------------------------------------------------
+
+    void
+    FEM_Model::add_total_load_dQIdp( sol::Dist_Vector &adQIdp )
+    {
+        if ( mTotalLoads.empty() )
+        {
+            return;
+        }
+
+        const Matrix< DDSMat > &tPdvIds = mDesignVariableInterface->get_my_local_global_map();
+        Matrix< DDRMat >        tExplicitdQIdp;
+        mExplicitdQidp->extract_copy( tExplicitdQIdp );
+        MORIS_ERROR( tExplicitdQIdp.n_rows() == tPdvIds.numel(),
+                "FEM_Model::add_total_load_dQIdp() - The derivatives do not match the design variables." );
+
+        for ( const Total_Load &iLoad : mTotalLoads )
+        {
+            // find the area among the requested IQIs, its derivative comes from there
+            uint tAreaIndex = 0;
+            while ( tAreaIndex < mRequestedIQINames.size() and mRequestedIQINames( tAreaIndex ) != iLoad.mAreaIQIName )
+            {
+                tAreaIndex++;
+            }
+            MORIS_ERROR( tAreaIndex < mRequestedIQINames.size(),
+                    "FEM_Model::add_total_load_dQIdp() - Sensitivities with a total load need the derivative of the loaded area. "
+                    "Add %s to the IQI_types of GEN.",
+                    iLoad.mAreaIQIName.c_str() );
+
+            // R_load = -F / A, so the load part of dR/dp that comes from the area is -R_load / A dA/dp.
+            // The area and its derivative are summed over the same time slabs.
+            const real             tArea                 = sum_all( mGlobalIQIVal( tAreaIndex )( 0 ) );
+            const Matrix< DDRMat > tAdjointTimesResidual = sum_all_matrix( iLoad.mAdjointTimesResidual );
+            for ( uint iIQI = 0; iIQI < mRequestedIQINames.size(); iIQI++ )
+            {
+                Matrix< DDRMat > tdQIdp( tPdvIds.numel(), 1 );
+                for ( uint iPdv = 0; iPdv < tPdvIds.numel(); iPdv++ )
+                {
+                    tdQIdp( iPdv ) = tAdjointTimesResidual( iIQI ) / tArea * tExplicitdQIdp( iPdv, tAreaIndex );
+                }
+                adQIdp.sum_into_global_values( tPdvIds, tdQIdp, iIQI );
+            }
+        }
+        adQIdp.vector_global_assembly();
     }
 
     //------------------------------------------------------------------------------

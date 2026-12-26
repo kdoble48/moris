@@ -43,6 +43,9 @@ FACTORIES = {
     ("VIS", None): "create_vis_parameter_list",
 }
 
+# The factory for a geometry without a field type.
+SURFACE_MESH_FACTORY = "create_surface_mesh_geometry_parameter_list"
+
 _INSERT = re.compile(r'\.\s*insert(?:_enum)?\s*(?:<[^>()]*>)?\s*\(\s*"([^"]+)"')
 _CALL = re.compile(r"\b(create_\w+|insert_\w*parameters)\s*\(")
 _CASE = re.compile(r"\bcase\s+\(?\s*([\w:]+)\s*\)?\s*:(?!:)")
@@ -179,7 +182,8 @@ def check_names(case: Case, schema: Schema) -> list[str]:
     """Problems with parameter names, types and enum values. Empty when all exist in Moris."""
     problems = []
     for block in case.blocks:
-        factory = FACTORIES[(block.module, block.submodule)]
+        surface_mesh = block.submodule == "GEOMETRIES" and block.type is None
+        factory = SURFACE_MESH_FACTORY if surface_mesh else FACTORIES[(block.module, block.submodule)]
         kind = block.type.value if block.type else None
         if kind and not schema.has_case(factory, kind):
             problems.append(f"{block.label}: {factory} has no case {kind}")

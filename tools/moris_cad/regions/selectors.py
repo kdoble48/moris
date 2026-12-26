@@ -18,6 +18,7 @@ from .geometry import tri_normals_areas
 REGION_KINDS: dict[str, dict[str, str]] = {
     "fixed": {"physics": "structure", "bc": "dirichlet", "meaning": "zero displacement"},
     "displacement": {"physics": "structure", "bc": "dirichlet", "meaning": "prescribed displacement"},
+    "force": {"physics": "structure", "bc": "neumann", "meaning": "total force on the whole region, vector"},
     "traction": {"physics": "structure", "bc": "neumann", "meaning": "force per area, vector"},
     "pressure": {"physics": "structure", "bc": "neumann", "meaning": "force per area along the inward normal"},
     "temperature": {"physics": "thermal", "bc": "dirichlet", "meaning": "prescribed temperature"},

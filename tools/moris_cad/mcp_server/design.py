@@ -32,7 +32,7 @@ SELECTOR_KEYS = {
     "sphere": {},
     "face_ids": {},
 }
-REGION_KINDS = {"fixed", "traction"}
+REGION_KINDS = {"fixed", "force", "traction"}
 CSG_OPS = ("difference", "intersection", "union")
 
 
@@ -299,13 +299,13 @@ class _Checker:
                 self.error(f"{where}.kind", "must be a non-empty string")
             elif kind not in REGION_KINDS:
                 self.warn(f"{where}.kind", f"{kind!r} is not a kind this check knows")
-            if kind == "traction":
+            if kind in ("force", "traction"):
                 self.quantity(f"{where}.value", region.get("value"), "vector")
             if not isinstance(solid, str) or solid not in ids:
                 self.error(f"{where}.solid", f"unknown solid {solid!r}")
             self.check_selector(f"{where}.selector", region.get("selector"), solid)
         kinds = {region.get("kind") for _, region in regions if isinstance(region.get("kind"), str)}
-        if "traction" in kinds and "fixed" not in kinds:
+        if kinds & {"force", "traction"} and "fixed" not in kinds:
             self.warn("regions", "there is a load but nothing is fixed")
 
     def check_selector(self, where: str, selector, solid) -> None:

@@ -76,6 +76,9 @@ Sub-lists are filled bottom-up, and each layer references the earlier ones by na
 - *Contact:* linear Nitsche and penalty variants; nonlinear unbiased variants.
 - *Misc:* `TIME_CONTINUITY_DOF`, `GHOST_NORMAL_FIELD`, `L2`, `HJTEST`, `USER_DEFINED`.
 
+A load on a side set is a load per area, unless `load_area_IQI` makes it a total, such as a force in newton: see
+{doc}`Total force on a face that changes size <../examples/exa/optimization/Total_Force_On_Moving_Face>`.
+
 **Quantities of interest (`IQI_Type`, ~51):** `VOLUME`, `STRAIN_ENERGY`, `VOLUME_FRACTION`,
 `DOF`, `MAX_DOF`, `PROPERTY`, `L2_ERROR_ANALYTIC`, `H1_ERROR_ANALYTIC`, `J_INTEGRAL`,
 stress measures (`VON_MISES_STRESS`, `MAX_VON_MISES_STRESS`, `ZIENKIEWICZ_ZHU_VON_MISES_STRESS`,

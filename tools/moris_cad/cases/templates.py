@@ -12,8 +12,8 @@ from .geometry import REMOVED, SOLID, VOID, LevelSet, add_geometries, build_geom
 from .geometry import plane as plane_level_set
 from .materials import Material, get_material, require
 from .model import Case, Enum, Pair, Vec
-from .regions import TRIANGLE_CODE, Region, build_regions
-from .schema import Schema
+from .regions import LOAD_TYPES, TRIANGLE_CODE, Region, build_regions
+from .schema import SURFACE_MESH_FACTORY, Schema
 
 
 @dataclass(frozen=True)
@@ -26,6 +26,9 @@ class Options:
     plane: str = "plane_stress"
     # Amesos solver. KLU is part of every Trilinos build; Amesos_Umfpack and Amesos_Mumps are faster when present.
     linear_solver: str = "Amesos_Klu"
+    # Keep the sharp edges of mesh solids, so that a load on a flat face acts on the whole face. False cuts the signed
+    # distance between grid nodes instead, which rounds the edges off.
+    crisp_edges: bool = True
     # Compliance minimization
     volume_fraction: float = 0.5
     # Weight of the interface length or area. None picks 0 in 2D, where it brings nothing, and 0.05 in 3D.
@@ -73,6 +76,14 @@ def make_options(values: Mapping[str, object] | None) -> Options:
     return options
 
 
+def _has_parameter(schema: Schema | None, factory: str, name: str) -> bool:
+    """Whether the checkout has a parameter. Without a checkout to look at, assume that it does."""
+    try:
+        return schema is None or name in schema.names(factory)
+    except CaseError:
+        return False
+
+
 def create_case(template: str, design: str | Path | Mapping | Design, options: Mapping[str, object] | None = None,
                 material: str | None = None, schema: Schema | None = None) -> Case:
     """Build a case. ``material`` overrides the one named by the solids, ``schema`` picks the optimizer."""
@@ -93,7 +104,12 @@ class _Builder:
         self.schema = schema
         self.dimension = design.dimension
         self.case = Case(identifier(design.name), template, design.dimension)
-        self.geometry = build_geometry(design)
+        crisp = options.crisp_edges and (_has_parameter(schema, SURFACE_MESH_FACTORY, "crisp_edges"))
+        self.geometry = build_geometry(design, crisp)
+        self.case.warnings += self.geometry.warnings
+        if options.crisp_edges and not crisp and any(solid["kind"] == "mesh" for solid in design.solids.values()):
+            self.case.warnings.append("this checkout has no crisp_edges, so the sharp edges of meshes are rounded off. The "
+                                      "develop branch has it.")
         self.regions = build_regions(design, self.geometry)
         self.table = phase_table(self.geometry, design.csg)
         if SOLID not in self.table:
@@ -130,12 +146,18 @@ class _Builder:
                 continue
             entry = {"id": region.id, "kind": region.kind, "mesh_set_names": list(region.sets),
                      "position_mask": region.mask is not None}
+            if region.kind in LOAD_TYPES:
+                entry["load_type"] = LOAD_TYPES[region.kind]
             if f"IQIArea_{region.key}" in self.criteria:
                 entry["area_criterion"] = f"IQIArea_{region.key}"
             if region.area is not None:
                 entry["expected_area"] = region.area
-                self.case.warnings.append(f"region {region.id!r} selects mesh faces, which the cut only approximates: "
-                                          "compare its area_criterion in the log with expected_area")
+                # Another solid may cut into the face, so only a single one is sure to keep all of it.
+                if not region.exact or not isinstance(self.design.csg, str):
+                    effect = ("The total force stays the same." if region.kind == "force" else
+                              "Compare its area_criterion in the log with expected_area.")
+                    self.case.warnings.append(f"region {region.id!r} selects mesh faces, which the cut only approximates. "
+                                              + effect)
             self.case.regions.append(entry)
         codes = [region.code for region in self.regions if region.id in self.used and region.code]
         if any("Distance_To_Triangle" in code for code in codes):
@@ -216,10 +238,11 @@ class _Builder:
                       mesh_set_names=sets)
         return name
 
-    def areas(self, dofs: str) -> None:
-        """Measure the surface that each masked region really covers, so a load that misses its face shows up."""
+    def areas(self, dofs: str, all_masked: bool = True) -> None:
+        """Measure the surface under every total force, which Moris needs to spread it. ``all_masked`` adds the surface that
+        each masked region really covers, so a load that misses its face shows up."""
         for region in self.regions:
-            if region.mask is not None and region.id in self.used:
+            if region.id in self.used and (region.kind == "force" or (all_masked and region.mask is not None)):
                 one = self.boundary_property(region, "Area", 1.0)
                 self.criteria.append(self.iqi(f"IQIArea_{region.key}", "VOLUME", ",".join(region.sets),
                                               leader_dof_dependencies=dofs, leader_properties=f"{one},Density"))
@@ -287,7 +310,7 @@ def _elastic_model(build: _Builder, bedding: float | None) -> str:
     """Properties, material law, supports and loads. Returns the dofs."""
     require(build.material, build.material_name, "youngs_modulus", "poisson_ratio")
     dofs, dimension = _displacements(build.dimension), build.dimension
-    supports, loads = build.take("fixed"), build.take("traction", "pressure")
+    supports, loads = build.take("fixed"), build.take("force", "traction", "pressure")
     if not supports:
         raise CaseError("elasticity needs at least one region of kind fixed")
 
@@ -312,13 +335,18 @@ def _elastic_model(build: _Builder, bedding: float | None) -> str:
         build.iwg(f"IWGFixed_{region.key}", "STRUC_LINEAR_DIRICHLET_UNSYMMETRIC_NITSCHE", dofs, ",".join(region.sets),
                   leader_properties=used, leader_constitutive_models="CMElastic,ElastLinIso",
                   stabilization_parameters="SPNitsche,DirichletNitsche")
+    if any(region.kind == "force" for region in loads) \
+            and not _has_parameter(build.schema, "create_IWG_parameter_list", "load_area_IQI"):
+        raise CaseError("this checkout cannot hold a total force. Use a region of kind traction, a force per area.")
     for region in loads:
+        total = {"load_area_IQI": f"IQIArea_{region.key}"} if region.kind == "force" else {}
         if region.kind == "pressure":
             # Moris adds N * normal * p to the load, so a positive value pulls. A pressure pushes.
             used = f"{build.boundary_property(region, 'Pressure', -_numbers(region, 1)[0])},Pressure"
         else:
             used = f"{build.boundary_property(region, 'Traction', *_numbers(region, dimension))},Traction"
-        build.iwg(f"IWGLoad_{region.key}", "STRUC_LINEAR_NEUMANN", dofs, ",".join(region.sets), leader_properties=used)
+        build.iwg(f"IWGLoad_{region.key}", "STRUC_LINEAR_NEUMANN", dofs, ",".join(region.sets), leader_properties=used,
+                  **total)
     if not loads and not any(any(_prescribed(region, dimension)[0]) for region in supports):
         build.case.warnings.append("there is no load and no prescribed movement, so the result is zero")
     return dofs
@@ -446,7 +474,7 @@ def _compliance_minimization(build: _Builder) -> Case:
     """
     # Mesh 0 carries the design, mesh 1 the displacements.
     build.grid(_design_order(build), build.options.order or 1)
-    protected = [region for region in build.regions if region.kind in ("fixed", "traction", "pressure")]
+    protected = [region for region in build.regions if region.kind in ("fixed", "force", "traction", "pressure")]
     _add_design_level_sets(build, protected)
     build.cut(spline_meshes=2)
     build.case.phases[REMOVED] = "removed material"
@@ -462,6 +490,8 @@ def _compliance_minimization(build: _Builder) -> Case:
     # The order that the objective and constraint functions below read them in.
     build.criteria += ["IQIStrainEnergy", "IQIVolume", "IQIVolumeRemoved", "IQIPerimeter"]
     _volume(build, "IQIPerimeter", f"iside_b0_{SOLID}_b1_{REMOVED}", dofs)
+    # The gradients of a total force need the loaded areas. They come after the criteria of the objective.
+    build.areas(dofs, all_masked=False)
     build.case.add("FEM", "COMPUTATION")
     build.solve(dofs)
     build.case.add("MSI", **{dof: 1 for dof in dofs.split(",")})
@@ -609,9 +639,9 @@ TEMPLATES: dict[str, Callable[[_Builder], Case]] = {
 }
 
 DESCRIPTIONS = {
-    "linear_elasticity": "Static stress analysis. Regions: fixed, traction, pressure.",
+    "linear_elasticity": "Static stress analysis. Regions: fixed, force, traction, pressure.",
     "heat_conduction": "Steady temperature. Regions: temperature, heat_flux, convection.",
-    "compliance_minimization": "Stiffest shape for a given volume, inside the design. Regions: fixed, traction, pressure.",
+    "compliance_minimization": "Stiffest shape for a given volume, inside the design. Regions: fixed, force, traction, pressure.",
 }
 
 # ----------------------------------------------------------------------------------------------------------------
@@ -699,7 +729,11 @@ compute_dobjective_dcriteria( const Vector< real >& aADVs, const Vector< real >&
 {
     Set_Scales( aCriteria );
 
-    return { { tEnergyScale, 0.0, 0.0, tPerimeterScale } };
+    Matrix< DDRMat > tGradient( 1, aCriteria.size(), 0.0 );
+    tGradient( 0 ) = tEnergyScale;
+    tGradient( 3 ) = tPerimeterScale;
+
+    return tGradient;
 }
 
 Matrix< DDRMat >
@@ -714,5 +748,9 @@ compute_dconstraint_dcriteria( const Vector< real >& aADVs, const Vector< real >
     const real tTotal = aCriteria( 1 ) + aCriteria( 2 );
     const real tScale = 1.0 / ( tVolumeFraction * tTotal * tTotal );
 
-    return { { 0.0, tScale * aCriteria( 2 ), -tScale * aCriteria( 1 ), 0.0 } };
+    Matrix< DDRMat > tGradient( 1, aCriteria.size(), 0.0 );
+    tGradient( 1 ) = tScale * aCriteria( 2 );
+    tGradient( 2 ) = -tScale * aCriteria( 1 );
+
+    return tGradient;
 }"""

@@ -194,6 +194,14 @@ namespace moris
             // flag to skip GEN procedures
             bool mFEMOnly = false;
 
+            //! loads that are given as totals over a measured area, see the IWG parameter load_area_IQI
+            struct Total_Load
+            {
+                std::string      mAreaIQIName;            // IQI that measures the loaded area
+                Matrix< DDRMat > mAdjointTimesResidual;    // adjoint solution of each requested IQI times the residual of the load
+            };
+            Vector< Total_Load > mTotalLoads;
+
           public:
             //! Gauss point information. Only used for output
             uint mBulkGaussPoints                 = 0;
@@ -303,6 +311,10 @@ namespace moris
                 mDoubleSidedSideSetsGaussPoints  = 0;
                 mNonconformalSideSetsGaussPoints = 0;
                 mContactPoints.clear();
+                for ( Total_Load &iLoad : mTotalLoads )
+                {
+                    iLoad.mAdjointTimesResidual.set_size( 0, 0 );
+                }
             };
 
             //------------------------------------------------------------------------------
@@ -514,6 +526,26 @@ namespace moris
              * @brief build a map for the mIQIs, fills in the mIQINameToIndexMap values
              */
             void create_IQI_map() override;
+
+            //------------------------------------------------------------------------------
+            /**
+             * @brief Measures the loaded areas of the current design and scales the loads that are given as totals by 1 / area.
+             */
+            void update_load_scales() override;
+
+            //------------------------------------------------------------------------------
+            /**
+             * @brief Adds the adjoint solutions times the residual of the total loads for the current time slab.
+             */
+            void compute_total_load_sensitivities() override;
+
+            //------------------------------------------------------------------------------
+            /**
+             * @brief Adds the effect of changing loaded areas on the total loads to dQIdp.
+             *
+             * @param adQIdp Derivatives of the requested IQIs, one column per IQI
+             */
+            void add_total_load_dQIdp( sol::Dist_Vector &adQIdp ) override;
 
             //------------------------------------------------------------------------------
             /**
