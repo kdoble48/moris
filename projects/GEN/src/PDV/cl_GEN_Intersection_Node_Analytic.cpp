@@ -82,10 +82,19 @@ namespace moris::gen
         // exact spatial gradient of the field at the parent (central difference, step 1e-6 of the edge length); the
         // parent value enters the linear crossing exactly, so the chord slope of the parent's own locators would not do
         // (MB-083)
-        Matrix< DDRMat > tEdge     = this->get_second_parent_node().get_global_coordinates() - this->get_first_parent_node().get_global_coordinates();
-        Matrix< DDRMat > tGradient = mInterfaceGeometry.get_dfield_dcoordinates_at_point( aParentNode.get_global_coordinates(), 1e-6 * norm( tEdge ) );
+        // This is the gradient of the whole field and not of its active face, because the parent can be outside of a corner, where
+        // the field is the distance to that corner.
+        const Matrix< DDRMat >& tParentX = aParentNode.get_global_coordinates();
+        Matrix< DDRMat >        tEdge    = this->get_second_parent_node().get_global_coordinates() - this->get_first_parent_node().get_global_coordinates();
+        const real              tStep    = 1e-6 * norm( tEdge );
+        Matrix< DDRMat >        tGradient( 1, tParentX.numel(), 0.0 );
         for ( uint iDim = 0; iDim < tGradient.numel(); iDim++ )
         {
+            Matrix< DDRMat > tPlus  = tParentX;
+            Matrix< DDRMat > tMinus = tParentX;
+            tPlus( iDim ) += tStep;
+            tMinus( iDim ) -= tStep;
+            tGradient( iDim ) = ( mInterfaceGeometry.get_field_value_at_point_exact( tPlus ) - mInterfaceGeometry.get_field_value_at_point_exact( tMinus ) ) / ( 2.0 * tStep );
             MORIS_ERROR( std::isfinite( tGradient( iDim ) ),
                     "Intersection_Node_Analytic: the field gradient at the parent %s of a linear-fallback intersection is not finite.",
                     ios::stringify_log( aParentNode.get_global_coordinates() ).c_str() );
