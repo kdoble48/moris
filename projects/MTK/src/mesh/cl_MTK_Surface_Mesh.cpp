@@ -18,6 +18,27 @@
 
 namespace moris::mtk
 {
+    namespace
+    {
+        /// @brief cross product of the two edges at the first vertex of a triangle: normal direction with twice the area as length
+        Matrix< DDRMat > cross_of_triangle(
+                Matrix< DDRMat > const      &aVertexCoordinates,
+                Vector< moris_index > const &aVertices )
+        {
+            real tE1[ 3 ];
+            real tE2[ 3 ];
+            for ( uint iDim = 0; iDim < 3; iDim++ )
+            {
+                tE1[ iDim ] = aVertexCoordinates( iDim, aVertices( 1 ) ) - aVertexCoordinates( iDim, aVertices( 0 ) );
+                tE2[ iDim ] = aVertexCoordinates( iDim, aVertices( 2 ) ) - aVertexCoordinates( iDim, aVertices( 0 ) );
+            }
+
+            return Matrix< DDRMat >( { { tE1[ 1 ] * tE2[ 2 ] - tE1[ 2 ] * tE2[ 1 ] },
+                    { tE1[ 2 ] * tE2[ 0 ] - tE1[ 0 ] * tE2[ 2 ] },
+                    { tE1[ 0 ] * tE2[ 1 ] - tE1[ 1 ] * tE2[ 0 ] } } );
+        }
+    }    // namespace
+
     Surface_Mesh::Surface_Mesh(
             Integration_Mesh const      *aIGMesh,
             const Vector< std::string > &aSideSetNames )
@@ -207,23 +228,35 @@ namespace moris::mtk
         auto const tNumCells = static_cast< moris::size_t >( mLocalToGlobalCellIndex.size() );
         uint const tDim      = this->get_spatial_dimension();
 
-        MORIS_ASSERT( tDim == 2, "Surface Mesh facet normals only implemented for 2D meshes (Lines)" );
-
         mFacetNormals.resize( tDim, tNumCells );
 
         Matrix< DDRMat > tVertexCoordinates = this->get_vertex_coordinates();
 
         for ( moris::size_t i = 0; i < tNumCells; i++ )
         {
-            auto const tGlobalCellIndex = mLocalToGlobalCellIndex( i );
-
-            auto tCell =
-                    dynamic_cast< mtk::Cell_DataBase const & >( mIGMesh->get_mtk_cell( tGlobalCellIndex ) );
-
             Matrix< DDRMat > tNormal( tDim, 1 );
 
             Vector< moris_index > tVertices = mCellToVertexIndices( i );
-            Matrix< DDRMat >      tCoords( 2, 2 );
+
+            if ( tDim == 3 )
+            {
+                MORIS_ASSERT( tVertices.size() == 3, "Surface Mesh facet normals in 3D are only implemented for triangles" );
+
+                // the vertices on a side of a tetrahedron are ordered such that the normal points out of the cell
+                tNormal = cross_of_triangle( tVertexCoordinates, tVertices );
+
+                // facets without area (degenerated cut cells) do not have a normal
+                real const tLength = norm( tNormal );
+                if ( tLength > 0.0 )
+                {
+                    tNormal = tNormal / tLength;
+                }
+
+                mFacetNormals.set_column( i, tNormal );
+                continue;
+            }
+
+            Matrix< DDRMat > tCoords( 2, 2 );
             tCoords.set_column( 0, tVertexCoordinates.get_column( tVertices( 0 ) ) );
             tCoords.set_column( 1, tVertexCoordinates.get_column( tVertices( 1 ) ) );
 
@@ -244,9 +277,14 @@ namespace moris::mtk
 
         for ( moris::size_t i = 0; i < tNumCells; i++ )
         {
-            MORIS_ASSERT( get_spatial_dimension() == 2, "Surface Mesh facet measure only implemented for 2D meshes (Lines)" );
             Vector< moris_index > tVertices = mCellToVertexIndices( i );
-            Matrix< DDRMat >      tCoords( 2, 2 );
+
+            if ( get_spatial_dimension() == 3 )
+            {
+                mFacetMeasure( i ) = 0.5 * norm( cross_of_triangle( tVertexCoordinates, tVertices ) );
+                continue;
+            }
+
             // int const   tGlobalCellIndex = mLocalToGlobalCellIndex( i );
             // int         tSideOrdinal     = mCellSideOrdinals( i );
             // Cell const &tCell            = mIGMesh->get_mtk_cell( tGlobalCellIndex );
@@ -276,7 +314,14 @@ namespace moris::mtk
                 int const tCellIndex = tVertexCellNeighbors( j );
                 tNormal += tFacetNormals.get_column( tCellIndex ) * tFacetMeasure( tCellIndex );
             }
-            mVertexNormals.set_column( i, tNormal / norm( tNormal ) );
+
+            // vertices that only belong to facets without area do not have a normal
+            real const tLength = norm( tNormal );
+            if ( tLength > 0.0 )
+            {
+                tNormal = tNormal / tLength;
+            }
+            mVertexNormals.set_column( i, tNormal );
         }
     }
 
