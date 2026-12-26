@@ -39,9 +39,7 @@ The global `tGeoModel` selects the configuration; the deck sets the parameters i
 | 5 | B-spline coefficients | B-spline coefficients |
 
 Analytic ADVs are given as (lower bound, initial value, upper bound). The B-spline cases set no
-`discretization_lower/upper_bound`, so the parameter-list defaults apply. The comment block at
-the top of each deck lists a different case numbering (including a case 6); the table above
-follows the code.
+`discretization_lower/upper_bound`, so the parameter-list defaults apply.
 
 ## Setup in MORIS
 
@@ -82,7 +80,7 @@ Two test cases, `Shape_Sensitivity_Bspline_2D` and `Shape_Sensitivity_Bspline_3D
 delete `*exo*` and `*hdf5*` files in the working directory, then loop over `tGeoModel` = 0 … 5.
 Each run must return 0. For every ADV and each FD type (forward, backward, central), the
 analytical objective and constraint gradients must equal the FD values under Catch2 `Approx`
-with its default relative tolerance and an absolute margin of `MORIS_REAL_EPS` (`CHECK`). The
+with its default relative tolerance and an absolute margin of `MORIS_REAL_EPS`. The
 loops run only when the test is on 1 processor.
 
 ## Run it
@@ -95,6 +93,4 @@ The deck reads the global `tGeoModel`, which the test sets; there are no environ
 
 ## Notes
 
-- The traction IWG (`STRUC_LINEAR_NEUMANN`, property `Func_Traction_U`) has an empty
-  `mesh_set_names`, so no load set is assigned to it in either deck.
-- `PropFlux` (10.0) is defined but not referenced.
+- No load set is assigned to the traction IWG (`STRUC_LINEAR_NEUMANN`, property `Func_Traction_U`).

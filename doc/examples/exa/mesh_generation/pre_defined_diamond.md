@@ -52,8 +52,8 @@ The manual uses this example to illustrate the output block names (`HMR_dummy_c_
 
 The test copies `Rotated_Square_Example.xml` from
 `<MORIS root>/share/doc/mesh_generation/examples/` into the working directory and, only when
-running on one processor, calls the workflow with `--meshgen Rotated_Square_Example.xml`. No
-result is checked: the return code is ignored and the output check is a `TODO` comment.
+running on one processor, calls the workflow with `--meshgen Rotated_Square_Example.xml`. The test
+passes if the run completes and does not compare results.
 
 ## Run it
 
@@ -61,4 +61,4 @@ result is checked: the return code is ignored and the output check is a `TODO` c
 ctest -R Pre_Defined_Diamond-1-procs --output-on-failure   # in a build with MORIS_USE_EXAMPLES=ON
 ```
 
-The CMake registration uses `NO_INPUTS`: no deck `.so` is built for this example.
+The input is an XML file, so there is no deck to compile.

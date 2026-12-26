@@ -42,14 +42,12 @@ with |φ| < 10⁻⁸ replaced by 10⁻⁸), with the default phase assignment.
 **Cut and enrichment (XTK).** Conformal decomposition, enrichment of mesh 0, ghost stabilization
 on, `high_to_low_dbl_side_sets`.
 
-**Physics (FEM).** Legacy set-name input
-([coupling C5](../../../user-guide/interlinks.md#c5-mesh-set-names-xtk-produces-fem-consumes)):
+**Physics (FEM).** The mesh sets are named explicitly ([coupling C5](../../../user-guide/interlinks.md#c5-mesh-set-names-xtk-produces-fem-consumes)):
 `DIFF_LIN_ISO` per phase with `SPATIALDIFF_BULK` IWGs on `HMR_dummy_{n,c}_p1` and
 `HMR_dummy_{n,c}_p0`; `SPATIALDIFF_DIRICHLET_UNSYMMETRIC_NITSCHE` with `DIRICHLET_NITSCHE`
 (penalty 100.0) on `SideSet_1_n_p0` … `SideSet_6_n_p0`; `SPATIALDIFF_INTERFACE_SYMMETRIC_NITSCHE`
 with `NITSCHE_INTERFACE` (penalty 100.0) on `dbl_iside_p0_1_p1_0`; and `GHOST_NORMAL_FIELD` with
-`GHOST_DISPL` (0.01) on `ghost_p1` and `ghost_p0`. The time-continuity IWG is present only as a
-commented-out block. IQIs: `DOF` temperature, `PROPERTY` analytic temperature,
+`GHOST_DISPL` (0.01) on `ghost_p1` and `ghost_p0`. IQIs: `DOF` temperature, `PROPERTY` analytic temperature,
 `L2_ERROR_ANALYTIC`, `H1_ERROR_ANALYTIC`, `VOLUME` of the domain and of the sphere surface
 (`iside_b0_1_b1_0`), `TRACTION` heat flux on `iside_b0_1_b1_0` (inner CM) and
 `iside_b0_0_b1_1` (outer CM), and `JUMP_TRACTION` on the double-sided interface.
@@ -64,11 +62,8 @@ and the flux jump (`FACETED_INT`, `FACETED_AVG`).
 
 ## What the test checks
 
-The Catch2 case `Heated_Sphere_Linear` sets `gInterpolationOrder = 1` and calls the workflow. It
-does not check the return code, and the calls to `check_results` are commented out for both the
-1- and 4-processor runs. The test therefore fails only if the run aborts. The disabled
-`check_results` function and a commented-out `Heated_Sphere_Quadratic` case remain in the file;
-the reference node and mesh counts in `check_results` are placeholders (0).
+The test runs the deck with linear elements on 1 and on 4 processors and passes if the run completes. It does not
+compare results.
 
 ## Run it
 
@@ -79,7 +74,4 @@ ctest -R Heated_Sphere-4-procs --output-on-failure
 
 ## Notes
 
-- The two ghost IWGs share the name `IWGGPInnerTemp`.
-- The `.dox` documentation file is absent from this directory.
-- A sibling problem with a 1D two-material analytic solution is
-  {doc}`Two_Material_Bar <Two_Material_Bar>`.
+- A related problem with a 1D two-material analytic solution is {doc}`Two_Material_Bar <Two_Material_Bar>`.

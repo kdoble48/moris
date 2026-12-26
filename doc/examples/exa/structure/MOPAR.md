@@ -1,7 +1,6 @@
 # Axisymmetric thermoelastic analysis of a two-material aeroshell section
 
-A two-material aeroshell section — an aluminum core with an ablator layer on its exterior,
-according to the `.dox` page — is analyzed as an axisymmetric linear elastic body. The loads are a
+A two-material aeroshell section — an aluminum core with an ablator layer on its exterior — is analyzed as an axisymmetric linear elastic body. The loads are a
 temperature field imported from an Exodus file (acting through thermal expansion) and a wall
 traction interpolated from a tabulated data file. The deck runs the `STK_FEM` workflow on a
 body-fitted triangle mesh and demonstrates the `AXISYMMETRIC` model type, temperature-dependent
@@ -17,8 +16,8 @@ staggered (NLBGS) solve.
 |---|---|
 | Mesh | `exomesh.e`, 2D, blocks `block_1` and `block_2`, side sets `side_1`–`side_3` |
 | Rotation axis | through (0, 0) and (1, 0), i.e. the x-axis |
-| `block_1` | E = 50 GPa, ν = 0.10, CTE = 2.0e−6 (deck variables `*_c`) |
-| `block_2` | E = 6.89 GPa, ν = 0.33, CTE = 23.6e−6 (deck variables `*_al`) |
+| `block_1` | E = 50 GPa, ν = 0.10, CTE = 2.0e−6 (ablator; deck variables `*_c`) |
+| `block_2` | E = 6.89 GPa, ν = 0.33, CTE = 23.6e−6 (aluminum; deck variables `*_al`) |
 | Reference temperature | 293.0 |
 | Temperature | nodal field `FIELD_1` read from `traction.e` |
 | Traction | on `side_1`, linearly interpolated in y from columns of `wall_data.txt` |
@@ -27,15 +26,14 @@ staggered (NLBGS) solve.
 
 The Young's modulus is evaluated by `Func_Thermal_Modulus_Block`, which interpolates in the
 temperature table (0, 293, 1000, 10000); both moduli tables hold the same value at every
-temperature, so E is constant in each block. The densities (1879 and 2700) are defined but enter
-no IWG.
+temperature, so E is constant in each block.
 
 ## Setup in MORIS
 
 **Mesh (STK).** Workflow `STK_FEM`; the mesh is
-`projects/EXA/structure/thermo_elastic/MOPAR/exomesh.e`. The `.dox` page and `readme.txt` record
-how it was built (Tecplot data → ParaView → Cubit, `tri3` elements); `mapper.m` and the `misc/`
-MATLAB scripts belong to that preprocessing chain.
+`projects/EXA/structure/thermo_elastic/MOPAR/exomesh.e`. It consists of `tri3` elements and was
+built from Tecplot data with ParaView and Cubit. `readme.txt` in the same directory lists the steps, and
+`mapper.m` and the MATLAB scripts in `misc/` belong to them.
 
 **Physics (FEM).** Two `STRUC_LIN_ISO` constitutive models with
 `model_type = fem::Model_Type::AXISYMMETRIC`, each taking `YoungsModulus`, `PoissonRatio`,
@@ -65,8 +63,7 @@ over `UX,UY;STRESS_DOF;VX`; the time solver uses nonlinear solver 3.
 
 ## What the test checks
 
-The test calls the workflow interface (return code not checked) and, in serial only, opens
-`AxisymmetricProblem.exo` and requires 2 dimensions, 7059 nodes and 13228 elements (exact), then
+The test runs the deck and, on one processor, opens `AxisymmetricProblem.exo` and requires 2 dimensions, 7059 nodes and 13228 elements (exact), then
 at node 729, with relative tolerance 10⁻⁵:
 
 | Quantity | Reference |
@@ -88,10 +85,5 @@ The deck reads `exomesh.e`, `traction.e` and `wall_data.txt` from the MORIS sour
 
 ## Notes
 
-- The `.dox` table states a Dirichlet condition "V = 0.5 at inlet" and describes side set 1 as a
-  heat-flux Dirichlet condition; in the deck `side_1` carries the structural traction and the
-  Dirichlet conditions are UX = 0 on `side_2` and `side_3`. No heat equation is solved.
-- By the `.dox` property tables, the `block_1` values (ν = 0.10, CTE = 2.0e−6) are the ablator's
-  and the `block_2` values (ν = 0.33, CTE = 23.6e−6) are aluminum's; the deck itself labels them
-  only by the suffixes `_c` and `_al`.
+- The temperature field is an input. The deck solves no heat equation.
 - For another axisymmetric example see {doc}`Axisymmetric <Axisymmetric>`.

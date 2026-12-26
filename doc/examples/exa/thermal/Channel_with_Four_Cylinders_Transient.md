@@ -3,9 +3,15 @@
 A transient version of {doc}`Channel_with_Four_Cylinders_Static <Channel_with_Four_Cylinders_Static>`:
 incompressible flow and heat transport in a 2D channel past four immersed cylinders, solved over
 10 time steps with a ramped inlet velocity. Flow and temperature are solved in a staggered
-nonlinear block Gauss–Seidel (NLBGS) loop rather than monolithically. The deck is written in the
-pre-modern parameter-list API and is currently disconnected from the build (see Notes
-below).
+nonlinear block Gauss–Seidel (NLBGS) loop rather than monolithically.
+
+:::{admonition} Reference deck
+:class: note
+
+This deck shows how the problem is set up. It is written for an earlier version of the parameter-list interface and does not compile
+with the current one.
+To run a case of this kind, start from {doc}`Channel_with_Four_Cylinders_Static <Channel_with_Four_Cylinders_Static>`.
+:::
 
 ```{exa-summary} projects/EXA/thermal/advection/Channel_with_Four_Cylinders_Transient
 ```
@@ -63,25 +69,13 @@ VY, P, TEMP, written every step.
 
 ## What the test checks
 
-The single Catch2 case runs the deck and requires a return code of 0. It compares no field or
-mesh values.
+This example has no automated test.
 
 ## Run it
 
-The leaf registers `Channel_with_Four_Cylinders_Transient` (one process, `NO_PROCS_SUFFIX`), but
-`projects/EXA/thermal/advection/CMakeLists.txt` has the `add_subdirectory` line commented out,
-so the test does not exist in a build. After the deck is ported and the line is restored:
-
-```bash
-ctest -R Channel_with_Four_Cylinders_Transient --output-on-failure   # in a build with MORIS_USE_EXAMPLES=ON
-```
+This deck does not run with the current interface. To run a case of this kind, start from {doc}`Channel_with_Four_Cylinders_Static <Channel_with_Four_Cylinders_Static>`.
 
 ## Notes
 
-- The parent CMakeLists states: "these decks use the pre-modern ParameterList API and no longer
-  compile", to be reconnected once ported to `Module_Parameter_Lists`. The deck's module
-  functions take `Vector< Vector< ParameterList > >&` and append lists with `push_back`.
-- `IWGZeroVelocity` and `IWGZeroPressure` are each defined twice with identical names, types,
-  and set lists.
-- `Func_Initial_Condition` sets the velocity to (10⁻⁵, 0) and does not read its
-  `function_parameters` (1.5).
+- The initial velocity is (10⁻⁵, 0).
+- {doc}`Channel_with_Four_Cylinders_Static <Channel_with_Four_Cylinders_Static>` lists the steady version of the setup.

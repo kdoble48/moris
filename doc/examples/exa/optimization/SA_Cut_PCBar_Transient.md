@@ -83,7 +83,7 @@ for TEMP (`TSA_time_level_per_type = "TEMP,2"`).
 ## What the test checks
 
 The test requires a return code of 0, then reads the analytical and FD gradients (forward,
-backward, central) from `SA_Cut_PCBar_Transient.hdf5`. For every ADV it checks (`CHECK`) that the
+backward, central) from `SA_Cut_PCBar_Transient.hdf5`. For every ADV it checks that the
 relative difference is below 0.05 for the objective and below 0.001 for the constraint. It runs
 on 1 processor.
 
@@ -95,9 +95,5 @@ ctest -R SA_Cut_PCBar_Transient-1-procs --output-on-failure     # in a build wit
 
 ## Notes
 
-- The PCM ghost IWG uses the set `ghost_p1`, while the PCM bulk sets are on phase 2 (the static
-  deck uses `ghost_p2`).
-- `Func_Neumann_BC`, which switches the flux on only for y ≥ 0.45 (0.9 × `tYlength`), is defined but not
-  used; `PropNeumannBC` uses `Func_Const`.
-- `tHaveDirichlet`, `tHaveGhost` and `tIsPhaseChange` at the top of the deck toggle the interface
-  Nitsche IWG, the ghost IWGs and the phase-change model.
+- `tHaveDirichlet`, `tHaveGhost` and `tIsPhaseChange` at the top of the deck switch the interface
+  Nitsche IWG, the ghost IWGs and the phase-change model on and off.

@@ -57,16 +57,10 @@ relative drop 10⁻⁴, relaxation 1.0, and one iteration; one static step. MSI 
 
 The single Catch2 case runs the deck (`gInterpolationOrder = 1`, `gDim = 2`) and checks that
 `Grain_Structure.exo` has 2 dimensions, 2451 nodes, and 1875 elements. It compares no field
-values and does not check the workflow return code.
+values.
 
 ## Run it
 
 ```bash
 ctest -R Grain_Structure-1-procs --output-on-failure   # in a build with MORIS_USE_EXAMPLES=ON
 ```
-
-## Notes
-
-- The directory has no `example_documentation.dox`.
-- The Catch2 tags are `[structure],[linear]` although the example lives under
-  `thermal/diffusion`.

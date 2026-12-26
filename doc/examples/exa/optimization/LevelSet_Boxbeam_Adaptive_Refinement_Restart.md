@@ -16,7 +16,7 @@ together with HMR restart from a stored refinement pattern. See also
 
 | | |
 |---|---|
-| Domain | 3.0 × 1.0 rectangle (`tIs3D = false`; a 3D branch exists but is off) |
+| Domain | 3.0 × 1.0 rectangle (`tIs3D = false`; the deck also has a 3D setup) |
 | Phases | 0 void, 1 design interior, 2 frame |
 | Material | linear elastic, isotropic, E = 1.0, ν = 0.0, in UX, UY; bedding 10⁻⁶ in the bulk IWGs |
 | Supports | displacement fixed to (0, 0) on side set 4 of the frame, symmetric Nitsche |
@@ -29,7 +29,7 @@ together with HMR restart from a stored refinement pattern. See also
 The frame is a superellipse (exponent 24) centred at (1.5, 0.5) with a wall thickness of 0.05.
 The design region is seeded by `Hole_Pattern_2D3D`, a periodic array of superellipse holes
 (exponent 6). The normalization 4.40520 is the sum of the two initial strain energies
-2.04222 + 2.36298 hard-coded in the deck.
+2.04222 + 2.36298, set in the deck.
 
 ## The two decks
 
@@ -120,10 +120,4 @@ Both cases run on 1 processor.
 ctest -R Levelset_Boxbeam_Adaptive_Refinement_Restart-1-procs --output-on-failure   # in a build with MORIS_USE_EXAMPLES=ON
 ```
 
-The ctest name keeps the lowercase `Levelset` spelling of the legacy test.
-
-## Notes
-
-- `CMakeLists.txt` notes that the legacy test was also gated on `MORIS_HAVE_GCMMA`;
-  `moris_add_example` registers it under `MORIS_HAVE_PARALLEL_TESTS` only.
-- `tLoadLimitY` is computed in both decks but not used; `Func_Neumann_U` uses the literal 0.2.
+Note the spelling `Levelset` in the ctest name.

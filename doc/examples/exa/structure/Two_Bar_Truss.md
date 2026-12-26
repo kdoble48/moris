@@ -64,13 +64,12 @@ explicit ADV derivatives.
 
 ## What the test checks
 
-After the workflow call (its return code is not checked), the test opens `TwoBarTruss.hdf5` and
+After the run, the test opens `TwoBarTruss.hdf5` and
 reads the analytical objective and constraint gradients (`objective_gradients eval_1-1
 analytical`, `constraint_gradients eval_1-1 analytical`) and, for each of `fd_forward`,
-`fd_backward` and `fd_central` at epsilon 1-1, the finite-difference gradients. It requires only
-that all these vectors have equal length. Per-ADV percent differences are written to the log;
-the value comparisons (`CHECK( ... == Approx( ... ) )`) are commented out, so gradient agreement
-is not asserted.
+`fd_backward` and `fd_central` at epsilon 1-1, the finite-difference gradients. It checks that
+all these vectors have equal length. The difference of each ADV in percent is written to the log and not
+checked.
 
 ## Run it
 
@@ -82,9 +81,6 @@ To run a sweep of this kind on your own deck, see {doc}`../../../user-guide/work
 
 ## Notes
 
-- In `BarsGrad`, the perturbed value is applied to the local `tNominalValue` but not written back
-  into `tGeometryParameters` before `Bars` is called, so the positive and negative evaluations
-  use the same parameters.
-- The logged constraint comparison prints `tConstraintsAnalytical` in place of the
-  finite-difference value.
-- The `.dox` page lists "Belos Solver" as the only feature.
+- Do not reuse `BarsGrad`, the field sensitivity function of this deck, as a template: it evaluates the field at
+  the unperturbed parameters and returns zero. {doc}`One_Element_Mat_Geo_Pdv_sweep
+  <../optimization/One_Element_Mat_Geo_Pdv_sweep>` shows a sweep with checked gradients.

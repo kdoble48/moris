@@ -41,7 +41,7 @@ with the default phase table.
 **Cut and enrichment (XTK).** Conformal decomposition, enrichment of mesh 0, ghost stabilization
 on, Exodus output of the integration mesh.
 
-**Physics (FEM).** Legacy set-name input
+**Physics (FEM).** The mesh sets are named explicitly
 ([coupling C5](../../../user-guide/interlinks.md#c5-mesh-set-names-xtk-produces-fem-consumes)).
 `DIFF_LIN_ISO` (conductivity only) with `SPATIALDIFF_BULK` on `HMR_dummy_c_p1,HMR_dummy_n_p1`;
 `SPATIALDIFF_DIRICHLET_UNSYMMETRIC_NITSCHE` with `DIRICHLET_NITSCHE` (penalty 100.0) on
@@ -60,8 +60,7 @@ on, Exodus output of the integration mesh.
 ## What the test checks
 
 The Catch2 case `Single_Phase_Hollow_Cylinder_Static` sets `gInterpolationOrder = 1` and calls
-the workflow. It neither checks the return code nor reads the output, so the test fails only if
-the run aborts.
+the workflow. It passes if the run completes and does not compare results.
 
 ## Run it
 
@@ -71,5 +70,4 @@ ctest -R Single_Phase_Hollow_Cylinder_Static-1-procs --output-on-failure     # i
 
 ## Notes
 
-- The `.dox` file contains only empty section headings.
-- `MSIParameterList` is empty, so the DOF-to-mesh assignment uses defaults.
+- The MSI parameter list is empty, so MORIS assigns the DOFs to the default mesh.

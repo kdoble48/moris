@@ -5,7 +5,7 @@ two straight level-set lines. The OPT `SWEEP` algorithm evaluates one design poi
 analytic (adjoint) gradients of a strain-energy objective and a volume constraint with respect
 to the line parameters, and compares them with forward, backward, and central finite
 differences. {doc}`Shape_Sensitivity_Sweep_NewIO <Shape_Sensitivity_Sweep_NewIO>` is the
-{doc}`Deck API v2 <../../../user-guide/deck-api-v2>` twin of this deck and passes the same checks.
+{doc}`Deck API v2 <../../../user-guide/deck-api-v2>` version of this deck and passes the same checks.
 
 ```{exa-summary} projects/EXA/optimization/Shape_Sensitivity_Sweep
 ```
@@ -69,9 +69,8 @@ code of 0. On one processor it then reads `shape_opt_test.hdf5`:
   `constraint_gradients eval_1-1 analytical`, and requires both to have the same length;
 - for each of `fd_forward`, `fd_backward`, `fd_central`, the gradients at
   `eval_1-1 epsilon_1-1`, and requires matching lengths;
-- for every ADV, `CHECK(analytical == Approx(fd).margin(1e-16))` for the objective and the
-  constraint. With the 1e-16 margin, the comparison is governed by Catch2's default relative
-  tolerance for `Approx` (100 × single-precision machine epsilon, ≈ 1.2e-5).
+- for every ADV, the analytic and the finite-difference value of the objective and of the constraint must
+  agree within a relative tolerance of about 1.2e-5 (the default of Catch2's `Approx`).
 
 The percent error per ADV is written to the log for each FD scheme.
 

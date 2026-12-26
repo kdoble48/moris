@@ -205,8 +205,7 @@ the RMS distance of the boundary from its smoothed self, in cells.
 - The larger radius removed about a third of the ripple at no cost in stiffness. The differences
   in strain energy are smaller than the 1–3.5 % between the two starting designs.
 - A Helmholtz filter of the same width gave the same result, and some of its runs stalled. MORIS
-  therefore has only the linear filter; the Helmholtz variant is on the branch
-  `study/ls-smoothing`.
+  therefore provides the linear filter only.
 - The 4× coarser design mesh was smoothest but lost thin members from one of the two starting
   designs, which cost 8 % in strain energy.
 

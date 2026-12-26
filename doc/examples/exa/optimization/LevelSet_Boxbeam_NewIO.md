@@ -2,7 +2,7 @@
 
 A two-phase level-set topology optimization of a 2D cantilever box beam: a fixed outer frame
 surrounds a design region whose material layout is optimized for stiffness under a mass
-constraint. The example is the {doc}`Deck API v2 <../../../user-guide/deck-api-v2>` twin of
+constraint. The example is the {doc}`Deck API v2 <../../../user-guide/deck-api-v2>` version of
 {doc}`LevelSet_Boxbeam <LevelSet_Boxbeam>`: the same problem written with a single entry point,
 typed set names, a physics preset, and objective and constraint expressions instead of OPT
 callbacks.

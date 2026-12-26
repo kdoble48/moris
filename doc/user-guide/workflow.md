@@ -6,8 +6,8 @@ first few iterations. Work through these stages in order.
 ## 1. Start from an example
 
 Find an example in `projects/EXA/` with the features you need — the same physics, the same kind
-of geometry, the same optimizer — and adapt it. The example decks are run by the test suite, so
-they are known to load and run.
+of geometry, the same optimizer — and adapt it. The test suite runs most of the
+example decks, so they are known to load and run; the {doc}`catalog <../examples/catalog>` lists the tests of each.
 
 ## 2. Forward analysis
 

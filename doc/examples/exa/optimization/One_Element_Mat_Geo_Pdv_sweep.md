@@ -85,10 +85,3 @@ each other and as their FD counterparts.
 ```bash
 ctest -R One_Element_Mat_Geo_Pdv_sweep-1-procs --output-on-failure   # in a build with MORIS_USE_EXAMPLES=ON
 ```
-
-## Notes
-
-- `tDerYoungsFunc` and `tDerDensityFunc`, registered as `dv_derivative_functions`, abort with
-  `MORIS_ERROR( false, "Do not need this one" )` if called.
-- The deck defines `Const_Geometry` (|x| − 3) but no parameter list references it.
-- The `.dox` page contains only a "TODO: Add features here" placeholder.

@@ -4,8 +4,8 @@ A finite-difference sensitivity check for linear elasticity with an elastic bedd
 concentric circles (spheres in 3D) cut a unit square (cube); their radii are the design
 variables. A `SWEEP` evaluates the strain energy, the strain energy including the bedding
 property, and the volume, and compares their adjoint gradients with central finite
-differences. The .dox names the feature under test as "Structural Linear with Bedding": the
-bedding contribution of `STRUC_LINEAR_BULK` and of the `STRAIN_ENERGY` IQI.
+differences. The check covers the bedding contribution to
+`STRUC_LINEAR_BULK` and to the `STRAIN_ENERGY` IQI.
 
 ```{exa-summary} projects/EXA/optimization/Bedding_Sensitivity_Test
 ```
@@ -66,8 +66,7 @@ criteria as global fields, written every evaluation.
 The test reads `constraint_gradients eval_1-1 analytical` and
 `constraint_gradients eval_1-1 epsilon_1-1 fd_central` from the sweep HDF5 file, requires equal
 sizes, and compares every entry. Where |FD| > 10⁻⁶ the relative difference must be below 10⁻⁴;
-otherwise the analytical value must match FD within an absolute margin of 10⁻⁶. The Exodus
-checks in `check_results` are commented out.
+otherwise the analytical value must match FD within an absolute margin of 10⁻⁶.
 
 | Proc count | Case index | Dimension | Solver |
 |---|---|---|---|
@@ -75,7 +74,7 @@ checks in `check_results` are commented out.
 | 1 | 1 | 3D | Amesos |
 | 4 | 10 | 2D | Amesos |
 | 4 | 11 | 3D | Amesos |
-| 4 | 21 | 3D (`gDim` is still 3) | PETSc; only when `MORIS_HAVE_SLEPC` is defined |
+| 4 | 21 | 3D | PETSc; only when `MORIS_HAVE_SLEPC` is defined |
 
 On 4 processors the comparison runs on rank 0 only.
 

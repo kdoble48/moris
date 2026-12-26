@@ -35,11 +35,11 @@ overlap slightly.
 | Mesh N | 40, 80 or 160 |
 | Analysis | quasi-static, small strain, load-controlled Newton over one time step (time frame 10.0) |
 
-The deck header describes the intended post-processing: recover the interface normal traction
+To compare with the Hertz solution, recover the interface normal traction
 σ_nn = n_x² σ_xx + 2 n_x n_y σ_xy + n_y² σ_yy with the analytic parabola normal
 n = (2(x − 0.5), −1)/√(1 + 4(x − 0.5)²), and compare it to the Hertz distribution
-p(x) = p₀ √(1 − (x/a)²). Its comments estimate a/R ≈ 0.10, 0.14 and 0.20 for the three
-penetrations from the geometric relation a ≈ √(2Rδ). The ctest does not perform this comparison;
+p(x) = p₀ √(1 − (x/a)²). The geometric relation a ≈ √(2Rδ) estimates
+a/R ≈ 0.10, 0.14 and 0.20 for the three penetrations. The ctest does not perform this comparison;
 the [verification section](#verification-against-the-hertz-closed-form) below reports it from the
 same deck's Exodus output.
 
@@ -86,8 +86,7 @@ control (factor 0.1, 10 steps, `NLA_load_control_relres = 1e-2`), remapping with
 | 0 | `Struc_Hertz_Contact_Case_<i>` | `FULL_DISCONTINUOUS` | bulk sets of both bodies | nodal `UX, UY`; `STRESSBulk<Side><Comp>` (`ELEMENTAL_AVG`) and `STRESSNodal<Side><Comp>` (`NODAL`) for Comp = XX, YY, XY |
 | 1 | `Struc_Hertz_Contact_Case_<i>_gap` | `STANDARD` | bulk sets and the two nonconformal contact sets | `GAP` (`FACETED_AVG`) |
 
-The deck comments explain the split: a nonconformal side set in a `FULL_DISCONTINUOUS` mesh
-crashes `VIS_Factory::populate_nodal_point_pairs`, so the gap is written on a separate mesh.
+A `FULL_DISCONTINUOUS` mesh does not support nonconformal side sets, so the gap is written on a separate mesh.
 
 ## Cases
 
@@ -100,14 +99,13 @@ crashes `VIS_Factory::populate_nodal_point_pairs`, so the gap is written on a se
 | 0.01 | 6 | 7 | 8 |
 
 Each case is its own Catch2 test case with tag `[EXA_Struc_Hertz_Contact_<i>]` and its own ctest,
-because, per the test header, ArborX/Kokkos cannot run a second workflow in one process.
+because ArborX supports one workflow per process.
 
 ## What the test checks
 
 Each case sets `gInterpolationOrder = 1` and `gCaseIndex`, runs the workflow once, and opens
-`Struc_Hertz_Contact_Case_<i>.e-s.0000`. The return code of the workflow call is not checked.
-Without `MORIS_HAVE_ARBORX` the case only logs that it is skipped; with it, the case aborts unless
-run on one processor. The checks are structural and finiteness-only:
+`Struc_Hertz_Contact_Case_<i>.e-s.0000`. The test needs a build with ArborX
+(`MORIS_HAVE_ARBORX`) and runs on one processor. It checks that the run completes and gives finite stresses:
 
 - 2 dimensions, more than 0 nodes and elements;
 - σ_yy sampled from `STRESSNodalTopYY` at nodes with y > 0.563 and from `STRESSNodalBottomYY` at
@@ -116,7 +114,7 @@ run on one processor. The checks are structural and finiteness-only:
 - at least one sample per body, and finite minimum and maximum of σ_yy in each body.
 
 Per-body mean, minimum and maximum σ_yy and a `HERTZ_SWEEP` summary line are logged but not
-compared to references; a strict nodal check is disabled (`gHaveReference = false`).
+compared to references.
 
 ## Verification against the Hertz closed form
 
@@ -124,9 +122,8 @@ Where the {doc}`contact patch test <Struc_Contact_Patch_Test>` shows that the im
 contact operator transmits a *constant* stress across a nonconformal interface, this benchmark
 asks whether the same operator reproduces a *non-constant, analytically known* field: the
 semi-elliptic Hertz pressure, its peak $p_0$ and its contact half-width $a$, with the error
-decreasing under mesh refinement. The record below is harvested in post-processing from the
-per-case Exodus output of this deck; the registered ctests remain the structural gates described
-above.
+decreasing under mesh refinement. The results below come from the Exodus output of this deck. The
+automated tests do not repeat this comparison.
 
 **Closed form.** With $E = 1000$ and $\nu = 0$ for both bodies, $E^* = E/2 = 500$ and the
 plane-stress/plane-strain distinction does not arise. The line load $P$ is *measured* from the
@@ -184,13 +181,8 @@ Measured contact half-width and peak pressure against the Hertz $\sqrt{P}$ laws 
 | 5 | 160 × 160 | 0.005 | 0.981 | 0.996 | 0.075 | 0.031 | 0.986 |
 | 7 | 80 × 80 | 0.01 | 0.993 | 0.979 | 0.115 | 0.048 | 0.971 |
 
-The 40 × 40 case resolves the contact patch with about two cells across $a$ and is the coarse
-anchor of the convergence claim rather than a usable result on its own.
-
-**Provenance.** The figures and table are the verification record shipped with the example
-([`doc/verification_hertz_contact.md`](https://github.com/kdoble48/moris/blob/develop/projects/EXA/structure/contact/Struc_Hertz_Contact/doc/verification_hertz_contact.md)),
-produced from the workspace study `runs/studies/hertz_contact/` (2026-07), whose case indices
-map to this example's penetration × mesh matrix.
+The 40 × 40 case resolves the contact patch with about two cells across $a$ and serves only as the
+coarsest point of the convergence study.
 
 ## Run it
 
@@ -200,4 +192,5 @@ ctest -R Struc_Hertz_Contact_8-1-procs --output-on-failure   # one case
 ```
 
 in a build with `MORIS_USE_EXAMPLES=ON`. The ctest names are `Struc_Hertz_Contact_<i>-1-procs`
-for i = 0…8. The `CMakeLists.txt` comment records case 8 (δ = 0.01, 160 × 160) at about 78 s.
+for i = 0…8. Case 8 (δ = 0.01, 160 × 160), the longest, takes
+about 78 s.

@@ -45,8 +45,8 @@ Per the manual, the foreground mesh is written as `foreground_mesh.exo`; with
 
 The test copies `OBJ_Sphere.xml` and `Sphere.obj` from
 `<MORIS root>/projects/EXA/mesh_generation/obj_sphere/` into the working directory and, only
-when running on one processor, calls the workflow with `--meshgen OBJ_Sphere.xml`. No result
-is checked: the return code is ignored and the output check is a `TODO` comment.
+when running on one processor, calls the workflow with `--meshgen OBJ_Sphere.xml`. The test
+passes if the run completes and does not compare results.
 
 ## Run it
 
@@ -54,9 +54,8 @@ is checked: the return code is ignored and the output check is a `TODO` comment.
 ctest -R OBJ_Sphere-1-procs --output-on-failure   # in a build with MORIS_USE_EXAMPLES=ON
 ```
 
-The CMake registration uses `NO_INPUTS`: no deck `.so` is built for this example.
+The input is an XML file, so there is no deck to compile.
 
 ## Notes
 
-- A comment at the top of `OBJ_Sphere.xml` reads "this example has a large mesh. Memory
-  consumption ~10GB".
+- The mesh is large: the run needs about 10 GB of memory.

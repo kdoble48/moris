@@ -40,7 +40,7 @@ the first and negative for the second. `IQI_types` is `IQIMaxTemp`, `IQIBulkVolu
 **Cut and enrichment (XTK).** Conformal decomposition, enrichment of mesh 0, ghost stabilization,
 `high_to_low_dbl_side_sets`, and Exodus output of the enriched and integration meshes.
 
-**Physics (FEM).** Legacy set-name input with explicit mesh sets
+**Physics (FEM).** The mesh sets are named explicitly
 ([coupling C5](../../../user-guide/interlinks.md#c5-mesh-set-names-xtk-produces-fem-consumes)):
 bulk `HMR_dummy_{n,c}_p3` (fin) and `HMR_dummy_{n,c}_p2` (storage), interface
 `dbl_iside_p0_3_p1_2`, ghost sets `ghost_p3` and `ghost_p2`. Each material has a `DIFF_LIN_ISO`
@@ -64,7 +64,7 @@ criterion 1.
 ## What the test checks
 
 The test requires a return code of 0, then reads the analytical and FD gradients (forward,
-backward, central) from `SA_Cut_Bar_Static.hdf5`. For every ADV it checks (`CHECK`) that the
+backward, central) from `SA_Cut_Bar_Static.hdf5`. For every ADV it checks that the
 relative difference between analytical and FD gradients is below 0.01 for the objective and
 below 0.001 for the constraint. It runs on 1 processor.
 
@@ -76,8 +76,7 @@ ctest -R SA_Cut_Bar_Static-1-procs --output-on-failure     # in a build with MOR
 
 ## Notes
 
-- The GGLS parameters receive a latent heat of 0.0 and a phase-change temperature of 10000.0
-  through dummy properties; the deck also defines `PropLatentHeat` (1000.0) and `PropPCTemp`
-  (20.0), but no list references them.
-- `tHaveGhost` and `tOutputCriterion` at the top of the deck toggle the ghost IWGs and the
-  time-solver output for debugging.
+- The GGLS parameters receive a latent heat of 0.0 and a phase-change temperature of 10000.0, so no
+  phase change takes place.
+- `tHaveGhost` at the top of the deck switches the ghost IWGs on and off, and `tOutputCriterion` the output of
+  the time solver.

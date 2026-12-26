@@ -92,8 +92,8 @@ The filtered design is 9 % more compliant than the unfiltered one, because the t
 unfiltered run grows between the ring and the outline are narrower than the filter allows. A smaller
 radius trades smoothness for such members.
 
-Case 1 ended in a crash of the cut (`construct_subphase_neighborhood` in XTK) during iteration 54,
-when its ragged boundary left slivers in the mesh. It is kept for comparison and is not a ctest.
+Case 1 stopped in iteration 54, because its ragged boundary left slivers that the mesh cut cannot handle.
+It is included for comparison and is not part of the test suite.
 
 ## Using it for another part
 

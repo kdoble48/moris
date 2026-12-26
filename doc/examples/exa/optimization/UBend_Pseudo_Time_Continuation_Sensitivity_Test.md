@@ -5,8 +5,7 @@ channel with a field of solid inclusions whose level-set B-spline coefficients a
 variables. The forward flow problem is solved by a staggered NLBGS iteration with pseudo-time
 continuation and a viscosity ramp; the wall distance for the turbulence model comes from a
 heat-method solve on the immersed geometry. The `SWEEP` compares adjoint and finite-difference
-gradients of three criteria with respect to one ADV. The directory has no
-`example_documentation.dox`.
+gradients of three criteria with respect to one ADV.
 
 ```{exa-summary} projects/EXA/optimization/UBend_Pseudo_Time_Continuation_Sensitivity_Test
 ```
@@ -27,8 +26,7 @@ velocities by the inlet velocity, and densities by the fluid density.
 | Walls and inclusions | zero velocity and zero turbulent viscosity (Nitsche) |
 | Analysis | steady, solved by pseudo-time continuation |
 
-The deck computes the Reynolds number as Re = L U / ν = 0.1 · 0.01 / 4.0·10⁻⁵ = 25. A comment
-records the original values (Re = 5000 with U = 2.0).
+The deck computes the Reynolds number as Re = L U / ν = 0.1 · 0.01 / 4.0·10⁻⁵ = 25.
 
 ## Setup in MORIS
 
@@ -83,8 +81,7 @@ FEM computes its sensitivities by finite differences (`is_analytical_sensitivity
 `POINT_3_CENTRAL`, perturbation 10⁻⁵).
 
 **Solver (SOL).** One Amesos linear solver (`Amesos_Mumps` or `Amesos_Superludist`). The deck
-documents six tested configurations in a comment table; the active one (case 4, "tested via
-ctest") is:
+uses this configuration:
 
 | Setting | Value |
 |---|---|
@@ -124,7 +121,7 @@ write `uBend_2D_Optimization.exo.e-s.0001` and `uBend_2D_Optimization.hdf5`.
 The test requires the counts above, the reference-node coordinates (6.99144, 3.486625) to a
 relative error of 10⁻⁸, the time value 11.0, and VX/VY, P and VISCOSITY at that node to a
 relative error of 10⁻⁴. It requires the three constraints in `constraints eval_1-1` to match
-references (≈ 11.586, 21.208, 102.33) to 10⁻⁴, and checks (`CHECK`) the analytic constraint
+references (≈ 11.586, 21.208, 102.33) to 10⁻⁴, and checks the analytic constraint
 gradients against the forward, backward and central finite-difference gradients to a relative
 error of 10⁻³.
 
@@ -138,10 +135,4 @@ The ctest names are `uBend_2D_Optimization-1-procs` and `uBend_2D_Optimization-4
 
 ## Notes
 
-- The deck defines its own `gInterpolationOrder = 1` and does not read `gTestCaseIndex`; the
-  test sets both globals only for the harness.
-- `CMakeLists.txt` keeps `EXTRA_SO_INCLUDES ${MORIS_PACKAGE_DIR}/GEN/GEN_CORE/src`; its comment
-  notes that this directory no longer exists.
-- The comment next to the third `LINE` geometry says x = 0, but its centre is x = 2 sH.
-- Related decks with the same wall-distance construction:
-  {doc}`Thermal_Turbulent_Flow_About_Sphere_2D`.
+- {doc}`Thermal_Turbulent_Flow_About_Sphere_2D` computes the wall distance in the same way.

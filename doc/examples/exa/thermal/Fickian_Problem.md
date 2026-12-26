@@ -3,8 +3,7 @@
 A transient heat-diffusion problem following Fick's second law on a thin bar: an initially
 uniform bar at 313 is heated by a wall temperature of 350 imposed at one end, all other
 boundaries are adiabatic. The 1D semi-infinite version of this problem has a closed-form
-error-function solution, which the `.dox` page and two MATLAB scripts in the directory provide
-for comparison. The deck exercises time-continuity IWGs, GGLS stabilization of the transient
+error-function solution, and two MATLAB scripts in the directory evaluate it for comparison. The deck exercises time-continuity IWGs, GGLS stabilization of the transient
 diffusion operator, and a Nitsche-enforced, time-ramped Dirichlet condition, in linear and
 quadratic interpolation.
 
@@ -22,10 +21,10 @@ quadratic interpolation.
 | Other boundaries | no condition written (adiabatic) |
 | Time | 20 time steps over a time frame of 2000 (Δt = 100) |
 
-The ramp is `min(350, 313 + 37 t / (3 · 2000 / 20))`; the `.dox` developer notes give the
-reason: imposing the full Dirichlet value from the first step leads to instabilities.
+The ramp is `min(350, 313 + 37 t / (3 · 2000 / 20))`; imposing the full
+value from the first step leads to instabilities.
 
-The analytical solution quoted on the `.dox` page is
+The analytical solution is
 T(x, t) = T_w + (T₀ − T_w) erf(x / (2 √(α t))) with α = κ / (ρ c_p), x measured from the heated
 end. `solve_fick_problem_1D.m` evaluates it; `Fick_Problem.m` plots it for a length of 0.25 and
 t_max = 16/3 h.
@@ -37,8 +36,7 @@ Lagrange and B-spline orders are 1 or 2 from `gInterpolationOrder` (any other va
 refinement and staircase buffers 3, `adaptive_refinement_level = 1`.
 
 **Geometry and phases (GEN).** One `USER_DEFINED` level set, φ = y − 10000, refined once on
-mesh 0. It is negative on the whole domain, so nothing is cut and all elements belong to phase 0
-(the deck's comment shows the alternative `tPlaneBottom - 0.01`).
+mesh 0. It is negative on the whole domain, so nothing is cut and all elements belong to phase 0.
 
 **Cut and enrichment (XTK).** Conformal decomposition, enrichment of mesh 0, ghost stabilization
 and `high_to_low_dbl_side_sets` on, integration-mesh Exodus output.
@@ -58,7 +56,7 @@ iterations; 20 time steps over 2000 with `TSA_time_level_per_type = TEMP,2`.
 
 ## What the test checks
 
-Two Catch2 cases, serial only (any other processor count raises an error). Each requires a
+Two Catch2 cases, on one processor. Each requires a
 return code of 0, then reads the Exodus file:
 
 | Case | File | Nodes | Elements | Node | TEMP at time step index 19 |
@@ -76,9 +74,4 @@ the test does not evaluate the error-function solution.
 ctest -R Fick_Problem --output-on-failure   # in a build with MORIS_USE_EXAMPLES=ON
 ```
 
-The ctest name is `Fick_Problem` (`TEST_BASE` with `NO_PROCS_SUFFIX`), not the directory name.
-
-## Notes
-
-- The `.dox` page gives a time frame of 960 split into 20 time slabs; the deck uses 2000.
-- The linear test case calls `gLogger.initialize( "Log.log" )` before running.
+The ctest name is `Fick_Problem`.

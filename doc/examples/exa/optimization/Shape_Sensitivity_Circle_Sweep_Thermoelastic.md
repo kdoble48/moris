@@ -88,7 +88,7 @@ In the GCMMA deck the strain-energy IQI depends only on `UX,UY` and the volume I
 - **`Shape_Sensitivity_Circle_Sweep_Thermoelastic`** (runs only on 1 processor): return code 0;
   for every ADV and each FD type (forward, backward, central), if the |FD gradient| exceeds 10⁻⁶
   the relative difference must be below 10⁻⁴, otherwise the analytical value must match within
-  an absolute margin of 10⁻⁶ (`CHECK`, for objective and constraint).
+  an absolute margin of 10⁻⁶ (for objective and constraint).
 - **`..._Staggered`** (runs only on 1 processor): return code 0; analytical and FD gradients
   must agree under Catch2 `Approx(...).scale(1000)` for objective and constraint.
 - **`..._GCMMA`**: return code 0 only, and only when MORIS is built with `MORIS_HAVE_GCMMA`.
@@ -101,9 +101,3 @@ ctest -R Shape_Sensitivity_Circle_Sweep_Thermoelastic-2-procs --output-on-failur
 ```
 
 On 2 processors the two sweep test cases skip their body, so only the GCMMA case executes.
-
-## Notes
-
-- The deck defines time-continuity properties (`PropWeightCurrent`, `PropWeightPrevious`,
-  `PropInitialCondition`) that no IWG references; there is no time-continuity IWG.
-- The length constants `sL1` (4.1) and `sL2` are defined but unused.

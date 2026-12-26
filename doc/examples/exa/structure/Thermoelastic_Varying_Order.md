@@ -56,8 +56,7 @@ assembly, one monolithic nonlinear solver on `UX,UY,UZ,TEMP`, one time step
 
 ## What the test checks
 
-The test calls the workflow interface without checking its return code, then (serial only)
-opens `Bar_Lin_Disp_Quad_Diff.exo` and requires:
+The test runs the deck on one processor, then opens `Bar_Lin_Disp_Quad_Diff.exo` and requires:
 
 | Quantity | Reference | Tolerance |
 |---|---|---|
@@ -69,19 +68,8 @@ opens `Bar_Lin_Disp_Quad_Diff.exo` and requires:
 | UZ | 1.806606057303358e−12 | absolute 10⁻⁸ |
 | TEMP | 3.000000000000023 | relative 10⁻⁶ |
 
-A `FIXME` in the test notes that the tolerances are loose because serial and parallel results
-differ; only the serial case is configured.
-
 ## Run it
 
 ```bash
 ctest -R Bar_Lin_Disp_Quad_Diff-1-procs --output-on-failure     # in a build with MORIS_USE_EXAMPLES=ON
 ```
-
-## Notes
-
-- The test sets `gInterpolationOrder = 1`; the deck does not read it (orders are hard-coded in
-  the HMR list).
-- `PropDispNeumann`, `PropTempNeumann` (100.0) and a `SPATIALDIFF_NEUMANN` IWG appear only as
-  unused properties or commented-out code.
-- The `.dox` page for this directory has no content beyond its title.

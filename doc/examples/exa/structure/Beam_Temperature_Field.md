@@ -13,7 +13,7 @@ elements, and the import of a nodal field through the FEM `FIELDS` parameter lis
 
 | | |
 |---|---|
-| Domain | 2D beam, 20 × 1 (inches, per the `.dox`), body-fitted mesh `beam_geometry_quadratic.e` |
+| Domain | 2D beam, 20 × 1 (inches), body-fitted mesh `beam_geometry_quadratic.e` |
 | Phases | one block, `block_main` |
 | Material | linear elastic, isotropic: E = 1.0, ν = 0.3, CTE = 0.01, reference temperature 0.0 |
 | Temperature | nodal field from `beam_temperature_quadratic.e`, 0 at the bottom and 1 at the top |
@@ -21,7 +21,7 @@ elements, and the import of a nodal field through the FEM `FIELDS` parameter lis
 | Load | thermal strain only; no traction or body force |
 | Analysis | static, one solve |
 
-The `.dox` page derives the beam-theory reference: the curvature is α(T_top − T_bottom)/d, so the
+Beam theory gives the reference: the curvature is α(T_top − T_bottom)/d, so the
 tip deflection is v(L) = α(T_top − T_bottom)L²/(2d). The MATLAB script
 `DeflectionDueToTemperature.m` evaluates this with α = 0.01, L = 20, d = 1, ΔT = 1, giving a
 magnitude of 2.0; `BeamTemperatureField.cae` holds a companion Abaqus model.
@@ -59,9 +59,8 @@ error). It requires:
 
 - 2 dimensions, 3975 nodes and 924 elements;
 - node 3973 at coordinates (10.0, 0.5), relative error below 10⁻⁶;
-- UY at that node, and UY interpolated at those coordinates, compared with −2.0 with tolerance
-  10⁻³;
-- the temperature at that node and at those coordinates compared with 1.0 with tolerance 10⁻⁶.
+- UY at that node, and UY interpolated at those coordinates, not above −2.0 by 10⁻³ or more;
+- the temperature at that node and at those coordinates not above 1.0 by 10⁻⁶ or more.
 
 ## Run it
 
@@ -71,11 +70,3 @@ ctest -R Beam_Temperature_Field-1-procs --output-on-failure     # in a build wit
 
 The deck locates its mesh and field files relative to the MORIS source root returned by
 `get_base_moris_dir()`.
-
-## Notes
-
-- The displacement and temperature comparisons are written as `(value − reference) < tolerance`,
-  without an absolute value, so they bound the difference from one side only.
-- The `.dox` feature table lists a "simple" Dirichlet condition and a nodal Neumann condition;
-  the deck contains only the Nitsche condition on `sideset_left` and no Neumann IWG.
-- The Catch2 case is named `Beam_Temperature_Field_write`.

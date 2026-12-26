@@ -86,7 +86,7 @@ and requires:
 
 It then compares the analytical objective and constraint gradients with the forward, backward
 and central FD gradients for every ADV and every constraint, requiring a relative difference
-below 10⁻³ (`REQUIRE`).
+below 10⁻³.
 
 ## Run it
 
@@ -99,7 +99,7 @@ no environment variables.
 
 ## Notes
 
-- The deck basename (`Cluster_Measure_2Mat_SA`) differs from the directory and ctest name.
+- The deck file is `Cluster_Measure_2Mat_SA.cpp`.
 - `IQIBulkStrainEnergy0` and `IQIBulkStrainEnergy1` apply `STRAIN_ENERGY` to the diffusion
   constitutive models (`CMDiffusion0`, `CMDiffusion1`).
 - The Neumann flux and both Dirichlet conditions are assigned to the same side ordinal (4).

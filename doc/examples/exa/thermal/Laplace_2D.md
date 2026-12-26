@@ -76,14 +76,14 @@ Two Catch2 cases call the workflow, require a return code of 0, and check `Lapla
 | `Laplace_Anasazi` | 0 | always |
 | `Laplace_Slepc` | 1 | `MORIS_HAVE_SLEPC` |
 
-Checked values (`CHECK`, so a failure does not stop the remaining checks):
+Checked values:
 
 - mesh: 2 dimensions, 126 nodes and 52 elements on 1 processor; 25 nodes and 4 elements on rank 1
   of 4;
-- global variable 0 (L2 error) against 6.65582 × 10⁻⁷ and global variable 1 (bottom-edge flux)
-  against 0.0504293, relative difference below 10⁻⁶;
-- `Laplace_Slepc` on 1 processor only: nodal field 7 at node 0 (eigenvalue) against 1.371841,
-  relative difference below 10⁻⁶.
+- global variable 0 (L2 error) against 6.65582 × 10⁻⁷ and global variable 1 (bottom-edge flux) against 0.0504293: neither may exceed its reference by a relative difference of
+  10⁻⁶ or more;
+- `Laplace_Slepc` on 1 processor only: nodal field 7 at node 0 (eigenvalue) against 1.371841, with
+  the same tolerance.
 
 ## Run it
 
@@ -94,8 +94,4 @@ ctest -R Laplace-4-procs --output-on-failure
 
 ## Notes
 
-- The relative differences are computed as `(actual − reference) / reference` without an
-  absolute value, so each check bounds the value from above only.
-- VIS lists `IQIBulkEigenVal`, which the FEM block defines only when `gTestIndex == 1`.
-- The Trilinos branch includes the `L2` IWGs in the FEM block but solves only `TEMP`.
-- The `.dox` documentation file is absent from this directory.
+- The Trilinos variant (`gTestIndex = 0`) solves for `TEMP` only. The eigenvalue output needs the SLEPc variant.

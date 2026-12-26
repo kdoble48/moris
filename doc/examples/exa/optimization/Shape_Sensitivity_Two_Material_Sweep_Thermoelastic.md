@@ -76,12 +76,12 @@ returns `false`.
 
 ## What the test checks
 
-The ctest runs two Catch2 test cases, one per deck (both set `gPrintReferenceValues = false`).
+The ctest runs two Catch2 test cases, one per deck.
 Each requires a return code of 0, then:
 
 - compares `LHS/Values` from the deck's adjoint file with `Shape_Sensitivity_Two_Material_Ref.hdf5`
-  (the same reference for both decks): equal element counts and `computed − reference < 3e-10`
-  per entry (signed difference);
+  (the same reference for both decks): equal element counts, and no entry may exceed its reference by
+  3e-10 or more;
 - compares the analytic objective and constraint gradients in `shape_opt_test.hdf5` with the
   `fd_forward`, `fd_backward`, and `fd_central` gradients per ADV: relative difference below
   1e-4 when the FD value exceeds 1e-6 in magnitude, otherwise an absolute margin of 1e-6.
@@ -94,8 +94,4 @@ ctest -R Shape_Sensitivity_Two_Material_Sweep_Thermoelastic-1-procs --output-on-
 
 ## Notes
 
-- Both interface IWGs carry the name `IWGInterface`, and the phase-0 structural ghost IWG is
-  named `SPGPStruct2`, the same as its stabilization parameter.
-- Density, heat-capacity, heat-load, and time-continuity properties are defined but not
-  referenced by any CM or IWG.
-- The staggered deck's VIS file name is `ShapeSensitivitiesTransientCircle.exo`.
+- The staggered deck writes its fields to `ShapeSensitivitiesTransientCircle.exo`.

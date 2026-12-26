@@ -6,7 +6,7 @@ receives an angularly distributed heat flux, radiation and pressure, and the fin
 optimized for peak skin temperature, strain energy and fin perimeter under a fin-volume
 constraint. The deck couples temperature and displacement through thermal expansion, uses the
 phase-change diffusion model `DIFF_LIN_ISO_PC` in the PCM, and solves the linear systems with
-Belos (the feature named in the `.dox` page).
+Belos.
 
 ```{exa-summary} projects/EXA/optimization/Mach_Leading_Edge
 ```
@@ -95,10 +95,4 @@ not compare any output values.
 ctest -R Mach_Leading_Edge --output-on-failure   # in a build with MORIS_USE_EXAMPLES=ON
 ```
 
-The ctest name has no `-procs` suffix (`NO_PROCS_SUFFIX`).
-
-## Notes
-
-- `CMakeLists.txt` notes that the legacy test was also gated on `MORIS_HAVE_GCMMA`;
-  `moris_add_example` registers it under `MORIS_HAVE_PARALLEL_TESTS` only.
-- The `.dox` page lists "Belos Solver" and a "TODO: Add features here" placeholder.
+The ctest name has no `-procs` suffix.

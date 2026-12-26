@@ -6,6 +6,13 @@ unit eigenstrain to compute a homogenized constitutive coefficient. The deck is 
 by XTK, periodicity is enforced weakly across the three pairs of opposite cell faces through MIG,
 and the homogenized value is integrated by the `HOMOGENIZED_CONSTITUTIVE` IQI.
 
+:::{admonition} Reference deck
+:class: note
+
+This deck shows how the problem is set up. It is written for an earlier version of the parameter-list interface and does not compile
+with the current one.
+:::
+
 ```{exa-summary} projects/EXA/structure/linear/Homogenization_3D
 ```
 
@@ -61,27 +68,12 @@ and UY, `PROPERTY` for the two moduli, `HOMOGENIZED_CONSTITUTIVE` per phase.
 **Output (VIS).** `Homogenization_3D.exo` on both phases: nodal UX, UY and the two moduli, global
 `IQIIn` and `IQIOut`.
 
-## What the test checks
+## Reference results
 
-The test requires a return code of 0 and, in serial only, opens `Homogenization_3D.exo` and
-requires 3 dimensions, 976 nodes and 1731 elements; nodes 33 and 584 at (0.4, 0.6, 0.4) and
+The stored reference results, for one processor, are 3 dimensions, 976 nodes and 1731 elements; nodes 33 and 584 at (0.4, 0.6, 0.4) and
 (0.2, 0.8, 1.0) (relative error below 10⁻²); and the sum of global variables 0 and 1 equal to
 1.069 within an absolute tolerance of 10⁻².
 
 ## Run it
 
-The ctest name is exactly `Homogenization_3D` (`NO_PROCS_SUFFIX`). The example is not currently
-built: `add_subdirectory(Homogenization_3D)` is commented out in
-`projects/EXA/structure/linear/CMakeLists.txt`. After re-enabling it, in a build with
-`MORIS_USE_EXAMPLES=ON`:
-
-```bash
-ctest -R Homogenization_3D --output-on-failure
-```
-
-## Notes
-
-- As in the 2D deck, the parameter lists use the pre-`Module_Parameter_Lists` API, and
-  `SPPeriodicNitscheP11` (1000.0) is defined but not referenced by any IWG.
-- The `.dox` page for this directory carries the 2D page identifier and title
-  (`EXA_Structure_Linear_Homogenization_2D`) and has no content beyond the feature name.
+This deck does not run with the current interface.

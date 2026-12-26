@@ -73,15 +73,12 @@ preconditioner.
 
 ## What the test checks
 
-The test case calls the workflow with `./Heated_Bubble_2D.so` and requires a return code of 0
-(`REQUIRE( tRet == 0 )`). It sets `gInterpolationOrder = 0` and
-`gPrintReferenceValues = false`; no field values are compared.
+The test case calls the workflow with `./Heated_Bubble_2D.so` and requires a return code of 0. No field values are compared.
 
 ## Run it
 
-The example is not built: `add_subdirectory(Heated_Bubble_2D)` is commented out in
-`projects/EXA/fluid/compressible/CMakeLists.txt`, so the ctest below is not registered. After
-re-enabling that line, in a build with `MORIS_USE_EXAMPLES=ON`:
+This example is not part of the default build. To build it, add `add_subdirectory(Heated_Bubble_2D)` to
+`projects/EXA/fluid/compressible/CMakeLists.txt` and configure with `MORIS_USE_EXAMPLES=ON`. Then run:
 
 ```bash
 ctest -R Heated_Bubble_2D-1-procs --output-on-failure
@@ -89,5 +86,4 @@ ctest -R Heated_Bubble_2D-1-procs --output-on-failure
 
 ## Notes
 
-- The IWG on all four sides keeps the name `IWGNitscheOutlets` from the channel deck.
-- The Reynolds-number property uses the box height (50) as its length scale.
+- The Reynolds number is based on the box height (50).

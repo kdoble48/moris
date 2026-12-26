@@ -79,11 +79,3 @@ constraint, i.e. Catch2's default relative tolerance of `Approx` with an absolut
 ```bash
 ctest -R Property_Sensitivity_Sweep-1-procs --output-on-failure   # in a build with MORIS_USE_EXAMPLES=ON
 ```
-
-## Notes
-
-- The directory has no `example_documentation.dox`.
-- `tDerYoungsFunc` returns β · p · ρ^(β−1) (p the parameter vector) without the shape-function
-  factor `N()` that `tDerDensityFunc` returns.
-- IQIs of type `NODE_SENSITIVITY` and `DOF_SENSITIVITY` are present in the deck but commented
-  out.

@@ -31,7 +31,7 @@ settings. The differences are listed here.
 
 **Geometry and phases (GEN).** Both level sets are `LINE` geometries with normal (0, 1), through
 (0.5, 0.5035) and (0.5, 0.5025). `Phase_Index_Split` maps them to phases 1 (top), 0 (gap) and
-2 (bottom); the `Parabola` field function is kept in the deck but not used.
+2 (bottom).
 
 **Physics (FEM).** The global `gCaseIndex` selects the contact IWG and γ as
 `method = gCaseIndex / 4`, `gamma = gCaseIndex % 4`:
@@ -54,15 +54,16 @@ symmetric Nitsche supports (`DIRICHLET_NITSCHE`, 100.0) and a `GHOST_NORMAL_FIEL
 `NLA_rel_res_norm_drop = 1e-8`, relaxation 1.0, linear load control (factor 0.2, 5 steps,
 `NLA_load_control_relres = 1e-2`), remapping with `MixedNthLoadStepAndResidualChange`.
 `NLA_combined_res_jac_assembly` is `true` for the Nitsche methods and `false` for the penalty
-method; the deck comment states that the penalty IWG does not implement the combined
+method; the penalty IWG does not support the combined
 residual/Jacobian evaluation.
 
 **Output (VIS).** A `FULL_DISCONTINUOUS` mesh on the bulk sets of both blocks only
 (`HMR_dummy_{n,c}_p1`, `HMR_dummy_{n,c}_p2`), so stresses are not averaged across the interface.
 Fields: nodal `UX, UY`; `STRESSBulk<Side><X|Y>` (`ELEMENTAL_AVG`); and `STRESSNodal<Side>Y`, the
-same σ_yy IQIs projected to nodes. `GAP` and the contact pressure are defined but not written; the
-deck comments state that a nonconformal side set in `Set_Names` of a `FULL_DISCONTINUOUS` mesh
-crashes `VIS_Factory::populate_nodal_point_pairs`. Output: `Struc_Contact_Patch_Test_Case_<i>`.
+same σ_yy IQIs projected to nodes. `GAP` and the contact pressure are not written, because
+a `FULL_DISCONTINUOUS` output mesh does not support nonconformal side sets;
+{doc}`Struc_Hertz_Contact <Struc_Hertz_Contact>` shows how to write them to a second mesh. Output:
+`Struc_Contact_Patch_Test_Case_<i>`.
 
 ## Cases
 
@@ -73,20 +74,17 @@ crashes `VIS_Factory::populate_nodal_point_pairs`. Output: `Struc_Contact_Patch_
 | 8, 9, 10, 11 | neutral Nitsche | 10, 100, 1000, 10000 | 8, 9, 10 |
 | 12, 13, 14, 15 | penalty | 10, 100, 1000, 10000 | none |
 
-All 16 test cases are compiled and carry the tag `[EXA_Struc_Contact_Patch_Test_<i>]`. The
-`CMakeLists.txt` comment gives the reasons for the unregistered cases: for γ = 10⁴ (cases 3, 7, 11)
-Newton diverges (residual above 10²⁰), and the penalty cases 12–15 end in a SIGSEGV in
-`fem::Property::val()` via `SP_Penalty_Contact` on the nonconformal contact set.
+All 16 test cases are compiled and carry the tag `[EXA_Struc_Contact_Patch_Test_<i>]`. Two
+groups are not registered as ctests: with γ = 10⁴ (cases 3, 7, 11) Newton diverges, and the penalty method
+(cases 12–15) does not work on nonconformal contact sets.
 
 ## What the test checks
 
-Each test case sets `gInterpolationOrder = 1` and `gCaseIndex`, runs the workflow once (one
-workflow per process, because the test header states ArborX/Kokkos is not re-entrant), and then
-checks `Struc_Contact_Patch_Test_Case_<i>.e-s.0000`. The return code of the workflow call is not
-checked. Without `MORIS_HAVE_ARBORX` the case only logs that it is skipped; with it, the case
-aborts unless run on one processor.
+Each test case sets `gInterpolationOrder = 1` and `gCaseIndex`, runs one workflow in its own process, and then
+checks `Struc_Contact_Patch_Test_Case_<i>.e-s.0000`. The test needs a build with ArborX
+(`MORIS_HAVE_ARBORX`) and runs on one processor.
 
-The checks are structural and finiteness-only:
+The test checks that the run completes and gives finite stresses:
 
 - 2 dimensions, more than 0 nodes and elements;
 - σ_yy is sampled from `STRESSNodalTopY` at nodes with y > 0.563 and from `STRESSNodalBottomY` at
@@ -96,8 +94,7 @@ The checks are structural and finiteness-only:
   difference of the means must be finite.
 
 The spread, the means and the jump are logged (a `GAMMA_SWEEP` line per case) but not compared to
-a reference. A nodal-displacement regression against node 294 exists in the code but is disabled
-(`gHaveReference = false`; the reference values are placeholders).
+a reference.
 
 ## Run it
 

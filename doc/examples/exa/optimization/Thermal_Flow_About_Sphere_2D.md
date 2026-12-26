@@ -110,7 +110,7 @@ dimension, node and element counts above; the coordinates of a reference node (I
 85; all at (1.0417, 0.5893)) to a relative error of 10⁻⁸; the time value 11.0; and VX/VY,
 P and TEMP at that node to a relative error of 10⁻⁴. It then requires the nine constraint
 values from `constraints eval_1-1` in the HDF5 file to match stored references to 10⁻⁴, and
-checks (with `CHECK`, not `REQUIRE`) that the analytic constraint gradients agree with each of
+checks that the analytic constraint gradients agree with each of
 the forward, backward and central finite-difference gradients to a relative error of 10⁻³.
 
 ## Run it
@@ -126,5 +126,3 @@ This runs `Thermal_Flow_About_Sphere_2D-1-procs` and `Thermal_Flow_About_Sphere_
 - The {doc}`3D variant <Thermal_Flow_About_Sphere_3D>` uses the same setup in a channel of
   square cross-section; {doc}`Thermal_Turbulent_Flow_About_Sphere_2D` adds a Spalart–Allmaras
   turbulence model.
-- Several comments in the deck do not match the values (the inlet pressure is commented as
-  0.6 atm and the inlet temperature as 500 K); the table above gives the values the deck uses.

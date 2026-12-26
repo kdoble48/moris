@@ -82,10 +82,3 @@ ctest -R Cantilever_Eigen-1-procs --output-on-failure     # in a build with MORI
 The Pardiso case uses the `Amesos_Pardiso` backend, which the Trilinos build must provide (see
 the Amesos note in {doc}`../../../user-guide/modules`); the SLEPc case is registered only with
 `MORIS_HAVE_SLEPC`.
-
-## Notes
-
-- The deck declares `extern uint gOrder` but sets the interpolation order from its own constant
-  `tOrder = "1"`.
-- The `NumFreeDofs = 1000` key in the Trilinos list carries the comment "number of free dofs =
-  2*node_x*node_y"; the value is not tied to this mesh.

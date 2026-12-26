@@ -79,7 +79,7 @@ The ctest runs two Catch2 test cases, one per deck. Each requires a return code 
 
 - compares `LHS/Values` from the deck's adjoint file with
   `Shape_Sensitivity_Thermoelastic_Transient_Ref.hdf5` (the same reference for both decks):
-  equal element counts and `computed − reference < 1e-10` per entry (signed difference);
+  equal element counts, and no entry may exceed its reference by 1e-10 or more;
 - compares the analytic objective and constraint gradients in `shape_opt_test.hdf5` with the
   `fd_forward`, `fd_backward`, and `fd_central` gradients per ADV: relative difference below
   1e-4 when the FD value exceeds 1e-6 in magnitude, otherwise an absolute margin of 1e-6.
@@ -89,9 +89,3 @@ The ctest runs two Catch2 test cases, one per deck. Each requires a return code 
 ```bash
 ctest -R Shape_Sensitivity_Circle_Sweep_Thermoelastic_Transient-1-procs --output-on-failure    # in a build with MORIS_USE_EXAMPLES=ON
 ```
-
-## Notes
-
-- The constraint log line in `example_test_case.cpp` prints the analytic value in the
-  finite-difference slot and the objective's relative error; the `CHECK` statements use the
-  correct constraint values.

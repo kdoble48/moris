@@ -57,8 +57,8 @@ to the interpolation order. IQIs in both decks: `VOLUME`, five `EIGEN_VALUE` IQI
 (`vectorial_field_index` 0–4), and per eigenvector `EIGEN_VECTOR` IQIs for each displacement
 component (`function_parameters` = eigenvector index 0–4).
 
-**Solver (SOL).** `tUsePetsc = true` selects the PETSc parameter set; a Trilinos set
-(`EIGALG_BLOCK_DAVIDSON` with an Amesos Pardiso preconditioner) is also defined but not used. The
+**Solver (SOL).** `tUsePetsc = true` selects the PETSc parameter set; the alternative is a Trilinos set
+(`EIGALG_BLOCK_DAVIDSON` with an Amesos Pardiso preconditioner). The
 nonlinear solver runs two algorithms in sequence (`NLA_Nonlinear_solver_algorithms = "0,1"`):
 
 | Step | Nonlinear algorithm | Linear solver |
@@ -111,10 +111,4 @@ Both require a build with `MORIS_HAVE_SLEPC`; without it the example compiles no
 
 ## Notes
 
-- Both constitutive models set `Model_Type::PLANE_STRESS`, also when `tDim = 3`.
-- The body-fitted deck writes the HMR Lagrange mesh to `LBAProblem.exo`; the immersed deck omits
-  this setting.
-- The VIS loop appends an extra comma before each eigenpair's field names
-  (`Field_Names += ","` followed by `",EVAL..."`), so the generated `Field_Names`,
-  `Field_Type` and `IQI_Names` strings contain empty entries between the `VOLUME` field and each
-  group.
+- The body-fitted deck also writes the HMR Lagrange mesh, to `LBAProblem.exo`.

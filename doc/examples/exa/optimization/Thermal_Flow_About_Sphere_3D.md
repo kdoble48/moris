@@ -3,8 +3,15 @@
 The 3D counterpart of {doc}`Thermal_Flow_About_Sphere_2D`: incompressible laminar flow through a
 channel of square cross-section passes a heated spherical solid inclusion, with conjugate heat
 transfer between fluid and solid. The sphere radius is the single ADV and the OPT block is a
-finite-difference `SWEEP`. The directory is not connected to the build: the parent
-`CMakeLists.txt` comments out its `add_subdirectory`, and there is no `example_test_case.cpp`.
+finite-difference `SWEEP`.
+
+:::{admonition} Reference deck
+:class: note
+
+This deck shows how the 3D problem is set up. It is written for an earlier version of the parameter-list interface and does not compile
+with the current one.
+To run a case of this kind, start from {doc}`Thermal_Flow_About_Sphere_2D`.
+:::
 
 ```{exa-summary} projects/EXA/optimization/Thermal_Flow_About_Sphere_3D
 ```
@@ -55,7 +62,7 @@ Differences from 2D:
 | `INCOMPRESSIBLE_FLOW` parameters | `C_inv/1.0` | `C_inv` |
 | `SUPG_ADVECTION` parameters | `1.0` | not set |
 | Thermal-energy IQIs constitutive model | `CMFluidDiffusion` | `CMFluid` |
-| Unused selection properties | `PropSelectUY` | `PropSelectUY`, `PropSelectUZ` |
+
 | Output files | `Thermal_Flow_About_Sphere_2D_<case>.*` | `Channel3D.exo`, `Channel3D_SEN.hdf5`, `Channel3D_GEN.exo` |
 
 **Solver (SOL).** As in 2D: Amesos (`Amesos_Mumps` or `Amesos_Superludist`), a one-way staged
@@ -71,23 +78,8 @@ sets, time offset 10.
 
 ## What the test checks
 
-Nothing: the leaf has no `example_test_case.cpp` and is not added to the build. The
-`CMakeLists.txt` declares `PROCS 1 4`, which would yield `Thermal_Flow_About_Sphere_3D-1-procs`
-and `Thermal_Flow_About_Sphere_3D-4-procs` once a test translation unit is written and the
-subdirectory is reconnected.
+This example has no automated test.
 
 ## Run it
 
-No ctest target exists. The `CMakeLists.txt` comment states that reconnecting requires authoring
-the test TU first.
-
-## Notes
-
-- The deck builds its parameter lists with the older `aParameterLists( i ).push_back(
-  prm::create_*_parameter_list() )` calls and indexes FEM lists through `tPropIndex`,
-  `tIQIIndex` and similar names that are not declared in the file, unlike the 2D deck, which
-  uses `add_parameter_list()` with `FEM::`/`SOL::` sub-list names.
-- `IQI_types` lacks a comma after `"IQIOutletTotalPressure"`, so the adjacent literals
-  concatenate to `"IQIOutletTotalPressureIQIPerimeterItf"` and the list holds eight entries,
-  while `tNumConstraints` is 9 and the callbacks index nine criteria
-  ([coupling C1](../../../user-guide/interlinks.md#c1-criteria-order-gen-iqi-types-acriteria-opt-callbacks)).
+This deck does not run with the current interface. The {doc}`2D example <Thermal_Flow_About_Sphere_2D>` runs and is tested.

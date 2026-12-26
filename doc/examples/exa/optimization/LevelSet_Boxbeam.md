@@ -2,9 +2,8 @@
 
 A two-phase level-set topology optimization of a 2D cantilever box beam: a fixed outer frame
 surrounds a design region whose material layout is optimized for stiffness under a mass
-constraint. This is the legacy-format deck — per-module parameter-list functions with
-hand-written OPT callbacks — of the problem that
-{doc}`LevelSet_Boxbeam_NewIO <LevelSet_Boxbeam_NewIO>` writes with Deck API v2.
+constraint. The deck uses one parameter-list function per module and hand-written OPT callbacks;
+{doc}`LevelSet_Boxbeam_NewIO <LevelSet_Boxbeam_NewIO>` writes the same problem with Deck API v2.
 
 ```{exa-summary} projects/EXA/optimization/LevelSet_Boxbeam
 ```
@@ -62,26 +61,16 @@ one Newton iteration (`NLA_rel_res_norm_drop = 1.0`); one time step over a time 
 
 **Optimization (OPT).** GCMMA with `step_size = 0.01`, `penalty = 5.0`, `max_its = 2`, on the
 user-defined objective and constraint callbacks above. The normalization constants
-(3.26439, 29.0669) are hard-coded.
+are 3.26439 (strain energy) and 29.0669 (perimeter).
 
 **Output (VIS).** `Levelset_Boxbeam.exo` with nodal UX and UY on the frame and interior sets,
 written every iteration with a time offset of 10.0; GEN writes `GEN_Levelset_Boxbeam.exo`.
-
-## Second deck: `Levelset_Boxbeam_Lin_Quad_LevelSet.cpp`
-
-The directory also contains `Levelset_Boxbeam_Lin_Quad_LevelSet.cpp`, which CMake does not
-build and whose test case is commented out. It uses the older
-`Vector< Vector< ParameterList > >` interface, a quadratic B-spline mesh for the level set and
-a linear one for displacements (initial refinement 2 and 3), user-defined frame
-(`Box_2D3D`) and hole-pattern (`Hole_Pattern_2D3D`, 9 × 3 holes) geometries on a 15 × 5 base
-mesh, and GCMMA with step size 0.05 and 3 iterations.
 
 ## What the test checks
 
 The test runs `Levelset_Boxbeam.so` through the workflow interface and requires a return code
 of 0. It checks that the deck loads, cuts, solves, and completes its GCMMA iterations; it does
-not compare objective values or mesh sizes. (`check_results` exists but is not called, and it
-returns before its `REQUIRE` statements.)
+not compare objective values or mesh sizes.
 
 ## Run it
 
@@ -94,11 +83,6 @@ The ctest names are `Levelset_Boxbeam-1-procs` and `Levelset_Boxbeam-3-procs` (l
 
 ## Notes
 
-- Both bulk IWGs are named `IWGBulkU_Frame`; the second one acts on the interior sets.
-- `PropFlux` and `tFrameFreeSSets` are defined but unused; the latter concatenates two set
-  lists without a separating comma.
-- The CMake comment notes that the legacy test was additionally gated on `MORIS_HAVE_GCMMA`,
-  and that `moris_add_example` registers it under `MORIS_HAVE_PARALLEL_TESTS` only.
 - Related decks: {doc}`LevelSet_Boxbeam_Adaptive_Refinement <LevelSet_Boxbeam_Adaptive_Refinement>`
   (user-defined geometries with refinement) and
   {doc}`LevelSet_Boxbeam_NewIO <LevelSet_Boxbeam_NewIO>`.

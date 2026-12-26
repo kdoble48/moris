@@ -1,12 +1,10 @@
 # Compressible channel, wall boundary terms only
 
 A single-element 2D channel for the compressible Navier–Stokes formulation (perfect gas,
-unknowns pressure, velocity and temperature). In its checked-in configuration the deck
-assembles only the symmetric Nitsche no-slip condition on the channel walls; the bulk
+unknowns pressure, velocity and temperature). As configured, the deck assembles only the symmetric Nitsche no-slip condition on the channel walls; the bulk
 residual and the inlet and outlet conditions are present but switched off by flags. The deck
-writes the Jacobian, the LHS and the solution vectors to file, which marks it as a debugging
-and regression case for the compressible boundary terms rather than a flow simulation. Its
-transient, heated siblings are {doc}`Heated_Channel_2D <Heated_Channel_2D>` and
+writes the Jacobian, the LHS and the solution vectors to file. It verifies the compressible boundary terms and is not a flow
+simulation. The related transient, heated cases are {doc}`Heated_Channel_2D <Heated_Channel_2D>` and
 {doc}`Heated_Bubble_2D <Heated_Bubble_2D>`.
 
 ```{exa-summary} projects/EXA/fluid/compressible/Channel_2D_Compressible
@@ -59,7 +57,7 @@ IQIs for the local Mach number and Reynolds number, computed in `Func_Mach_Numbe
 
 **Solver (SOL).** `AMESOS_IMPL` direct solve, Newton with `NLA_rel_res_norm_drop` 2·10⁻⁶,
 relaxation 1.0 and at most 10 iterations on DOFs `P;VX,VY;TEMP`
-([coupling C7](../../../user-guide/interlinks.md#c7-dof-types-fem-msi-sol)). Debug output:
+([coupling C7](../../../user-guide/interlinks.md#c7-dof-types-fem-msi-sol)). Solver output for inspection:
 `DLA_LHS_output_filename` "LHS", `SOL_save_operator_to_matlab` "Channel_Compressible",
 `TSA_Save_Sol_Vecs_to_file` "SolVec". No preconditioner.
 
@@ -69,23 +67,13 @@ relaxation 1.0 and at most 10 iterations on DOFs `P;VX,VY;TEMP`
 ## What the test checks
 
 The test case calls the workflow with `./Channel_2D_Compressible.so` and requires a return
-code of 0 (`REQUIRE( tRet == 0 )`). It sets `gInterpolationOrder = 0` and
-`gPrintReferenceValues = false`; no field values are compared.
+code of 0. No field values are compared.
 
 ## Run it
 
-The example is not built: `add_subdirectory(Channel_2D_Compressible)` is commented out in
-`projects/EXA/fluid/compressible/CMakeLists.txt`, so the ctest below is not registered. After
-re-enabling that line, in a build with `MORIS_USE_EXAMPLES=ON`:
+This example is not part of the default build. To build it, add `add_subdirectory(Channel_2D_Compressible)` to
+`projects/EXA/fluid/compressible/CMakeLists.txt` and configure with `MORIS_USE_EXAMPLES=ON`. Then run:
 
 ```bash
 ctest -R Channel_2D_Compressible-1-procs --output-on-failure
 ```
-
-## Notes
-
-- VIS `IQI_Names` lists `IQIinletVelX` and `IQIinletVelY`, which the FEM block does not define;
-  the other six IQI names match FEM IQIs
-  ([coupling C8](../../../user-guide/interlinks.md#c8-output-vis-fem-and-xtk)).
-- `Func_Mach_Number` and `Func_Reynolds_Number` read both velocity components from the `VX`
-  field interpolator (the vector field VX, VY).

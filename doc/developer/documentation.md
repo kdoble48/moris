@@ -32,9 +32,16 @@ Python requirements and runs `make -C doc html`:
 
 - `.github/workflows/docs.yml` builds the site as a check on every pull request that touches
   `doc/` or a header. It uses no action besides `actions/checkout`.
-- `.github/workflows/docs-deploy.yml` builds and publishes the site to GitHub Pages on every
-  push to `develop`. It needs Pages enabled with source "GitHub Actions" and the Pages actions
+- `.github/workflows/docs-deploy.yml` builds and publishes the site to GitHub Pages. It runs
+  once a week and on demand (`gh workflow run docs-deploy.yml --ref develop`). It needs Pages enabled with source "GitHub Actions" and the Pages actions
   on the repository's Actions allow-list.
+
+## Style
+
+The site is written for engineers who use MORIS and have not followed its development. Describe what a
+feature does, when to use it, how to use it and what its limits are, as it works in the current version. Leave out
+the history of a change, links to pull requests, and the machine a run used; give run times without it. Every figure
+states what it shows, the case and the load, and labels its axes and color bars with quantity and unit.
 
 ## Adding a page
 
@@ -58,11 +65,9 @@ paragraph and the generated facts block,
 ````
 
 which lists the decks, the ctest names, and the features detected in the deck source. It
-continues with **Problem**, **Setup in MORIS** (one paragraph per configured module), **What the
-test checks**, and **Run it**; `doc/examples/exa/optimization/LevelSet_Boxbeam_NewIO.md` is the
+continues with **Problem**, **Setup in MORIS** (one paragraph per configured module), **What the test checks**, **Run it** and, where needed, **Notes**; `doc/examples/exa/optimization/LevelSet_Boxbeam_NewIO.md` is the
 reference. Every value on the page comes from the deck, its `example_test_case.cpp`, or its
-`CMakeLists.txt`. A new example without a page still appears in the catalog, linked to its
-source directory.
+`CMakeLists.txt`. Every new example needs such a page.
 
 ### Regenerating the example gallery
 
@@ -91,8 +96,8 @@ when `MORIS_EXA_MODE=showcase` is set; ctest never sets it. To render those runs
 regression output:
 
 ```bash
-# queue one full run per showcase-capable example as a low-priority XIGA queue job (zz_gallery_*:
-# started only when no research job is pending, nice 19); each runs in $MORIS_RUNS_DIR/docs_gallery_runs/<Example>
+# queue one full run per showcase-capable example, at low priority;
+# each runs in $MORIS_RUNS_DIR/docs_gallery_runs/<Example>
 python3 doc/gallery/build_gallery.py --build build_opt --queue-showcase
 
 # after the jobs finish (each writes DONE), export as above: finished showcase runs replace the regression output
@@ -147,15 +152,12 @@ zips are uploaded as release assets next to the gallery archive, not packed into
 stays small; the example page links the bundle with its size. Examples whose output file exceeds
 12 MB (`PARAVIEW_MAX_BYTES` in `export_scenes.py`) get a note instead of a bundle.
 
-`build_gallery.py` runs Windows ParaView 6 through WSL when it is installed, otherwise the `pvpython`
-on the `PATH` (`--pvpython` overrides). To preview without uploading, unzip the archive into
+`build_gallery.py` uses the `pvpython` of ParaView 6, from a Windows installation under WSL if there is one and
+otherwise from the `PATH` (`--pvpython` overrides). To preview without uploading, unzip the archive into
 `doc/_static/gallery/` and build the site; CI downloads the release instead
 (`MORIS_DOCS_GALLERY=download bash doc/ci_build.sh` does the same locally). Each upload changes the
 manifest's timestamp, which the pages append to the asset URLs, so browsers and the GitHub Pages
 cache load the new scenes without renamed files.
-
-Design records — RFCs, reviews, plans — go in `doc/internal/` and are listed on the
-{doc}`../design/index` page.
 
 ## Documenting C++ code
 

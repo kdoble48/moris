@@ -3,8 +3,14 @@
 A conjugate heat-transfer problem in 2D: two parallel fluid channels with counter-flowing
 parabolic inlets at temperatures 1.0 and 0.0 are separated by a solid wall. Incompressible flow is solved in both channels, diffusion in the wall, and
 the fluid–solid temperature coupling is a Nitsche interface condition on the immersed interfaces.
-The deck is written in the pre-modern parameter-list API and is currently disconnected from the
-build (see Notes below).
+
+:::{admonition} Reference deck
+:class: note
+
+This deck shows how the problem is set up. It is written for an earlier version of the parameter-list interface and does not compile
+with the current one.
+For conjugate heat transfer that runs, see {doc}`Thermal_Flow_About_Sphere_2D <../optimization/Thermal_Flow_About_Sphere_2D>`.
+:::
 
 ```{exa-summary} projects/EXA/thermal/advection/Two_Channels_with_Separation_Wall_Transient
 ```
@@ -60,25 +66,8 @@ DOF type.
 
 ## What the test checks
 
-The Catch2 case loads `./bin/Two_Channels_with_Separation_Wall_Transient.so` and calls the
-workflow. The return-code check is disabled (`(void) tRet;`) and all Exodus comparisons are
-commented out, so the case asserts nothing about the result.
+This example has no automated test.
 
 ## Run it
 
-The leaf registers `Two_Channels_with_Separation_Wall_Transient` (one process,
-`NO_PROCS_SUFFIX`), but `projects/EXA/thermal/advection/CMakeLists.txt` has the
-`add_subdirectory` line commented out, so the test does not exist in a build. After the deck is
-ported and the line is restored:
-
-```bash
-ctest -R Two_Channels_with_Separation_Wall_Transient --output-on-failure   # in a build with MORIS_USE_EXAMPLES=ON
-```
-
-## Notes
-
-- The parent CMakeLists states: "these decks use the pre-modern ParameterList API and no longer
-  compile". The module functions take `Vector< Vector< ParameterList > >&`.
-- Lines 235 and 241 of the deck (the inlet-velocity `function_parameters`) lack a `+` between
-  `"/"` and the following `std::to_string(...)`.
-- The test loads the `.so` from `./bin/`, unlike the `./` path used by the other thermal tests.
+This deck does not run with the current interface. For conjugate heat transfer that runs, see {doc}`Thermal_Flow_About_Sphere_2D <../optimization/Thermal_Flow_About_Sphere_2D>`.

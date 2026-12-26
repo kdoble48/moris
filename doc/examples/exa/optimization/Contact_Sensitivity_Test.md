@@ -87,7 +87,7 @@ every entry has a relative difference below 10⁻³. No Exodus or criterion valu
 | 3 | 13 | 3D | analytic |
 | 4 | 14 | 3D | B-spline |
 
-CMake registers only the 1-processor run, so cases 10–14 are not exercised by ctest.
+The ctest runs the 1-processor cases.
 
 ## Run it
 
@@ -99,13 +99,9 @@ The ctest name is `Contact_Sensitivity_Test-1-procs`.
 
 ## Notes
 
-- `tPrescribedTraction = false` and `tUseContact = true` are hard-coded. Setting them the other
-  way switches the load to a `STRUC_LINEAR_NEUMANN` traction (1, 0[, 0]) and the interface to
-  `STRUC_LINEAR_INTERFACE_UNSYMMETRIC_NITSCHE`.
-- In 3D the interface is still a `LINE` field with only `normal_x` and `normal_y` set.
-- The 2D VIS `Field_Names` string contains an empty entry (`"UX,UY,,Levelset,..."`), giving
-  eight names for seven field types and IQIs; the field named `VolumeMaterial2` is wired to
-  `IQIBulkVolume_Material1`.
-- The user function `Plane_2D3D` is defined but not referenced by any parameter list.
-- {doc}`Bedding_Sensitivity_Test <Bedding_Sensitivity_Test>` uses the same check for a bedding
-  term.
+- Two flags at the top of the deck change the problem. `tPrescribedTraction = true` replaces the prescribed
+  displacement by a `STRUC_LINEAR_NEUMANN` traction (1, 0[, 0]), and `tUseContact = false` replaces the contact
+  terms by a bonded interface (`STRUC_LINEAR_INTERFACE_UNSYMMETRIC_NITSCHE`).
+- In 3D the interface is a plane parallel to the z-axis, because the `LINE` field has only the normal components
+  `normal_x` and `normal_y`.
+- {doc}`Bedding_Sensitivity_Test <Bedding_Sensitivity_Test>` uses the same check for a bedding term.

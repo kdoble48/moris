@@ -5,7 +5,7 @@ background mesh is refined once around both level-set geometries and a remeshing
 list (`ab_initio` mode) names those fields. A fixed frame surrounds a design region seeded
 with a 6 × 3 hole pattern; the objective is stiffness plus a perimeter penalty under a mass
 constraint. The deck demonstrates geometry-driven HMR refinement (`number_of_refinements` in
-GEN); the .dox lists the feature as "Adaptive Refinement". Two decks run the same problem with
+GEN). Two decks run the same problem with
 linear and quadratic interpolation.
 
 ```{exa-summary} projects/EXA/optimization/LevelSet_Boxbeam_Adaptive_Refinement
@@ -108,9 +108,5 @@ The ctest names are `Levelset_Boxbeam_Adaptive_Refinement-1-procs` and
 
 ## Notes
 
-- `tIs3D` is hard-coded to `false`; the 3D branches (45 × 15 × 15 mesh, `UZ`) are not
-  exercised.
-- `tLoadLimitY` is computed but `Func_Neumann_U` uses the literal limit 0.2.
-- Both bulk IWGs are named `IWGBulkU_Frame`; the second one acts on the interior sets.
 - {doc}`LevelSet_Boxbeam_Adaptive_Refinement_Restart <LevelSet_Boxbeam_Adaptive_Refinement_Restart>`
-  is a related deck.
+  restarts an optimization with adaptive refinement from stored files.

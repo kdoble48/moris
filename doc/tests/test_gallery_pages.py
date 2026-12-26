@@ -30,12 +30,13 @@ def test_version_tag():
 
 
 def test_scene_markdown_paths_and_cache_tag():
-    md = mg.scene_markdown(META, "examples/exa/thermal/Laplace_2D", "20261011T140205", "build_opt @ 3bc5a1c")
+    md = mg.scene_markdown(META, "examples/exa/thermal/Laplace_2D", "20261011T140205")
     assert "````{tab-item} Interactive" in md and "````{tab-item} Static" in md
     assert 'src="../../../_static/viewer.html?fileURL=gallery/Laplace_2D.vtksz%3Fv%3D20261011T140205"' in md
     assert 'src="../../../_static/gallery/Laplace_2D.png?v=20261011T140205"' in md
     assert "Scene: 250 KB." in md
-    assert "Rendered from `Laplace.exo.e-s.0000`, written 2026-07-01 by build_opt @ 3bc5a1c." in md
+    assert "Rendered from `Laplace.exo.e-s.0000`." in md
+    assert "2026-07-01" not in md    # when and by which build is not for the reader of the page
     assert "linear-gradient(90deg, #0000ff 0.0%, #ff0000 100.0%)" in md
 
 
@@ -68,7 +69,7 @@ def test_gallery_markdown():
     assert "## Thermal" in md
     assert ":link: /examples/exa/thermal/Laplace_2D" in md
     assert ":img-top: ../_static/gallery/Laplace_2D-thumb.png" in md
-    assert "outputs from build_opt @ 3bc5a1c" in md
+    assert "3bc5a1c" not in md and "abc1234" not in md
     assert "have not been generated" in mg.gallery_markdown(None)
 
 

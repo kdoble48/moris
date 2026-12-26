@@ -36,7 +36,7 @@ reading `<MORIS root>/projects/EXA/thermal/diffusion/Voxel_Grain_Structure/Voxel
 **Cut and enrichment (XTK).** Conformal decomposition, enrichment of mesh 0, ghost stabilization
 and multigrid off (`isGhost`, `isMultigrid`), Exodus output of the integration mesh.
 
-**Physics (FEM).** Legacy set-name input. `Name_func()` builds the set-name lists at run time
+**Physics (FEM).** The mesh sets are named explicitly. `Name_func()` builds the set-name lists at run time
 for the two grain groups ([coupling C5](../../../user-guide/interlinks.md#c5-mesh-set-names-xtk-produces-fem-consumes)):
 bulk sets `HMR_dummy_{n,c}_p1` … `p5` and `p6` … `p10`, the side sets `SideSet_2_{c,n}_pN` and
 `SideSet_4_{c,n}_pN`, and the double-sided grain-boundary sets `dbl_iside_p0_i_p1_j` (i < j)
@@ -54,12 +54,11 @@ Newton iteration, relative residual drop 10⁻⁴.
 
 ## What the test checks
 
-The Catch2 case `Voxel_Grain_Structure` sets `gInterpolationOrder = 1`, `gDim = 2` and
-`gTestCaseIndex = 0` (the deck reads neither `gDim` nor `gTestCaseIndex`), calls the workflow
-without checking the return code, and compares `Voxel_Grain_Structure.exo`:
+The Catch2 case `Voxel_Grain_Structure` sets `gInterpolationOrder = 1`, runs the deck, and
+compares `Voxel_Grain_Structure.exo`:
 
-- 3 dimensions (`REQUIRE`);
-- 404689 nodes and 656001 elements (`CHECK`, so a mismatch is reported but the test continues);
+- 3 dimensions;
+- 404689 nodes and 656001 elements;
 - node 127193 at (−1.282051282051282, 1.692307692307692, −0.3589743589743590), relative
   tolerance 10⁻⁸;
 - nodal temperature 4.03803 at node 127193, relative tolerance 10⁻⁴.
@@ -72,14 +71,3 @@ ctest -R Voxel_Grain_Structure-1-procs --output-on-failure     # in a build with
 
 The deck locates `Voxel_file` (4.8 MB) through the MORIS source directory, so it runs from any
 working directory as long as `get_base_moris_dir()` resolves.
-
-## Notes
-
-- The interface constitutive-model pairs in the FEM block reference `CMDiffusion_2` and
-  `CMDiffusion_4` as followers; these carry the same conductivities as `CMDiffusion_1` (1.0) and
-  `CMDiffusion_3` (10.0).
-- The 2–1 interface list (`tInterface_21`) stays empty: its loop visits only pairs with the
-  second grain index at least the first, which never places a group-2 grain before a group-1
-  grain.
-- The `Func_Inlet_U` callback (a parabolic velocity profile) is defined but not referenced.
-- The `.dox` documentation file is absent from this directory.

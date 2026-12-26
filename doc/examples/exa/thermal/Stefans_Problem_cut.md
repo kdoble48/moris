@@ -3,7 +3,7 @@
 A transient 1D melting problem (Stefan's problem): a bar initially at 313 is heated from one end
 to 350, and latent heat is absorbed over a melting range around 314.5. This deck is the cut-mesh
 half of a pair: the bar is a 0.028 × 0.0015 rectangle bounded by four planar level sets and
-immersed in a larger HMR background mesh, so XTK cuts every boundary of the bar. Its twin
+immersed in a larger HMR background mesh, so XTK cuts every boundary of the bar. Its counterpart
 {doc}`Stefans_Problem_conform <Stefans_Problem_conform>` uses a body-fitted HMR mesh; the
 material model, stabilization and boundary conditions are the same.
 
@@ -26,8 +26,8 @@ material model, stabilization and boundary conditions are the same.
 | Other boundaries | no condition |
 | Time | 15 time slabs over t_max = 480 |
 
-The semi-analytical solution and the MATLAB scripts are documented with the conformal twin; this
-directory holds no `.dox` or `.m` files of its own.
+{doc}`Stefans_Problem_conform <Stefans_Problem_conform>` gives the semi-analytical solution and the MATLAB
+scripts that evaluate it.
 
 ## Setup in MORIS
 
@@ -42,7 +42,7 @@ adaptive refinement.
 **Cut and enrichment (XTK).** Conformal decomposition, enrichment of mesh 0, ghost stabilization
 on, `high_to_low_dbl_side_sets`, Exodus output of the integration mesh.
 
-**Physics (FEM).** Legacy set-name input
+**Physics (FEM).** The mesh sets are named explicitly
 ([coupling C5](../../../user-guide/interlinks.md#c5-mesh-set-names-xtk-produces-fem-consumes)).
 `DIFF_LIN_ISO_PC` with the seven phase-change properties; `SPATIALDIFF_BULK` with
 `GGLS_DIFFUSION` and `TIME_CONTINUITY_DOF` (weights 100.0, initial condition 313.0) on
@@ -62,8 +62,8 @@ The differences from the conformal deck are tabulated on
 
 ## What the test checks
 
-Two Catch2 cases each run the deck, require a return code of 0, abort unless run on one
-processor, and check `Comsol_cut.exo` (written by both cases in turn):
+Two Catch2 cases each run the deck, on one processor, require a return code of 0,
+and check `Comsol_cut.exo` (written by both cases in turn):
 
 | Case | Order | Nodes / elements | Reference node | Temperature (step index 14) | Tolerance |
 |---|---|---|---|---|---|
@@ -79,10 +79,9 @@ Both cases also check 2 dimensions, the reference node coordinates
 ctest -R Comsol_cut --output-on-failure     # in a build with MORIS_USE_EXAMPLES=ON
 ```
 
-The ctest name is exactly `Comsol_cut` (`NO_PROCS_SUFFIX`).
+The ctest name is `Comsol_cut`.
 
 ## Notes
 
-- The conformal twin's `.dox` describes the cut variant as using the same element size as the
-  conformal mesh with no refinement; this deck's background element is 0.030/26 ≈ 1.15 × 10⁻³
-  long in x, against 5.6 × 10⁻⁴ in the conformal deck.
+- The background elements are 0.030/26 ≈ 1.15 × 10⁻³ long in x, about twice as long as the 5.6 × 10⁻⁴ of the
+  conformal deck.

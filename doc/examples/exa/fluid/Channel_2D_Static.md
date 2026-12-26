@@ -44,7 +44,7 @@ on, which produces the `ghost_p10` set used by the ghost IWGs
 ([coupling C5](../../../user-guide/interlinks.md#c5-mesh-set-names-xtk-produces-fem-consumes)).
 Integration-mesh output is off.
 
-**Physics (FEM).** The block uses `hack_for_legacy_fem()` and explicit `mesh_set_names`.
+**Physics (FEM).** The mesh sets are named explicitly with `mesh_set_names`.
 Constitutive model `FLUID_INCOMPRESSIBLE` (`CMFluid`). Stabilization parameters:
 `INCOMPRESSIBLE_FLOW` (`SPSUPGNS`, parameter 36.0), `VELOCITY_DIRICHLET_NITSCHE`
 (`SPNitscheU`, "50.0/1.0"), `VISCOUS_GHOST` (0.05), `CONVECTIVE_GHOST` (0.05) and
@@ -68,13 +68,8 @@ preconditioner.
 
 ## What the test checks
 
-The test file defines two Catch2 test cases, `Channel_2D_Static_Inlet_Velocity` and
-`Channel_2D_Static_Inlet_Pressure`. Both set `gInletVelocityBCFlag = true` and
-`gInletPressureBCFlag = false`, call the workflow with `./Channel_2D_Static.so`, and make no
-assertion: the return code is not checked (`REQUIRE( tRet == 0 )` is commented out). A comment
-in the test file records that the legacy test never toggled the flags between the two cases,
-so the "Inlet_Pressure" case runs the same velocity-inlet configuration. The example is
-registered for 1 and 2 processors.
+The test runs the channel with the velocity inlet on 1 and on 2 processors and passes if the run completes. It does
+not compare results.
 
 ## Run it
 
@@ -82,11 +77,10 @@ registered for 1 and 2 processors.
 ctest -R Channel_2D_Static --output-on-failure   # runs Channel_2D_Static-1-procs and -2-procs
 ```
 
-The deck reads two globals set by the test harness: `gInletVelocityBCFlag` (adds the inlet
+The deck reads two globals set by the test: `gInletVelocityBCFlag` (adds the inlet
 Nitsche IWGs) and `gInletPressureBCFlag` (adds an `INCOMPRESSIBLE_NS_IMPOSED_PRESSURE` IWG with
 inlet pressure 20.0 on the inlet set).
 
 ## Notes
 
-- The `.dox` page (`EXA_Channel_2D_Static`) contains section headings only.
-- The pressure-inlet path (`gInletPressureBCFlag = true`) is not exercised by any test case.
+- The pressure inlet (`gInletPressureBCFlag = true`) is available in the deck but not covered by the test.

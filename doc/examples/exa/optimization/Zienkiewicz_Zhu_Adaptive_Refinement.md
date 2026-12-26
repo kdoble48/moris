@@ -4,8 +4,7 @@ A 2D level-set topology optimization of a stadium-shaped plate with two bolt hol
 background mesh is adapted during the run. HMR remeshes on two criteria: a band around each
 level-set interface, and an elemental Zienkiewicz–Zhu (ZZ) von Mises stress error field computed
 by FEM. The design layout enters the stiffness through a density-like interpolation of the
-level-set field, and a heat-method penalty regularizes the level set. The directory has no
-`example_documentation.dox`.
+level-set field, and a heat-method penalty regularizes the level set.
 
 ```{exa-summary} projects/EXA/optimization/Zienkiewicz_Zhu_Adaptive_Refinement
 ```
@@ -62,7 +61,7 @@ phase 11. `IQI_types`: `IQIBulkStrainEnergy_Frame`, `IQIBulkStrainEnergy`, `IQIB
 stabilization, `high_to_low_dbl_side_sets`, Exodus output of the integration mesh, verbose
 output on.
 
-**Physics (FEM).** The deck calls `hack_for_legacy_fem()` and addresses sets by name
+**Physics (FEM).** The deck addresses sets by name
 (`HMR_dummy_*_p9`, `iside_b0_9_b1_8`, `dbl_iside_p0_9_p1_11`, `ghost_p9`, …) rather than by
 FEM phases ([coupling C5](../../../user-guide/interlinks.md#c5-mesh-set-names-xtk-produces-fem-consumes)).
 
@@ -103,8 +102,7 @@ the ZZ field as `ELEMENTAL_AVG`, time offset 10.
 
 The test runs the workflow and requires a return code of 0. On 1 processor it then opens
 `Remeshing_Lagrange_Mesh_Pattern_1_Iter_19.exo` and requires 2 dimensions, 2475 nodes and 2295
-elements. A 4-processor branch exists but its check is commented out, and the test calls
-`MORIS_ERROR` for any other processor count. No field values or objective values are compared.
+elements. No field values or objective values are compared.
 
 ## Run it
 
@@ -112,13 +110,10 @@ elements. A 4-processor branch exists but its check is commented out, and the te
 ctest -R Zienkiewicz_Zhu_Adaptive_Refinement --output-on-failure     # in a build with MORIS_USE_EXAMPLES=ON
 ```
 
-The ctest `Zienkiewicz_Zhu_Adaptive_Refinement-1-procs` is registered only when
-`MORIS_HAVE_GCMMA` is set; the input `.so` and test executable are built either way.
+The ctest `Zienkiewicz_Zhu_Adaptive_Refinement-1-procs` needs a build with GCMMA
+(`MORIS_HAVE_GCMMA`).
 
 ## Notes
 
-- `tDerYoungsFunc` and `tDerDensityFunc` call `MORIS_ERROR( false, "Do not need this one" )`.
-- With `max_its = 19` and a density-shift start of 20 output calls, the code sets the shift to
-  0.0 until the counter reaches 20.
-- `pdv_mesh_set_names` adds `ghost_p9` only in the branch where `tUseGhost` is false; with
-  ghost enabled (the deck default) the PDV is defined on the phase-8 and phase-9 sets only.
+- The density shift starts after 20 output calls. This run stops after 19 iterations (`max_its = 19`), so the
+  shift stays 0.0.

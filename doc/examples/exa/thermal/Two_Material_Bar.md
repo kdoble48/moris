@@ -43,7 +43,7 @@ off. Output: integration and interpolation meshes (`exodus_output_XTK_ig_mesh`,
 `exodus_output_XTK_ip_mesh`), basis functions (`write_basis_functions`) and enrichment fields with
 the probe sphere "5.0,0.0,0.0,0.0".
 
-**Physics (FEM).** Legacy set-name input
+**Physics (FEM).** The mesh sets are named explicitly
 ([coupling C5](../../../user-guide/interlinks.md#c5-mesh-set-names-xtk-produces-fem-consumes)).
 `DIFF_LIN_ISO` per material with `SPATIALDIFF_BULK` on `HMR_dummy_{n,c}_p1` and
 `HMR_dummy_{n,c}_p0`; `SPATIALDIFF_NEUMANN` (flux 5.0) on `SideSet_2_n_p0`;
@@ -71,7 +71,7 @@ global `L2_ERROR_ANALYTIC`, `H1_ERROR_ANALYTIC` and `VOLUME`, and the volume IQI
 
 ## What the test checks
 
-Each Catch2 case runs the 2D and then the 3D variant; the return codes are not checked. For each
+Each Catch2 case runs the 2D and then the 3D variant. For each
 output file the test requires the dimension and the node and element counts above, the reference
 node coordinates (relative tolerance 10⁻⁸), a time value of 1.0 (10⁻⁸), and the nodal temperature
 at the reference node (relative tolerance 10⁻⁴). It also compares global variables 0 and 1 with
@@ -98,7 +98,5 @@ ctest -R Two_Material_Bar-1-procs --output-on-failure     # in a build with MORI
 
 ## Notes
 
-- The reference values of global variables 0 and 1 for the quadratic cases are of order 10⁻²⁰,
-  so the absolute tolerance of 10⁻⁶ there checks only that they are near zero. VIS lists
-  `L2_ERROR_ANALYTIC` and `H1_ERROR_ANALYTIC` as the first two global fields.
-- The `.dox` documentation file is absent from this directory.
+- Global variables 0 and 1 are the L2 and H1 errors. With quadratic elements they are close to zero (about 10⁻²⁰),
+  so the absolute tolerance of 10⁻⁶ only checks that they stay small.

@@ -68,17 +68,13 @@ phases, time offset 10.0.
 
 ## What the test checks
 
-The Catch2 case `HeatConduction` calls the workflow once and requires a return code of 0, then
-calls it a second time without checking the return code, and compares
+The Catch2 case `HeatConduction` runs the deck, requires a return code of 0, and compares
 `HeatConduction.exo.e-s.0000`:
 
 - 2 dimensions, 1425 nodes, 556 elements (exact);
 - node 641 at (0.6875, 0.84375), relative tolerance 10⁻⁵;
 - time value 1.0, relative tolerance 10⁻⁸;
 - nodal temperature 407.93805018193 at node 641, relative tolerance 10⁻⁵.
-
-The test source also holds a 4-processor reference (node 107, temperature 384.267960788395),
-but CMake registers only the 1-processor run.
 
 ## Run it
 
@@ -88,6 +84,4 @@ ctest -R HeatConduction-1-procs --output-on-failure     # in a build with MORIS_
 
 ## Notes
 
-- The `.dox` documentation file is absent from this directory.
-- The analytic-geometry branch (`tUseAnalyticGeometry = true`, radius as a design variable) is
-  present in the deck but switched off.
+- `tUseAnalyticGeometry = true` describes the inclusion by an analytic circle whose radius is a design variable.

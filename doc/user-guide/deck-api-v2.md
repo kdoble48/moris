@@ -1,11 +1,13 @@
 # Deck API v2
 
-The fork's single-entry-point deck format. It removes the boilerplate of legacy decks — twelve
-`extern "C"` module functions, trivial callbacks, seven OPT callbacks — and replaces most
-string coupling with typed handles. The design record is {doc}`../internal/DECK_API_RFC`.
+A deck format with a single entry point. It needs none of the boilerplate of the
+[module-function style](deck-anatomy.md#the-module-function-style) — twelve `extern "C"` module
+functions, trivial callbacks, seven OPT callbacks — and replaces most string coupling with typed
+handles. Use it for new decks, above all for optimization problems, where it also derives the
+criteria gradients.
 
-Legacy decks keep working unchanged: the loader looks for the new entry symbol first and falls
-back to the legacy symbol scan. One shared object must use one style or the other.
+MORIS loads both styles: it looks for the `MORIS_DECK` entry point first and then for the module functions.
+One shared object must use one style or the other.
 
 ## Entry point
 
@@ -22,8 +24,8 @@ MORIS_DECK( aDeck )
 }
 ```
 
-Each accessor returns the same `Module_Parameter_Lists` a legacy module function receives, so
-every legacy `set()` / `add_parameter_list()` call works as before.
+Each accessor returns the same `Module_Parameter_Lists` that a module function receives, so `set()` and
+`add_parameter_list()` calls are the same in both styles.
 
 ## Callbacks without `extern "C"`
 
@@ -101,9 +103,9 @@ sensitivities flow through the FEM adjoint.
 
 ## Worked examples
 
-- `projects/EXA/optimization/LevelSet_Boxbeam_NewIO/` — a two-phase level-set topology
-  optimization with GCMMA (616 lines in the legacy twin, 332 here, no OPT callbacks).
-- `projects/EXA/optimization/Shape_Sensitivity_Sweep_NewIO/` — a shape-sensitivity sweep that
-  passes the same analytic-versus-finite-difference gates as its legacy twin.
+- {doc}`LevelSet_Boxbeam_NewIO <../examples/exa/optimization/LevelSet_Boxbeam_NewIO>` — a two-phase level-set topology
+  optimization with GCMMA, without OPT callbacks (332 lines; 616 in the module-function style).
+- {doc}`Shape_Sensitivity_Sweep_NewIO <../examples/exa/optimization/Shape_Sensitivity_Sweep_NewIO>` — a shape-sensitivity sweep that
+  compares analytic with finite-difference gradients.
 - `python3 share/scripts/moris_init.py MyDeck` — scaffolds a new deck from a run-verified
   template.

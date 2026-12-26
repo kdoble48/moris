@@ -5,7 +5,7 @@ the sensitivities of the heat-method normalization of a design level-set field. 
 `THETA` is diffused from the interface; a second field `PHID` is solved with `THETA` as a
 coupled input. Error measures compare `PHID` with the absolute value of the design level set.
 A `SWEEP` compares the adjoint gradients of all criteria with forward, backward, and central
-finite differences. The .dox lists the feature as "Heat Method Normalization".
+finite differences.
 
 ```{exa-summary} projects/EXA/optimization/Heat_Method
 ```
@@ -103,7 +103,4 @@ The ctest name is `HeatMethod-1-procs`. The deck reads the globals `gInterpolati
 
 ## Notes
 
-- The Catch2 tags for both test cases are `[structure]`, not `[optimization]`.
-- The constants `tNLA_rel_res_norm_drop`, `tNLA_max_iter`, `tTSA_Num_Time_Steps`, and
-  `tTSA_Time_Frame` are declared but the SOL parameter list uses literal values.
 - In cases 0 and 1 the reference `PHIdesign` at the origin, 0.471, equals the inclusion radius.

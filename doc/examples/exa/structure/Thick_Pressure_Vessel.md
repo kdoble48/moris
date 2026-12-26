@@ -82,7 +82,7 @@ global variable 0 (the strain energy). All value comparisons are relative with t
 (time: 10⁻⁸). For example, case 0 expects a displacement of
 (−1.619383350258344, −1.619383350258375, −1.801581709307490), temperature 200.0945133270288 and
 strain energy 0.4911276929614884; case 4 expects temperature 200.3526463545086 and strain energy
-0.4916643196542578. The return code of the workflow call is not checked.
+0.4916643196542578.
 
 ## Run it
 
@@ -92,7 +92,3 @@ ctest -R Thick_Pressure_Vessel-4-procs --output-on-failure     # cases 1, 3 and 
 ```
 
 Both require a build with `MORIS_USE_EXAMPLES=ON`.
-
-## Notes
-
-- The `.dox` page for this directory has no content beyond its title.
