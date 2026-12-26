@@ -1,5 +1,8 @@
 name: Documentation deploy
 
+# BRANCH ONLY, do not merge: puts the public site back to the 2026-10-14
+# version, without the tech package.
+#
 # Publishes the Sphinx site (doc/) to GitHub Pages weekly and on manual
 # dispatch. Not on every push: the site need not track each commit.
 #
@@ -28,11 +31,19 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
+        with:
+          ref: 52f7cc53e1fd4358944dbf90c5ab0112da5941ad    # develop as published 2026-10-14
 
       - name: Build site
         env:
           GH_TOKEN: ${{ github.token }}    # gh release download gallery-assets
         run: bash doc/ci_build.sh
+
+      - name: Check that the site has no tech package
+        run: |
+          test -f doc/_build/html/index.html
+          test ! -e doc/_build/html/tech-package
+          ! grep -rl "tech-package" doc/_build/html
 
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v5
@@ -40,7 +51,7 @@ jobs:
           path: doc/_build/html
 
   deploy:
-    if: github.ref == 'refs/heads/develop'
+    if: github.ref == 'refs/heads/claude/project-thread-yc4qp2'
     needs: build
     runs-on: ubuntu-24.04
     permissions:
@@ -53,3 +64,20 @@ jobs:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v5
+
+      - name: Check the live site
+        env:
+          SITE: ${{ steps.deployment.outputs.page_url }}
+        run: |
+          code() { curl -s -o /dev/null -w '%{http_code}' "$SITE$1?check=$GITHUB_RUN_ID"; }
+          for i in $(seq 1 12); do
+            home=$(code index.html)
+            pages=""
+            for p in index methods verification bolted-joint gears cad-geometry run-times limits reproduce; do
+              pages="$pages $(code tech-package/$p.html)"
+            done
+            echo "home $home, tech package$pages"
+            if [ "$home" = 200 ] && ! echo "$pages" | grep -qv '^\( 404\)*$'; then exit 0; fi
+            sleep 10
+          done
+          exit 1
