@@ -2980,6 +2980,42 @@ namespace moris::opt
         }
     };
 
+    TEST_CASE( "Names of the design variables of several interfaces", "[OPT],[adv_names]" )
+    {
+        if ( par_size() > 1 )
+        {
+            return;
+        }
+
+        // Three interfaces with two ADVs each, the second one without names
+        Vector< std::shared_ptr< Criteria_Interface > > tInterfaces( 3 );
+        tInterfaces( 0 ) = std::make_shared< Interface_With_Names >( Vector< std::string >{ "width", "height" } );
+        tInterfaces( 1 ) = std::make_shared< Interface_With_Names >( Vector< std::string >{} );
+        tInterfaces( 2 ) = std::make_shared< Interface_With_Names >( Vector< std::string >{ "radius" } );
+
+        auto tGetNames = [ & ]( bool aIsShared ) {
+            Submodule_Parameter_Lists tManagerParameterList( "Interface" );
+            tManagerParameterList.add_parameter_list( moris::prm::create_opt_interface_manager_parameter_list() );
+            tManagerParameterList.set( "parallel", false );
+            tManagerParameterList.set( "num_processors_per_interface", "1, 1, 1" );
+            tManagerParameterList.set( "shared_advs", aIsShared );
+            std::shared_ptr< Criteria_Interface > tManager = create_interface( tManagerParameterList, tInterfaces );
+
+            Vector< real >  tADVs;
+            Vector< real >  tLowerBounds;
+            Vector< real >  tUpperBounds;
+            Matrix< IdMat > tIjklIds;
+            tManager->initialize( tADVs, tLowerBounds, tUpperBounds, tIjklIds );
+            return tManager->get_adv_names();
+        };
+
+        // The ADVs of the interfaces follow each other, or they are the ones of the first interface
+        CHECK( tGetNames( false ).data() == std::vector< std::string >{ "width", "height", "", "", "radius" } );
+        CHECK( tGetNames( true ).data() == std::vector< std::string >{ "width", "height" } );
+    }
+
+    // ---------------------------------------------------------------------------------------------------------
+
     TEST_CASE( "Restart with named design variables", "[OPT],[restart],[adv_names]" )
     {
         if ( par_size() > 1 )
