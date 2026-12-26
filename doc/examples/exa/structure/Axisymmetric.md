@@ -16,13 +16,13 @@ thermal-expansion properties added to the constitutive model.
 | Domain | square (x, y) ∈ [−1, 1] × [−1, 1] (size 2.0 × 2.0), from `cylinder_geometry.e` |
 | Mesh | 2 × 2 first-order quadrilaterals, 9 nodes, one block `block_main` |
 | Axis of rotation | the bottom edge, the line through (0, −1) and (1, −1) |
-| Material | linear elastic, isotropic, E = 1.0, ν = 0.3 (density property 1.0 is defined but not used by any model) |
+| Material | linear elastic, isotropic, E = 1.0, ν = 0.3 |
 | Support | `sideset_left`: Nitsche-enforced Dirichlet condition with prescribed value (0, 0) on the x component only (selection matrix diag(1, 0)) |
 | Load | `sideset_top`: traction (0.0, −1.0) |
 | Analysis | static, linear |
 
 The radial coordinate is the distance from the rotation axis, so y is the radial direction and x
-the axial direction. The `example_documentation.dox` file states the reference solution: for this
+the axial direction. The reference solution is known: for this
 solid cylinder under radial pressure only, the radial stress equals the applied traction, and the
 remaining stress components follow from the constitutive law with a radial displacement linear in
 *r*. `AxisymmetricCylinder.cae` holds the reference model.
@@ -71,12 +71,13 @@ STRESSRAD, STRESSOOP`, written to `Axisymmetric_Problem.exo`.
 ## What the test checks
 
 The single Catch2 case `Axisymmetric_Problem_Linear` runs both decks in sequence and requires a
-return code of 0 for each. It then aborts unless run on one processor and checks, at node 7:
+return code of 0 for each. It runs on one processor and then checks, at node 7:
 
 - mesh of the first deck: 2 dimensions, 9 nodes, 4 elements;
 - node coordinates (1.0, 1.0), relative tolerance 10⁻⁵ (both decks);
 - first deck only: displacement (UX, UY) = (1.2, −1.4), absolute norm tolerance 10⁻⁵;
-- both decks: stress fields 5, 6, 7 (axial, radial, azimuthal) against 0.0, −1.0 and −1.0.
+- both decks: stress fields 5, 6, 7 (axial, radial, azimuthal) must not exceed 0.0, −1.0 and −1.0 by
+  10⁻⁵ or more.
 
 ## Run it
 
@@ -86,10 +87,5 @@ ctest -R Axisymmetric_Problem-1-procs --output-on-failure     # in a build with 
 
 ## Notes
 
-- The stress checks are written as `value - reference < 1e-5` without an absolute value, so they
-  bound the stresses from above only.
-- The deck sets the mesh path from the MORIS source directory, so it runs from any working
-  directory as long as `get_base_moris_dir()` resolves.
-- The `.dox` file's "Reference Solution" section opens with a sentence about a cantilever beam
-  under a temperature gradient, carried over from another example; the figure and remaining text
-  describe the cylinder.
+- The deck finds its mesh through the MORIS source directory (`get_base_moris_dir()`), so it runs from any
+  working directory.

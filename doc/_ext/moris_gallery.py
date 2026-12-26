@@ -72,7 +72,7 @@ def _size(nbytes) -> str:
     return f"{nbytes / 1e6:.1f} MB" if nbytes >= 1_000_000 else f"{max(1, round(nbytes / 1e3))} KB"
 
 
-def scene_markdown(meta, docname, version="", build="") -> str:
+def scene_markdown(meta, docname, version="") -> str:
     """Interactive / Static tabs, legends and provenance for one example page (MyST markdown)."""
     prefix = root_prefix(docname)
     # the viewer fetches fileURL relative to itself; the per-build tag defeats GitHub Pages' 10-minute cache
@@ -88,9 +88,7 @@ def scene_markdown(meta, docname, version="", build="") -> str:
     source = meta.get("source", {})
     run = {"showcase": " of a full-length showcase run (`MORIS_EXA_MODE=showcase`)",
            "regression": " of the regression test run"}.get(source.get("run"), "")
-    provenance = (f'{meta["caption"]}. Rendered from `{source.get("file", "?")}`{run}'
-                  f'{", written " + source["modified"] if source.get("modified") else ""}'
-                  f'{" by " + build if build else ""}.')
+    provenance = f'{meta["caption"]}. Rendered from `{source.get("file", "?")}`{run}.'
     animation = ""
     anim = meta.get("animation")
     if anim:
@@ -156,8 +154,6 @@ def gallery_markdown(manifest) -> str:
         cards = [f'```{{grid-item-card}} {v["title"]}\n:link: /examples/exa/{v["category"]}/{v["id"]}\n'
                  f':link-type: doc\n:img-top: ../{ASSETS}/{v["thumb"]}\n\n{v["caption"]}\n```' for v in views]
         out.append("`````{grid} 1 2 3 3\n:gutter: 3\n\n" + "\n".join(cards) + "\n`````\n")
-    out.append(f'Generated {manifest["generated"][:10]} from docs commit `{manifest["commit"]}`'
-               f'{", outputs from " + manifest["build"] if manifest.get("build") else ""}.\n')
     return "\n".join(out)
 
 
@@ -171,7 +167,7 @@ def scene_for(directory: str, docname: str) -> str:
     meta = _STATE["by_directory"].get(directory)
     if not meta:
         return ""
-    return scene_markdown(meta, docname, _STATE["version"], (_STATE["manifest"] or {}).get("build", ""))
+    return scene_markdown(meta, docname, _STATE["version"])
 
 
 def load(srcdir) -> dict | None:

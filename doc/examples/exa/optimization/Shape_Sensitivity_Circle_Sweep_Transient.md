@@ -82,9 +82,8 @@ The ctest runs two Catch2 test cases in sequence, one per deck. Each requires a 
 0 and then:
 
 - reads `LHS/Values` from the deck's adjoint file and from
-  `Shape_Sensitivity_Transient_Ref.hdf5` (the same reference for both decks), checks equal
-  element counts, and checks `computed − reference < 1e-10` for every entry (a signed
-  difference, not an absolute value);
+  `Shape_Sensitivity_Transient_Ref.hdf5` (the same reference for both decks), and checks that
+  the element counts are equal and that no entry exceeds its reference by 1e-10 or more;
 - reads the analytic objective and constraint gradients and the `fd_forward`, `fd_backward`,
   and `fd_central` gradients from `shape_opt_test.hdf5`, and for every ADV requires a relative
   difference below 1e-4 when the FD value exceeds 1e-6 in magnitude, otherwise agreement within
@@ -98,5 +97,4 @@ ctest -R Shape_Sensitivity_Circle_Sweep_Transient-1-procs --output-on-failure   
 
 ## Notes
 
-- `sL1`, `sL2`, `tInterfaceRefinement`, `tPhase1Ghost`, and the ghost stabilization branches are
-  defined in both decks but not used, since `tUseGhost = false`.
+- Ghost stabilization is switched off (`tUseGhost = false`).

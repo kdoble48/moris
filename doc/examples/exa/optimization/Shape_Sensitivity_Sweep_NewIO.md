@@ -1,13 +1,13 @@
 # Shape sensitivity sweep with two line cuts (Deck API v2)
 
-The {doc}`Deck API v2 <../../../user-guide/deck-api-v2>` port of
+The {doc}`Deck API v2 <../../../user-guide/deck-api-v2>` version of
 {doc}`Shape_Sensitivity_Sweep <Shape_Sensitivity_Sweep>`: the same 2D linear-elastic problem
 cut by two level-set lines, verified by the same `SWEEP` comparison of analytic and
 finite-difference shape sensitivities. The deck has a single `MORIS_DECK` entry point, no
 `extern "C"` module functions, no `Func_Const` or `Output_Criterion` callbacks (built-ins are
 used), and no OPT callback functions: the objective and constraint are criteria expressions,
 the mesh-set strings come from the typed vocabulary, and the FEM block is emitted by the
-linear-elastic preset. The source header records 416 lines for the legacy twin; this deck has 187.
+linear-elastic preset.
 
 ```{exa-summary} projects/EXA/optimization/Shape_Sensitivity_Sweep_NewIO
 ```
@@ -27,9 +27,9 @@ Identical to {doc}`Shape_Sensitivity_Sweep <Shape_Sensitivity_Sweep>`:
 | Constraint | `IQIBulkVolume` ≤ 0 |
 | Analysis | static, one time step |
 
-## What the v2 version replaces
+## How the two decks differ
 
-| Legacy deck | This deck |
+| Module-function deck | This deck |
 |---|---|
 | eight `*ParameterList` functions under `extern "C"` | one `MORIS_DECK( aDeck )` body with `aDeck.hmr()`, `aDeck.gen()`, … |
 | `compute_objectives`, `compute_constraints`, four derivative callbacks, `get_constraint_types` | `aDeck.objective( deck::criterion( "IQIBulkStrainEnergy" ) )` and `aDeck.constraint( deck::criterion( "IQIBulkVolume" ) <= 0.0 )` |
@@ -40,7 +40,7 @@ Identical to {doc}`Shape_Sensitivity_Sweep <Shape_Sensitivity_Sweep>`:
 
 ## Setup in MORIS
 
-**Mesh (HMR).** Same as the legacy deck: 2 × 2 elements, linear Lagrange and B-spline meshes,
+**Mesh (HMR).** Same as in {doc}`Shape_Sensitivity_Sweep <Shape_Sensitivity_Sweep>`: 2 × 2 elements, linear Lagrange and B-spline meshes,
 buffers 3, `adaptive_refinement_level` 1.
 
 **Geometry and phases (GEN).** The two `LINE` geometries with the same six ADVs (bounds equal to
@@ -60,7 +60,7 @@ the `DOF` IQIs for UX and UY and the computation block (`POINT_3_CENTRAL`, pertu
 **Solver (SOL).** `BELOS_IMPL` with `IFPACK` ILU, one static step, adjoint sensitivities, and the
 built-in always-true `Output_Criterion`.
 
-**Optimization (OPT).** `SWEEP` with the legacy settings: one evaluation per ADV, bounds
+**Optimization (OPT).** `SWEEP` with one evaluation per ADV, bounds
 excluded, `finite_difference_type = "all"`, epsilon `1.0e-7`, output `shape_opt_test.hdf5`.
 Criteria gradients come from reverse-mode differentiation of the expressions.
 
@@ -68,7 +68,7 @@ Criteria gradients come from reverse-mode differentiation of the expressions.
 
 ## What the test checks
 
-The test case is the legacy test with renamed identifiers: it runs
+The test runs
 `Shape_Sensitivity_Sweep_NewIO.so`, requires return code 0, and on one processor compares the
 analytic objective and constraint gradients in `shape_opt_test.hdf5` against the `fd_forward`,
 `fd_backward`, and `fd_central` gradients per ADV with `Approx(...).margin(1e-16)` (Catch2's

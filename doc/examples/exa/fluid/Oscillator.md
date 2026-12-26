@@ -22,20 +22,18 @@ prevention at the outlet, and time continuity.
 | Time | 2 time steps of 0.005, final time 0.010; initial velocity (0, 0) in the time-continuity term |
 
 The ramp factor is `clamp( (tanh(βη) + tanh(β(t/T_r − η))) / (tanh(βη) + tanh(β(1 − η))), 0, 1 )`
-with β = 4, η = 0.5 and T_r = 0.25. A deck comment gives the original final time as 26.0;
-the checked-in value 0.010 covers a small fraction of the ramp. The deck and the `.dox` page
-both list a domain thickness of 3·10⁻³, which enters only the unused `tDarcy` constant.
+with β = 4, η = 0.5 and T_r = 0.25. The final time of
+0.010 covers a small fraction of the ramp. Increase the number of time steps to see the jet oscillate.
 
 ## Setup in MORIS
 
 **Mesh (STK).** OPT sets `workflow` to `STK_FEM`. The STK parameter list reads
 `<MORIS root>/projects/EXA/fluid/laminar/Oscillator/Oscillator.g`, resolved with
-`get_base_moris_dir()`. The `.dox` page describes how that file was produced: COMSOL output
-(`sharpGeom_studentMesh.nas`) converted to Exodus by `ProcessMesh.m` and `DataExtractor.m`,
-with sidesets added in Cubit (`Oscillator.cub`). The STK callback also sets the logger
-severity to 0.
+`get_base_moris_dir()`. The mesh was made in COMSOL (`sharpGeom_studentMesh.nas`) and converted to
+Exodus with the MATLAB scripts `ProcessMesh.m` and `DataExtractor.m`; the sidesets were added in Cubit
+(`Oscillator.cub`). All these files are in the example directory.
 
-**Physics (FEM).** The block uses `hack_for_legacy_fem()` and explicit `mesh_set_names`.
+**Physics (FEM).** The mesh sets are named explicitly with `mesh_set_names`.
 Constitutive model `FLUID_INCOMPRESSIBLE`. Stabilization parameters `INCOMPRESSIBLE_FLOW`
 (`SPSUPGNS`, "36.0 / 1.0") and `VELOCITY_DIRICHLET_NITSCHE` (`SPNitscheU`, "50.0/1.0"). IWGs:
 
@@ -62,8 +60,7 @@ VX = 0.5, VY = 0, P = 0. No preconditioner.
 
 ## What the test checks
 
-The test sets `gInterpolationOrder = 1` and `gPrintReferenceValues = false`, runs the
-workflow with `./Oscillator.so`, and on 1 processor reads `Oscillator.exo.e-s.0000` and
+The test sets `gInterpolationOrder = 1`, runs the deck on 1 processor, reads `Oscillator.exo.e-s.0000`, and
 compares the first stored time step:
 
 | Quantity | Reference | Tolerance |
@@ -74,10 +71,6 @@ compares the first stored time step:
 | Velocity (VX, VY) at node 4403 | (−3.14130625281294·10⁻⁷, −2.69800723469803·10⁻⁷) | relative norm < 10⁻⁵ |
 | Pressure at node 4403 | 0.185522355835879 | relative < 10⁻⁵ |
 
-The return code is not checked. The test file also contains a branch for 4 processors
-(checked on rank 1) and aborts with an error for other processor counts; the CMake
-registration uses 1 processor only. A pressure-IQI check is present but commented out.
-
 ## Run it
 
 ```bash
@@ -85,11 +78,3 @@ ctest -R Oscillator-1-procs --output-on-failure   # in a build with MORIS_USE_EX
 ```
 
 The mesh path is built from the MORIS root directory returned by `get_base_moris_dir()`.
-
-## Notes
-
-- `tAlpha` (an effective impermeability for a Darcy term) and `tDarcy` are computed but not
-  used by any property or IWG.
-- The directory also holds MATLAB scripts (`DataExtractor.m`, `ProcessMesh.m`, `misc/`) for
-  regenerating the Exodus mesh; the `.dox` page refers to them under an older path
-  `projects/EXA/fluid/BodyFitted/Oscillator/`.

@@ -423,8 +423,7 @@ def summary_markdown(app, example):
     decks = ", ".join(f"[{Path(deck).name}]({_github_url(app, deck)})" for deck in example["decks"])
     tests = ", ".join(f"`{name}`" for name in ctest_names(example))
     if not example["built"]:
-        tests = ("**not built** — its directory is commented out of the parent `CMakeLists.txt`, "
-                 f"so these tests are not registered: {tests}")
+        tests = "none (not part of the default build)"
     source = _github_url(app, example["directory"], directory=True)
     rows = [
         ("Source", f"[`{example['directory']}`]({source})"),
@@ -439,8 +438,8 @@ def summary_markdown(app, example):
 def render_markdown(app, examples):
     lines = [
         f"{len(examples)} example decks, generated from `projects/EXA` at build time. "
-        "Tags are detected in the deck source; each example is also a ctest integration "
-        "test (run with `MORIS_USE_EXAMPLES=ON`).",
+        "Tags are detected in the deck source. The examples with an entry in the last column are also ctest "
+        "integration tests (built with `MORIS_USE_EXAMPLES=ON`).",
         "",
     ]
     categories = sorted({example["category"] for example in examples},
@@ -468,7 +467,7 @@ def render_markdown(app, examples):
             if example["cases"]:
                 tests += f"<br>cases {', '.join(example['cases'])}"
             if not example["built"]:
-                tests = "not built"
+                tests = "none"
             lines.append(f"| {title} | {features or '—'} | {decks or '—'} | {tests or '—'} |")
         lines.append("")
     return "\n".join(lines)
@@ -529,4 +528,4 @@ def setup(app):
     exa_graph.setup(app)
     # env_version: bump when the generated page content changes shape, so an incremental build
     # re-reads every example page (their .md sources are unchanged by an extension edit)
-    return {"env_version": 6, "parallel_read_safe": True, "parallel_write_safe": True}
+    return {"env_version": 7, "parallel_read_safe": True, "parallel_write_safe": True}

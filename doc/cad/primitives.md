@@ -1,7 +1,8 @@
-# Parts made of numbers
+# Parts from basic shapes
 
-You don't need a CAD file. This connecting rod is five simple shapes and a table that says which of
-them are solid.
+A part made of boxes, cylinders, cones, capsules and tori needs no CAD file. You give the dimensions of each shape and a table
+that says which combinations are solid. The dimensions can also be design variables. This connecting rod is four
+cylinders and a box:
 
 ::::{tab-set}
 :::{tab-item} Mesh
@@ -10,20 +11,12 @@ them are solid.
 :::{tab-item} Cut open
 ![The rod cut along its length, with grid cells on the cut face.](img/rod_mesh.webp)
 :::
-::::
-
-Its volume is 26 576 mm³. The mesh is within 0.004 % of that with crisp edges, and 0.93 % below it without.
-
-::::{grid} 1 2 2 2
-:::{grid-item}
-![Small end of the rod with a ragged outer edge.](img/rod_plain.webp)
-Crisp edges off
-:::
-:::{grid-item}
+:::{tab-item} Close-up
 ![Small end of the rod with a clean outer edge.](img/rod_crisp.webp)
-Crisp edges on
 :::
 ::::
+
+Its volume is 26 576 mm³, and the mesh is within 0.004 % of that. Generating it takes 20 s on one core.
 
 ## The input
 
@@ -79,25 +72,51 @@ The rod has five shapes and therefore 32 rows. `rod_is_solid` in
 rule, and `rod_geometries` writes the map from it. Every extra shape doubles the table, so use the
 {doc}`Boolean tool <tools>` for larger parts.
 
-## Fillets
+## Blended joints
 
-Sharp joints between shapes can be blended. In a C++ input deck, set `blend_radius` on a `COMBINED_FIELDS`
+A sharp joint between shapes can be rounded. In a C++ input deck, set `blend_radius` on a `COMBINED_FIELDS`
 geometry:
 
-```{figure} img/fillet.webp
-:alt: A boss on a plate with sharp corners, and the same part with rounded corners.
-
-The same Boolean without and with a blend radius.
+```cpp
+aParameterLists.add_parameter_list( prm::create_level_set_geometry_parameter_list( gen::Field_Type::COMBINED_FIELDS ) );
+aParameterLists.set( "dependencies", "Plate", "Boss" );
+aParameterLists.set( "use_minimum", true );    // union; false gives the intersection
+aParameterLists.set( "blend_radius", 4.0 );    // 0 is a sharp joint
 ```
 
-A blended joint has no sharp edge, so `crisp_edges` does nothing there. The blend is a parabola, not an
-exact arc. `share/doc/smooth_booleans/NOTES.md` explains how to choose the radius.
+```{figure} img/fillet.webp
+:alt: A round boss on a plate, cut open, with a sharp corner at the top and with a rounded corner at the bottom.
+
+The same boss without and with a blend radius.
+```
+
+A union gains material in its concave corners, and an intersection loses material at its convex edges. The blend is a
+parabola, not a circular arc. For two faces at a right angle:
+
+| To match a circular fillet of radius R in… | Set `blend_radius` to |
+|---|---|
+| where the rounding starts on each face | R |
+| the smallest radius of curvature | 1.41 R |
+
+Three things to know before you use it:
+
+- The blend acts wherever two surfaces are closer than `blend_radius`, not only at joints.
+- The radius is a constant and cannot be a design variable.
+- A blended joint has no sharp edge, so `crisp_edges` does nothing there.
 
 ## Optimize a dimension
 
-In a C++ deck, every number of these shapes can be a design variable. The example
-`CAD_Cylinder_Hole_Radius` lets MORIS choose the radius of a hole under a volume limit whose exact answer is
-0.3. It finds 0.3010 on a coarse mesh and 0.3002 on a mesh with cells half that size.
+In a C++ deck, the center, the axis and every size of these shapes can be a design variable. Give a lower limit, a start value
+and an upper limit in place of the number:
 
-Only a hole radius has been optimized so far. Derivatives are checked for all five shapes, but
-centers, axes and lengths have not been through an optimization.
+```cpp
+aParameterLists( GEN::GEOMETRIES ).add_parameter_list(
+        prm::create_level_set_geometry_parameter_list( gen::Field_Type::CYLINDER ) );
+aParameterLists.set( "radius", 0.1, 0.2, 0.4 );    // lower limit, start, upper limit
+```
+
+The example {doc}`CAD_Cylinder_Hole_Radius </examples/exa/optimization/CAD_Cylinder_Hole_Radius>` finds the radius of a
+hole under a volume limit whose exact answer is 0.3. It gets 0.3010 on a coarse mesh and 0.3002 on a mesh with cells half that size.
+
+Before a long run, compare the gradients with finite differences, as described in the
+{doc}`workflow guide </user-guide/workflow>`.

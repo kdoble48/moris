@@ -82,8 +82,5 @@ ctest -R Property_Sensitivity_Sweep-1-procs --output-on-failure   # in a build w
 
 ## Notes
 
-- The directory has no `example_documentation.dox`.
-- `tDerYoungsFunc` returns β · p · ρ^(β−1) (p the parameter vector) without the shape-function
-  factor `N()` that `tDerDensityFunc` returns.
-- IQIs of type `NODE_SENSITIVITY` and `DOF_SENSITIVITY` are present in the deck but commented
-  out.
+- Do not copy `tDerYoungsFunc` as it stands: a derivative with respect to the density field needs the shape functions
+  `N()` as a factor, as in `tDerDensityFunc`, and this function leaves them out.

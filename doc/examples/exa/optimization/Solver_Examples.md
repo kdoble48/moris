@@ -87,9 +87,8 @@ the constraint derivative is 1 for the volume only.
 | `Staggered_FA_and_SA` | true | true | false | false |
 | `Staggered_FA_and_SA_Mixed_Time_Elements` | true | true | true | false |
 
-A fifth case, `Monolithic_Mixed_Time_Elements`, is commented out with the note that this
-configuration returns an error in matrix assembly due to the mixed time elements. No test case
-enables `gUseBelosWithILUT`.
+All four cases use the direct solver. Mixed time elements need a staggered forward solve; the monolithic
+solve does not support them.
 
 ## What the test checks
 
@@ -102,12 +101,5 @@ and requires a return code of 0. No solution values, criteria, or gradients are 
 ctest -R '^Solver_Examples$' --output-on-failure    # in a build with MORIS_USE_EXAMPLES=ON
 ```
 
-The ctest name has no `-procs` suffix (`NO_PROCS_SUFFIX`) and runs on one processor; all four
+The ctest name has no `-procs` suffix. It runs on one processor; all four
 test cases run in one ctest.
-
-## Notes
-
-- The legacy `add_test` was also gated on `MORIS_HAVE_GCMMA`; the current registration depends
-  only on `MORIS_HAVE_PARALLEL_TESTS` (comment in `CMakeLists.txt`).
-- The deck's header comments show a standalone run:
-  `create_shared_object.sh . build_dbg Solver_Examples`, then `moris ./Solver_Examples.so`.

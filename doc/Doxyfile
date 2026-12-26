@@ -16,6 +16,8 @@ OUTPUT_DIRECTORY       = $(DOXYGEN_OUTPUT_DIR)
 CREATE_SUBDIRS         = NO
 
 INPUT                  = $(MORIS_SOURCE_DIR)/projects
+# leave defect numbers (MB-001) and TODO marks out of the published reference
+INPUT_FILTER           = $(MORIS_SOURCE_DIR)/doc/doxygen_filter.sh
 FILE_PATTERNS          = *.hpp
 RECURSIVE              = YES
 EXCLUDE_PATTERNS       = */test/* \

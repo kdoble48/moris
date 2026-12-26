@@ -214,15 +214,14 @@ def related_markdown(app, example, examples, docname):
         return ""
     urls = _page_urls(app, examples, docname)
     data = graph_data(examples, urls, _thumb_urls(examples, docname), centre=example["leaf"])
-    map_url = posixpath.relpath("examples/example-gallery.html", posixpath.dirname(docname) or ".") + "#example-map"
     # a sphinx-design dropdown (open), not a heading: the block must not enter the page's own outline
     lines = [":::{dropdown} Related examples", ":open:", ":icon: git-branch", "",
              "Nearest examples by the features detected in the decks; an edge is wider the more "
              "features two examples share. Click a node to open its page; the whole map is on "
-             f"[the example map]({map_url}).",
+             "[the example map](/examples/example-gallery.md#example-map).",
              "", _graph_html(data, "ego", 320), ""]
     for other, score in near:
-        title = f"[{other['title']}]({urls[other['leaf']]})" if other["leaf"] in urls else other["title"]
+        title = f"[{other['title']}](/{_page_docname(other)}.md)" if other["leaf"] in urls else other["title"]
         shared = "; ".join(shared_features(example, other)) or "same category"
         lines.append(f"- {title} — shares *{shared}*")
     lines.append(":::")

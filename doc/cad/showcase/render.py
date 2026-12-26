@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Pictures of the showcase meshes for doc/cad/img.
+"""Pictures of the showcase meshes for doc/cad/img. frame.py adds the title and the run time.
 
     pip install pyvista netCDF4 pillow
-    python render.py work/ ../img/ [--before work_without_crisp/]
+    python render.py work/ sources/ [--plain work_without_crisp/]
+    python frame.py sources/ ../img/
 """
 
 import argparse
@@ -121,7 +122,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("work", type=Path)
     parser.add_argument("out", type=Path)
-    parser.add_argument("--before", type=Path, help="the same parts meshed without <CrispEdges>")
+    parser.add_argument("--plain", type=Path, help="the same parts meshed without <CrispEdges>")
     parser.add_argument("--part", choices=VIEWS, help="only this part")
     options = parser.parse_args()
     options.out.mkdir(parents=True, exist_ok=True)
@@ -131,6 +132,6 @@ if __name__ == "__main__":
         whole(mesh, spec, options.out / f"{name}.webp")
         cutaway(mesh, spec, options.out / f"{name}_mesh.webp")
         close_up(mesh, spec["close"], options.out / f"{name}_crisp.webp")
-        if options.before:
-            before = load(options.before / name / "foreground_mesh.exo")
-            close_up(before, spec["close"], options.out / f"{name}_plain.webp")
+        if options.plain:
+            plain = load(options.plain / name / "foreground_mesh.exo")
+            close_up(plain, spec["close"], options.out / f"{name}_plain.webp")

@@ -2,8 +2,8 @@
 
 A diffusion-only version of the channel-with-four-cylinders problems
 ({doc}`Channel_with_Four_Cylinders_Static <Channel_with_Four_Cylinders_Static>`,
-{doc}`Channel_with_Four_Cylinders_Transient <Channel_with_Four_Cylinders_Transient>`); the
-documentation describes it as an easy setup for debugging the advection problems. A steady
+{doc}`Channel_with_Four_Cylinders_Transient <Channel_with_Four_Cylinders_Transient>`); a simple
+starting point before adding the flow. A steady
 linear heat-conduction problem is solved on an immersed channel with four circular voids, with a
 Nitsche-enforced inlet temperature, a heat flux on the cylinder surfaces, and ghost
 stabilization. The test solves the linear case with two linear-solver back ends (PETSc when
@@ -22,10 +22,10 @@ available, then Amesos) and the quadratic case with Amesos.
 | Material | density 1.0, heat capacity 1.0, conductivity 0.00005 |
 | Left edge (x = 0) | temperature 0.0, Nitsche-enforced |
 | Cylinder surfaces | heat flux 2.0 |
-| Other boundaries | no condition written (adiabatic per the documentation) |
+| Other boundaries | no condition written (adiabatic) |
 | Analysis | static, one solve |
 
-The `.dox` page states that no analytical solution exists; mesh size, a nodal temperature, and
+The problem has no analytical solution; mesh size, a nodal temperature, and
 the temperature IQI serve as reference values.
 
 ## Setup in MORIS
@@ -60,8 +60,8 @@ solver warehouse `SOL_TPL_Type` to `Petsc`; 1 selects `AMESOS_IMPL`. Newton with
 
 ## What the test checks
 
-All checks open the Exodus file; values are compared to relative tolerance 10⁻⁴ (marked FIXME as
-loose because of serial/parallel differences), coordinates and the time value (1.0) to 10⁻⁸.
+All checks open the Exodus file; values are compared to relative tolerance 10⁻⁴,
+coordinates and the time value (1.0) to 10⁻⁸.
 On 2 processors only rank 1 checks.
 
 | Case | Procs | Nodes | Elements | Node | TEMP | IQI |
@@ -75,8 +75,7 @@ The reference node lies at (0.76, 0.24227) in every case. The Catch2 case
 `Temp_Only_Channel_with_Four_Cylinders_Static_Linear` runs the PETSc solve and checks it only
 when `MORIS_HAVE_PETSC` is defined, then always runs and checks the Amesos solve.
 `Temp_Only_Channel_with_Four_Cylinders_Static_Quadratic` runs once with Amesos
-(`gTestCaseIndex = 1`). The `Temp_Only_` prefix avoids a Catch2 name collision with the
-advection example in the shared EXA runner.
+(`gTestCaseIndex = 1`).
 
 ## Run it
 
@@ -84,9 +83,3 @@ advection example in the shared EXA runner.
 ctest -R Channel_with_Four_Cylinders_Static_Temp_Only-1-procs --output-on-failure   # in a build with MORIS_USE_EXAMPLES=ON
 ctest -R Channel_with_Four_Cylinders_Static_Temp_Only-2-procs --output-on-failure
 ```
-
-## Notes
-
-- The `.dox` feature table lists "1 and 4 subdomains"; the CMakeLists registers 1 and 2
-  processors, and the test accepts only those two counts.
-- The directory contains `domain.png`, the domain sketch referenced by the `.dox` page.

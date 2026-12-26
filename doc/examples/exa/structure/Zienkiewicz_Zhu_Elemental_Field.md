@@ -55,7 +55,7 @@ code of 0, and reads the dataset `FieldZienkiewiczZhu` from the output
 `Field_Zienkiewicz_Zhu.hdf5` and from the reference
 `projects/EXA/structure/linear/Zienkiewicz_Zhu_Elemental_Field/Field_Zienkiewicz_Zhu_Ref.hdf5`.
 It checks that both have the same number of entries and that every entry agrees within an
-absolute tolerance of 10⁻⁹ (`CHECK`, so all mismatches are reported).
+absolute tolerance of 10⁻⁹.
 
 ## Run it
 
@@ -65,9 +65,4 @@ ctest -R Zienkiewicz_Zhu_Elemental_Field-1-procs --output-on-failure     # in a 
 
 ## Notes
 
-- The OPT list declares `problem = "user_defined"` and the deck defines objective and constraint
-  callbacks, but `is_optimization_problem = false`, so they are not used.
-- Several deck variables (lengths `sL`, `sL1`, flux `sP2`, conductivity `sK1`, capacity, CTE) are
-  defined but not referenced by any parameter list.
-- The `.dox` page lists "Imported Elemental Field"; the deck exports the elemental field to HDF5
-  and does not import one.
+- The run is an analysis, not an optimization (`is_optimization_problem = false`).

@@ -12,7 +12,7 @@ The hierarchical B-spline background mesh. Key parameters: `number_of_elements_p
 entry per mesh, each with its `order(s)` and `pattern`).
 
 A deck commonly defines two B-spline meshes: one discretizing the DOFs and one discretizing the
-level-set design field. Two practical rules from the legacy documentation:
+level-set design field. Two practical rules:
 
 - The geometry mesh should not have more nodes than the DOF mesh, or the design problem becomes
   ill-conditioned.

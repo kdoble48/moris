@@ -4,7 +4,7 @@ For people changing the MORIS C++ core.
 
 - {doc}`testing` — running the CTest/Catch2 suite and individual test binaries; writing tests.
 - {doc}`coding-style` — naming, formatting, and comment conventions.
-- {doc}`fork-workflow` — branches, pull requests, and the bug ledger of this fork.
+- {doc}`fork-workflow` — branches, pull requests, and bug fixes.
 - {doc}`documentation` — building this site and documenting code so it appears in the API
   reference.
 
@@ -19,7 +19,7 @@ For people changing the MORIS C++ core.
 | `projects/mains` | the `moris` executable |
 | `share/cmake`, `share/install` | CMake helpers and the dependency install scripts |
 | `share/scripts` | deck compilation and run helpers, `moris_init.py` |
-| `doc/` | this documentation site and the design records |
+| `doc/` | this documentation site; `doc/internal` holds design notes that are not part of the site |
 
 ## Adding a physics class
 

@@ -81,8 +81,4 @@ other tests whose names contain "SIMP".
 
 ## Notes
 
-- `tYoungsFunc` multiplies the whole parameter row (1.0, 3.0) by ρ³; the exponent is read from
-  the second entry.
-- `PropFlux` (10.0) is defined but not referenced by any IWG or IQI.
-- The CMake comment records that the legacy test was also gated on `MORIS_HAVE_GCMMA`;
-  `moris_add_example` registers it under `MORIS_HAVE_PARALLEL_TESTS` only.
+- `tYoungsFunc` scales the Young's modulus by ρ³. The exponent is the second entry of its parameter row (1.0, 3.0).

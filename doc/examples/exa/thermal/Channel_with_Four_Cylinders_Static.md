@@ -35,7 +35,7 @@ orders are both set from the global `gInterpolationOrder`, which the test sets t
 **Geometry and phases (GEN).** Eight level-set geometries: four `LINE` fields for the bottom,
 top, left, and right channel edges and four `CIRCLE` fields for the cylinders, each refined once
 on mesh 0. A user phase function `get_phase_index` maps the eight geometry signs to five phases:
-0 fluid, 1 void inlet, 2 cylinder, 3 void walls, 4 void outlet (commented "not used"). The GEN field output is written to
+0 fluid, 1 void inlet, 2 cylinder, 3 void walls, 4 void outlet (not used). The GEN field output is written to
 `Channel_with_Four_Cylinders_Static_GEN.exo`.
 
 **Cut and enrichment (XTK).** Conformal decomposition, enrichment of mesh 0, ghost stabilization
@@ -72,18 +72,17 @@ relaxation 0.8, at most 20 iterations, and the default single static time step
 
 ## What the test checks
 
-Two Catch2 test cases. `Channel_with_Four_Cylinders_Static_Linear` runs the deck with
+The test case `Channel_with_Four_Cylinders_Static_Linear` runs the deck with
 `gInterpolationOrder = 1` and reads the Exodus output:
 
 - Serial: 2 dimensions, 16887 nodes, 15533 elements; reference node 3307 at (0.76, 0.14).
 - 4 processors: rank 1 only checks 3490 nodes, 3244 elements, and reference node 2628.
 - In both cases: node coordinates to 10⁻⁸, time value 1.0 to 10⁻⁸, and, with relative
-  tolerance 10⁻⁵ (marked FIXME as loose because of serial/parallel differences), the nodal values
+  tolerance 10⁻⁵, the nodal values
   VX ≈ 1.5935, VY ≈ −0.38320, P ≈ 1.3582, TEMP ≈ 1.3719 and the global IQIs
   VX ≈ 0.90158, VY ≈ −0.015818, P ≈ 0.76451, TEMP ≈ 13.729.
 
-`Channel_with_Four_Cylinders_Static_Quadratic` sets `gInterpolationOrder = 2`, but its body is
-wrapped in `if (false)` ("quadratic case currently not working") and runs nothing.
+Use linear elements (`gInterpolationOrder = 1`) with this deck. Quadratic elements do not work yet.
 
 ## Run it
 

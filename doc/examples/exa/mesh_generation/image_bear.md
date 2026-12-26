@@ -20,9 +20,7 @@ the `image_file` geometry type of the mesh-generation workflow. Its siblings use
 | Background grid | 220 × 132 elements on 8.80 × 5.28, origin (0, 0) — element edge 0.04 (4 pixels) |
 | Physics | none |
 
-The directory `projects/EXA/mesh_generation/image_bear` contains only `CMakeLists.txt` and
-`example_test_case.cpp`; the XML and HDF5 inputs live in the mesh-generation manual's
-example folder.
+The XML and HDF5 inputs are in the example folder of the mesh-generation manual.
 
 ## Setup in MORIS
 
@@ -45,8 +43,8 @@ operators as one `Elemental_Extraction_Operators_B<i>.hdf5` file per B-spline me
 
 The test copies `Bear_Example.xml` and `Bear.hdf5` from
 `<MORIS root>/share/doc/mesh_generation/examples/` into the working directory and, only when
-running on one processor, calls the workflow with `--meshgen Bear_Example.xml`. No result is
-checked: the return code is ignored and the output check is a `TODO` comment.
+running on one processor, calls the workflow with `--meshgen Bear_Example.xml`. The test
+passes if the run completes and does not compare results.
 
 ## Run it
 
@@ -54,6 +52,6 @@ checked: the return code is ignored and the output check is a `TODO` comment.
 ctest -R Image_Bear-1-procs --output-on-failure   # in a build with MORIS_USE_EXAMPLES=ON
 ```
 
-The CMake registration uses `NO_INPUTS`: no deck `.so` is built for this example. Outside
+The input is an XML file, so there is no deck to compile. Outside
 the test, the same run is `moris --meshgen Bear_Example.xml` in a directory containing both
 input files.

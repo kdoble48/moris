@@ -66,16 +66,16 @@ OpenBLAS.
 
 ## Keep examples off during development
 
-The ~64 example decks under `projects/EXA/` each link a separate executable. That linking tail
-dominates incremental build time: touching a widely included header relinks every example even
-when the libraries rebuilt in seconds. For library work and unit tests, configure with
-`-DMORIS_USE_EXAMPLES=OFF`, or build only the targets you need:
+Each example deck under `projects/EXA/` compiles to its own shared object, and all example tests link into one
+large executable, `EXA-test`. Rebuilding them after a change to a widely included header takes much longer than
+rebuilding the libraries. For library work and unit tests, configure with `-DMORIS_USE_EXAMPLES=OFF`, or build only the
+targets you need:
 
 ```bash
 ninja -C build_opt INT-lib INT-test projects/mains/moris
 ```
 
-A named target builds itself and its dependencies, never the example executables.
+A named target builds itself and its dependencies, not the examples.
 
 ## Memory
 

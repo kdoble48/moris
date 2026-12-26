@@ -64,14 +64,12 @@ One ctest runs three Catch2 cases in the order write, read, compare. Each checks
 for 2 dimensions, 6067 nodes, and 1570 elements, then:
 
 - **write** (`gTestCaseIndex = 0`): loads `FieldNodalTEMP` from `Field_example_ref.hdf5` and
-  from `./Field_example_write.hdf5`, checks equal entry counts, and checks
-  `value − reference < 10⁻¹²` entry by entry (a signed difference, not an absolute value).
+  from `./Field_example_write.hdf5`, and checks that the entry counts are equal and
+  that no entry exceeds its reference by 10⁻¹² or more.
 - **read** (`gTestCaseIndex = 1`): node 5992 at (0.175, 0.775) to relative 10⁻¹²; nodal field
   index 3 at step 0 equals 0.0 to 10⁻¹².
 - **compare** (`gTestCaseIndex = 2`): same node; nodal field index 3 equals 5.30216 · 10⁻⁶ to
   10⁻¹⁰.
-
-None of the cases checks the workflow return code.
 
 ## Run it
 
@@ -79,12 +77,4 @@ None of the cases checks the workflow return code.
 ctest -R Field_Example-1-procs --output-on-failure   # in a build with MORIS_USE_EXAMPLES=ON
 ```
 
-The leaf builds three input libraries (`INPUTS Field_example_write Field_example_read
-Field_example_compare`).
-
-## Notes
-
-- The write deck defines `Func_Select_X` and `Func_Select_Y` and a commented-out
-  `L2_ERROR_ANALYTIC` IQI; neither is used.
-- The compare deck contains a commented-out `SOL_save_final_sol_vec_to_file` line pointing at
-  the same `Solution_Vector_Ref.hdf5`.
+The example has three decks: `Field_example_write`, `Field_example_read` and `Field_example_compare`.

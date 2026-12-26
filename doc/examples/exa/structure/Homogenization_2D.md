@@ -6,6 +6,13 @@ level-set geometry cut by XTK, periodicity is enforced weakly across opposite ce
 MIG side-set pairs, and the homogenized value is integrated by the `HOMOGENIZED_CONSTITUTIVE` IQI.
 The 3D counterpart is {doc}`Homogenization_3D <Homogenization_3D>`.
 
+:::{admonition} Reference deck
+:class: note
+
+This deck shows how the problem is set up. It is written for an earlier version of the parameter-list interface and does not compile
+with the current one.
+:::
+
 ```{exa-summary} projects/EXA/structure/linear/Homogenization_2D
 ```
 
@@ -52,8 +59,7 @@ bottom/top faces; the periodic IWG acts on the resulting set `P00`.
 - `GHOST_NORMAL_FIELD` on `ghost_p0` and `ghost_p1` (`GHOST_DISPL`, 0.01).
 
 IQIs: `DOF` for UX and UY, `PROPERTY` for the two Young's moduli, and
-`HOMOGENIZED_CONSTITUTIVE` on each phase (`IQIHomInner`, `IQIHomOuter`). A third interface
-parameter, `SPPeriodicNitscheP11` (1000.0), is defined but not referenced by any IWG.
+`HOMOGENIZED_CONSTITUTIVE` on each phase (`IQIHomInner`, `IQIHomOuter`).
 
 **Solver (SOL).** `AMESOS_IMPL` direct solver, default Newton settings, DOFs `UX,UY`. The solver
 warehouse sets `SOL_save_operator_to_matlab = "jp2.dat"`.
@@ -61,28 +67,12 @@ warehouse sets `SOL_save_operator_to_matlab = "jp2.dat"`.
 **Output (VIS).** `Homogenization_2D.exo` on both phases: nodal UX, UY and the two moduli, and the
 two homogenized IQIs as global variables `IQIIn` and `IQIOut`.
 
-## What the test checks
+## Reference results
 
-The test requires a return code of 0 and, in serial only, opens `Homogenization_2D.exo` and
-requires 2 dimensions, 337 nodes and 256 elements; nodes 10 and 140 at (0.5, 0.5) and (0.5, 0.1)
+The stored reference results, for one processor, are 2 dimensions, 337 nodes and 256 elements; nodes 10 and 140 at (0.5, 0.5) and (0.5, 0.1)
 (relative error below 10⁻²); and the sum of global variables 0 and 1 — the two
 `HOMOGENIZED_CONSTITUTIVE` contributions — equal to 1.14 within an absolute tolerance of 10⁻².
 
 ## Run it
 
-The example is registered with `NO_PROCS_SUFFIX`, so its ctest name is exactly
-`Homogenization_2D`. It is not currently built: `add_subdirectory(Homogenization_2D)` is commented
-out in `projects/EXA/structure/linear/CMakeLists.txt`. After re-enabling that line, in a build
-with `MORIS_USE_EXAMPLES=ON`:
-
-```bash
-ctest -R Homogenization_2D --output-on-failure
-```
-
-## Notes
-
-- The leaf `CMakeLists.txt` records that the deck predates the current parameter-list API (it
-  calls `aParameterLists( i ).push_back( prm::create_..._parameter_list() )` directly), which is
-  why the parent leaves it disconnected.
-- `tOuterSurface` (side sets 1–4) and the density properties (0.0) are defined in the deck but
-  not used by any IWG.
+This deck does not run with the current interface.

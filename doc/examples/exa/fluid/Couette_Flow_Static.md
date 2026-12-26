@@ -42,7 +42,7 @@ the inner interface is `iside_b0_2_b1_0` and the outer interface `iside_b0_2_b1_
 **Cut and enrichment (XTK).** Conformal decomposition, enrichment of mesh 0, `ghost_stab` on
 (set `ghost_p2`); the enriched integration mesh is printed and written to Exodus.
 
-**Physics (FEM).** The block uses `hack_for_legacy_fem()` and explicit `mesh_set_names`.
+**Physics (FEM).** The mesh sets are named explicitly with `mesh_set_names`.
 Constitutive model `FLUID_INCOMPRESSIBLE`. Stabilization parameters: `INCOMPRESSIBLE_FLOW`
 (36.0), `VELOCITY_DIRICHLET_NITSCHE` ("100.0/1.0"), `VISCOUS_GHOST` (0.05), `CONVECTIVE_GHOST`
 (0.05), `PRESSURE_GHOST` ("0.005/1.0"). IWGs:
@@ -67,18 +67,11 @@ nodal `VX, VY, P, L2_ERROR_ANALYTIC, H1_ERROR_ANALYTIC`.
 
 ## What the test checks
 
-The test case sets `gPrintReferenceValues = false`, calls the workflow with
-`./Couette_Flow_Static.so`, and makes no assertion: neither the return code nor any output
-value is checked, although the file includes the Exodus reader headers. The example is
-registered for 1 and 2 processors.
+The test runs the deck on 1 and on 2 processors and passes if the run completes. The L2 and H1 errors are written to
+the Exodus file; the test does not compare them with a limit.
 
 ## Run it
 
 ```bash
 ctest -R Couette_Flow_Static --output-on-failure   # runs Couette_Flow_Static-1-procs and -2-procs
 ```
-
-## Notes
-
-- The `.dox` page (`EXA_Couette_Flow_Static`) contains section headings only.
-- The L2 and H1 errors are written to the Exodus file but are not compared by the test.

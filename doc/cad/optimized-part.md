@@ -1,17 +1,19 @@
-# A finished part
+# Fixed CAD shapes and a free boundary
 
 A real part needs both kinds of surface: exact CAD where it is bolted, bored or loaded, and a free shape
-in between. Here MORIS keeps the first and designs the second.
+in between. MORIS can keep the first exactly and optimize the second. Use this for brackets, mounts and housings whose
+interfaces are given, but whose shape between them is open. This page shows a pipe bracket and a bolted bracket, and the
+steps to set up your own.
 
 ```{figure} img/part3d.webp
 :alt: Animation of a solid block that loses material until a smooth web connects a wall plate, a pipe ring and a load block.
 
-46 designs. The wall plate, the ring around the pipe and the load block are CAD shapes and never move.
+A pipe bracket over 46 designs. The wall plate, the ring around the pipe and the load block are CAD shapes and never move.
 ```
 
-## The numbers
+## Pipe bracket
 
-| | Solid block | Finished part |
+| | Solid block | Optimized part |
 |---|---|---|
 | Material | 100 % | 50 % |
 | Compliance | 6.03 J | 9.82 J (1.63 × solid) |
@@ -20,22 +22,22 @@ Compliance is load times deflection of the whole part, so lower is stiffer. The 
 aluminium (69 GPa), clamped at the wall and carries 72 kN downwards on the end face of the block. Both
 values come from the finer of the two grids below.
 
-The run is a demonstration, not a converged optimum. It stopped after a fixed number of steps.
+The run stopped after a fixed number of steps, so the shape is not a converged optimum.
 
-## How it was made
+### Two grids
 
-Only half of the part is modelled, because it is symmetric.
+Only half of the part is modelled, because it is symmetric. Run times are for one core.
 
-| Stage | Grid | Filter radius | Designs |
-|---|---|---|---|
-| Find the layout | 24 × 12 × 3 | 2 cells | 29 |
-| Finish the surface | 48 × 24 × 6 | 3 cells | 17 |
+| Stage | Grid | Filter radius | Designs | Run time |
+|---|---|---|---|---|
+| Find the layout | 24 × 12 × 3 cells | 2 cells | 29 | 15 min |
+| Finish the surface | 48 × 24 × 6 cells | 3 cells | 17 | 20 min |
 
-The second stage starts from the web of the first. It made the design 7 % stiffer at about the same volume,
+The second stage starts from the web of the first. It makes the design 7 % stiffer at about the same volume,
 both measured on the finer grid. The compliance in the animation rises where the stages meet,
 because the coarse grid makes the same part look stiffer than it is.
 
-## The recipe
+## Set up your own part
 
 1. **Give each CAD feature its own geometry** with exact edges:
 
@@ -64,19 +66,20 @@ Never combine a CAD shape and the free shape into one field. An interpolated fie
 the filter would round them.
 :::
 
-The 2D version is a complete example with a test: `LevelSet_CAD_Design`, from
-[pull request 118](https://github.com/kdoble48/moris/pull/118).
+Two complete input decks to start from are
+{doc}`LevelSet_CAD_Design </examples/exa/optimization/LevelSet_CAD_Design>` and
+{doc}`Crisp_Pocket_Free_Boundary </examples/exa/optimization/Crisp_Pocket_Free_Boundary>`.
 
 ## Bolted bracket
 
-The same recipe on a more practical part: a wall bracket for four M12 bolts and a 25 mm pin that carries
-10 kN downwards. The bolt pads and the lug (orange) stay CAD. MORIS also keeps room for a socket in front of
+The same setup on a more practical part: a wall bracket for four M12 bolts and a 25 mm pin that carries
+10 kN downwards. The bolt pads and the lug (orange) are fixed CAD shapes. MORIS also keeps room for a socket in front of
 each bolt and for the fork that hangs on the pin.
 
 ```{figure} img/bolted_bracket.webp
 :alt: Three optimized brackets on a wall plate, each with four bolts and a pin, and one of them seen from below.
 
-The designs after 60 steps. The wall, bolts and pin are drawn in; they are not part of the model.
+Three material limits after 60 steps. The wall, bolts and pin are drawn in; they are not part of the model.
 ```
 
 | Material limit | Mass | Compliance | Same shape, grid twice as fine |
@@ -86,9 +89,11 @@ The designs after 60 steps. The wall, bolts and pin are drawn in; they are not p
 | 25 % | 1.00 kg | 0.40 J (2.5 × solid) | 0.45 J |
 | 15 % | 0.60 kg | 0.73 J (4.5 × solid) | 0.84 J |
 
-Compliance changed by less than 0.5 % over the last 10 steps. On the finer grid every value is 10 to 16 %
+A design takes 34 to 37 min on one core. Compliance changed by less than 0.5 % over the last 10 steps. On the finer grid every value is 10 to 16 %
 higher, so the grid still matters, but the order of the designs stays the same. The surfaces are still bumpy, and
 the picture shows a few loose specks of material.
+
+### What the model leaves out
 
 These shapes are not ready to build. The bolt pads are held rigidly at the wall: preload, slip, prying,
 wall contact and bolt stretch are left out. The only load is 10 kN straight down, and strength was not a

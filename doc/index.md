@@ -6,8 +6,9 @@ extended finite element method (XIGA): level-set geometry on hierarchical B-spli
 an immersed interface, with weakly enforced boundary and interface conditions.
 
 MORIS is developed at the University of Colorado's Aerospace Mechanics Research Center (AMReC) in
-Kurt Maute's group. This site documents the [`kdoble48/moris`](https://github.com/kdoble48/moris)
-fork and tracks its `develop` branch.
+Kurt Maute's group. This site documents the version at
+[`kdoble48/moris`](https://github.com/kdoble48/moris), a fork of the
+[university's repository](https://github.com/kkmaute/moris).
 
 ## Where to start
 
@@ -18,7 +19,7 @@ fork and tracks its `develop` branch.
 | build MORIS and run an example | {doc}`getting-started/index` |
 | write or debug an input deck | {doc}`user-guide/index` |
 | understand why a deck fails silently | {doc}`user-guide/interlinks` |
-| change the C++ core, run tests, report a bug | {doc}`developer/index` |
+| change the C++ core or run the tests | {doc}`developer/index` |
 | look up a class | {doc}`api/index` · <a href="doxygen/index.html">full Doxygen index</a> |
 
 ## How a MORIS run works
@@ -102,11 +103,4 @@ api/xtk
 api/fem
 api/sol
 api/opt
-```
-
-```{toctree}
-:hidden:
-:caption: Design records
-
-design/index
 ```

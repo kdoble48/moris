@@ -72,8 +72,7 @@ preconditioner.
 ## What the test checks
 
 The test case calls the workflow with `./Heated_Channel_2D.so` and requires a return code of
-0 (`REQUIRE( tRet == 0 )`). It sets `gInterpolationOrder = 0` and
-`gPrintReferenceValues = false`; no field values are compared.
+0. No field values are compared.
 
 ## Run it
 
@@ -83,7 +82,4 @@ ctest -R Heated_Channel_2D-1-procs --output-on-failure   # in a build with MORIS
 
 ## Notes
 
-- A `COMPRESSIBLE_NS_BOUNDARY` outlet IWG is present only as a commented-out block.
-- Setting `tHaveFixedEnds = true` replaces the end-pressure condition by zero velocity on sides
-  2 and 4. Debug switches `tWriteJacToMatlab`, `tWriteSolVecToHDF5`, `tWriteLhsToHDF5` and
-  `tOrderAdofsByHost` are all `false`.
+- `tHaveFixedEnds = true` replaces the end-pressure condition by zero velocity on sides 2 and 4.

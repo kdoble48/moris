@@ -84,10 +84,9 @@ iteration with `Time_Offset = 10.0`
 ## What the test checks
 
 The test runs `Level_Set_Beam_SIMP_Hole_Seeding.so`, requires a return code of 0, and opens
-`Level_Set_Beam_SIMP_Hole_Seeding.exo.e-s.0018`. The check functions print the number of
-dimensions, nodes and elements and then return unconditionally (`if ( true ) { …; return; }`),
-so the reference counts in the file (serial: 10477 nodes, 8178 elements; per-rank values for 4
-processors) are not compared. Any processor count other than 1 or 4 raises an error.
+`Level_Set_Beam_SIMP_Hole_Seeding.exo.e-s.0018`. It logs the number of dimensions, nodes and
+elements of the final mesh and does not compare them with reference values. The example runs on 1 or 4
+processors.
 
 ## Run it
 
@@ -96,15 +95,9 @@ ctest -R Level_Set_Beam_SIMP_Hole_Seeding-1-procs --output-on-failure   # in a b
 ctest -R Level_Set_Beam_SIMP_Hole_Seeding-4-procs --output-on-failure
 ```
 
-The ctest entries are registered only when `MORIS_HAVE_GCMMA` is on; the `.so` and the test
-executable are built either way.
+The tests need a build with GCMMA (`MORIS_HAVE_GCMMA`).
 
 ## Notes
 
-- The variable names for the boundary sets are swapped relative to their use: the Dirichlet
-  IWG uses `tLoadSets` (`SideSet_2_n_p1`) and the traction IWG uses `tDirichletSets`
-  (`SideSet_4_n_p1`). Each string lists the same set twice and only the `_n_` variant.
-- `tDerYoungsFunc` and `tDerDensityFunc`, registered as `dv_derivative_functions`, abort with
-  `MORIS_ERROR( false, "Do not need this one" )` if called.
-- The remeshing parameter list names the fields `Box,Level_Set_Field` with zero levels of
-  refinement; the deck defines no `Box` geometry.
+- In the deck, the variable `tLoadSets` (`SideSet_2_n_p1`) names the clamped edge and `tDirichletSets`
+  (`SideSet_4_n_p1`) the loaded edge.

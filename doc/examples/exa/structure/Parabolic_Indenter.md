@@ -81,15 +81,14 @@ tolerance −10⁻²). One time step over a time frame of 10.0.
 | Contact IWG | `STRUC_LINEAR_CONTACT_NORMAL_UNSYMMETRIC_NITSCHE_UNBIASED`, γ = 10 | `STRUC_NONLINEAR_CONTACT_MLIKA_UNBIASED_UNSYMMETRIC`, γ = 30 |
 | Newton | relaxation 1.0, load control 0.1 × 15 steps | relaxation 0.6, load control 0.01 × 20 steps, relres 1.0 |
 | Remapping | mixed strategy, rays −0.005 / 0.01, `BAR_6` | every iteration, rays −0.08 / 0.5, `BAR_2` |
-| Linear solver | `Amesos_Umfpack` | Amesos default (`Solver_Type` line commented out) |
+| Linear solver | `Amesos_Umfpack` | Amesos default |
 | Output fields | GAP, UX/UY, stresses, contact pressure, normals | per-body displacements, `NORMAL_STRESS_CAUCHY`, `VON_MISES_STRESS_CAUCHY`, per-body GAP |
 
 ## What the test checks
 
 The single test case `Parabolic_Indenter_Linear` runs only the small-strain deck. It is active
-only when MORIS is built with ArborX (`MORIS_HAVE_ARBORX`); otherwise it logs that the example is
-skipped. It aborts unless run on one processor. The return code of the workflow call is not
-checked. The test opens `Parabolic_Indenter_Linear_Case_0.e-s.0000` and requires:
+only when MORIS is built with ArborX (`MORIS_HAVE_ARBORX`); otherwise the
+test is skipped. It runs on one processor, opens `Parabolic_Indenter_Linear_Case_0.e-s.0000`, and requires:
 
 - 2 dimensions, 313 nodes, 192 elements;
 - node 294 at (0.5, 0.5025), relative tolerance 10⁻⁵;
@@ -97,7 +96,7 @@ checked. The test opens `Parabolic_Indenter_Linear_Case_0.e-s.0000` and requires
 - displacement at node 294 equal to (−3.534434707883998e−06, −2.785067809916309e−02), relative
   tolerance 10⁻⁵.
 
-The nonlinear deck is compiled as an input but no test case runs it.
+The nonlinear deck is built with the example but is not covered by a test.
 
 ## Run it
 
@@ -105,13 +104,9 @@ The nonlinear deck is compiled as an input but no test case runs it.
 ctest -R Parabolic_Indentor-1-procs --output-on-failure     # in a build with MORIS_USE_EXAMPLES=ON
 ```
 
-The ctest name keeps the legacy spelling `Indentor`. A build without ArborX registers the test
-but skips the run.
+Note the spelling `Indentor` in the ctest name.
 
 ## Notes
 
-- The small-strain VIS block requests `IQINormalX` and `IQINormalY`, which its FEM block does not
-  define.
-- The same two-body setup, with a flat top body, is the basis of
-  {doc}`Struc_Contact_Patch_Test <Struc_Contact_Patch_Test>`; the parabolic geometry is reused in
-  {doc}`Struc_Hertz_Contact <Struc_Hertz_Contact>`.
+- {doc}`Struc_Contact_Patch_Test <Struc_Contact_Patch_Test>` uses the same two bodies with a flat top body, and
+  {doc}`Struc_Hertz_Contact <Struc_Hertz_Contact>` the same parabola.

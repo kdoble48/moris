@@ -21,10 +21,10 @@ is compiled to a shared object and loaded by the `moris` executable (see
 | **MIG** | periodic side-set pairs (optional) |
 | **MORISGENERAL** | general settings (optional) |
 
-## The legacy style
+## The module-function style
 
-A legacy deck defines one `extern "C"` function per module, which MORIS looks up by name in the
-shared object:
+A deck in this style defines one `extern "C"` function per module, which MORIS looks up by name in
+the shared object:
 
 ```cpp
 extern "C"
@@ -53,7 +53,7 @@ something in another module is not (see {doc}`interlinks`).
 
 ## The Deck API v2 style
 
-The fork adds a single entry point. One function receives a `Deck` builder; modules are
+A deck in this style has a single entry point. One function receives a `Deck` builder; modules are
 activated by touching them, callbacks are registered in-process, and the objective and
 constraints are written as expressions:
 

@@ -6,7 +6,7 @@ couplings rather than bad individual keys, and several of them produce wrong res
 error.
 
 This page lists the eight couplings (C1–C8) and the direction in which each must stay
-consistent. The fork checks C1, C4, C5, and C8 at load time (see
+consistent. MORIS checks C1, C4, C5, and C8 at load time (see
 [Load-time checks](#load-time-checks)).
 
 ## C1 — Criteria order: GEN `IQI_types` → `aCriteria` → OPT callbacks
@@ -99,7 +99,7 @@ loses output rather than corrupting results.
 
 ## Load-time checks
 
-When a deck loads, the fork runs a consistency pass over C1, C4, C5, and C8 and reports
+When a deck loads, MORIS runs a consistency pass over C1, C4, C5, and C8 and reports
 violations with "did you mean" suggestions. Violations are warnings by default; set
 `MORIS_STRICT_INPUT=1` in the environment to make them errors.
 

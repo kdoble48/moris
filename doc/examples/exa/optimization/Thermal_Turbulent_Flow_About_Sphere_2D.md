@@ -118,7 +118,7 @@ dimension, node and element counts above; the coordinates of a reference node (I
 119, 408; all at (1.6580, 0.7404)) to a relative error of 10⁻⁸; the time value 11.0; and THETA
 and PHID, VX and VY, P, VISCOSITY and TEMP at that node to a relative error of 10⁻⁴. It then
 requires the eleven constraint values in `constraints eval_1-1` to match stored references to
-10⁻⁴, and checks (`CHECK`) the analytic constraint gradients against the central
+10⁻⁴, and checks the analytic constraint gradients against the central
 finite-difference gradients: relative error below 10⁻³ when the finite-difference value exceeds
 10⁻⁶, otherwise an absolute margin of 10⁻⁸.
 
@@ -128,15 +128,8 @@ finite-difference gradients: relative error below 10⁻³ when the finite-differ
 ctest -R ChannelTurbulent2D --output-on-failure     # in a build with MORIS_USE_EXAMPLES=ON
 ```
 
-The ctest names are `ChannelTurbulent2D-1-procs` and `ChannelTurbulent2D-3-procs` (`TEST_BASE`
-differs from the directory name).
+The ctest names are `ChannelTurbulent2D-1-procs` and `ChannelTurbulent2D-3-procs`.
 
 ## Notes
 
-- `PropFluidTurbPrandtl` is set from `prandtl` (0.7); the variable `turbPr = 0.9` is defined but
-  not used.
-- The comment above the sensitivity solver says "monolithic", but the solver it selects
-  (index 6) is an `NLBGS_SOLVER`.
-- In the gradient check, the branch condition and the small-value comparison index the matrices
-  with the ADV index alone (`tConstraintsFD( tADVIndex )`), not with the constraint and ADV
-  indices.
+- The turbulent Prandtl number equals the molecular one, 0.7.

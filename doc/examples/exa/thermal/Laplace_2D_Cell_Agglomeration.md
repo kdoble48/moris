@@ -87,7 +87,7 @@ Two Catch2 cases call the workflow on one processor and require a return code of
 | `Laplace_Cell_Agglomeration_Linear` | 0 | linear Lagrange on linear B-splines |
 | `Laplace_Cell_Agglomeration_Quadratic` | 1 | quadratic Lagrange on quadratic B-splines |
 
-Checked values (`CHECK`, so a failure does not stop the remaining checks):
+Checked values:
 
 | | linear | quadratic |
 |---|---|---|

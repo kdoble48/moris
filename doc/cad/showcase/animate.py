@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Animation of an optimization for doc/cad/img: one frame per design, with its compliance and material use.
+"""Animation of an optimization for doc/cad/img: one frame per design. frame.py adds the title and the run time.
 
     pip install pyvista netCDF4 pillow
     python animate.py part3d.webp coarse/:29 fine/:17

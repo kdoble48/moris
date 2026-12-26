@@ -3,7 +3,8 @@
 A transient 1D melting problem (Stefan's problem) on a thin 2D strip: a bar initially at 313
 is heated from one end to 350, and latent heat is absorbed over a melting range around 314.5.
 The example is adapted from a COMSOL benchmark and is one half of a pair. This deck meshes the
-bar conformally with HMR; its twin {doc}`Stefans_Problem_cut <Stefans_Problem_cut>` immerses the
+bar conformally with HMR; its counterpart
+{doc}`Stefans_Problem_cut <Stefans_Problem_cut>` immerses the
 same bar in a larger background mesh and cuts it with XTK. Both exercise the phase-change
 diffusion model `DIFF_LIN_ISO_PC` with GGLS stabilization and time-continuity (time-slab)
 integration.
@@ -20,14 +21,14 @@ integration.
 | Conductivity | κ = 2.1 × 10⁻⁷ |
 | Latent heat | 175 |
 | Phase-change temperature | 314.5 |
-| Phase-change constant (`PhaseChangeConst`) | 3.0 (melting range ΔT_m = 3.0 in the `.dox`) |
+| Phase-change constant (`PhaseChangeConst`) | 3.0 (melting range ΔT_m) |
 | Phase-state function (`PhaseStateFunction`) | 2.0 |
 | Initial temperature | 313.0 |
 | Wall temperature | `SideSet_4` (x = 0), ramped linearly from 313 to 350 over the first 6 time slabs, then held at 350 |
 | Other boundaries | adiabatic (no condition) |
 | Time | 10 time slabs over t_max = 480 |
 
-The `.dox` file gives the semi-analytical solution, T(x, t) = T_w + (T_m − T_w) erf(η)/erf(β)
+The semi-analytical solution is T(x, t) = T_w + (T_m − T_w) erf(η)/erf(β)
 with η = x / (2√(αt)), α = κ/(ρc_p), and β from β e^{β²} erf(β) = Ste/2 with
 Ste = c_p (T_w − T_m)/L_H. `Stefans_Problem.m` and `solve_stefans_problem_1D.m` evaluate it; the
 test does not compare against it.
@@ -44,7 +45,7 @@ whole domain, so nothing is cut and every element belongs to phase 1.
 **Cut and enrichment (XTK).** Conformal decomposition, enrichment of mesh 0, ghost stabilization
 on, Exodus output of the integration mesh.
 
-**Physics (FEM).** Legacy set-name input on `HMR_dummy_n_p1`
+**Physics (FEM).** The equations act on `HMR_dummy_n_p1`
 ([coupling C5](../../../user-guide/interlinks.md#c5-mesh-set-names-xtk-produces-fem-consumes)).
 The constitutive model `DIFF_LIN_ISO_PC` takes conductivity, density, heat capacity, latent heat,
 phase-change temperature, phase-state function and phase-change constant. `SPATIALDIFF_BULK`
@@ -76,8 +77,7 @@ global `MAX_DOF` and `LATENT_HEAT_ABSORPTION`.
 
 ## What the test checks
 
-Two Catch2 cases each run the deck, require a return code of 0, and abort unless run on one
-processor. Each checks the output file named after `gTestCaseIndex`:
+Two Catch2 cases each run the deck, on one processor, and require a return code of 0. Each checks the output file named after `gTestCaseIndex`:
 
 | Case | Order | File | Nodes / elements | Reference node | Temperature (step index 9) | Tolerance |
 |---|---|---|---|---|---|---|
@@ -85,8 +85,8 @@ processor. Each checks the output file named after `gTestCaseIndex`:
 | `Comsol_conform_Quadratic` | 2 | `Comsol_conform_1.exo` | 303 / 50 | 39 | 323.3688441192814 | 10⁻³ relative |
 
 Both cases also check 2 dimensions, the reference node coordinates (3.92 × 10⁻³, 0.0) to 10⁻⁸,
-and a time value of 48.0 to 10⁻⁸. A comment in the source states that the quadratic case fails
-on some machines, with results that depend on the BLAS implementation.
+and a time value of 48.0 to 10⁻⁸. The quadratic result depends on the
+BLAS library, and its check can fail on some systems.
 
 ## Run it
 
@@ -94,13 +94,10 @@ on some machines, with results that depend on the BLAS implementation.
 ctest -R Comsol_conform --output-on-failure     # in a build with MORIS_USE_EXAMPLES=ON
 ```
 
-The ctest name is exactly `Comsol_conform` (`NO_PROCS_SUFFIX`).
+The ctest name is `Comsol_conform`.
 
 ## Notes
 
-- The `.dox` file states a domain length of 0.28 and a 500 × 1 mesh; the deck uses 0.028 and
-  50 × 1 (the element size 5.6 × 10⁻⁴ agrees). A commented-out line `tXlength = 0.28` remains in
-  the deck.
-- The `.dox` file attributes the Dirichlet ramp to instabilities when the full wall temperature
-  is imposed from the first step, and notes that with this few time steps the results have
-  limited meaning; the COMSOL benchmark uses a time frame of 57600.
+- The wall temperature is ramped, because the full value in the first step leads to instabilities.
+- With 10 time steps the example shows the setup rather than an accurate solution. The COMSOL benchmark uses a
+  time frame of 57600.

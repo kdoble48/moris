@@ -62,8 +62,8 @@ every step.
 
 ## What the test checks
 
-The test runs `single_element.so`, requires a return code of 0, and in serial only (other
-processor counts raise an error) opens `single_element.exo`. It requires 2 dimensions, 4 nodes and
+The test runs `single_element.so`, requires a return code of 0, and, on one processor,
+opens `single_element.exo`. It requires 2 dimensions, 4 nodes and
 1 element, then at node 3:
 
 | Quantity | Reference | Relative tolerance |
@@ -77,7 +77,7 @@ processor counts raise an error) opens `single_element.exo`. It requires 2 dimen
 
 ## Run it
 
-The example is registered with `NO_PROCS_SUFFIX`, so the ctest name is exactly `single_element`:
+The ctest name is `single_element`, without a `-procs` suffix:
 
 ```bash
 ctest -R '^single_element$' --output-on-failure     # in a build with MORIS_USE_EXAMPLES=ON
@@ -86,7 +86,4 @@ ctest -R '^single_element$' --output-on-failure     # in a build with MORIS_USE_
 ## Notes
 
 - The SOL list contains complete configurations for thermal-only, structural-only and monolithic
-  coupled runs; editing the flags at the top of the deck switches between them.
-- `check_quadratic_results_serial` (expecting 9 nodes) is defined in the test but never called;
-  only the linear check runs.
-- `PropTraction` (`Func_Neumann_U`) and `PropBedding` are defined but not referenced by any IWG.
+  coupled runs. The flags at the top of the deck switch between them.

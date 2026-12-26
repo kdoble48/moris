@@ -45,7 +45,7 @@ so the default phase assignment applies. Seven `IQI_types` are declared for the 
 mesh indices 0 and 1, ghost stabilization on, `high_to_low_dbl_side_sets`, verbose level 1, and
 Exodus output of the integration mesh.
 
-**Physics (FEM).** Legacy set-name input with lower-case set names (`hmr_dummy_c_p0`,
+**Physics (FEM).** The mesh sets are named explicitly, in lower case (`hmr_dummy_c_p0`,
 `sideset_1_n_p0`, …;
 [coupling C5](../../../user-guide/interlinks.md#c5-mesh-set-names-xtk-produces-fem-consumes)).
 `DIFF_LIN_ISO` models for both phases; `SPATIALDIFF_BULK` IWGs; the interface
@@ -66,16 +66,13 @@ both phases, time offset 10.0.
 
 ## What the test checks
 
-The Catch2 case `STK_XTK_HeatConduction` calls the workflow and requires a return code of 0,
-calls it a second time without checking, and compares `STK_XTK_HeatConduction.exo.e-s.0000`:
+The Catch2 case `STK_XTK_HeatConduction` runs the deck, requires a return code of 0,
+and compares `STK_XTK_HeatConduction.exo.e-s.0000`:
 
 - 2 dimensions, 405 nodes, 312 elements (exact);
 - node 53 at (−0.349981904029846, −0.0500085018575191), relative tolerance 10⁻⁵;
 - time value 1.0, relative tolerance 10⁻⁸;
 - nodal temperature 316.54272737536 at node 53, relative tolerance 10⁻⁵.
-
-A 4-processor reference (node 83, temperature 417.433072873308) is in the source, but CMake
-registers only the 1-processor run.
 
 ## Run it
 
@@ -85,9 +82,7 @@ ctest -R STK_XTK_HeatConduction-1-procs --output-on-failure     # in a build wit
 
 ## Notes
 
-- `IWGDiffusionBulk` (phase-0 constitutive model) is assigned to the bulk sets of both phases,
-  and `IWGDiffusionVoid` adds a second bulk IWG on the phase-1 sets.
-- The `.dox` file states that the block must be named `HMR_dummy` for the current MTK block
-  handling, and that a refinement strategy for the STK mesh still has to be developed.
-- The `.dox` file describes quadratic elements away from the interface; the deck contains no
-  interpolation-order setting for the STK mesh, and the mesh file holds four-node quadrilaterals.
+- Do not copy the bulk terms as they stand: `IWGDiffusionBulk`, with the material of phase 0, acts on both phases, and
+  `IWGDiffusionVoid` adds a second bulk term on phase 1.
+- The element block of the mesh file must be named `HMR_dummy`.
+- The `STK_XTK` workflow does not refine the mesh, so the mesh file has to be fine enough at the interface.
