@@ -141,7 +141,43 @@ namespace moris
                 return mReferenceMotionFunction;
             }
 
+            /**
+             * integration point at which the contact is closed
+             */
+            struct Contact_Point
+            {
+                std::string      mPhaseName;
+                Matrix< DDRMat > mReferenceCoordinates;    // on the undeformed surface
+                Matrix< DDRMat > mCurrentCoordinates;      // on the deformed surface
+                Matrix< DDRMat > mCurrentNormal;           // outward normal of the deformed surface
+                real             mPressure = 0.0;          // positive in compression
+                real             mGap      = 0.0;          // negative where the bodies overlap
+                real             mWeight   = 0.0;          // surface area of the integration point
+            };
+
+            /**
+             * @return if the integration points with closed contact are collected during the assembly
+             */
+            bool
+            is_contact_reported() const
+            {
+                return !mContactReportFile.empty();
+            }
+
+            void
+            add_contact_point( const Contact_Point &aContactPoint )
+            {
+                mContactPoints.push_back( aContactPoint );
+            }
+
+            void write_contact_report( real aTime ) override;
+
           private:
+            // file for the closed contact, empty if there is none, and the points of the last assembly
+            std::string             mContactReportFile;
+            bool                    mIsContactReportStarted = false;
+            Vector< Contact_Point > mContactPoints;
+
             // reference motion of the phases, nullptr if there is none
             Reference_Motion_Function mReferenceMotionFunction = nullptr;
 
@@ -266,6 +302,7 @@ namespace moris
                 mSideSetsGaussPoints             = 0;
                 mDoubleSidedSideSetsGaussPoints  = 0;
                 mNonconformalSideSetsGaussPoints = 0;
+                mContactPoints.clear();
             };
 
             //------------------------------------------------------------------------------

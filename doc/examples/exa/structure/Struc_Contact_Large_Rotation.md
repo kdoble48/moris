@@ -40,6 +40,13 @@ FEM parameter lists. The mesh stays in the undeformed position.
 **Contact (FEM).** `STRUC_NONLINEAR_CONTACT_MLIKA_UNBIASED_NEUTRAL` with γ = 20 on both surfaces, finite-difference
 Jacobian. Each side also loads the other body with the reaction force.
 
+**Contact report (FEM).** `contact_report_file` in the computation parameter list names a csv file that lists the
+integration points at which the contact is closed, each time the solution is written to a mesh file: time, phase, point
+on the undeformed and on the deformed surface, outward normal of the deformed surface, contact pressure, gap and
+integration weight. The contact is integrated on both bodies with half of the pressure on each, so the force on a body is
+half the sum over its own points plus half the reaction from the points of the other body. The undeformed points show
+where to refine the mesh of a following analysis.
+
 **Solver (SOL).** Newton with `EveryNthIteration` remapping, so rays are traced again in each iteration, and
 `NLA_relaxation_strategy = ConstantDamped`. This strategy uses the constant `NLA_relaxation_parameter` and multiplies it
 by `NLA_relaxation_damping` each time the residual more than doubles after the third iteration. It returns to the full
@@ -49,6 +56,8 @@ value while the residual goes down.
 
 With R the rotation of a time step and u₀ the displacement at 0°, every node must satisfy u = R (X + u₀) − X.
 The largest difference must stay below 10⁻⁶ of the largest deformation. The test also checks that the bodies do touch.
+In the contact report, the number of closed points and the contact force must be the same at every angle, and the forces
+on the two bodies must agree within 1%.
 
 ## Run it
 

@@ -204,6 +204,11 @@ namespace moris::fem
 
                 // compute residual at integration point
                 tReqIWG->compute_residual( tWStar );
+
+                if ( mSet->mFemModel->is_contact_reported() )
+                {
+                    tReqIWG->report_contact( tWStar );
+                }
             }
         }
     }
@@ -326,6 +331,11 @@ namespace moris::fem
                 {
                     // compute residual at integration point
                     tReqIWG->compute_residual( tWStar );
+
+                    if ( mSet->mFemModel->is_contact_reported() )
+                    {
+                        tReqIWG->report_contact( tWStar );
+                    }
                 }
 
                 // compute jacobian at integration point

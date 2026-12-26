@@ -315,6 +315,13 @@ namespace moris::prm
         // with one row per node; aTime is the end of the time step.
         tParameterList.insert( "reference_motion_function", "" );
 
+        // name of a csv file for the closed contact; no file is written if empty (default). Each time the solution is written to
+        // a mesh file, the file gets one line per contact integration point at which the contact is closed: time, phase of the
+        // body, point on its undeformed and deformed surface, outward normal of the deformed surface, contact pressure, gap and
+        // integration weight. The contact is integrated on both bodies, each with half of its pressure. The undeformed
+        // points can be used to refine the mesh of a following analysis where the contact is closed. 2D and one processor only.
+        tParameterList.insert( "contact_report_file", "" );
+
         // bool true to use moment-fitted cut-cell quadrature on non-trivial (cut) bulk cell clusters;
         // candidate points are the cluster's tessellation Gauss points, weights are fitted by NNLS
         // to the tessellation's moments; per-cluster fallback to the tessellated rule on fit failure

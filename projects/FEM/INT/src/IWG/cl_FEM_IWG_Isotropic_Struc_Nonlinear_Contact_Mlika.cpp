@@ -8,6 +8,7 @@
  *
  */
 
+#include "cl_FEM_Model.hpp"
 #include "cl_FEM_IWG_Isotropic_Struc_Nonlinear_Contact_Mlika.hpp"
 #include "armadillo"
 #include "cl_FEM_Enums.hpp"
@@ -174,6 +175,30 @@ namespace moris::fem
         // check for nan, infinity
         MORIS_ASSERT( isfinite( mSet->get_residual()( 0 ) ),
                 "IWG_Isotropic_Struc_Linear_Contact_Gap::compute_residual - Residual contains NAN or INF, exiting!" );
+    }
+
+    //------------------------------------------------------------------------------
+
+    void
+    IWG_Isotropic_Struc_Nonlinear_Contact_Mlika::report_contact( real aWStar )
+    {
+        Field_Interpolator*    tLeaderDofs       = mLeaderFIManager->get_field_interpolators_for_type( mResidualDofType( 0 )( 0 ) );
+        Geometry_Interpolator* tLeaderGeometry   = mLeaderFIManager->get_IG_geometry_interpolator();
+        Field_Interpolator*    tFollowerDofs     = mFollowerFIManager->get_field_interpolators_for_type( mResidualDofType( 0 )( 0 ) );
+        Geometry_Interpolator* tFollowerGeometry = mFollowerFIManager->get_IG_geometry_interpolator();
+
+        const Matrix< DDRMat > tNormal   = tLeaderGeometry->get_normal_current( tLeaderDofs );
+        const Matrix< DDRMat > tCurrent  = tLeaderGeometry->valx_current( tLeaderDofs );
+        const real             tGap      = dot( tFollowerGeometry->valx_current( tFollowerDofs ) - tCurrent, tNormal );
+        const Matrix< DDRMat > tTraction = mLeaderCM( static_cast< uint >( IWG_Constitutive_Type::ELAST_LIN_ISO ) )->traction( tLeaderGeometry->get_normal(), CM_Function_Type::PK1 );
+
+        // same contact term as in the residual
+        const real tNitscheParam = mStabilizationParam( static_cast< uint >( IWG_Stabilization_Type::NITSCHE_INTERFACE ) )->val()( 0 );
+        const real tContactTerm  = dot( tTraction, tNormal ) + tNitscheParam * tGap;
+        if ( tContactTerm < 0.0 )
+        {
+            mSet->get_fem_model()->add_contact_point( { this->get_phase_name(), tLeaderGeometry->valx(), tCurrent, tNormal, -tContactTerm, tGap, aWStar } );
+        }
     }
 
     //------------------------------------------------------------------------------
