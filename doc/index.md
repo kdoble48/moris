@@ -15,7 +15,6 @@ fork and tracks its `develop` branch.
 |---|---|
 | see what MORIS computes | {doc}`examples/example-gallery` · {doc}`examples/catalog` |
 | mesh or optimize a CAD part | {doc}`cad/index` |
-| judge the bolted joint and gear results, and what they cost to run | {doc}`tech-package/index` |
 | build MORIS and run an example | {doc}`getting-started/index` |
 | write or debug an input deck | {doc}`user-guide/index` |
 | understand why a deck fails silently | {doc}`user-guide/interlinks` |
@@ -70,21 +69,6 @@ cad/imported-parts
 cad/primitives
 cad/optimized-part
 cad/tools
-```
-
-```{toctree}
-:hidden:
-:caption: Technical package
-
-tech-package/index
-tech-package/methods
-tech-package/verification
-tech-package/bolted-joint
-tech-package/gears
-tech-package/cad-geometry
-tech-package/run-times
-tech-package/limits
-tech-package/reproduce
 ```
 
 ```{toctree}
