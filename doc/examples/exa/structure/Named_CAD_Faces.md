@@ -51,7 +51,7 @@ aParameterLists.set( "named_faces", true );
 
 | | |
 |---|---|
-| Domain | 1.5 × 1.0 × 0.8, 12 × 8 × 6 elements, first corner at (0.05, 0.05, 0.05) |
+| Domain | 1.5 × 1.0 × 0.8, 12 × 8 × 6 elements, first corner at (0.03, 0.01, 0.02) |
 | Bar | 1.2 × 0.4 × 0.3, turned by 20° about z and 10° about y |
 | Material | linear elastic, E = 6.9 × 10¹⁰, ν = 0 |
 | Support | no displacement on `held`, by Nitsche's method |
@@ -66,7 +66,8 @@ aParameterLists.set( "named_faces", true );
 
 The areas are exact because the mesh follows every edge and corner of the bar. At the position of the background mesh that
 the example uses, some cells at the corners contain parts of both faces of an edge, but not the edge itself. MORIS separates
-the two faces in these cells as well.
+the two faces in these cells as well. On one process, the test repeats the checks at five more positions and element sizes of the
+background mesh with such cells.
 
 ## Run it
 
