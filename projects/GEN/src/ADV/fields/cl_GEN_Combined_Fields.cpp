@@ -171,6 +171,13 @@ namespace moris::gen
 
     //--------------------------------------------------------------------------------------------------------------
 
+    bool Combined_Fields::interpolates_derived_node_values() const
+    {
+        return mFields.size() == 1 and mFields( 0 )->interpolates_derived_node_values();
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
     real Combined_Fields::get_field_value_at_point( const Matrix< DDRMat >& aCoordinates )
     {
         Vector< real > tScaledValues;

@@ -17,7 +17,7 @@ MORIS_BIN=... MORIS_INPUT_FLAGS="..." PYTHONPATH=tools python -m moris_cad.csg.m
 | Blender Boolean modifier stack to `solids` + `csg` | `modifiers_bpy.py` | works, tested in windowless `bpy` 5.3.1 |
 | Tree checks, flattening, inside/outside and material evaluation | `tree.py` | works |
 | (a) One geometry per solid, phase table or generated phase function | `compiler.py` | **runs in Moris** |
-| (b) Field tree of `COMBINED_FIELDS` / `SCALED_FIELD`, one geometry per material | `compiler.py` | **runs in Moris** for one material; several materials can stop XTK |
+| (b) Field tree of `COMBINED_FIELDS` / `SCALED_FIELD`, one geometry per material | `compiler.py` | **runs in Moris** for one and for several materials |
 | Output: JSON, a complete C++ input file, a meshgen `<Geometries>` block | `emit.py` | C++ and XML both run in Moris |
 | Comparison with `manifold3d` | `validate.py` | works |
 | Run in Moris and compare the mesh with the tree | `moris_run.py`, `check_moris_mesh.py` | works |
@@ -48,16 +48,22 @@ the scene diagonal of a surface.
 
 ## Answer to the open question: two geometries on the same surface
 
-Not safe. Three observations in Moris:
-* Box minus ellipsoid plus sphere, two materials, field tree: ran, phases and volumes correct, total
-  volume conserved, 20 % fewer elements than one geometry per solid.
-* A random three-material field tree: XTK stopped with "Cut_Integration_Mesh::add_cell_to_cell_group() -
-  Cell Index out of bounds". The same tree with one material ran correctly.
-* An object-file solid listed as a geometry on the same surface as the combined field: XTK crashed in
-  `Node_Hierarchy_Interface::sort_nodes_3d` in 2 of 8 random trees.
+Yes. It used to stop XTK with "Cut_Integration_Mesh::add_cell_to_cell_group() - Cell Index out of bounds",
+"undefined template ID 541" or a segmentation fault, for two reasons that are fixed in Moris:
+* An edge was tested for a cut with a rounded position. A node almost on the surface could make all three
+  edges of a triangle look cut. The test now compares the sides of the two end nodes.
+* The minimum or maximum of object-file fields can change sign inside a cell with the same sign at all
+  corners. Such a cell was not cut, its neighbor was, and their shared faces did not match. Both are cut now.
 
-Consequences in the compiler: `auto` never picks a field tree for several materials, an explicit request
-gets a warning, and the helper geometries of object files get an isocontour far away so they cut nothing.
+Checked in Moris with random designs, 14 elements per axis:
+* 14 object-file solids listed on the same surface as the combined field: all ran, 0 elements wrong
+  (3 of 14 failed before).
+* 13 field trees with three materials: all ran (3 failed before). 7 were exact, and 6 had 2 to 21 wrong
+  elements of 2 385 to 7 217, all in features of about one cell. The same 6 designs have 0 wrong
+  elements with 20 and with 28 elements per axis.
+
+`auto` still picks one geometry per solid for several materials, since it resolves thin features better on a
+coarse grid. The helper geometries of object files keep an isocontour far away, so they cut nothing.
 
 ## What Moris required (all found by running it, none visible from simulation)
 
@@ -103,7 +109,7 @@ forward `reset_nodal_data` in `Combined_Fields` and `Scaled_Field`; pass the nam
 | Geometries in Moris | one per solid | one per material (plus object files, which cut nothing) |
 | Phase logic | table of 2^n for XML, generated function for C++ | first material that is inside |
 | Mesh | cut along every solid's whole surface | cut along the result only |
-| Several materials | safe | can stop XTK |
+| Several materials | safe | safe; shapes about one element thick can get a few elements of the wrong material |
 | Many overlapping solids | XTK needs a fine grid | fine on a coarse grid (one material) |
 | Dimensions as design variables | each solid separate | only the winning field has sensitivities |
 

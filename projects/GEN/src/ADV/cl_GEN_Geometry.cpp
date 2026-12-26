@@ -38,6 +38,13 @@ namespace moris::gen
 
     //--------------------------------------------------------------------------------------------------------------
 
+    bool Geometry::can_change_region_at_derived_nodes() const
+    {
+        return this->can_change_region_inside_cell();
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
     Geometric_Region Geometry::get_geometric_region_at_point( const Matrix< DDRMat >& aCoordinates )
     {
         MORIS_ERROR( false, "Geometry::get_geometric_region_at_point() - not supported by this geometry." );

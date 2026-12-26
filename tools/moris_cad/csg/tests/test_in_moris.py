@@ -56,7 +56,7 @@ def test_random_tree_in_moris(seed, strategy, tmp_path):
     # no torus: builds without PR 108 mesh a torus OBJ wrongly, see test_torus_object_file_in_moris
     solids = [random_solid(rng, i, tmp_path, [k for k in KINDS if k != "torus"]) for i in range(n)]
     tree = random_tree(rng, [s["id"] for s in solids])
-    if strategy == "field_tree":  # one material only: materials sharing a surface can stop XTK
+    if strategy == "field_tree":  # one material only, see the next test for several
         solids = [{**s, "material": "steel"} for s in solids]
     (tmp_path / "design.json").write_text(json.dumps({"schema": "moris-cad/1", "dimension": 3, "solids": solids, "csg": tree}))
     try:
@@ -67,8 +67,21 @@ def test_random_tree_in_moris(seed, strategy, tmp_path):
     _check(res)
 
 
-def test_field_tree_with_two_materials_that_worked(tmp_path):
-    """Two geometries on the steel/alu surface. This design runs; a three-material random tree did not."""
+@pytest.mark.parametrize("seed", [1, 7, 15])
+def test_three_materials_with_shared_surfaces(seed, tmp_path):
+    """Trees that stopped Moris before: a segmentation fault, or no template for a cut triangle. Shapes that are about one
+    element thick get some elements of the wrong material with 14 elements per axis, and none with 20."""
+    rng = np.random.default_rng(1000 + seed)
+    n = int(rng.integers(3, 7))
+    solids = [random_solid(rng, i, tmp_path, [k for k in KINDS if k != "torus"]) for i in range(n)]
+    solids = [{**s, "material": ["steel", "alu", "copper"][i % 3]} for i, s in enumerate(solids)]
+    tree = random_tree(rng, [s["id"] for s in solids])
+    (tmp_path / "design.json").write_text(json.dumps({"schema": "moris-cad/1", "dimension": 3, "solids": solids, "csg": tree}))
+    _check(run(str(tmp_path / "design.json"), str(tmp_path / "run"), "field_tree", "cpp", elements=20))
+
+
+def test_field_tree_with_two_materials(tmp_path):
+    """Two geometries on the steel/alu surface."""
     design = {"schema": "moris-cad/1", "dimension": 3, "solids": [
         {"id": "body", "kind": "box", "params": {"center": [0, 0, 0], "size": [2, 2, 2]}, "material": "steel"},
         {"id": "hole", "kind": "ellipsoid", "params": {"center": [0, 0, 0.9], "size": [1.0, 1.4, 1.2]}},
