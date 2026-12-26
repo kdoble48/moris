@@ -15,7 +15,7 @@ Volume is a strict check here, because a lost tooth or a filled hole shows up at
 
 The numbers are the difference from the CAD volume: 38 500, 130 568 and 13 485 mm³. The grids have
 65 × 65 × 14, 66 × 44 × 44 and 49 × 49 × 21 cells. Run times are for one core of a 4-core cloud
-machine (Xeon 2.3 GHz); {doc}`../tech-package/run-times` compares them with whole analyses.
+machine (Xeon 2.3 GHz).
 
 "Before" is `develop` at commit 2564292. It wrote these meshes without reporting an error. The other
 two columns include [pull request 108](https://github.com/kdoble48/moris/pull/108) and
