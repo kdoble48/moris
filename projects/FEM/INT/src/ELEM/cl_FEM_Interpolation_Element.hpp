@@ -273,6 +273,18 @@ namespace moris::fem
         void set_field_interpolators_coefficients();
 
         //------------------------------------------------------------------------------
+        /**
+         * add the reference motion of the phase (see fem::FEM_Model::Reference_Motion_Function) to displacement coefficients
+         * @param[ in ]      aDofTypeGroup dof types of the coefficients; nothing is done unless they are displacements
+         * @param[ in,out ]  aCoeff        coefficients ( nodes and time levels x fields )
+         * @param[ in ]      aIsLeader     leader or follower side
+         */
+        void add_reference_motion(
+                const Vector< MSI::Dof_Type >& aDofTypeGroup,
+                Matrix< DDRMat >&              aCoeff,
+                mtk::Leader_Follower           aIsLeader ) const;
+
+        //------------------------------------------------------------------------------
     };    // class FEM::Interpolation_Element
 
     //------------------------------------------------------------------------------

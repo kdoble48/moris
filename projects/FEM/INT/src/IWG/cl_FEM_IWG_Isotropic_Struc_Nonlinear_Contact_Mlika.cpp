@@ -89,6 +89,12 @@ namespace moris::fem
         uint const tResStopIndex  = mSet->get_res_dof_assembly_map()( tDofIndex )( 0, 1 );
         auto const tResRange      = std::make_pair( tResStartIndex, tResStopIndex );
 
+        // get follower index for residual dof type, indices for assembly
+        uint const tFollowerDofIndex      = mSet->get_dof_index_for_type( tDisplDofTypes( 0 ), mtk::Leader_Follower::FOLLOWER );
+        uint const tFollowerResStartIndex = mSet->get_res_dof_assembly_map()( tFollowerDofIndex )( 0, 0 );
+        uint const tFollowerResStopIndex  = mSet->get_res_dof_assembly_map()( tFollowerDofIndex )( 0, 1 );
+        auto const tFollowerResRange      = std::make_pair( tFollowerResStartIndex, tFollowerResStopIndex );
+
         // get field interpolator for the residual dof type
         Field_Interpolator*    tLeaderDofs     = mLeaderFIManager->get_field_interpolators_for_type( tDisplDofTypes( 0 ) );
         Geometry_Interpolator* tLeaderGeometry = mLeaderFIManager->get_IG_geometry_interpolator();
@@ -152,6 +158,12 @@ namespace moris::fem
                                                               - mTheta * trans( tTestTraction ) * tNormalProjector * tJump    //
                                                               + tNitscheParam * trans( tNL ) * tNormalProjector * tJump       //
                                                       );
+
+            // reaction on the follower, so that both bodies carry the same contact force
+            mSet->get_residual()( 0 )( tFollowerResRange ) += aWStar * 0.5 * (                                                      //
+                                                                      trans( tNF ) * tNormalProjector * tTraction                   //
+                                                                      - tNitscheParam * trans( tNF ) * tNormalProjector * tJump     //
+                                                              );
         }
         else
         {
