@@ -1,0 +1,450 @@
+{
+ "machine": "4-core cloud machine (Xeon 2.3 GHz)",
+ "runs": {
+  "cad_gear": {
+   "area": "cad",
+   "name": "Spur gear, crisp edges",
+   "seconds": 81.8286,
+   "cores": 1,
+   "source": "rerun",
+   "size": "mesh, 65 × 65 × 14 cells",
+   "chart": "Spur gear, mesh"
+  },
+  "cad_gear_plain": {
+   "area": "cad",
+   "name": "Spur gear, no crisp edges",
+   "seconds": 25.859,
+   "cores": 1,
+   "source": "rerun",
+   "size": "mesh, 65 × 65 × 14 cells"
+  },
+  "cad_pump": {
+   "area": "cad",
+   "name": "Pump housing, crisp edges",
+   "seconds": 74.6422,
+   "cores": 1,
+   "source": "rerun",
+   "size": "mesh, 66 × 44 × 44 cells",
+   "chart": "Pump housing, mesh"
+  },
+  "cad_pump_plain": {
+   "area": "cad",
+   "name": "Pump housing, no crisp edges",
+   "seconds": 43.3225,
+   "cores": 1,
+   "source": "rerun",
+   "size": "mesh, 66 × 44 × 44 cells"
+  },
+  "cad_heat_sink": {
+   "area": "cad",
+   "name": "Heat sink, crisp edges",
+   "seconds": 58.3429,
+   "cores": 1,
+   "source": "rerun",
+   "size": "mesh, 49 × 49 × 21 cells",
+   "chart": "Heat sink, mesh"
+  },
+  "cad_heat_sink_plain": {
+   "area": "cad",
+   "name": "Heat sink, no crisp edges",
+   "seconds": 18.3671,
+   "cores": 1,
+   "source": "rerun",
+   "size": "mesh, 49 × 49 × 21 cells"
+  },
+  "cad_rod": {
+   "area": "cad",
+   "name": "Connecting rod, crisp edges",
+   "seconds": 20.0126,
+   "cores": 1,
+   "source": "rerun",
+   "size": "mesh, 76 × 30 × 17 cells",
+   "chart": "Connecting rod, mesh"
+  },
+  "cad_rod_plain": {
+   "area": "cad",
+   "name": "Connecting rod, no crisp edges",
+   "seconds": 13.8613,
+   "cores": 1,
+   "source": "rerun",
+   "size": "mesh, 76 × 30 × 17 cells"
+  },
+  "B0": {
+   "area": "cad",
+   "name": "Boss, sharp joint",
+   "seconds": 16.422,
+   "cores": 1,
+   "source": "rerun",
+   "size": "mesh, 48 × 48 × 24 cells"
+  },
+  "B4": {
+   "area": "cad",
+   "name": "Boss, 4 mm blend",
+   "seconds": 16.1615,
+   "cores": 1,
+   "source": "rerun",
+   "size": "mesh, 48 × 48 × 24 cells",
+   "chart": "Boss with a blend, mesh"
+  },
+  "BF": {
+   "area": "cad",
+   "name": "Boss, fillet from CAD",
+   "seconds": 14.8142,
+   "cores": 1,
+   "source": "rerun",
+   "size": "mesh, 48 × 48 × 24 cells"
+  },
+  "C45": {
+   "area": "cad",
+   "name": "Block, 45° chamfer, crisp edges",
+   "seconds": 15.1148,
+   "cores": 1,
+   "source": "rerun",
+   "size": "mesh, 44 × 34 × 16 cells"
+  },
+  "C45P": {
+   "area": "cad",
+   "name": "Block, 45° chamfer, no crisp edges",
+   "seconds": 10.0241,
+   "cores": 1,
+   "source": "rerun",
+   "size": "mesh, 44 × 34 × 16 cells"
+  },
+  "C30": {
+   "area": "cad",
+   "name": "Block, 30° chamfer, limit 40°",
+   "seconds": 12.1452,
+   "cores": 1,
+   "source": "rerun",
+   "size": "mesh, 44 × 34 × 16 cells"
+  },
+  "C30A": {
+   "area": "cad",
+   "name": "Block, 30° chamfer, limit 20°",
+   "seconds": 12.8478,
+   "cores": 1,
+   "source": "rerun",
+   "size": "mesh, 44 × 34 × 16 cells"
+  },
+  "NA": {
+   "area": "opt",
+   "name": "Joint A, 0.77 kg, 8.3 mm cells, 60 steps",
+   "seconds": 3326.67,
+   "cores": 1,
+   "unknowns": 11457,
+   "source": "log",
+   "size": ""
+  },
+  "NB": {
+   "area": "opt",
+   "name": "Joint B, 1.15 kg, 8.3 mm cells, 60 steps",
+   "seconds": 4220.6,
+   "cores": 1,
+   "unknowns": 11457,
+   "source": "log",
+   "size": ""
+  },
+  "NC": {
+   "area": "opt",
+   "name": "Joint C, 1.53 kg, 8.3 mm cells, 60 steps",
+   "seconds": 4234.82,
+   "cores": 1,
+   "unknowns": 11457,
+   "source": "log",
+   "size": "",
+   "chart": "Joint C, 60 steps, 11k"
+  },
+  "ND": {
+   "area": "opt",
+   "name": "Joint D, 1.92 kg, 8.3 mm cells, 60 steps",
+   "seconds": 4683.59,
+   "cores": 1,
+   "unknowns": 11352,
+   "source": "log",
+   "size": "",
+   "chart": "Joint D (slowest), 60 steps, 11k"
+  },
+  "NE": {
+   "area": "opt",
+   "name": "Joint E, 2.30 kg, 8.3 mm cells, 60 steps",
+   "seconds": 3664.56,
+   "cores": 1,
+   "unknowns": 11457,
+   "source": "log",
+   "size": ""
+  },
+  "NF": {
+   "area": "opt",
+   "name": "Joint F, 2.68 kg, 8.3 mm cells, 60 steps",
+   "seconds": 4592.68,
+   "cores": 1,
+   "unknowns": 11352,
+   "source": "log",
+   "size": ""
+  },
+  "NG": {
+   "area": "opt",
+   "name": "Joint G, 3.45 kg, 8.3 mm cells, 60 steps",
+   "seconds": 3736.73,
+   "cores": 1,
+   "unknowns": 11457,
+   "source": "log",
+   "size": ""
+  },
+  "NCb": {
+   "area": "opt",
+   "name": "Joint C from few large holes, 60 steps",
+   "seconds": 3940.38,
+   "cores": 1,
+   "unknowns": 11352,
+   "source": "log"
+  },
+  "FNB": {
+   "area": "opt",
+   "name": "Joint B, single solve on 4.2 mm cells",
+   "seconds": 152.5,
+   "cores": 1,
+   "unknowns": 28743,
+   "source": "log"
+  },
+  "FNC": {
+   "area": "opt",
+   "name": "Joint C, single solve on 4.2 mm cells",
+   "seconds": 156.6,
+   "cores": 1,
+   "unknowns": 30585,
+   "source": "log"
+  },
+  "FND": {
+   "area": "opt",
+   "name": "Joint D, single solve on 4.2 mm cells",
+   "seconds": 162.7,
+   "cores": 1,
+   "unknowns": 34221,
+   "source": "log"
+  },
+  "FNF": {
+   "area": "opt",
+   "name": "Joint F, single solve on 4.2 mm cells",
+   "seconds": 163.8,
+   "cores": 1,
+   "unknowns": 39450,
+   "source": "log",
+   "chart": "Joint F, one solve, 39k"
+  },
+  "C36": {
+   "area": "opt",
+   "name": "Joint C, 2.8 mm cells, 39 steps",
+   "seconds": 4586.0,
+   "cores": 4,
+   "unknowns": 93100,
+   "source": "sum",
+   "chart": "Joint C, finer, 39 steps, 93k, 4 cores"
+  },
+  "FC36": {
+   "area": "opt",
+   "name": "Joint C as from the study, single solve on 2.8 mm cells",
+   "seconds": 104.6,
+   "cores": 4,
+   "unknowns": 93100,
+   "source": "log",
+   "size": ""
+  },
+  "p3c": {
+   "area": "opt",
+   "name": "Pipe bracket in the CAD guide, coarse grid, 29 designs",
+   "seconds": 907.4,
+   "cores": 1,
+   "unknowns": 4512,
+   "source": "log"
+  },
+  "p3f": {
+   "area": "opt",
+   "name": "Pipe bracket in the CAD guide, fine grid, 17 designs",
+   "seconds": 1175.5,
+   "cores": 1,
+   "unknowns": 19857,
+   "source": "log",
+   "chart": "Pipe bracket, 17 designs, 20k"
+  },
+  "C15": {
+   "area": "opt",
+   "name": "Short bolted bracket, 15 % material, 60 steps",
+   "seconds": 2063,
+   "cores": 1,
+   "unknowns": 6807,
+   "source": "log"
+  },
+  "C25": {
+   "area": "opt",
+   "name": "Short bolted bracket, 25 % material, 60 steps",
+   "seconds": 2154,
+   "cores": 1,
+   "unknowns": 6807,
+   "source": "log"
+  },
+  "C35": {
+   "area": "opt",
+   "name": "Short bolted bracket, 35 % material, 60 steps",
+   "seconds": 2209,
+   "cores": 1,
+   "unknowns": 6807,
+   "source": "log",
+   "chart": "Short bracket, 60 steps, 7k"
+  },
+  "STATIC": {
+   "area": "gear",
+   "name": "Static set, three planets, 1.25 mm",
+   "seconds": 330.084,
+   "cores": 1,
+   "unknowns": 400862,
+   "source": "rerun",
+   "chart": "Static set, 5 load steps, 400k"
+  },
+  "HB640": {
+   "area": "gear",
+   "name": "One tooth contact, 0.016 mm",
+   "seconds": 455.251,
+   "cores": 1,
+   "unknowns": 796686,
+   "source": "rerun",
+   "chart": "One contact, 0.016 mm, 797k"
+  },
+  "turn": {
+   "area": "gear",
+   "name": "Full turn, 2.5 mm, 241 positions",
+   "seconds": 9900,
+   "cores": 1,
+   "unknowns": 156000,
+   "source": "messages",
+   "rough": true,
+   "chart": "Full turn, 241 positions, 156k"
+  },
+  "W5": {
+   "area": "gear",
+   "name": "One planet, 0.6 mm, 14 positions",
+   "seconds": 1386.33,
+   "cores": 1,
+   "unknowns": 274654,
+   "source": "rerun",
+   "chart": "Tooth cycle, 0.6 mm, 275k"
+  },
+  "U444": {
+   "area": "gear",
+   "name": "One planet, uniform 1.25 mm, 28 positions",
+   "seconds": 815.601,
+   "cores": 1,
+   "unknowns": 115888,
+   "source": "rerun",
+   "chart": "Tooth cycle, 1.25 mm, 116k"
+  },
+  "HAND": {
+   "area": "gear",
+   "name": "One planet, refined by hand, 28 positions",
+   "seconds": 676.343,
+   "cores": 1,
+   "unknowns": 49204,
+   "source": "rerun"
+  },
+  "ZONE": {
+   "area": "gear",
+   "name": "One planet, refined from a coarse solve, 28 positions",
+   "seconds": 683.609,
+   "cores": 1,
+   "unknowns": 50556,
+   "source": "rerun",
+   "chart": "Tooth cycle, refined, 51k"
+  },
+  "FINE": {
+   "area": "gear",
+   "name": "One planet, 0.04 mm at the contact, 8 load steps",
+   "seconds": 441.545,
+   "cores": 1,
+   "unknowns": 60442,
+   "source": "rerun",
+   "chart": "One position, 0.04 mm, 60k"
+  },
+  "anim": {
+   "area": "gear",
+   "name": "One planet, 0.08 mm at the contact, one position (mean of 8 timed)",
+   "seconds": 197.005,
+   "cores": 1,
+   "source": "rerun",
+   "size": "49,362 to 54,666",
+   "each": "2.1 to 5.5 min"
+  },
+  "still": {
+   "area": "gear",
+   "name": "One planet, position 19.9° of the stress picture, 0.08 mm",
+   "seconds": 135.574,
+   "cores": 1,
+   "unknowns": 49390,
+   "source": "rerun"
+  },
+  "ccx": {
+   "area": "ccx",
+   "name": "CalculiX, whole teeth, 16 positions",
+   "seconds": 1329.6,
+   "cores": 1,
+   "source": "log",
+   "size": "251,000 to 278,000",
+   "each": "70 to 111 s",
+   "chart": "CalculiX, 16 positions, 278k"
+  }
+ },
+ "scaling": {
+  "cantilever": {
+   "label": "3D cantilever, two design evaluations,\n48,000 unknowns",
+   "seconds": [
+    408.6,
+    218.8,
+    112.1
+   ]
+  },
+  "filter": {
+   "label": "3D part with design filter, one evaluation,\n15,925 design variables",
+   "seconds": [
+    142,
+    74,
+    43
+   ]
+  },
+  "memory": [
+   {
+    "dim": "3d",
+    "k": 48,
+    "GB": 3.28,
+    "label": "48,000: 3.3 GB",
+    "finished": true
+   },
+   {
+    "dim": "3d",
+    "k": 148,
+    "GB": 10.17,
+    "label": "148,000: 10.2 GB",
+    "finished": true
+   },
+   {
+    "dim": "3d",
+    "k": 327,
+    "GB": 14.62,
+    "label": "327,000: ran out",
+    "finished": false
+   },
+   {
+    "dim": "2d",
+    "k": 115.888,
+    "GB": 1.38,
+    "label": "115,888: 1.4 GB",
+    "finished": true
+   },
+   {
+    "dim": "2d",
+    "k": 796.686,
+    "GB": 5.72,
+    "label": "796,686: 5.7 GB",
+    "finished": true
+   }
+  ]
+ }
+}
