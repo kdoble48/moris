@@ -3281,6 +3281,11 @@
          "default": 40.0
         },
         {
+         "name": "named_faces",
+         "type": "bool",
+         "default": false
+        },
+        {
          "name": "translation_x",
          "type": "design_variable",
          "default": 0.0

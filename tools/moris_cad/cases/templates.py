@@ -8,7 +8,8 @@ from pathlib import Path
 
 from .design import Design, load_design
 from .errors import CaseError
-from .geometry import REMOVED, SOLID, VOID, LevelSet, add_geometries, build_geometry, identifier, phase_table
+from .geometry import (REMOVED, SOLID, VOID, LevelSet, add_geometries, build_geometry, identifier, name_faces,
+                       phase_table)
 from .geometry import plane as plane_level_set
 from .materials import Material, get_material, require
 from .model import Case, Enum, Pair, Vec
@@ -105,12 +106,13 @@ class _Builder:
         self.dimension = design.dimension
         self.case = Case(identifier(design.name), template, design.dimension)
         crisp = options.crisp_edges and (_has_parameter(schema, SURFACE_MESH_FACTORY, "crisp_edges"))
-        self.geometry = build_geometry(design, crisp)
+        self.geometry = build_geometry(design, crisp, _has_parameter(schema, SURFACE_MESH_FACTORY, "named_faces"))
         self.case.warnings += self.geometry.warnings
         if options.crisp_edges and not crisp and any(solid["kind"] == "mesh" for solid in design.solids.values()):
             self.case.warnings.append("this checkout has no crisp_edges, so the sharp edges of meshes are rounded off. The "
                                       "develop branch has it.")
         self.regions = build_regions(design, self.geometry)
+        name_faces(self.geometry)
         self.table = phase_table(self.geometry, design.csg)
         if SOLID not in self.table:
             raise CaseError("the csg tree leaves no material")

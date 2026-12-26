@@ -91,9 +91,15 @@ The kind of a region says what its value is. `case.json` repeats it as `load_typ
 Use `force` for a load from a drawing. The area can change because the grid finds a little more or less than the CAD face
 has, and in an optimization because the face itself moves. `pressure` is for a fluid or a clamp that acts per area.
 
-Meshes keep their sharp edges (`crisp_edges`, on by default). A load on a flat face that ends at sharp edges, more than 40
-degrees, then acts on exactly that face. Curved faces, and flat ones that run into a fillet, are still approximated.
-A mesh that is not closed, or a checkout without `crisp_edges`, falls back to rounded edges and says so in the warnings.
+Meshes keep their sharp edges (`crisp_edges`, on by default). A `face_ids` region on such a mesh gets a side set of its
+own: the case builder writes the region's id as a group into a copy of the mesh, `<solid>_named_faces.obj`, and `named_faces` makes Moris build
+`iside_b0_1_b1_0_<id>` from it. No position test is needed, also for curved faces such as bores. The set ends exactly
+where the face does if there is a sharp edge around it, more than 40 degrees. Where a face runs into a fillet, the border
+is off by a part of a cell, and `case.json` warns.
+
+A position test is still used for the other selectors, for a face that two regions select, for a face on the side of the
+grid, and in a checkout without `named_faces`. A mesh that is not closed, or a checkout without `crisp_edges`, falls back to
+rounded edges and says so in the warnings.
 
 ## Limits
 
@@ -103,8 +109,8 @@ A mesh that is not closed, or a checkout without `crisp_edges`, falls back to ro
 - **Perimeter gradient.** In a sweep with 153 variables, Moris' perimeter gradient was wrong for 5 of them, where the
   free edge meets the protected pad. The term is off by default in 2D and 5% of the objective in
   3D; `perimeter_penalty=0` drops it.
-- **Painted mesh faces.** The cut follows a flat face with sharp edges exactly (see "Loads on faces"). It only approximates
-  curved faces, and every face of a mesh that is not closed. Then compare `area_criterion` in the log with `expected_area`
+- **Painted mesh faces.** The cut follows a face with sharp edges around it (see "Loads on faces"). It only approximates
+  faces that run into a fillet, and every face of a mesh that is not closed. Then compare `area_criterion` in the log with `expected_area`
   in `case.json`, or give the load as a total force.
 - **A Moris crash.** The bracket crashed in `construct_subphase_neighborhood` with one grid and ran after the grid
   origin moved by 1 mm. Not investigated; move the grid if it happens.

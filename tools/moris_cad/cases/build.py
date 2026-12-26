@@ -33,12 +33,19 @@ def build_case(template: str, design: str | Path | Mapping, out: str | Path, opt
 
 
 def _write(case: Case, out: Path, root: Path | None) -> dict:
-    out.mkdir(parents=True, exist_ok=True)
     source = f"{case.name}.cpp"
+    meshes = {Path(path).resolve() for path in case.sources}
+    copied = {name for name, path in case.files.items() if Path(path).resolve() != (out / name).resolve()}
+    for name in sorted({source, "case.json", *copied, *case.contents}):
+        if (out / name).resolve() in meshes:
+            raise CaseError(f"writing the case to {out} would overwrite the mesh file {name} of the design; "
+                            "choose another folder")
+    out.mkdir(parents=True, exist_ok=True)
     (out / source).write_text(write_cpp(case), encoding="utf-8")
-    for name, path in case.files.items():
-        if Path(path).resolve() != (out / name).resolve():
-            shutil.copyfile(path, out / name)
+    for name in copied:
+        shutil.copyfile(case.files[name], out / name)
+    for name, content in case.contents.items():
+        (out / name).write_text(content, encoding="utf-8")
     manifest = {
         "schema": "moris-cad-case/1",
         "name": case.name,
@@ -46,7 +53,7 @@ def _write(case: Case, out: Path, root: Path | None) -> dict:
         "source": source,
         "library": f"{case.name}.so",
         "run": ["moris", f"./{case.name}.so"],
-        "files": sorted(case.files),
+        "files": sorted([*case.files, *case.contents]),
         "outputs": case.outputs,
         "criteria": case.criteria,
         "phases": {str(phase): name for phase, name in case.phases.items()},

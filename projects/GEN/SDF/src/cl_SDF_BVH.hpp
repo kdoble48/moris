@@ -208,6 +208,17 @@ namespace moris::sdf
         //-------------------------------------------------------------------------------
 
         /**
+         * Finds the facet that is closest to a point. Of facets at the same distance, the one with the lowest index.
+         *
+         * @param aPoint point to check, aDimension entries
+         * @return facet index, MORIS_UINT_MAX if there are no facets
+         */
+        uint
+        find_closest_facet( const real* aPoint ) const;
+
+        //-------------------------------------------------------------------------------
+
+        /**
          * Computes the generalized winding number of the surface around a point: the signed number of times
          * the surface wraps around the point. For a closed surface with outward normals this is 1 inside and 0 outside.
          * For a surface with gaps it varies smoothly, and | w | > 0.5 is a robust inside test.

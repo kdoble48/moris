@@ -418,6 +418,7 @@ namespace moris::sdf
         std::string           tLine;
         std::string           tNextLine;
         Vector< std::string > tWords;
+        uint                  tGroup = MORIS_UINT_MAX;
 
         while ( get_line( aContent, tPosition, tLineNumber, tLine ) )
         {
@@ -496,7 +497,26 @@ namespace moris::sdf
                     tPolygon.push_back( tZeroBasedIndex );
                 }
                 tData.mPolygons.push_back( tPolygon );
+                tData.mPolygonGroups.push_back( tGroup );
                 tPolygonLines.push_back( tFirstLineNumber );
+            }
+            else if ( tWords( 0 ) == "g" )
+            {
+                // the group of all following faces. Without a name, they are in no group.
+                tGroup = MORIS_UINT_MAX;
+                if ( tWords.size() > 1 )
+                {
+                    std::string tName = tWords( 1 );
+                    for ( uint iWord = 2; iWord < tWords.size(); iWord++ )
+                    {
+                        tName += "_" + tWords( iWord );
+                    }
+                    tGroup = std::find( tData.mGroupNames.begin(), tData.mGroupNames.end(), tName ) - tData.mGroupNames.begin();
+                    if ( tGroup == tData.mGroupNames.size() )
+                    {
+                        tData.mGroupNames.push_back( tName );
+                    }
+                }
             }
         }
 
@@ -692,9 +712,12 @@ namespace moris::sdf
 
         // split polygons into facets
         Vector< Vector< uint > > tConnectivity;
+        Vector< uint >           tConnectivityGroups;
         tConnectivity.reserve( aData.mPolygons.size() );
-        for ( const Vector< uint >& iPolygon : aData.mPolygons )
+        for ( uint iPolygonIndex = 0; iPolygonIndex < aData.mPolygons.size(); iPolygonIndex++ )
         {
+            const Vector< uint >& iPolygon = aData.mPolygons( iPolygonIndex );
+
             // remove repeated corners
             Vector< uint > tCorners;
             for ( uint iPoint : iPolygon )
@@ -722,16 +745,28 @@ namespace moris::sdf
             {
                 triangulate_polygon( tCorners, tVertexPoints, tConnectivity );
             }
+
+            // all facets of the polygon are in its group
+            if ( aData.mGroupNames.size() > 0 )
+            {
+                tConnectivityGroups.resize( tConnectivity.size(), aData.mPolygonGroups( iPolygonIndex ) );
+            }
         }
+        mGroupNames = aData.mGroupNames;
 
         // create facets, except for those without area, for which there is no normal
         mFacets.reserve( tConnectivity.size() );
-        for ( const Vector< uint >& iFacet : tConnectivity )
+        for ( uint iFacetIndex = 0; iFacetIndex < tConnectivity.size(); iFacetIndex++ )
         {
+            const Vector< uint >& iFacet = tConnectivity( iFacetIndex );
             if ( is_degenerate( iFacet, tVertexPoints ) )
             {
                 mImportReport.mNumDegenerateFacets++;
                 continue;
+            }
+            if ( mGroupNames.size() > 0 )
+            {
+                mFacetGroups.push_back( tConnectivityGroups( iFacetIndex ) );
             }
 
             Vector< std::shared_ptr< Facet_Vertex > > tFacetVertices( mDimension );

@@ -42,6 +42,9 @@ XTK **produces** the mesh-set names that FEM consumes; see coupling C5 in {doc}`
 - **Crisp edges:** `crisp_edges` makes the mesh follow the sharp edges of a level set with exact
   fields (boxes, cylinders, cones and their combinations) or of a `SURFACE_MESH`. Limits and
   mesh sizes are in `projects/GEN/doc/Crisp_Edges_NOTES.md`.
+- **Named faces:** `named_faces` gives every named group of facets in the `.obj` file of a `SURFACE_MESH` a side
+  set of its own, so loads and supports go on CAD faces by name. See
+  {doc}`Loads and supports on named CAD faces <../examples/exa/structure/Named_CAD_Faces>`.
 - **Field arrays** tile a primitive over a box (`lower/upper_bound_*`, `number_of_fields_*`)
   — the usual way to seed holes in a level-set design.
 - **Design variables (ADVs)** enter in one of two ways: a level-set field with

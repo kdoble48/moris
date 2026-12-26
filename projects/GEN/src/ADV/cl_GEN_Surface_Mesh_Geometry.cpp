@@ -33,6 +33,7 @@ namespace moris::gen
             , Design_Parameters( aParameterList )
             , mFilePath( aParameterList.get< std::string >( "file_path" ) )
             , mCrispEdges( aParameterList.get< bool >( "crisp_edges" ) )
+            , mNamedFaces( aParameterList.get< bool >( "named_faces" ) )
             , mCrispEdgeAngle( aParameterList.get< real >( "crisp_edge_angle" ) )
     {
         string_to_vector( aParameterList.get< std::string >( "offset" ), mOffsets );
@@ -506,6 +507,29 @@ namespace moris::gen
     bool Surface_Mesh_Geometry::has_crisp_edges() const
     {
         return mParameters.mCrispEdges;
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    Vector< std::string > Surface_Mesh_Geometry::get_face_names() const
+    {
+        return mParameters.mNamedFaces ? this->get_group_names() : Vector< std::string >();
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    uint Surface_Mesh_Geometry::get_face_at_point( const Matrix< DDRMat >& aCoordinates )
+    {
+        if ( not mParameters.mNamedFaces )
+        {
+            return MORIS_UINT_MAX;
+        }
+        real tPoint[ 3 ] = { 0.0, 0.0, 0.0 };
+        for ( uint iDimension = 0; iDimension < this->get_dimension(); iDimension++ )
+        {
+            tPoint[ iDimension ] = aCoordinates( iDimension );
+        }
+        return this->get_facet_group( sdf::get_bvh( *this ).find_closest_facet( tPoint ) );
     }
 
     //--------------------------------------------------------------------------------------------------------------

@@ -66,8 +66,14 @@ class Geometry:
     crisp_edges: bool = False
     # Solid id -> its mesh, for the meshes that keep their sharp edges.
     crisp_meshes: dict[str, Mesh] = field(default_factory=dict)
+    # Whether Moris can make a side set for every named face of a mesh.
+    named_faces: bool = False
+    # Solid id -> name of the face that a triangle belongs to, by triangle index.
+    face_names: dict[str, dict[int, str]] = field(default_factory=dict)
     warnings: list[str] = field(default_factory=list)
     files: dict[str, str] = field(default_factory=dict)
+    contents: dict[str, str] = field(default_factory=dict)
+    sources: list[str] = field(default_factory=list)
 
     def inside(self, node: str | dict, positive: tuple[bool, ...]) -> bool:
         """Evaluate a CSG node for one combination of level-set signs."""
@@ -85,9 +91,10 @@ class Geometry:
         return self.inside(node, tuple(level_set.value(point) > 0 for level_set in self.level_sets))
 
 
-def build_geometry(design: Design, crisp_edges: bool = False) -> Geometry:
-    """Create the level sets for every solid the CSG tree uses. ``crisp_edges`` keeps the sharp edges of meshes."""
-    geometry = Geometry(crisp_edges=crisp_edges)
+def build_geometry(design: Design, crisp_edges: bool = False, named_faces: bool = False) -> Geometry:
+    """Create the level sets for every solid the CSG tree uses. ``crisp_edges`` keeps the sharp edges of meshes, and
+    ``named_faces`` lets regions on them have side sets of their own."""
+    geometry = Geometry(crisp_edges=crisp_edges, named_faces=named_faces)
     solids = design.solids
     for solid_id in _used_solids(design.csg, solids):
         solid = solids[solid_id]
@@ -100,6 +107,31 @@ def build_geometry(design: Design, crisp_edges: bool = False) -> Geometry:
         raise CaseError(f"the design needs {len(geometry.level_sets)} level sets, and the phase table grows as 2^n; "
                         f"the limit is {MAX_GEOMETRIES}. Merge solids into one mesh.")
     return geometry
+
+
+def name_faces(geometry: Geometry) -> None:
+    """Write the face names that the regions gave to triangles into the meshes, as groups, and switch them on in Moris."""
+    for level_set in geometry.level_sets:
+        names = geometry.face_names.get(level_set.name)
+        if level_set.field_type != SURFACE_MESH or not names:
+            continue
+        name = f"{identifier(level_set.name)}.obj"
+        lines, index, current = [], 0, None
+        for line in Path(geometry.files.pop(name)).read_text(encoding="utf-8", errors="replace").splitlines():
+            words = line.split()
+            if words[:1] == ["g"]:
+                continue
+            if words[:1] == ["f"]:
+                if names.get(index) != current:
+                    current = names.get(index)
+                    lines.append(f"g {current}" if current else "g")
+                index += 1
+            lines.append(line)
+        # Not under the name of the mesh, because the case can be built in the folder that holds it.
+        name = f"{identifier(level_set.name)}_named_faces.obj"
+        geometry.contents[name] = "\n".join(lines) + "\n"
+        level_set.parameters["file_path"] = f"./{name}"
+        level_set.parameters["named_faces"] = True
 
 
 def phase_table(geometry: Geometry, csg: str | dict) -> list[int]:
@@ -134,6 +166,8 @@ def add_geometries(case: Case, geometry: Geometry, refinement: int) -> None:
         if level_set.code:
             case.functions.append(level_set.code)
     case.files.update(geometry.files)
+    case.contents.update(geometry.contents)
+    case.sources.extend(geometry.sources)
 
 
 # ----------------------------------------------------------------------------------------------------------------
@@ -305,6 +339,7 @@ def _mesh(design: Design, solid: dict, geometry: Geometry) -> list[LevelSet]:
         raise CaseError(f"solid {solid['id']!r}: Moris reads OBJ meshes, not {path.suffix or 'files without a suffix'}")
     name = f"{identifier(solid['id'])}.obj"
     geometry.files[name] = str(path)
+    geometry.sources.append(str(path))
     if geometry.crisp_edges and _keep_edges(geometry, solid["id"], path):
         return [LevelSet(solid["id"], SURFACE_MESH, {"file_path": f"./{name}", "crisp_edges": True}, None)]
     parameters = {"sdf_object_path": f"./{name}", "sdf_object_offset": Vec("real", (0.0, 0.0, 0.0))}

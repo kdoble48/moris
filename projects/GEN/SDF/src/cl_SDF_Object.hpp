@@ -58,6 +58,10 @@ namespace moris::sdf
 
         Object_Import_Report mImportReport;
 
+        // names of the groups in the file, and the group of every facet (MORIS_UINT_MAX without a group)
+        Vector< std::string > mGroupNames;
+        Vector< uint >        mFacetGroups;
+
         /**
          * Raw content of an object file: points, and polygons (3D) or line segments (2D) that connect them
          */
@@ -66,6 +70,8 @@ namespace moris::sdf
             uint                     mDimension = 0;
             Vector< real >           mCoordinates;            // all coordinates of point 0, then point 1, ...
             Vector< Vector< uint > > mPolygons;               // zero-based point indices
+            Vector< std::string >    mGroupNames;             // in the order of their first use
+            Vector< uint >           mPolygonGroups;          // group of every polygon, empty if there are no groups
             real                     mWeldTolerance = 0.0;    // distance below which points are merged
 
             uint
@@ -85,6 +91,7 @@ namespace moris::sdf
          *  - .obj, 3D: faces with any number of corners, written as v, v/vt, v//vn or v/vt/vn, with positive or
          *    negative (relative) indices. Polygons are triangulated.
          *  - .obj, 2D: two coordinates per vertex and two vertices per face, i.e. line segments
+         *    Named groups (lines that start with g) are kept, see get_group_names().
          *  - .stl, ASCII or binary (detected from the content)
          * Coincident vertices are merged and facets without area are dropped. A warning is logged if the
          * surface has gaps, branches, or inconsistent orientations, see get_import_report().
@@ -174,6 +181,30 @@ namespace moris::sdf
         get_import_report() const
         {
             return mImportReport;
+        }
+
+        //-------------------------------------------------------------------------------
+
+        /**
+         * @return Names of the groups of facets in the file, for example the faces of a CAD part. Empty if there are none.
+         * Words of a name are joined with underscores.
+         */
+        const Vector< std::string >&
+        get_group_names() const
+        {
+            return mGroupNames;
+        }
+
+        //-------------------------------------------------------------------------------
+
+        /**
+         * @param aFacetIndex Facet index
+         * @return Position in get_group_names(), or MORIS_UINT_MAX if the facet is not in a named group
+         */
+        uint
+        get_facet_group( uint aFacetIndex ) const
+        {
+            return mFacetGroups.size() == 0 ? MORIS_UINT_MAX : mFacetGroups( aFacetIndex );
         }
 
         //-------------------------------------------------------------------------------
