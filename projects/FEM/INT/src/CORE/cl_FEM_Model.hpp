@@ -117,6 +117,34 @@ namespace moris
 
             std::shared_ptr< mtk::Contact_Mesh_Editor > mContactMeshEditor;
 
+          public:
+            /**
+             * Function that gives the reference motion of a phase, i.e. a known large displacement that the solver does not solve for
+             * param[ out ] aDisplacement displacement of the nodes ( number of nodes x space dimension )
+             * param[ in ]  aCoordinates  undeformed coordinates of the nodes ( number of nodes x space dimension )
+             * param[ in ]  aPhaseName    name of the phase the nodes are used for
+             * param[ in ]  aTime         end of the current time step
+             */
+            using Reference_Motion_Function = void ( * )(
+                    Matrix< DDRMat >       &aDisplacement,
+                    const Matrix< DDRMat > &aCoordinates,
+                    const std::string      &aPhaseName,
+                    real                    aTime );
+
+            /**
+             * get the reference motion function
+             * @return function pointer, nullptr if there is no reference motion
+             */
+            Reference_Motion_Function
+            get_reference_motion_function() const
+            {
+                return mReferenceMotionFunction;
+            }
+
+          private:
+            // reference motion of the phases, nullptr if there is none
+            Reference_Motion_Function mReferenceMotionFunction = nullptr;
+
             Vector< std::shared_ptr< fem::Field > > mFields;
             Vector< moris::sint >                   mFieldTypes;
             Vector< std::shared_ptr< fem::IQI > >   mIQIs;

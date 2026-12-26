@@ -175,7 +175,7 @@ namespace moris::mtk
         }
     }
 
-    IntegrationPointPairs Contact_Mesh_Editor::create_integration_point_pairs_from_results( Vector< moris_index > aResultIndices, MappingResult aMappingResult ) const
+    IntegrationPointPairs Contact_Mesh_Editor::create_integration_point_pairs_from_results( Vector< moris_index > const &aResultIndices, MappingResult const &aMappingResult ) const
     {
         size_t const tNumResults = aResultIndices.size();
 
@@ -238,7 +238,7 @@ namespace moris::mtk
         };
     }
 
-    NodalPointPairs Contact_Mesh_Editor::create_nodal_point_pairs_from_results( Vector< moris_index > aResultIndices, MappingResult aMappingResult ) const
+    NodalPointPairs Contact_Mesh_Editor::create_nodal_point_pairs_from_results( Vector< moris_index > const &aResultIndices, MappingResult const &aMappingResult ) const
     {
         size_t const tNumResults = aResultIndices.size();
 

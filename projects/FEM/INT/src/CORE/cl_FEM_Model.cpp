@@ -887,6 +887,18 @@ namespace moris::fem
         mIQIs       = tModelInitializer->get_iqis();
         mFields     = tModelInitializer->get_fields();
         mFieldTypes = tModelInitializer->get_field_types();
+
+        // load the reference motion
+        if ( mParameterList.size() == 9 )
+        {
+            const std::string tReferenceMotionName =
+                    mParameterList( 5 )( 0 ).get< std::string >( "reference_motion_function" );
+
+            if ( !tReferenceMotionName.empty() )
+            {
+                mReferenceMotionFunction = aLibrary->load_function< Reference_Motion_Function >( tReferenceMotionName );
+            }
+        }
     }
 
     //------------------------------------------------------------------------------

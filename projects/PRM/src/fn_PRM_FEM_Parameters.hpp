@@ -308,6 +308,14 @@ namespace moris::prm
         // determine the maximum ray length in the positive direction. This prevents mapping of elements that are too far apart to be even considered as neighbors.
         tParameterList.insert( "nonconformal_max_positive_ray_length", 0.1 );
 
+        // name of a function that gives the large reference motion of each phase, e.g. the rotation of a gear.
+        // The displacement is then u = u_reference( X, t ) + v and the solver only solves for v. The total displacement u
+        // is used everywhere else. A solution carried over from the previous time step thus moves with the body.
+        // Signature: void f( Matrix< DDRMat >& aDisplacement, const Matrix< DDRMat >& aCoordinates, const std::string& aPhaseName, real aTime )
+        // with one row per node; aTime is the end of the time step.
+        // Time continuity terms on sets with displacements are not supported and stop with an error.
+        tParameterList.insert( "reference_motion_function", "" );
+
         // bool true to use moment-fitted cut-cell quadrature on non-trivial (cut) bulk cell clusters;
         // candidate points are the cluster's tessellation Gauss points, weights are fitted by NNLS
         // to the tessellation's moments; per-cluster fallback to the tessellated rule on fit failure
