@@ -148,8 +148,14 @@ namespace moris
 
     /* ------------------------------------------- Contact ------------------------------------------ */
     // gCaseIndex = method*4 + gamma  (0..15). Decode a 4 (method) x 4 (gamma) matrix.
-    uint tContactMethodIndex = gCaseIndex / 4;    // 0..3 : method
-    uint tContactGammaIndex  = gCaseIndex % 4;    // 0..3 : stabilization gamma
+    // Case 16 repeats case 9 (neutral, gamma 100) with the top block also pushed sideways. The contact is
+    // frictionless, so sliding by many times the initial gap must not change the stress.
+    bool tIsSliding          = ( gCaseIndex == 16 );
+    uint tMatrixIndex        = tIsSliding ? 9 : gCaseIndex;
+    uint tContactMethodIndex = tMatrixIndex / 4;    // 0..3 : method
+    uint tContactGammaIndex  = tMatrixIndex % 4;    // 0..3 : stabilization gamma
+
+    real tHorizontalDisplacement = tIsSliding ? 0.01 : 0.0;
 
     // Contact method / bias are selected from the method index (see header comment).
     //   method 3   -> "penalty",  otherwise "nitsche"
@@ -409,7 +415,7 @@ namespace moris
         {
             pl = prm::create_property_parameter_list();
             pl.set( "property_name", "PropDirichletTop" );
-            pl.set( "function_parameters", "0.0;" + std::to_string( tVerticalDisplacement ) );
+            pl.set( "function_parameters", std::to_string( tHorizontalDisplacement ) + ";" + std::to_string( tVerticalDisplacement ) );
             pl.set( "value_function", F2STR( Func_Dirichlet ) );
             aParameterLists( FEM::PROPERTIES ).add_parameter_list( pl );
         }
