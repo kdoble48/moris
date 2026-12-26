@@ -1094,6 +1094,92 @@ namespace moris::gen
 
     //--------------------------------------------------------------------------------------------------------------
 
+    TEST_CASE( "Linear Intersections Next to a Node Almost on the Interface", "[gen], [pdv], [intersection], [linear intersection]" )
+    {
+        if ( par_size() == 1 )
+        {
+            // Where two geometries share a surface, a node can be on the interface up to rounding. The position of the
+            // intersection on the edge is then rounded to the end of the edge, also if both parents are on the same side.
+            // Such an edge must not be cut, or three edges of a triangle are cut and the decomposition has no template for it.
+
+            // One QUAD4 element on the unit square
+            uint             tNumDim = 2;
+            Matrix< DDRMat > tCoords = {
+                { 0.0, 0.0 },
+                { 1.0, 0.0 },
+                { 1.0, 1.0 },
+                { 0.0, 1.0 }
+            };
+            Matrix< IdMat > tElemConn          = { { 1, 2, 3, 4 } };
+            Matrix< IdMat > tElemLocaltoGlobal = { { 1 } };
+
+            // Nodal level-set field
+            mtk::Scalar_Field_Info< DDRMat > tLSF;
+            std::string                      tLSFName = "lsf_rounding";
+            tLSF.set_field_name( tLSFName );
+            tLSF.set_field_entity_rank( mtk::EntityRank::NODE );
+            mtk::MtkFieldsInfo tFieldsInfo;
+            add_field_for_mesh_input( &tLSF, tFieldsInfo );
+
+            // Create mesh
+            mtk::MtkMeshData tMeshData;
+            tMeshData.CreateAllEdgesAndFaces    = true;
+            tMeshData.SpatialDim                = &tNumDim;
+            tMeshData.ElemConn( 0 )             = &tElemConn;
+            tMeshData.NodeCoords                = &tCoords;
+            tMeshData.LocaltoGlobalElemMap( 0 ) = &tElemLocaltoGlobal;
+            tMeshData.FieldsInfo                = &tFieldsInfo;
+            mtk::Interpolation_Mesh* tMesh      = mtk::create_interpolation_mesh( mtk::MeshType::STK, tMeshData );
+
+            // The first corner is almost on the interface, the second one is on the same side
+            Matrix< DDRMat > tLevelSetValues = { { 1.0e-17 }, { 1.0 }, { -1.0 }, { 1.0 } };
+            tMesh->add_mesh_field_real_scalar_data_loc_inds( tLSFName, mtk::EntityRank::NODE, tLevelSetValues );
+
+            // Level-set geometry without a tolerance around the interface
+            Level_Set_Parameters tLevelSetParameters;
+            tLevelSetParameters.mIsocontourThreshold = 0.0;
+            tLevelSetParameters.mIsocontourTolerance = 0.0;
+            std::shared_ptr< Mesh_Field >         tField      = std::make_shared< Mesh_Field >( tMesh, tLSFName );
+            Vector< std::shared_ptr< Geometry > > tGeometries = { std::make_shared< Level_Set_Geometry >( tField, tLevelSetParameters ) };
+
+            Geometry_Engine_Parameters tGeometryEngineParameters;
+            tGeometryEngineParameters.mGeometries = tGeometries;
+            Geometry_Engine tGeometryEngine( tMesh, tGeometryEngineParameters );
+
+            // Background cell
+            mtk::Cell&         tCell          = tMesh->get_mtk_cell( 0 );
+            Matrix< IndexMat > tVertexInds    = tCell.get_vertex_inds();
+            Matrix< DDUMat >   tVertexIndsDDU = { { (uint)tVertexInds( 0 ), (uint)tVertexInds( 1 ), (uint)tVertexInds( 2 ), (uint)tVertexInds( 3 ) } };
+
+            // Edges of the triangle 0, 1, 2 and the edge from the first to the last node
+            Matrix< DDUMat > tParentPairs = { { 0, 1 }, { 1, 2 }, { 0, 2 }, { 0, 3 } };
+            Vector< bool >   tIsCut       = { false, true, true, false };
+            for ( uint iPair = 0; iPair < tParentPairs.n_rows(); iPair++ )
+            {
+                // Both directions of the edge
+                for ( uint iDirection = 0; iDirection < 2; iDirection++ )
+                {
+                    uint tFirstNode  = tParentPairs( iPair, iDirection );
+                    uint tSecondNode = tParentPairs( iPair, 1 - iDirection );
+                    CHECK( tGeometryEngine.queue_intersection(
+                                   tVertexIndsDDU( tFirstNode ),
+                                   tVertexIndsDDU( tSecondNode ),
+                                   tQuadParametricCoordinates( tFirstNode ),
+                                   tQuadParametricCoordinates( tSecondNode ),
+                                   tVertexIndsDDU,
+                                   mtk::Geometry_Type::QUAD,
+                                   mtk::Interpolation_Order::LINEAR )
+                            == tIsCut( iPair ) );
+                }
+            }
+
+            // Clean up
+            delete tMesh;
+        }
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
     /**
      * Builds a geometry engine with ADV-driven lines on a single [-1, 1]^2 quad and queues a chain of (nested)
      * intersections, then returns the coordinates, local coordinates and dense coordinate sensitivities of every
