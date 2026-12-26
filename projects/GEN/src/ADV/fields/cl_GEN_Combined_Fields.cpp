@@ -350,6 +350,23 @@ namespace moris::gen
 
     //--------------------------------------------------------------------------------------------------------------
 
+    void Combined_Fields::update_dependencies( const Vector< std::shared_ptr< Field > >& aUpdatedFields )
+    {
+        for ( auto& iField : mFields )
+        {
+            for ( const auto& iUpdatedField : aUpdatedFields )
+            {
+                if ( iUpdatedField->get_name() == iField->get_name() )
+                {
+                    iField = iUpdatedField;
+                    break;
+                }
+            }
+        }
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
     std::shared_ptr< mtk::Field > Combined_Fields::get_mtk_field()
     {
         // Trivial mesh pair, since it may or may not be needed

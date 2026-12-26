@@ -228,6 +228,13 @@ namespace moris::gen
         void import_advs( sol::Dist_Vector* aOwnedADVs ) override;
 
         /**
+         * Replaces the combined fields with the updated fields of the same name, e.g. after they have been discretized.
+         *
+         * @param aUpdatedFields Updated fields
+         */
+        void update_dependencies( const Vector< std::shared_ptr< Field > >& aUpdatedFields ) override;
+
+        /**
          * Gets an MTK field, if this field needs to be remapped to a new mesh
          *
          * @return MTK field
