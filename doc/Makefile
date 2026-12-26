@@ -25,6 +25,7 @@ html: doxygen
 	$(SPHINXBUILD) -b html $(SPHINXOPTS) $(DOCDIR) $(BUILDDIR)/html
 	rm -rf $(BUILDDIR)/html/doxygen
 	cp -r $(DOXYGEN_OUTPUT_DIR)/html $(BUILDDIR)/html/doxygen
+	python3 $(DOCDIR)/check_links.py $(BUILDDIR)/html
 
 html-nodox:
 	MORIS_DOCS_NO_DOXYGEN=1 $(SPHINXBUILD) -b html $(SPHINXOPTS) $(DOCDIR) $(BUILDDIR)/html
