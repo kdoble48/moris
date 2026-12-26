@@ -69,7 +69,8 @@ paragraph and the generated facts block,
 which lists the decks, the ctest names, and the features detected in the deck source. It
 continues with **Problem**, **Setup in MORIS** (one paragraph per configured module), **What the test checks**, **Run it** and, where needed, **Notes**; `doc/examples/exa/optimization/LevelSet_Boxbeam_NewIO.md` is the
 reference. Every value on the page comes from the deck, its `example_test_case.cpp`, or its
-`CMakeLists.txt`. Every new example needs such a page.
+`CMakeLists.txt`. `doc/tests/test_example_numbers.py` checks this for every number with a decimal point or a power of ten,
+so a value that changes in the deck has to change on the page too. Every new example needs such a page.
 
 ### Regenerating the example gallery
 
