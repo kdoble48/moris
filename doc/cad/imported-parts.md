@@ -7,14 +7,15 @@ XML file, and no part needed any manual meshing.
 
 Volume is a strict check here, because a lost tooth or a filled hole shows up at once.
 
-| Part | Before | PR 108 | With crisp edges |
-|---|---|---|---|
-| Spur gear | −69.7 % | −0.86 % | **+0.004 %** |
-| Pump housing | −38.8 % | −0.47 % | **+0.023 %** |
-| Heat sink | −36.1 % | −4.7 % | **+0.006 %** |
+| Part | Before | PR 108 | With crisp edges | Run time, crisp edges |
+|---|---|---|---|---|
+| Spur gear | −69.7 % | −0.86 % | **+0.004 %** | 82 s |
+| Pump housing | −38.8 % | −0.47 % | **+0.023 %** | 75 s |
+| Heat sink | −36.1 % | −4.7 % | **+0.006 %** | 58 s |
 
 The numbers are the difference from the CAD volume: 38 500, 130 568 and 13 485 mm³. The grids have
-65 × 65 × 14, 66 × 44 × 44 and 49 × 49 × 21 cells.
+65 × 65 × 14, 66 × 44 × 44 and 49 × 49 × 21 cells. Run times are for one core of a 4-core cloud
+machine (Xeon 2.3 GHz); {doc}`../tech-package/run-times` compares them with whole analyses.
 
 "Before" is `develop` at commit 2564292. It wrote these meshes without reporting an error. The other
 two columns include [pull request 108](https://github.com/kdoble48/moris/pull/108) and
@@ -122,7 +123,7 @@ the part, so it must not be cut.
 ## Run it
 
 The script [`showcase.py`](https://github.com/kdoble48/moris/blob/develop/doc/cad/showcase/showcase.py)
-builds the parts and writes the inputs. Each run took one to two minutes on one core.
+builds the parts and writes the inputs. Each run took 20 to 82 seconds on one core.
 
 ```bash
 pip install numpy manifold3d netCDF4
