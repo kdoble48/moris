@@ -46,5 +46,6 @@
 | One planet, refined from a coarse solve, 28 positions | 11 min ¹ | 50,556 | 1 |
 | One planet, 0.04 mm at the contact, 8 load steps | 7.4 min ¹ | 60,442 | 1 |
 | One planet, 0.08 mm at the contact, one position (mean of 8 timed) | 3.3 min ¹ | 49,362 to 54,666 | 1 |
+| One planet, position 19.9° of the stress picture, 0.08 mm | 2.3 min ¹ | 49,390 | 1 |
 | **Regular FEA, for comparison** | | | |
 | CalculiX, whole teeth, 16 positions | 22 min | 251,000 to 278,000 | 1 |

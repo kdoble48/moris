@@ -65,8 +65,11 @@ With 0.04 mm cells, MORIS resolves the pressure itself.
 ```{figure} img/gear-stress-and-mesh.webp
 :alt: Mesh and von Mises stress around a tooth contact, and an enlarged view.
 
-The mesh follows the contact as the gears turn.
+Each cell shows one average stress per gear.
 ```
+
+When the contact runs onto the sharp tip of a tooth, the stress peak at the tip keeps rising as the cells shrink. Do not read
+that peak as a final value.
 
 | One planet, 28 positions | Unknowns | Run time | Sun tooth force |
 |---|---|---|---|

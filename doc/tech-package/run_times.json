@@ -373,6 +373,14 @@
    "size": "49,362 to 54,666",
    "each": "2.1 to 5.5 min"
   },
+  "still": {
+   "area": "gear",
+   "name": "One planet, position 19.9° of the stress picture, 0.08 mm",
+   "seconds": 135.574,
+   "cores": 1,
+   "unknowns": 49390,
+   "source": "rerun"
+  },
   "ccx": {
    "area": "ccx",
    "name": "CalculiX, whole teeth, 16 positions",
