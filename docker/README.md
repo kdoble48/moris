@@ -47,6 +47,38 @@ ctest --test-dir build_opt
 
 The `deps` image does not contain MORIS, so it serves any branch: mount another checkout at `/opt/moris` to build that one.
 
+## Quick rebuilds
+
+`hot.Dockerfile` makes a development image that already holds compiled MORIS and a filled compiler cache, so only what changes is compiled again:
+
+```
+docker build --target deps -t moris:deps -f docker/Dockerfile .
+docker build -t moris:hot -f docker/hot.Dockerfile docker
+docker run -it --name hot --shm-size=2g -v "${PWD}:/work" moris:hot
+```
+
+The image clones `develop` from GitHub, so it does not contain local changes. In the container, the source is in `/opt/moris`:
+
+```
+hot                             # rebuild the moris program after an edit
+hot 107                         # check out pull request 107 and rebuild
+hot my-branch                   # check out a branch and rebuild
+TARGETS="moris GEN-test" hot    # rebuild a test program too
+```
+
+Edits and new cache entries stay in the container; return to it with `docker start -ai hot`. To compile a checkout outside the container instead, mount it with `-v /path/to/moris:/opt/moris` and run `configure-moris build_opt` once. The cache still applies.
+
+Measured with 4 processors:
+
+| Change | Time |
+|---|---|
+| one source file | 6 to 10 s |
+| back to a version that was compiled before | 9 to 16 s |
+| a header that 75 files use | 3.3 min |
+| a pull request that affects 52, 146 or 538 files | 2.9, 6 or 17 min |
+
+When `develop` moves, rebuild the image from its own cache with the command at the top of `hot.Dockerfile`.
+
 ## What is left out
 
 - GCMMA, SNOPT and L-BFGS-B, because their sources are in private repositories. Optimization runs that select them stop with an error.
