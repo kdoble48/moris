@@ -1243,3 +1243,89 @@ TEST_CASE( "Analytic_Geo_Sens_Varying_IQI_Strain_Energy", "[fem],[Analytic_Geo_S
 }
 
 //------------------------------------------------------------------------------
+
+//------------------------------------------------------------------------------
+
+TEST_CASE( "Analytic_Geo_Sens_Element_Without_Volume", "[fem],[Analytic_Geo_Sens],[Analytic_Geo_Sens_Element_Without_Volume]" )
+{
+    // a cut can leave a tetrahedron whose four vertices lie in one plane: its volume is zero, but the derivatives of the volume are not
+    Geo_Sens_Setup tSetup( 3, 1, false );
+
+    const Matrix< DDRMat > tXIG = { { 0.3, 0.2, 0.25 }, { 1.5, 0.3, 0.25 }, { 0.6, 1.2, 0.25 }, { 0.7, 0.5, 0.25 } };
+    tSetup.mIGGI->set_space_coeff( tXIG );
+    tSetup.mIGGI->set_space_param_coeff( ip_param_coordinates( tXIG ) );
+
+    Set* tSet = new Set();
+    tSet->set_set_type( Element_Type::BULK );
+    tSet->mIntegPoints  = tSetup.mIntegPoints;
+    tSet->mIntegWeights = tSetup.mIntegWeights;
+
+    Vector< Field_Interpolator* > tFIs( 1, tSetup.create_displacement_FI() );
+    tSetup.populate_set_dof_maps( tSet );
+
+    Vector< Vector< gen::PDV_Type > >   tDummyDv;
+    Vector< Vector< mtk::Field_Type > > tDummyField;
+    Field_Interpolator_Manager          tFIManager( tGeoSensDispDofTypes, tDummyDv, tDummyField, tSet );
+
+    tFIManager.mFI                     = tFIs;
+    tFIManager.mIPGeometryInterpolator = tSetup.mIPGI;
+    tFIManager.mIGGeometryInterpolator = tSetup.mIGGI;
+    tSet->mLeaderFIManager             = &tFIManager;
+
+    REQUIRE( tSetup.set_evaluation_point( tFIManager, 0 ) == 0.0 );
+
+    // volume
+    IQI_Factory            tIQIFactory;
+    std::shared_ptr< IQI > tIQI = tIQIFactory.create_IQI( IQI_Type::VOLUME );
+    tIQI->set_name( "QI" );
+    tIQI->set_set_pointer( tSet );
+    tIQI->set_field_interpolator_manager( &tFIManager );
+    tIQI->mActiveCMEAFlag                     = false;
+    tSet->mRequestedIQINamesAssemblyMap[ "QI" ] = 0;
+    tSet->mQI.resize( 1 );
+    tSet->mQI( 0 ).set_size( 1, 1, 0.0 );
+    tSet->mdQIdp.resize( 2 );
+    tSet->mdQIdp( 1 ).resize( 1 );
+    tSet->mdQIdp( 1 )( 0 ).set_size( 1, tSetup.mNumPdvs, 0.0 );
+
+    tIQI->compute_dQIdp_FD_geometry_elementwise_bulk( tGeoSensPerturbation, FDScheme_Type::POINT_3_CENTRAL, tSetup.mGeoLocalAssembly );
+
+    // moving the fourth vertex out of the plane adds a third of the area of the opposite face; in-plane moves add nothing
+    const real              tArea   = 0.5 * ( 1.2 * 1.0 - 0.1 * 0.3 );
+    const Matrix< DDRMat >& tdVdp   = tSet->mdQIdp( 1 )( 0 );
+    real                    tZTotal = 0.0;
+    for ( uint iVertex = 0; iVertex < 4; iVertex++ )
+    {
+        CHECK( std::abs( tdVdp( 3 * iVertex ) ) < 1.0e-9 );
+        CHECK( std::abs( tdVdp( 3 * iVertex + 1 ) ) < 1.0e-9 );
+        tZTotal += tdVdp( 3 * iVertex + 2 );
+    }
+    CHECK( std::abs( tdVdp( 11 ) ) == Approx( tArea / 3.0 ).epsilon( 1.0e-6 ) );
+    CHECK( std::abs( tZTotal ) < 1.0e-9 );
+
+    // residual of the bulk IWG
+    IWG_Factory            tIWGFactory;
+    std::shared_ptr< IWG > tIWG = tIWGFactory.create_IWG( IWG_Type::STRUC_LINEAR_BULK );
+    tIWG->set_residual_dof_type( tGeoSensDispDofTypes );
+    tIWG->set_dof_type_list( tGeoSensDispDofTypes, mtk::Leader_Follower::LEADER );
+    tIWG->set_constitutive_model( create_elastic_CM( 3 ), "ElastLinIso" );
+    tIWG->set_set_pointer( tSet );
+    tIWG->get_global_dof_type_list();
+    tIWG->mRequestedLeaderGlobalDofTypes = tGeoSensDispDofTypes;
+    tIWG->set_field_interpolator_manager( &tFIManager );
+    tIWG->mActiveCMEAFlag = false;
+    tSet->mdRdp.resize( 2 );
+    tSet->mdRdp( 1 ).set_size( tSetup.mNumDofs, tSetup.mNumPdvs, 0.0 );
+
+    tIWG->compute_dRdp_FD_geometry_elementwise_bulk( tGeoSensPerturbation, FDScheme_Type::POINT_3_CENTRAL, tSetup.mGeoLocalAssembly );
+
+    const real tNorm = norm( tSet->mdRdp( 1 ) );
+    CHECK( std::isfinite( tNorm ) );
+    CHECK( tNorm > 0.0 );
+
+    // the FI manager deletes the field interpolators
+    tFIManager.mIPGeometryInterpolator = nullptr;
+    tFIManager.mIGGeometryInterpolator = nullptr;
+    tSet->mLeaderFIManager             = nullptr;
+    delete tSet;
+}

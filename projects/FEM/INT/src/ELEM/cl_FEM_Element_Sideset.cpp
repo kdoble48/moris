@@ -149,8 +149,8 @@ namespace moris::fem
             // compute detJ of integration domain
             real tDetJ = mSet->get_field_interpolator_manager()->get_IG_geometry_interpolator()->det_J();
 
-            // skip if detJ smaller than threshold
-            if ( tDetJ < Geometry_Interpolator::sDetJInvJacLowerLimit )
+            // skip if detJ smaller than threshold, or if the face has no area: it adds nothing and has no normal
+            if ( tDetJ < Geometry_Interpolator::sDetJInvJacLowerLimit or tDetJ == 0.0 )
             {
                 continue;
             }
@@ -218,8 +218,8 @@ namespace moris::fem
             // compute detJ of integration domain
             real tDetJ = mSet->get_field_interpolator_manager()->get_IG_geometry_interpolator()->det_J();
 
-            // skip if detJ smaller than threshold
-            if ( tDetJ < Geometry_Interpolator::sDetJInvJacLowerLimit )
+            // skip if detJ smaller than threshold, or if the face has no area: it adds nothing and has no normal
+            if ( tDetJ < Geometry_Interpolator::sDetJInvJacLowerLimit or tDetJ == 0.0 )
             {
                 continue;
             }
@@ -288,8 +288,8 @@ namespace moris::fem
             // compute detJ of integration domain
             real tDetJ = mSet->get_field_interpolator_manager()->get_IG_geometry_interpolator()->det_J();
 
-            // skip if detJ smaller than threshold
-            if ( tDetJ < Geometry_Interpolator::sDetJInvJacLowerLimit )
+            // skip if detJ smaller than threshold, or if the face has no area: it adds nothing and has no normal
+            if ( tDetJ < Geometry_Interpolator::sDetJInvJacLowerLimit or tDetJ == 0.0 )
             {
                 continue;
             }
@@ -385,8 +385,8 @@ namespace moris::fem
             // compute detJ of integration domain
             real tDetJ = mSet->get_field_interpolator_manager()->get_IG_geometry_interpolator()->det_J();
 
-            // skip if detJ smaller than threshold
-            if ( tDetJ < Geometry_Interpolator::sDetJInvJacLowerLimit )
+            // skip if detJ smaller than threshold, or if the face has no area: it adds nothing and has no normal
+            if ( tDetJ < Geometry_Interpolator::sDetJInvJacLowerLimit or tDetJ == 0.0 )
             {
                 continue;
             }
@@ -455,8 +455,8 @@ namespace moris::fem
             // compute detJ of integration domain
             real tDetJ = mSet->get_field_interpolator_manager()->get_IG_geometry_interpolator()->det_J();
 
-            // skip if detJ smaller than threshold
-            if ( tDetJ < Geometry_Interpolator::sDetJInvJacLowerLimit )
+            // skip if detJ smaller than threshold, or if the face has no area: it adds nothing and has no normal
+            if ( tDetJ < Geometry_Interpolator::sDetJInvJacLowerLimit or tDetJ == 0.0 )
             {
                 continue;
             }
@@ -520,8 +520,8 @@ namespace moris::fem
             // compute detJ of integration domain
             real tDetJ = mSet->get_field_interpolator_manager()->get_IG_geometry_interpolator()->det_J();
 
-            // skip if detJ smaller than threshold
-            if ( tDetJ < Geometry_Interpolator::sDetJInvJacLowerLimit )
+            // skip if detJ smaller than threshold, or if the face has no area: it adds nothing and has no normal
+            if ( tDetJ < Geometry_Interpolator::sDetJInvJacLowerLimit or tDetJ == 0.0 )
             {
                 continue;
             }
@@ -586,8 +586,8 @@ namespace moris::fem
             // compute detJ of integration domain
             real tDetJ = mSet->get_field_interpolator_manager()->get_IG_geometry_interpolator()->det_J();
 
-            // skip if detJ smaller than threshold
-            if ( tDetJ < Geometry_Interpolator::sDetJInvJacLowerLimit )
+            // skip if detJ smaller than threshold, or if the face has no area: it adds nothing and has no normal
+            if ( tDetJ < Geometry_Interpolator::sDetJInvJacLowerLimit or tDetJ == 0.0 )
             {
                 continue;
             }
@@ -656,8 +656,8 @@ namespace moris::fem
             // compute detJ of integration domain
             real tDetJ = mSet->get_field_interpolator_manager()->get_IG_geometry_interpolator()->det_J();
 
-            // skip if detJ smaller than threshold
-            if ( tDetJ < Geometry_Interpolator::sDetJInvJacLowerLimit )
+            // skip if detJ smaller than threshold, or if the face has no area: it adds nothing and has no normal
+            if ( tDetJ < Geometry_Interpolator::sDetJInvJacLowerLimit or tDetJ == 0.0 )
             {
                 continue;
             }
@@ -744,8 +744,8 @@ namespace moris::fem
             // compute detJ of integration domain
             real tDetJ = mSet->get_field_interpolator_manager()->get_IG_geometry_interpolator()->det_J();
 
-            // skip if detJ smaller than threshold
-            if ( tDetJ < Geometry_Interpolator::sDetJInvJacLowerLimit )
+            // skip if detJ smaller than threshold, or if the face has no area: it adds nothing and has no normal
+            if ( tDetJ < Geometry_Interpolator::sDetJInvJacLowerLimit or tDetJ == 0.0 )
             {
                 continue;
             }
@@ -848,8 +848,8 @@ namespace moris::fem
             // compute detJ of integration domain
             real tDetJ = mSet->get_field_interpolator_manager()->get_IG_geometry_interpolator()->det_J();
 
-            // skip if detJ smaller than threshold
-            if ( tDetJ < Geometry_Interpolator::sDetJInvJacLowerLimit )
+            // skip if detJ smaller than threshold, or if the face has no area: it adds nothing and has no normal
+            if ( tDetJ < Geometry_Interpolator::sDetJInvJacLowerLimit or tDetJ == 0.0 )
             {
                 continue;
             }

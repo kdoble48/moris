@@ -3384,8 +3384,9 @@ namespace moris::fem
             tGPWStar( iGP ) = tIntegWeights( iGP ) * tDetJ;
 
             // reconstruct the integration weight as aWStar / detJ to keep the
-            // FD arithmetic bit-identical to the per-GP path
-            tGPWeight( iGP ) = tGPWStar( iGP ) / tDetJ;
+            // FD arithmetic bit-identical to the per-GP path; an element without
+            // volume has detJ = 0, and 0 / 0 would make every derivative NaN
+            tGPWeight( iGP ) = tDetJ != 0.0 ? tGPWStar( iGP ) / tDetJ : tIntegWeights( iGP );
 
             // reset and evaluate the residual for the unperturbed case
             if ( tUseUnperturbedResidual )
