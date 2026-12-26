@@ -19,6 +19,7 @@ from .model import Case, Enum, Vec
 
 VOID, SOLID, REMOVED = 0, 1, 2
 MAX_GEOMETRIES = 14
+SURFACE_MESH = "SURFACE_MESH"
 
 Point = tuple[float, ...]
 
@@ -34,6 +35,26 @@ class LevelSet:
     code: str | None = None
 
 
+@dataclass(frozen=True)
+class Mesh:
+    """A triangle mesh as it is in the OBJ file."""
+
+    vertices: list[Point]
+    triangles: list[tuple[int, int, int]]
+
+    def corners(self, index: int) -> tuple[Point, Point, Point]:
+        """The corner points of one triangle."""
+        return tuple(self.vertices[vertex] for vertex in self.triangles[index])
+
+    def edges(self) -> dict[tuple[int, int], list[int]]:
+        """The triangles at every edge."""
+        found: dict[tuple[int, int], list[int]] = {}
+        for index, (a, b, c) in enumerate(self.triangles):
+            for edge in ((a, b), (b, c), (c, a)):
+                found.setdefault((min(edge), max(edge)), []).append(index)
+        return found
+
+
 @dataclass
 class Geometry:
     """All level sets, and for each solid which sign of which level set is inside it."""
@@ -41,6 +62,11 @@ class Geometry:
     level_sets: list[LevelSet] = field(default_factory=list)
     # Solid id -> (level set index, whether the solid is on its negative side).
     halves: dict[str, list[tuple[int, bool]]] = field(default_factory=dict)
+    # Whether meshes keep their sharp edges: the surface itself is cut, not its signed distance between grid nodes.
+    crisp_edges: bool = False
+    # Solid id -> its mesh, for the meshes that keep their sharp edges.
+    crisp_meshes: dict[str, Mesh] = field(default_factory=dict)
+    warnings: list[str] = field(default_factory=list)
     files: dict[str, str] = field(default_factory=dict)
 
     def inside(self, node: str | dict, positive: tuple[bool, ...]) -> bool:
@@ -59,9 +85,9 @@ class Geometry:
         return self.inside(node, tuple(level_set.value(point) > 0 for level_set in self.level_sets))
 
 
-def build_geometry(design: Design) -> Geometry:
-    """Create the level sets for every solid the CSG tree uses."""
-    geometry = Geometry()
+def build_geometry(design: Design, crisp_edges: bool = False) -> Geometry:
+    """Create the level sets for every solid the CSG tree uses. ``crisp_edges`` keeps the sharp edges of meshes."""
+    geometry = Geometry(crisp_edges=crisp_edges)
     solids = design.solids
     for solid_id in _used_solids(design.csg, solids):
         solid = solids[solid_id]
@@ -99,8 +125,12 @@ def add_geometries(case: Case, geometry: Geometry, refinement: int) -> None:
         parameters = dict(level_set.parameters)
         if refinement:
             parameters.update(number_of_refinements=Vec("uint", (refinement,)), refinement_mesh_index=Vec("uint", (0,)))
-        case.add("GEN", "GEOMETRIES", type=Enum("gen::Field_Type", level_set.field_type),
-                 name=level_set.name, **parameters)
+        if level_set.field_type == SURFACE_MESH:
+            # Not a field, so it has a parameter list of its own, without a type and a name.
+            case.add("GEN", "GEOMETRIES", **parameters)
+        else:
+            case.add("GEN", "GEOMETRIES", type=Enum("gen::Field_Type", level_set.field_type), name=level_set.name,
+                     **parameters)
         if level_set.code:
             case.functions.append(level_set.code)
     case.files.update(geometry.files)
@@ -275,8 +305,24 @@ def _mesh(design: Design, solid: dict, geometry: Geometry) -> list[LevelSet]:
         raise CaseError(f"solid {solid['id']!r}: Moris reads OBJ meshes, not {path.suffix or 'files without a suffix'}")
     name = f"{identifier(solid['id'])}.obj"
     geometry.files[name] = str(path)
+    if geometry.crisp_edges and _keep_edges(geometry, solid["id"], path):
+        return [LevelSet(solid["id"], SURFACE_MESH, {"file_path": f"./{name}", "crisp_edges": True}, None)]
     parameters = {"sdf_object_path": f"./{name}", "sdf_object_offset": Vec("real", (0.0, 0.0, 0.0))}
     return [LevelSet(solid["id"], "SIGNED_DISTANCE_OBJECT", parameters, None)]
+
+
+def _keep_edges(geometry: Geometry, solid: str, path: Path) -> bool:
+    """Whether Moris can keep the sharp edges of this mesh. It ignores edges without exactly two triangles."""
+    try:
+        mesh = read_mesh(path)
+        problem = None if all(len(used) == 2 for used in mesh.edges().values()) else "is not closed"
+    except CaseError:
+        problem = "has faces that are not triangles"
+    if problem:
+        geometry.warnings.append(f"the mesh of solid {solid!r} {problem}, so its sharp edges are rounded off")
+        return False
+    geometry.crisp_meshes[solid] = mesh
+    return True
 
 
 def _three_dimensional(design: Design, solid: dict) -> None:
@@ -328,8 +374,8 @@ _SOLIDS = {"box": _box, "plane": _plane_solid, "sphere": _sphere, "ellipsoid": _
            "cone": _cone, "capsule": _capsule, "torus": _torus, "mesh": _mesh}
 
 
-def read_triangles(path: Path) -> list[tuple[Point, Point, Point]]:
-    """Triangles of an OBJ file, in file order, so that an index matches ``face_ids``."""
+def read_mesh(path: Path) -> Mesh:
+    """The triangles of an OBJ file, in file order, so that an index matches ``face_ids``."""
     vertices: list[Point] = []
     triangles = []
     for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
@@ -340,5 +386,5 @@ def read_triangles(path: Path) -> list[tuple[Point, Point, Point]]:
             if len(words) != 4:
                 raise CaseError(f"{path}: face_ids need a triangle mesh")
             corners = [int(word.split("/")[0]) for word in words[1:]]
-            triangles.append(tuple(vertices[c - 1 if c > 0 else c] for c in corners))
-    return triangles
+            triangles.append(tuple(c - 1 if c > 0 else len(vertices) + c for c in corners))
+    return Mesh(vertices, triangles)

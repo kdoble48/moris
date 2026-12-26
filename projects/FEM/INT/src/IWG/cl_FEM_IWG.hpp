@@ -161,6 +161,12 @@ namespace moris::fem
         // compute the jacobian using finite differencing (independent on the setting for the whole FEM set)
         bool mIsFDJacobian = false;
 
+        // name of the IQI that measures the loaded area, if the load is a total force; empty otherwise
+        std::string mLoadAreaIQIName;
+
+        // factor on the integration weights: 1 / loaded area for a total force
+        real mLoadScale = 1.0;
+
       protected:
         // string for IWG name
         std::string mName;
@@ -227,6 +233,50 @@ namespace moris::fem
         get_name()
         {
             return mName;
+        }
+
+        //------------------------------------------------------------------------------
+        /**
+         * Makes the load of this IWG a total over its area: the load is divided by the value of an IQI.
+         *
+         * @param aIQIName IQI that measures the loaded area, empty for a load per area
+         */
+        void
+        set_load_area_IQI_name( const std::string& aIQIName )
+        {
+            mLoadAreaIQIName = aIQIName;
+        }
+
+        //------------------------------------------------------------------------------
+        /**
+         * @return Name of the IQI that measures the loaded area, empty for a load per area
+         */
+        const std::string&
+        get_load_area_IQI_name() const
+        {
+            return mLoadAreaIQIName;
+        }
+
+        //------------------------------------------------------------------------------
+        /**
+         * Sets the factor on the integration weights. Used by single side sets only.
+         *
+         * @param aLoadScale Factor
+         */
+        void
+        set_load_scale( real aLoadScale )
+        {
+            mLoadScale = aLoadScale;
+        }
+
+        //------------------------------------------------------------------------------
+        /**
+         * @return Factor on the integration weights
+         */
+        real
+        get_load_scale() const
+        {
+            return mLoadScale;
         }
 
         //------------------------------------------------------------------------------

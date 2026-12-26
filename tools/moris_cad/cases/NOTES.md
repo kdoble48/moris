@@ -79,6 +79,22 @@ energy of 13.46 at its best design, the same as that thread's run, against 13.39
 After about 25 iterations it swings between 13.5 and 15.4, so take the best design that meets the volume, not the
 last. The surface is still made of flat facets one cell wide; a finer grid makes them smaller.
 
+## Loads on faces
+
+The kind of a region says what its value is. `case.json` repeats it as `load_type`, so nobody has to guess later.
+
+| Kind | Value | When the loaded area changes |
+|---|---|---|
+| `force` | the force on the whole region, in newton | the force stays, Moris spreads it over the area it measures |
+| `traction`, `pressure` | force per area | the force changes with the area |
+
+Use `force` for a load from a drawing. The area can change because the grid finds a little more or less than the CAD face
+has, and in an optimization because the face itself moves. `pressure` is for a fluid or a clamp that acts per area.
+
+Meshes keep their sharp edges (`crisp_edges`, on by default). A load on a flat face that ends at sharp edges, more than 40
+degrees, then acts on exactly that face. Curved faces, and flat ones that run into a fillet, are still approximated.
+A mesh that is not closed, or a checkout without `crisp_edges`, falls back to rounded edges and says so in the warnings.
+
 ## Limits
 
 - **Optimizer.** On `main` the optimization template needs GCMMA, a private library, so a public build of `main` can
@@ -87,8 +103,9 @@ last. The surface is still made of flat facets one cell wide; a finer grid makes
 - **Perimeter gradient.** In a sweep with 153 variables, Moris' perimeter gradient was wrong for 5 of them, where the
   free edge meets the protected pad. The term is off by default in 2D and 5% of the objective in
   3D; `perimeter_penalty=0` drops it.
-- **Painted mesh faces.** The cut surface only approximates a mesh near its edges. On a coarse grid 89% of a square end
-  face was loaded, and the beam bent 11% less. Compare `area_criterion` in the log with `expected_area` in `case.json`.
+- **Painted mesh faces.** The cut follows a flat face with sharp edges exactly (see "Loads on faces"). It only approximates
+  curved faces, and every face of a mesh that is not closed. Then compare `area_criterion` in the log with `expected_area`
+  in `case.json`, or give the load as a total force.
 - **A Moris crash.** The bracket crashed in `construct_subphase_neighborhood` with one grid and ran after the grid
   origin moved by 1 mm. Not investigated; move the grid if it happens.
 - One material per case, no gravity or volume heat source, no rotated boxes (use a mesh). Boxes, cylinders and spheres
@@ -103,8 +120,9 @@ last. The surface is still made of flat facets one cell wide; a finer grid makes
 
 - Material data is in SI under `materials.<name>`: `youngs_modulus`, `poisson_ratio`, `density`, `conductivity`.
   Loads are in newton and watt per square design unit, so N/mm² for a design in mm.
-- Region values: `fixed` none, or a displacement with `null` for a free direction; `traction` a vector; `pressure` a
-  number that pushes; `temperature`; `heat_flux`, positive into the part; `convection` `{"coefficient", "ambient"}`.
+- Region values: `fixed` none, or a displacement with `null` for a free direction; `force` and `traction` a vector;
+  `pressure` a number that pushes; `temperature`; `heat_flux`, positive into the part; `convection`
+  `{"coefficient", "ambient"}`. In 2D a `force` is per unit thickness.
 - A region may name its own `mesh_set_names`. They are then used as they are.
 - Moris resolves relative paths with `$PWD`, so a subprocess must set it along with the working directory.
 

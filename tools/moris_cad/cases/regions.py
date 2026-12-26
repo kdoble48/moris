@@ -15,12 +15,17 @@ from itertools import product
 
 from .design import Design, vector
 from .errors import CaseError
-from .geometry import SOLID, VOID, Geometry, Point, identifier, read_triangles, unit
+from .geometry import SOLID, VOID, Geometry, Mesh, Point, identifier, read_mesh, unit
 
-KINDS = ("fixed", "traction", "pressure", "temperature", "heat_flux", "convection")
+KINDS = ("fixed", "force", "traction", "pressure", "temperature", "heat_flux", "convection")
+# What the value of a load is. A total is divided by the area that Moris measures, for every design again.
+LOAD_TYPES = {"force": "total force", "traction": "force per area", "pressure": "force per area",
+              "heat_flux": "heat per area"}
 MAX_TRIANGLES = 2000
 # Cosine of the largest angle, 45 degrees, between a selected face and the cut surface that stands for it.
 ALIGNED = 0.7071
+# Moris keeps mesh edges that are sharper than this angle in degrees (its parameter crisp_edge_angle).
+CRISP_ANGLE = 40.0
 # Side ordinals of the background grid, by (axis, whether it is the upper side).
 SIDES = {(1, False): 1, (0, True): 2, (1, True): 3, (0, False): 4, (2, False): 5, (2, True): 6}
 
@@ -39,6 +44,8 @@ class Region:
     code: str | None
     # Area of the selected faces of a mesh, to compare with what Moris measures.
     area: float | None = None
+    # Whether the cut follows the selected mesh faces exactly, up to their edges.
+    exact: bool = False
 
     @property
     def key(self) -> str:
@@ -57,6 +64,7 @@ class _Selector:
     test: str
     data: str = ""
     area: float | None = None
+    exact: bool = False
 
 
 def side_sets(ordinal: int) -> tuple[str, str]:
@@ -83,7 +91,7 @@ def _region(design: Design, geometry: Geometry, data: dict) -> Region:
     make = _SELECTORS.get(selector.get("type"))
     if make is None:
         raise CaseError(f"region {name!r}: selector type {selector.get('type')!r} is not supported")
-    found = make(design, data, selector)
+    found = make(design, data, selector, geometry.crisp_meshes.get(data.get("solid")))
     side = _grid_side(design, selector)
     if selector["type"] == "plane":
         _check_plane_hits_surface(design, geometry, name, selector, side is not None)
@@ -109,7 +117,8 @@ Inside_{key}( fem::Field_Interpolator_Manager* aFIManager )
         names += [entry for ordinal in _near_sides(design, found.distance, found.tolerance) for entry in side_sets(ordinal)]
     if not names:
         raise CaseError(f"region {name!r} is not on the surface: the material fills the whole domain")
-    return Region(name, kind, data.get("value"), data, tuple(names), f"Inside_{key}", found.distance, code, found.area)
+    return Region(name, kind, data.get("value"), data, tuple(names), f"Inside_{key}", found.distance, code, found.area,
+                  found.exact)
 
 
 def _grid_side(design: Design, selector: dict) -> int | None:
@@ -169,17 +178,36 @@ def _check_plane_hits_surface(design: Design, geometry: Geometry, name: str, sel
 # Selectors
 
 
-def _tolerance(design: Design, data: dict, selector: dict) -> float:
-    """How far from the selected face a point may be.
+def _tolerance(design: Design, data: dict, selector: dict, followed: bool) -> float:
+    """How far from the selected face a point may be. ``followed`` says that the cut lies on the face, up to its edges.
 
-    The cut surface of a mesh is interpolated between grid nodes and is up to about half a cell from the mesh near
-    its edges, so there a smaller tolerance would lose part of the load.
+    Otherwise, the cut surface of a mesh is interpolated between grid nodes and is up to about half a cell from the mesh
+    near its edges, so there a smaller tolerance would lose part of the load.
     """
     cell = min(design.domain.cell)
     solid = design.solids.get(data.get("solid"), {})
     if solid.get("kind") == "mesh":
-        return max(float(selector.get("tol", 0.0)), 0.5 * cell)
+        return max(float(selector.get("tol", 0.0)), (0.01 if followed else 0.5) * cell)
     return float(selector.get("tol", 0.1 * cell))
+
+
+def _follows(mesh: Mesh | None, chosen: set[int]) -> tuple[bool, bool]:
+    """Whether the cut lies on the chosen triangles: they are flat, and every bend around them is a sharp edge that
+    Moris keeps. The second value says whether they also cover their flat faces completely, so end at sharp edges."""
+    if mesh is None or not chosen:
+        return False, False
+    complete = True
+    for used in mesh.edges().values():
+        if chosen.isdisjoint(used):
+            continue
+        first, second = (triangle_normal(mesh.corners(index)) for index in used)
+        cosine = max(-1.0, min(1.0, sum(a * b for a, b in zip(first, second))))
+        angle = math.degrees(math.acos(cosine))
+        if angle < 0.01:
+            complete = complete and chosen.issuperset(used)
+        elif angle <= CRISP_ANGLE:
+            return False, False
+    return True, complete
 
 
 def _coordinates(values: Point) -> str:
@@ -190,18 +218,21 @@ def _near(data: dict, tolerance: float) -> str:
     return f"Distance_{identifier(data['id'])}( x ) <= {tolerance!r}"
 
 
-def _plane(design: Design, data: dict, selector: dict) -> _Selector:
+def _plane(design: Design, data: dict, selector: dict, mesh: Mesh | None) -> _Selector:
     normal = unit(vector(selector.get("normal"), design.dimension, f"{data['id']}.normal"))
     level = sum(n * p for n, p in zip(normal, vector(selector.get("point"), design.dimension, f"{data['id']}.point")))
     terms = " + ".join(f"( {n!r} ) * x( {i} )" for i, n in enumerate(normal))
     turned = " + ".join(f"( {n!r} ) * n( {i} )" for i, n in enumerate(normal))
-    tolerance = _tolerance(design, data, selector)
+    close = max(float(selector.get("tol", 0.0)), 1e-6 * max(design.domain.size))
+    chosen = {index for index in range(len(mesh.triangles) if mesh else 0)
+              if all(abs(sum(n * a for n, a in zip(normal, corner)) - level) <= close for corner in mesh.corners(index))}
+    tolerance = _tolerance(design, data, selector, _follows(mesh, chosen)[0])
     return _Selector(lambda x: abs(sum(n * a for n, a in zip(normal, x)) - level),
                      f"    return std::abs( {terms} - ( {level!r} ) );", tolerance,
                      f"    return std::abs( {turned} ) > {ALIGNED} && {_near(data, tolerance)};")
 
 
-def _box(design: Design, data: dict, selector: dict) -> _Selector:
+def _box(design: Design, data: dict, selector: dict, _: Mesh | None) -> _Selector:
     if "min" in selector and "max" in selector:
         low = vector(selector["min"], design.dimension, f"{data['id']}.min")
         high = vector(selector["max"], design.dimension, f"{data['id']}.max")
@@ -228,7 +259,7 @@ def _box(design: Design, data: dict, selector: dict) -> _Selector:
                      tolerance, f"    return {_near(data, tolerance)};")
 
 
-def _sphere(design: Design, data: dict, selector: dict) -> _Selector:
+def _sphere(design: Design, data: dict, selector: dict, _: Mesh | None) -> _Selector:
     center = vector(selector.get("center"), design.dimension, f"{data['id']}.center")
     radius = float(selector.get("radius", 0.0))
     if radius <= 0:
@@ -240,20 +271,20 @@ def _sphere(design: Design, data: dict, selector: dict) -> _Selector:
                      tolerance, f"    return {_near(data, tolerance)};")
 
 
-def _face_ids(design: Design, data: dict, selector: dict) -> _Selector:
+def _face_ids(design: Design, data: dict, selector: dict, crisp: Mesh | None) -> _Selector:
     solid = design.solids.get(data.get("solid"))
     if design.dimension != 3 or solid is None or solid["kind"] != "mesh":
         raise CaseError(f"region {data['id']!r}: face_ids need a mesh solid in a 3D design")
     path = design.folder / solid["file"]
     if not path.is_file():
         raise CaseError(f"solid {solid['id']!r}: mesh file {path} does not exist")
-    triangles, ids = read_triangles(path), selector.get("ids") or []
-    if not ids or min(ids) < 0 or max(ids) >= len(triangles):
-        raise CaseError(f"region {data['id']!r}: face_ids must be between 0 and {len(triangles) - 1}")
+    mesh, ids = crisp or read_mesh(path), selector.get("ids") or []
+    if not ids or min(ids) < 0 or max(ids) >= len(mesh.triangles):
+        raise CaseError(f"region {data['id']!r}: face_ids must be between 0 and {len(mesh.triangles) - 1}")
     if len(ids) > MAX_TRIANGLES:
         raise CaseError(f"region {data['id']!r} has {len(ids)} faces; the limit is {MAX_TRIANGLES}. "
                         "Use a plane, box or sphere selector.")
-    chosen = [triangles[index] for index in ids]
+    chosen = [mesh.corners(index) for index in ids]
     rows = ",\n".join("    { " + _coordinates(tuple(v for corner in triangle for v in corner)) + " }"
                       for triangle in chosen)
     name = f"Triangles_{identifier(data['id'])}"
@@ -264,7 +295,8 @@ def _face_ids(design: Design, data: dict, selector: dict) -> _Selector:
     }}
 
     return tDistance;"""
-    tolerance = _tolerance(design, data, selector)
+    followed, exact = _follows(crisp, set(ids))
+    tolerance = _tolerance(design, data, selector, followed)
     test = f"""    for ( const auto& tTriangle : {name} )
     {{
         if ( Alignment( n, tTriangle ) > {ALIGNED} && Distance_To_Triangle( x, tTriangle ) <= {tolerance!r} )
@@ -275,16 +307,27 @@ def _face_ids(design: Design, data: dict, selector: dict) -> _Selector:
 
     return false;"""
     return _Selector(lambda x: min(triangle_distance(x, triangle) for triangle in chosen), code, tolerance, test,
-                     f"const real {name}[][ 9 ] = {{\n{rows}\n}};\n\n", sum(map(triangle_area, chosen)))
+                     f"const real {name}[][ 9 ] = {{\n{rows}\n}};\n\n", sum(map(triangle_area, chosen)), exact)
 
 
 _SELECTORS = {"plane": _plane, "box": _box, "sphere": _sphere, "face_ids": _face_ids}
 
 
+def _cross(triangle: tuple[Point, Point, Point]) -> Point:
+    a, b = ([q - p for p, q in zip(triangle[0], corner)] for corner in triangle[1:])
+    return a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]
+
+
 def triangle_area(triangle: tuple[Point, Point, Point]) -> float:
     """Area of a triangle."""
-    a, b = ([q - p for p, q in zip(triangle[0], corner)] for corner in triangle[1:])
-    return math.hypot(a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]) / 2
+    return math.hypot(*_cross(triangle)) / 2
+
+
+def triangle_normal(triangle: tuple[Point, Point, Point]) -> Point:
+    """Unit normal of a triangle, zero for one without area."""
+    normal = _cross(triangle)
+    length = math.hypot(*normal)
+    return tuple(value / length for value in normal) if length else (0.0, 0.0, 0.0)
 
 
 def triangle_distance(x: Point, triangle: tuple[Point, Point, Point]) -> float:

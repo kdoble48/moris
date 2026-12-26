@@ -418,6 +418,8 @@ namespace moris::mdl
 
         mEquationModel->initialize_IQIs();
 
+        mEquationModel->update_load_scales();
+
         mSolverWarehouse->get_main_time_solver()->solve();
     }
 

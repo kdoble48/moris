@@ -527,6 +527,49 @@ namespace moris
              */
             virtual void initialize_IQIs() = 0;
 
+            //------------------------------------------------------------------------------
+            /**
+             * @brief Measures the loaded areas of the current design and scales the loads that are given as totals (see the IWG
+             * parameter load_area_IQI). Does nothing if there are none.
+             */
+            virtual void
+            update_load_scales()
+            {
+            }
+
+            //------------------------------------------------------------------------------
+            /**
+             * @brief Starts the derivative of the total loads with respect to the loaded areas from zero. It is a sum over all time
+             * slabs, so this must happen once per sensitivity analysis and not with every assembly.
+             */
+            virtual void
+            reset_total_load_sensitivities()
+            {
+            }
+
+            //------------------------------------------------------------------------------
+            /**
+             * @brief Adds the current time slab to the derivative of the total loads with respect to the loaded areas. Does nothing
+             * if there are none.
+             */
+            virtual void
+            compute_total_load_sensitivities()
+            {
+            }
+
+            //------------------------------------------------------------------------------
+            /**
+             * @brief Adds the effect of changing loaded areas on the total loads to dQIdp. Does nothing if there are none.
+             *
+             * @param adQIdp Derivatives of the requested IQIs, one column per IQI
+             */
+            virtual void
+            add_total_load_dQIdp( sol::Dist_Vector& adQIdp )
+            {
+            }
+
+            //------------------------------------------------------------------------------
+
             /**
              * @brief computes the "requested" IQIs which are set in GEN parameter list
              */

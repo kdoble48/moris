@@ -9,7 +9,7 @@ was run.
 
 1. In Blender, mark faces as `moris:<kind>:<id>` (for example
    `moris:fixed:clamp`) with a material slot, a Boolean face attribute or a
-   vertex group. Kinds: `fixed`, `displacement`, `traction`, `pressure`,
+   vertex group. Kinds: `fixed`, `displacement`, `force`, `traction`, `pressure`,
    `temperature`, `heat_flux`, `contact`.
 2. `paint_bpy.export_regions` writes them into `design.json` as `regions`, and
    `paint_bpy.apply_regions` paints a design's regions back onto an object.

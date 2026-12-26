@@ -456,6 +456,27 @@ namespace moris
 
             //------------------------------------------------------------------------------
             /**
+             * compute QI on equation object with all degrees of freedom at zero, for quantities that only depend on the geometry
+             */
+            virtual void
+            compute_geometric_QI()
+            {
+                MORIS_ERROR( false, "Equation_Object::compute_geometric_QI - not implemented in msi." );
+            };
+
+            //------------------------------------------------------------------------------
+            /**
+             * multiply the adjoint solutions with the residual of this equation object
+             * @param[ out ] aProducts one value per adjoint solution, added to the existing values
+             */
+            virtual void
+            add_adjoint_times_residual( Matrix< DDRMat >& aProducts )
+            {
+                MORIS_ERROR( false, "Equation_Object::add_adjoint_times_residual - not implemented in msi." );
+            };
+
+            //------------------------------------------------------------------------------
+            /**
              * compute integration error
              */
             virtual moris::real

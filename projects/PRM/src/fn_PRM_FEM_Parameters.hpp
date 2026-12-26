@@ -195,6 +195,10 @@ namespace moris::prm
         tParameterList.insert( "time_boundary", false );
         tParameterList.insert( "time_final", -1.0 );
 
+        // Only for side sets: makes the load a total, such as a force instead of a traction. The load is divided by the value of
+        // this IQI, which measures the loaded area (type VOLUME on the same mesh sets). It is measured again for every design.
+        tParameterList.insert( "load_area_IQI", "" );
+
         return tParameterList;
     }
 

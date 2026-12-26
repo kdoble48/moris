@@ -23,6 +23,7 @@
 #include "cl_MTK_Nonconformal_Side_Cluster.hpp"
 #include "cl_SOL_Dist_Vector.hpp"
 // LINALG/src
+#include "fn_dot.hpp"
 #include "fn_isfinite.hpp"
 
 #include <iterator>
@@ -1320,6 +1321,65 @@ namespace moris::fem
 
         // ask cluster to compute quantity of interest
         mFemCluster( 0 )->compute_QI();
+    }
+
+    //------------------------------------------------------------------------------
+
+    void Interpolation_Element::compute_geometric_QI()
+    {
+        // set all degrees of freedom to zero, there may be no solution yet
+        mSet->mPdofValues.resize( 1 );
+        mSet->mPdofValues( 0 ).set_size( mFreePdofs.size(), 1, 0.0 );
+        if ( mSet->get_time_continuity() )
+        {
+            mSet->mPreviousPdofValues = mSet->mPdofValues;
+        }
+        this->set_vector_entry_number_of_pdof();
+
+        // initialize IQI
+        mSet->initialize_mQI();
+
+        // set up the evaluation
+        this->set_field_interpolators_coefficients();
+        mSet->set_IQI_field_interpolator_managers();
+        mSet->set_IQI_cluster_for_stabilization_parameters( mFemCluster( 0 ).get() );
+
+        // ask cluster to compute quantity of interest
+        mFemCluster( 0 )->compute_QI();
+    }
+
+    //------------------------------------------------------------------------------
+
+    void Interpolation_Element::add_adjoint_times_residual( Matrix< DDRMat >& aProducts )
+    {
+        // compute pdof values
+        this->compute_my_pdof_values();
+        if ( mSet->get_time_continuity() )
+        {
+            this->compute_previous_pdof_values();
+        }
+
+        // initialize the residual and the jacobian
+        mSet->initialize_mResidual();
+        mSet->initialize_mJacobian();
+
+        // set up the evaluation
+        this->set_field_interpolators_coefficients();
+        mSet->set_IWG_field_interpolator_managers();
+        mSet->set_IWG_cluster_for_stabilization_parameters( mFemCluster( 0 ).get() );
+
+        // ask cluster to compute residual
+        mFemCluster( 0 )->compute_residual();
+        const Matrix< DDRMat >& tResidual = mSet->get_residual()( 0 );
+
+        // multiply with the adjoint solution of each IQI
+        this->compute_my_adjoint_values();
+        Matrix< DDRMat > tAdjointPdofValues( tResidual.n_rows(), 1 );
+        for ( uint iRHS = 0; iRHS < mSet->mAdjointPdofValues.size(); iRHS++ )
+        {
+            this->reorder_adjoint_pdofs( tAdjointPdofValues, iRHS );
+            aProducts( iRHS ) += dot( tAdjointPdofValues, tResidual );
+        }
     }
 
     //------------------------------------------------------------------------------

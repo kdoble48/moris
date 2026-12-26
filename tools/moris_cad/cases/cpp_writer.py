@@ -49,7 +49,8 @@ def _block(block: ParameterBlock) -> str:
     elif block.submodule:
         argument = ""
         if block.module == "GEN":
-            argument = f" prm::create_level_set_geometry_parameter_list( {cpp_value(block.type)} ) "
+            argument = (f" prm::create_level_set_geometry_parameter_list( {cpp_value(block.type)} ) " if block.type else
+                        " prm::create_surface_mesh_geometry_parameter_list() ")
         elif block.type:
             argument = f" {cpp_value(block.type)} "
         lines.append(f"aParameterLists( {block.module}::{block.submodule} ).add_parameter_list({argument});")

@@ -202,6 +202,19 @@ namespace moris::fem
         void compute_QI() override;
 
         //------------------------------------------------------------------------------
+        /**
+         * compute the quantities of interest on cluster with all degrees of freedom at zero
+         */
+        void compute_geometric_QI() override;
+
+        //------------------------------------------------------------------------------
+        /**
+         * multiply the adjoint solutions with the residual of this element
+         * @param[ out ] aProducts one value per adjoint solution, added to the existing values
+         */
+        void add_adjoint_times_residual( Matrix< DDRMat >& aProducts ) override;
+
+        //------------------------------------------------------------------------------
 
         /**
          * compute the quantity of interest on cluster

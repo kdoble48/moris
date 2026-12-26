@@ -3,6 +3,7 @@
 import copy
 import json
 import math
+import re
 from itertools import product
 from pathlib import Path
 
@@ -152,10 +153,101 @@ def test_mesh_with_painted_faces(tmp_path):
     manifest = build_case("linear_elasticity", tmp_path / "design.json", tmp_path / "out")
     assert manifest["files"] == ["beam.obj"] and (tmp_path / "out/beam.obj").is_file()
     assert manifest["regions"][1]["expected_area"] == pytest.approx(0.01)
-    assert "expected_area" in manifest["warnings"][0]
+    assert "not closed" in manifest["warnings"][0] and "expected_area" in manifest["warnings"][1]
     design["regions"][1]["selector"]["ids"] = [4]
     with pytest.raises(CaseError, match="between 0 and 3"):
         create_case("linear_elasticity", load_design(design, tmp_path))
+
+
+def _brick(folder, edge=()):
+    """A closed box mesh, 1.2 x 0.1 x 0.1. ``edge`` moves the two corners x+ y+, which tilts the faces there."""
+    corners = [list(c) for c in product((-0.2, 1.0), (-0.05, 0.05), (-0.05, 0.05))]
+    for corner in corners[6:]:
+        corner[:2] = edge or corner[:2]
+    faces = [(5, 7, 8), (5, 8, 6), (1, 2, 4), (1, 4, 3), (1, 5, 6), (1, 6, 2), (3, 4, 8), (3, 8, 7), (1, 3, 7), (1, 7, 5),
+             (2, 6, 8), (2, 8, 4)]
+    (folder / "beam.obj").write_text("".join("v %g %g %g\n" % tuple(c) for c in corners)
+                                     + "".join("f %d %d %d\n" % f for f in faces))
+    design = example("cantilever")
+    design["solids"] = [{"id": "beam", "kind": "mesh", "file": "beam.obj", "material": "steel"}]
+    design["regions"][1]["selector"] = {"type": "face_ids", "ids": [0, 1]}
+    return design
+
+
+def _tolerance_of(case):
+    return float(re.search(r"Distance_To_Triangle\( x, tTriangle \) <= ([\d.e-]+)", "\n".join(case.functions))[1])
+
+
+def test_closed_mesh_keeps_its_sharp_edges(tmp_path, schema):
+    design = _brick(tmp_path)
+    cell = min(load_design(design, tmp_path).domain.cell)
+    case = create_case("linear_elasticity", load_design(design, tmp_path), schema=schema)
+    assert not check_names(case, schema)
+    # Moris stops at any other parameter here, also at a name.
+    assert parameters(case, "GEN", "GEOMETRIES") == [{"file_path": "./beam.obj", "crisp_edges": True}]
+    assert "create_surface_mesh_geometry_parameter_list()" in write_cpp(case)
+    # The load covers a whole flat face with sharp edges, so the cut follows it and nothing else is within reach.
+    assert _tolerance_of(case) == pytest.approx(0.01 * cell) and not case.warnings
+
+    # Half of the face ends inside the flat face, where the mesh has no edge to follow.
+    design["regions"][1]["selector"]["ids"] = [0]
+    case = create_case("linear_elasticity", load_design(design, tmp_path), schema=schema)
+    assert _tolerance_of(case) == pytest.approx(0.01 * cell) and "approximates" in case.warnings[0]
+
+    rounded = create_case("linear_elasticity", load_design(design, tmp_path), {"crisp_edges": False}, schema=schema)
+    assert rounded.find("GEN", "GEOMETRIES")[0].type.value == "SIGNED_DISTANCE_OBJECT"
+    assert _tolerance_of(rounded) == pytest.approx(0.5 * cell)
+
+
+def test_faces_that_meet_in_a_shallow_bend_keep_the_wide_tolerance(tmp_path):
+    design = _brick(tmp_path, edge=(1.02, 0.15))
+    design["regions"][1]["selector"]["ids"] = [6, 7]
+    loaded = load_design(design, tmp_path)
+    # The upper face now rises by 0.1 on a length of 1.22. Its neighbours are at right angles, so it is still followed.
+    assert _tolerance_of(create_case("linear_elasticity", loaded)) == pytest.approx(0.01 * min(loaded.domain.cell))
+    # Bent along its diagonal by a few degrees, it is not.
+    path = tmp_path / "beam.obj"
+    lines = path.read_text().splitlines()
+    lines[7] = "v 1.02 0.16 0.05"
+    path.write_text("\n".join(lines))
+    assert _tolerance_of(create_case("linear_elasticity", loaded)) == pytest.approx(0.5 * min(loaded.domain.cell))
+
+
+def test_a_checkout_without_crisp_edges_or_total_force_is_reported(tmp_path):
+    class Old:
+        def names(self, factory, kind=None):
+            if factory == "create_surface_mesh_geometry_parameter_list":
+                raise CaseError("no such function")
+            return {"name"}
+
+    design = _brick(tmp_path)
+    case = create_case("linear_elasticity", load_design(design, tmp_path), schema=Old())
+    assert case.find("GEN", "GEOMETRIES")[0].type.value == "SIGNED_DISTANCE_OBJECT" and "crisp_edges" in case.warnings[0]
+    design["regions"][1].update(kind="force", value=[0, 0, -1000.0])
+    with pytest.raises(CaseError, match="total force"):
+        create_case("linear_elasticity", load_design(design, tmp_path), schema=Old())
+
+
+@pytest.mark.parametrize("template", ["linear_elasticity", "compliance_minimization"])
+def test_total_force_is_spread_over_the_measured_area(template, schema):
+    design = example("cantilever")
+    design["regions"][1].update(kind="force", value=[0, 0, -1000.0])
+    case = create_case(template, design, schema=schema)
+    assert not check_names(case, schema) and not check_references(case)
+    load = next(entry for entry in parameters(case, "FEM", "IWG") if entry["IWG_name"] == "IWGLoad_tip")
+    area = next(entry for entry in parameters(case, "FEM", "IQI") if entry["IQI_name"] == "IQIArea_tip")
+    assert load["load_area_IQI"] == "IQIArea_tip" and load["mesh_set_names"] == area["mesh_set_names"]
+    force = next(entry for entry in parameters(case, "FEM", "PROPERTIES") if entry["property_name"] == "PropTraction_tip")
+    assert force["function_parameters"] == "0.0;0.0;-1000.0"
+    # Moris needs the area among the criteria for the gradients, and the objective reads the ones before it by position.
+    assert case.criteria[-1] == "IQIArea_tip" and case.criteria[0] == "IQIStrainEnergy"
+    assert case.regions[1]["load_type"] == "total force" and "load_type" not in case.regions[0]
+
+
+def test_load_per_area_stays_per_area(schema):
+    case = create_case("linear_elasticity", EXAMPLES / "cantilever.json", schema=schema)
+    assert not any("load_area_IQI" in entry for entry in parameters(case, "FEM", "IWG"))
+    assert case.regions[1]["load_type"] == "force per area"
 
 
 def test_triangle_distance_and_area():

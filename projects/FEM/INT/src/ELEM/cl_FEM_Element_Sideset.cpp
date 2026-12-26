@@ -179,7 +179,7 @@ namespace moris::fem
                 tReqIWG->set_normal( tNormal );
 
                 // compute residual at integration point
-                tReqIWG->compute_residual( tWStar );
+                tReqIWG->compute_residual( tWStar * tReqIWG->get_load_scale() );
             }
         }
     }
@@ -247,7 +247,7 @@ namespace moris::fem
                 tReqIWG->set_normal( tNormal );
 
                 // compute Jacobian at evaluation point
-                ( this->*m_compute_jacobian )( tReqIWG, tWStar );
+                ( this->*m_compute_jacobian )( tReqIWG, tWStar * tReqIWG->get_load_scale() );
             }
         }
     }
@@ -319,11 +319,11 @@ namespace moris::fem
                 if ( mSet->mEquationModel->is_forward_analysis() )
                 {
                     // compute residual at integration point
-                    tReqIWG->compute_residual( tWStar );
+                    tReqIWG->compute_residual( tWStar * tReqIWG->get_load_scale() );
                 }
 
                 // compute Jacobian at evaluation point
-                ( this->*m_compute_jacobian )( tReqIWG, tWStar );
+                ( this->*m_compute_jacobian )( tReqIWG, tWStar * tReqIWG->get_load_scale() );
             }
 
             if ( ( !mSet->mEquationModel->is_forward_analysis() ) && ( tNumIQIs > 0 ) )
@@ -416,7 +416,7 @@ namespace moris::fem
 
                 // compute dRdp at evaluation point
                 Vector< Matrix< IndexMat > > tVertexIndices( 0 );
-                ( this->*m_compute_dRdp )( tReqIWG, tWStar, tGeoLocalAssembly, tVertexIndices );
+                ( this->*m_compute_dRdp )( tReqIWG, tWStar * tReqIWG->get_load_scale(), tGeoLocalAssembly, tVertexIndices );
             }
         }
     }
@@ -687,7 +687,7 @@ namespace moris::fem
 
                 // compute dRdp at evaluation point
                 Vector< Matrix< IndexMat > > tVertexIndices( 0 );
-                ( this->*m_compute_dRdp )( tReqIWG, tWStar, tGeoLocalAssembly, tVertexIndices );
+                ( this->*m_compute_dRdp )( tReqIWG, tWStar * tReqIWG->get_load_scale(), tGeoLocalAssembly, tVertexIndices );
             }
 
             // loop over the IQIs
