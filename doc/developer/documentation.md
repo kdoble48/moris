@@ -23,7 +23,8 @@ warnings are errors, a different version can surface warnings CI does not.
 | `make -C doc lint` | spelling (codespell) and errors in the Python tools (ruff); a word that is a name goes into `doc/.codespellrc` |
 | `make -C doc clean` | remove `doc/_build` |
 
-The Sphinx step runs with warnings as errors, as CI does. From a configured CMake tree,
+The Sphinx step runs with warnings as errors, as CI does. `make -C doc html` then runs `doc/check_links.py`, which
+stops at a link to a page, file or heading that is not in the built site. From a configured CMake tree,
 `cmake --build build_opt --target docs` runs the same build when Sphinx and Doxygen are found.
 
 ## Publishing
