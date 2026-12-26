@@ -201,6 +201,7 @@ set(HEADERS
         mesh/cl_MTK_Mesh_Pair.hpp
         mesh/cl_MTK_Mesh_Tools.hpp
         mesh/cl_MTK_Surface_Mesh.hpp
+        mesh/fn_MTK_Facet_Area_Vector.hpp
 
         set/cl_MTK_Block_Set.hpp
         set/cl_MTK_Block_Sets_Info.hpp

@@ -45,7 +45,8 @@ set(TEST_SOURCES
 	MTK_Test_Proxy/cl_MTK_Field_Proxy.cpp
 	UT_MTK_Periodic_Boundary_Condition_Helper.cpp
 	UT_MTK_Intersection_Detect.cpp
-	UT_MTK_Ray_Triangle_Intersection.cpp)
+	UT_MTK_Ray_Triangle_Intersection.cpp
+	UT_MTK_Facet_Area_Vector.cpp)
 
 
 # List additional includes
