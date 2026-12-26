@@ -103,6 +103,18 @@ namespace moris
             void assemble_jacobian();
 
             //------------------------------------------------------------------
+
+            /**
+             * @brief Fills the matrix with the transpose of another problem's matrix instead of assembling it. Used by the
+             * adjoint solve, whose matrix is the transpose of the forward Jacobian.
+             *
+             * @param[in] aOther linear problem on the same dofs with an assembled matrix
+             */
+            void copy_transposed_jacobian( Linear_Problem& aOther );
+
+            //------------------------------------------------------------------
+
+            //------------------------------------------------------------------
             // compute norm of static residual; used by pseudo-time continuation
             real compute_static_residual_norm();
 

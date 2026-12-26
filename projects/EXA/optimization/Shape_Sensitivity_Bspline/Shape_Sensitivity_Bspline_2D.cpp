@@ -325,7 +325,10 @@ namespace moris
         // create parameter list for IWG 2
         aParameterLists( FEM::IWG ).add_parameter_list();
         aParameterLists.set( "IWG_name", "IWGDirichletU" );
-        aParameterLists.set( "IWG_type",  fem::IWG_Type::STRUC_LINEAR_DIRICHLET_SYMMETRIC_NITSCHE ) ;
+        // the unsymmetric version makes the Jacobian differ from its transpose, see NLA_reuse_jacobian_for_adjoint below
+        aParameterLists.set( "IWG_type",
+                tGeoModel % 2 == 1 ? fem::IWG_Type::STRUC_LINEAR_DIRICHLET_UNSYMMETRIC_NITSCHE
+                                   : fem::IWG_Type::STRUC_LINEAR_DIRICHLET_SYMMETRIC_NITSCHE );
         aParameterLists.set( "dof_residual", "UX,UY" );
         aParameterLists.set( "leader_dof_dependencies", "UX,UY" );
         aParameterLists.set( "leader_properties", "PropDirichletU,Dirichlet" );
@@ -385,6 +388,9 @@ namespace moris
         aParameterLists( SOL::NONLINEAR_ALGORITHMS ).add_parameter_list();
         aParameterLists.set( "NLA_combined_res_jac_assembly", false );
         aParameterLists.set( "NLA_max_iter", 1 );
+
+        // the odd geometry models reuse the transposed forward Jacobian in the adjoint solve
+        aParameterLists.set( "NLA_reuse_jacobian_for_adjoint", tGeoModel % 2 == 1 );
 
         aParameterLists( SOL::NONLINEAR_SOLVERS ).add_parameter_list();
         aParameterLists.set( "NLA_DofTypes", "UX,UY" );

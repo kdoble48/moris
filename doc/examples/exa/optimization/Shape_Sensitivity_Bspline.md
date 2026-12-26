@@ -60,11 +60,13 @@ on, and Exodus output of the integration mesh.
 **Physics (FEM).** A `STRUC_LIN_ISO` constitutive model (E = 1.0, ν = 0.0) and a
 `STRUC_LINEAR_BULK` IWG on `HMR_dummy_{n,c}_p0`; a
 `STRUC_LINEAR_DIRICHLET_SYMMETRIC_NITSCHE` IWG with a `DIRICHLET_NITSCHE` parameter of 100.0 on
-`SideSet_4_n_p0` and `SideSet_4_c_p0`. IQIs: `STRAIN_ENERGY`, `VOLUME` weighted by `PropDensity`
+`SideSet_4_n_p0` and `SideSet_4_c_p0`. The 2D deck uses the unsymmetric version of that IWG for odd
+`tGeoModel`, so that its stiffness matrix differs from the transpose. IQIs: `STRAIN_ENERGY`, `VOLUME` weighted by `PropDensity`
 (1.0), and nodal displacement `DOF` IQIs (one in 2D, one per component in 3D).
 
 **Solver (SOL).** `AMESOS_IMPL` direct solve, no preconditioner, one Newton iteration, one time
-step.
+step. For odd `tGeoModel` the 2D deck sets `NLA_reuse_jacobian_for_adjoint`, so the adjoint solve
+uses the transposed matrix of the forward solve instead of assembling it.
 
 **Optimization (OPT).** `SWEEP` with `num_evaluations_per_adv = 1`, `include_bounds = false` and
 `finite_difference_type = "all"`. The 2D deck uses the default `finite_difference_epsilons`

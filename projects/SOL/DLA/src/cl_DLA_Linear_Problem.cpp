@@ -128,6 +128,18 @@ namespace moris::dla
 
     //----------------------------------------------------------------------------------------
     void
+    Linear_Problem::copy_transposed_jacobian( Linear_Problem& aOther )
+    {
+        Tracer tTracer( "LinearProblem", "CopyTransposedJacobian" );
+
+        mMat->mat_put_scalar( 0.0 );
+        mMat->add_transpose_of( *aOther.mMat );
+        mMat->matrix_global_assembly();
+    }
+
+    //--------------------------------------------------------------------------
+
+    void
     Linear_Problem::assemble_residual_and_jacobian()
     {
         Tracer tTracer( "LinearProblem", "AssembleResidualAndJacobian" );

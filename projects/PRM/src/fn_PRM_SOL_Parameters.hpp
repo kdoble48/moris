@@ -768,6 +768,11 @@ namespace moris::prm
 
         tNonLinAlgorithmParameterList.insert( "NLA_linear_solver_for_adjoint_solve", -1 );
 
+        // Use the transposed Jacobian of the forward solve as the matrix of the adjoint solve instead of assembling it.
+        // Applies to Newton solvers without secondary dofs and to the last time step. With NLA_max_iter = 1 the problem
+        // must be linear; with more iterations the Jacobian is reused if it was assembled at the final solution.
+        tNonLinAlgorithmParameterList.insert( "NLA_reuse_jacobian_for_adjoint", false );
+
         // Allowable Newton solver iterations
         tNonLinAlgorithmParameterList.insert( "NLA_max_iter", 10 );
 

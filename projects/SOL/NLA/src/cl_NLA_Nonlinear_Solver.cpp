@@ -64,9 +64,20 @@ Nonlinear_Solver::Nonlinear_Solver(
 Nonlinear_Solver::~Nonlinear_Solver()
 {
     this->free_memory();
+    this->free_forward_problem();
 }
 
 //--------------------------------------------------------------------------------------------------
+
+void Nonlinear_Solver::free_forward_problem()
+{
+    delete mForwardProblem;
+
+    mForwardProblem         = nullptr;
+    mForwardProblemTimeIter = -1;
+}
+
+//--------------------------------------------------------------------------------------------------------------------------
 
 void Nonlinear_Solver::free_memory()
 {
@@ -286,6 +297,21 @@ void Nonlinear_Solver::solve( sol::Dist_Vector* aFullVector )
 
     mNonlinearProblem->set_nonlinear_solver( this );
 
+    const bool tIsForwardAnalysis = mSolverInput->is_forward_analysis();
+
+    // the adjoint solve counts time steps from one, the forward solve from zero
+    if ( tIsForwardAnalysis || mForwardProblemTimeIter + 1 != mTimeIter )
+    {
+        this->free_forward_problem();
+    }
+
+    if ( mForwardProblem != nullptr )
+    {
+        MORIS_LOG_INFO( "Adjoint solve reuses the transposed Jacobian of the forward solve." );
+
+        mNonlinearProblem->set_forward_problem( mForwardProblem );
+    }
+
     map< enum MSI::Dof_Type, std::string > tDofTypeToNameMap = MSI::get_dof_type_name_map();
 
     std::string tDofTypeNames = "";
@@ -303,6 +329,17 @@ void Nonlinear_Solver::solve( sol::Dist_Vector* aFullVector )
     {
         iNonLinearAlgorithm->set_nonlinear_solver_manager( this );
         iNonLinearAlgorithm->solver_nonlinear_system( mNonlinearProblem );
+    }
+
+    // the kept Jacobian is used once
+    this->free_forward_problem();
+
+    if ( tIsForwardAnalysis && mNonlinearProblem->is_jacobian_reusable() )
+    {
+        // keep the forward problem for the adjoint solve
+        mForwardProblem         = mNonlinearProblem;
+        mForwardProblemTimeIter = mTimeIter;
+        mNonlinearProblem       = nullptr;
     }
 
     this->free_memory();
