@@ -208,6 +208,11 @@ namespace moris::fem
             // if previous solution
             if ( mSet->get_time_continuity() )
             {
+                // the previous solution is stored without the reference motion, so the motion would look like a jump in time
+                MORIS_ERROR( tDofTypeGroup( 0 ) != MSI::Dof_Type::UX || mSet->mFemModel == nullptr || mSet->mFemModel->get_reference_motion_function() == nullptr,
+                        "Interpolation_Element::set_field_interpolators_coefficients() - "
+                        "reference_motion_function cannot be used with time continuity terms on sets with displacements." );
+
                 // get the pdof values for the ith dof type group
                 Vector< Vector< Matrix< DDRMat > > > tCoeff_Original;
                 this->get_my_pdof_values( mSet->mPreviousPdofValues, tDofTypeGroup, tCoeff_Original );

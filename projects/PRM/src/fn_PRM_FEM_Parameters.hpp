@@ -313,6 +313,7 @@ namespace moris::prm
         // is used everywhere else. A solution carried over from the previous time step thus moves with the body.
         // Signature: void f( Matrix< DDRMat >& aDisplacement, const Matrix< DDRMat >& aCoordinates, const std::string& aPhaseName, real aTime )
         // with one row per node; aTime is the end of the time step.
+        // Time continuity terms on sets with displacements are not supported and stop with an error.
         tParameterList.insert( "reference_motion_function", "" );
 
         // name of a csv file for the closed contact; no file is written if empty (default). Each time the solution is written to
