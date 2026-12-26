@@ -48,6 +48,16 @@ tVaryingValFunc_Elast(
     aPropMatrix = aParameters( 0 ) * ( 1.0 + std::abs( aFIManager->get_IP_geometry_interpolator()->valx()( 0 ) ) );
 }
 
+// the same with values that become smaller, for a Poisson's ratio
+void
+tDecreasingValFunc_Elast(
+        Matrix< DDRMat >&                  aPropMatrix,
+        Vector< Matrix< DDRMat > >&        aParameters,
+        moris::fem::Field_Interpolator_Manager* aFIManager )
+{
+    aPropMatrix = aParameters( 0 ) * ( 1.0 / ( 1.0 + std::abs( aFIManager->get_IP_geometry_interpolator()->valx()( 0 ) ) ) );
+}
+
 TEST_CASE( "IWG_Elasticity_Bulk", "[moris],[fem],[IWG_Elasticity_Bulk]" )
 {
     // define an epsilon environment
@@ -320,12 +330,14 @@ TEST_CASE( "IWG_Elasticity_Bulk", "[moris],[fem],[IWG_Elasticity_Bulk]" )
                 REQUIRE( tCheckJacobian );
             }
 
-            // check the batched evaluation against the evaluation point by point, for a constant and for a varying
-            // Young's modulus, with body load and bedding
+            // check the batched evaluation against the evaluation point by point, with body load and bedding: for constant
+            // properties, for a varying Young's modulus (constitutive matrices that differ by a factor), and for a
+            // varying Poisson's ratio (constitutive matrices that cannot be contracted together)
             //------------------------------------------------------------------------------
-            for ( bool tIsVarying : { false, true } )
+            for ( uint iCase = 0; iCase < 3; iCase++ )
             {
-                tPropEMod->set_val_function( tIsVarying ? tVaryingValFunc_Elast : tConstValFunc_Elast );
+                tPropEMod->set_val_function( iCase == 1 ? tVaryingValFunc_Elast : tConstValFunc_Elast );
+                tPropNu->set_val_function( iCase == 2 ? tDecreasingValFunc_Elast : tConstValFunc_Elast );
 
                 std::shared_ptr< fem::Property > tPropLoad = std::make_shared< fem::Property >();
                 tPropLoad->set_parameters( { Matrix< DDRMat >( iSpaceDim, 1, 0.7 ) } );
@@ -387,6 +399,7 @@ TEST_CASE( "IWG_Elasticity_Bulk", "[moris],[fem],[IWG_Elasticity_Bulk]" )
 
             // back to the set-up of the checks above
             tPropEMod->set_val_function( tConstValFunc_Elast );
+            tPropNu->set_val_function( tConstValFunc_Elast );
             tIWG->set_property( nullptr, "Load" );
             tIWG->set_property( nullptr, "Bedding" );
 

@@ -19,7 +19,7 @@
 #include "fn_norm.hpp"
 #include "fn_eye.hpp"
 
-#include <algorithm>
+#include <cmath>
 #include <typeinfo>
 
 namespace moris::fem
@@ -302,17 +302,34 @@ namespace moris::fem
 
             aWStar *= ( tPropThickness != nullptr ) ? tPropThickness->val()( 0 ) : 1;
 
-            // only points with the same constitutive matrix can be contracted together
+            // points can be contracted together if their constitutive matrices are the same up to a factor, as for a
+            // Young's modulus that varies in space; the factor goes into the weight
             const Matrix< DDRMat >& tConst =
                     mLeaderCM( static_cast< uint >( IWG_Constitutive_Type::ELAST_LIN_ISO ) )->constitutive();
 
-            if ( mBatchNumPoints > 0 && !std::equal( tConst.data(), tConst.data() + tConst.numel(), mBatchConst.data() ) )
+            real tConstFactor = 1.0;
+
+            if ( mBatchNumPoints > 0 )
             {
-                this->contract_batch();
+                tConstFactor = mBatchConst( 0 ) != 0.0 ? tConst( 0 ) / mBatchConst( 0 ) : 1.0;
+
+                const real tTolerance = 1.0e-14 * std::abs( tConst( 0 ) );
+
+                bool tIsMultiple = true;
+                for ( uint iEntry = 0; iEntry < tConst.numel(); iEntry++ )
+                {
+                    tIsMultiple = tIsMultiple && std::abs( tConst( iEntry ) - tConstFactor * mBatchConst( iEntry ) ) <= tTolerance;
+                }
+
+                if ( !tIsMultiple )
+                {
+                    this->contract_batch();
+                }
             }
             if ( mBatchNumPoints == 0 )
             {
-                mBatchConst = tConst;
+                mBatchConst  = tConst;
+                tConstFactor = 1.0;
             }
 
             // collect the gradients of the shape functions
@@ -328,7 +345,7 @@ namespace moris::fem
                     const real tValue = tdNdx( iDim, iBasis );
 
                     mBatchGradients( iDim * tNumBases + iBasis, mBatchNumPoints )         = tValue;
-                    mBatchWeightedGradients( iDim * tNumBases + iBasis, mBatchNumPoints ) = aWStar * tValue;
+                    mBatchWeightedGradients( iDim * tNumBases + iBasis, mBatchNumPoints ) = tConstFactor * aWStar * tValue;
                 }
             }
             mBatchNumPoints++;
@@ -389,8 +406,19 @@ namespace moris::fem
             const uint tRow2D[ 3 ][ 3 ] = { { 0, tLast, 0 }, { tLast, 1, 0 }, { 0, 0, 0 } };
             const auto& tRow            = tSpaceDim == 3 ? tRow3D : tRow2D;
 
-            // integrate the products of all pairs of derivatives; columns without a point are zero
-            const Matrix< DDRMat > tProducts = mBatchGradients * trans( mBatchWeightedGradients );
+            // integrate the products of all pairs of derivatives, using only the columns that hold a point
+            Matrix< DDRMat > tProducts;
+            if ( mBatchNumPoints == mBatchGradients.n_cols() )
+            {
+                tProducts = mBatchGradients * trans( mBatchWeightedGradients );
+            }
+            else
+            {
+                const Matrix< DDRMat > tGradients         = mBatchGradients( { 0, tNumDofs - 1 }, { 0, mBatchNumPoints - 1 } );
+                const Matrix< DDRMat > tWeightedGradients = mBatchWeightedGradients( { 0, tNumDofs - 1 }, { 0, mBatchNumPoints - 1 } );
+
+                tProducts = tGradients * trans( tWeightedGradients );
+            }
 
             // K( a i, b j ) = sum over k, l of C( ik, jl ) * integral of dN_a/dx_k * dN_b/dx_l
             for ( uint j = 0; j < tSpaceDim; j++ )
@@ -423,8 +451,6 @@ namespace moris::fem
                 }
             }
 
-            mBatchGradients.fill( 0.0 );
-            mBatchWeightedGradients.fill( 0.0 );
             mBatchNumPoints = 0;
         }
 
