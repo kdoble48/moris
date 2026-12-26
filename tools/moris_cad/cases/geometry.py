@@ -73,6 +73,7 @@ class Geometry:
     warnings: list[str] = field(default_factory=list)
     files: dict[str, str] = field(default_factory=dict)
     contents: dict[str, str] = field(default_factory=dict)
+    sources: list[str] = field(default_factory=list)
 
     def inside(self, node: str | dict, positive: tuple[bool, ...]) -> bool:
         """Evaluate a CSG node for one combination of level-set signs."""
@@ -126,7 +127,10 @@ def name_faces(geometry: Geometry) -> None:
                     lines.append(f"g {current}" if current else "g")
                 index += 1
             lines.append(line)
+        # Not under the name of the mesh, because the case can be built in the folder that holds it.
+        name = f"{identifier(level_set.name)}_named_faces.obj"
         geometry.contents[name] = "\n".join(lines) + "\n"
+        level_set.parameters["file_path"] = f"./{name}"
         level_set.parameters["named_faces"] = True
 
 
@@ -163,6 +167,7 @@ def add_geometries(case: Case, geometry: Geometry, refinement: int) -> None:
             case.functions.append(level_set.code)
     case.files.update(geometry.files)
     case.contents.update(geometry.contents)
+    case.sources.extend(geometry.sources)
 
 
 # ----------------------------------------------------------------------------------------------------------------
@@ -334,6 +339,7 @@ def _mesh(design: Design, solid: dict, geometry: Geometry) -> list[LevelSet]:
         raise CaseError(f"solid {solid['id']!r}: Moris reads OBJ meshes, not {path.suffix or 'files without a suffix'}")
     name = f"{identifier(solid['id'])}.obj"
     geometry.files[name] = str(path)
+    geometry.sources.append(str(path))
     if geometry.crisp_edges and _keep_edges(geometry, solid["id"], path):
         return [LevelSet(solid["id"], SURFACE_MESH, {"file_path": f"./{name}", "crisp_edges": True}, None)]
     parameters = {"sdf_object_path": f"./{name}", "sdf_object_offset": Vec("real", (0.0, 0.0, 0.0))}

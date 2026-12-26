@@ -92,7 +92,7 @@ Use `force` for a load from a drawing. The area can change because the grid find
 has, and in an optimization because the face itself moves. `pressure` is for a fluid or a clamp that acts per area.
 
 Meshes keep their sharp edges (`crisp_edges`, on by default). A `face_ids` region on such a mesh gets a side set of its
-own: the case builder writes the region's id into the mesh file as a group, and `named_faces` makes Moris build
+own: the case builder writes the region's id as a group into a copy of the mesh, `<solid>_named_faces.obj`, and `named_faces` makes Moris build
 `iside_b0_1_b1_0_<id>` from it. No position test is needed, also for curved faces such as bores. The set ends exactly
 where the face does if there is a sharp edge around it, more than 40 degrees. Where a face runs into a fillet, the border
 is off by a part of a cell, and `case.json` warns.

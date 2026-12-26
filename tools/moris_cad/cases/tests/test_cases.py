@@ -228,7 +228,8 @@ def test_regions_on_a_mesh_get_side_sets_of_their_own(tmp_path, schema):
     design["regions"].append({**design["regions"][1], "id": "again"})
     case = create_case("linear_elasticity", load_design(design, tmp_path), schema=schema)
     assert not check_names(case, schema)
-    assert parameters(case, "GEN", "GEOMETRIES") == [{"file_path": "./beam.obj", "crisp_edges": True, "named_faces": True}]
+    assert parameters(case, "GEN", "GEOMETRIES") == [
+        {"file_path": "./beam_named_faces.obj", "crisp_edges": True, "named_faces": True}]
     first, load, again = case.regions
     key = identifier("load end")
     assert load["mesh_set_names"] == [f"iside_b0_1_b1_0_{key}"] and not load["position_mask"]
@@ -237,9 +238,31 @@ def test_regions_on_a_mesh_get_side_sets_of_their_own(tmp_path, schema):
     assert again["mesh_set_names"] == ["iside_b0_1_b1_0"] and again["position_mask"]
     # The written mesh has the groups, and is otherwise the same.
     assert not case.files
-    lines = case.contents["beam.obj"].splitlines()
+    lines = case.contents["beam_named_faces.obj"].splitlines()
     assert [line for line in lines if not line.startswith("g")] == (tmp_path / "beam.obj").read_text().splitlines()
     assert lines[8:15] == [f"g {key}", "f 5 7 8", "f 5 8 6", f"g {identifier(first['id'])}", "f 1 2 4", "f 1 4 3", "g"]
+
+
+def test_a_case_does_not_overwrite_the_meshes_of_the_design(tmp_path):
+    design = _brick(tmp_path)
+    design["regions"][0].update(solid="beam", selector={"type": "face_ids", "ids": [2, 3]})
+    mesh = tmp_path / "beam.obj"
+    mesh.write_text("g mine\n" + mesh.read_text())
+    before = mesh.read_text()
+    (tmp_path / "design.json").write_text(json.dumps(design))
+    # In the folder of the design, the mesh with the names of the regions is another file.
+    manifest = build_case("linear_elasticity", tmp_path / "design.json", tmp_path)
+    assert mesh.read_text() == before and "beam_named_faces.obj" in manifest["files"]
+    assert "./beam_named_faces.obj" in (tmp_path / manifest["source"]).read_text()
+    # A solid whose copied mesh would replace the mesh of another solid
+    design["solids"] = [{"id": "other", "kind": "mesh", "file": "beam.obj", "material": "steel"},
+                        {"id": "beam", "kind": "mesh", "file": "other.obj", "material": "steel"}]
+    design["csg"] = {"op": "union", "args": ["other", "beam"]}
+    (tmp_path / "other.obj").write_text(before)
+    (tmp_path / "design.json").write_text(json.dumps(design))
+    with pytest.raises(CaseError, match="would overwrite the mesh file"):
+        build_case("linear_elasticity", tmp_path / "design.json", tmp_path)
+    assert mesh.read_text() == before and (tmp_path / "other.obj").read_text() == before
 
 
 def test_a_checkout_without_crisp_edges_or_total_force_is_reported(tmp_path):
