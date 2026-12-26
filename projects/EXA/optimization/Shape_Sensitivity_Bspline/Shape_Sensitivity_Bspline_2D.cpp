@@ -343,7 +343,7 @@ namespace moris
         aParameterLists.set( "dof_residual", "UX,UY" );
         aParameterLists.set( "leader_dof_dependencies", "UX,UY" );
         aParameterLists.set( "leader_properties", "PropTraction,Traction" );
-        aParameterLists.set( "mesh_set_names", "" );
+        aParameterLists.set( "mesh_set_names", "SideSet_1_n_p0,SideSet_1_c_p0" );
 
         //------------------------------------------------------------------------------
         // create parameter list for IQI 4
@@ -438,6 +438,7 @@ namespace moris
         aParameterLists.set( "library", "Shape_Sensitivity_Bspline_2D.so" );
 
         aParameterLists( OPT::ALGORITHMS ).add_parameter_list( opt::Optimization_Algorithm_Type::SWEEP );
+        aParameterLists.set( "finite_difference_epsilons", "1E-6" );
         aParameterLists.set( "hdf5_path", "shape_opt_test_2D.hdf5" );
         aParameterLists.set( "evaluate_objective_gradients", true );
         aParameterLists.set( "evaluate_constraint_gradients", true );
