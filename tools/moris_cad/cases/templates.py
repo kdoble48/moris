@@ -202,9 +202,8 @@ class _Builder:
         return ghost
 
     def constant(self, name: str, *values: float) -> str:
-        """A constant property. Moris reads rows separated by semicolons."""
-        self.case.add("FEM", "PROPERTIES", property_name=name, function_parameters=";".join(map(repr, map(float, values))),
-                      value_function="Func_Const")
+        """A constant property, which needs no function. Moris reads rows separated by semicolons."""
+        self.case.add("FEM", "PROPERTIES", property_name=name, function_parameters=";".join(map(repr, map(float, values))))
         return name
 
     def boundary_property(self, region: Region, suffix: str, *values: float) -> str:
@@ -499,7 +498,7 @@ def _compliance_minimization(build: _Builder) -> Case:
     _volume(build, "IQIPerimeter", f"iside_b0_{SOLID}_b1_{REMOVED}", dofs)
     # The gradients of a total force need the loaded areas. They come after the criteria of the objective.
     build.areas(dofs, all_masked=False)
-    build.case.add("FEM", "COMPUTATION")
+    build.case.add("FEM", "COMPUTATION", is_analytical_sensitivity=True)
     build.solve(dofs)
     build.case.add("MSI", **{dof: 1 for dof in dofs.split(",")})
     build.output(build.bulk, output, Time_Offset=10.0)
@@ -683,7 +682,7 @@ def _dimension_optimization(build: _Builder) -> Case:
     # The order that the objective and constraint functions below read them in.
     build.criteria += ["IQIStrainEnergy", "IQIVolume"]
     build.areas(dofs, all_masked=False)
-    build.case.add("FEM", "COMPUTATION")
+    build.case.add("FEM", "COMPUTATION", is_analytical_sensitivity=True)
     build.solve(dofs)
     build.case.add("MSI")
     build.output(build.bulk, output, Time_Offset=10.0)
@@ -721,15 +720,6 @@ real
 Nonzero( real aValue )
 {
     return std::abs( aValue ) < 1.0e-8 ? 1.0e-8 : aValue;
-}
-
-void
-Func_Const(
-        Matrix< DDRMat >&                  aPropMatrix,
-        Vector< Matrix< DDRMat > >&        aParameters,
-        fem::Field_Interpolator_Manager*   aFIManager )
-{
-    aPropMatrix = aParameters( 0 );
 }"""
 
 OUTPUT_CRITERION = """bool
