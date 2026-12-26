@@ -187,9 +187,13 @@ namespace moris::fem
         Field_Interpolator*    tFollowerDofs     = mFollowerFIManager->get_field_interpolators_for_type( mResidualDofType( 0 )( 0 ) );
         Geometry_Interpolator* tFollowerGeometry = mFollowerFIManager->get_IG_geometry_interpolator();
 
-        const Matrix< DDRMat > tNormal   = tLeaderGeometry->get_normal_current( tLeaderDofs );
-        const Matrix< DDRMat > tCurrent  = tLeaderGeometry->valx_current( tLeaderDofs );
-        const real             tGap      = dot( tFollowerGeometry->valx_current( tFollowerDofs ) - tCurrent, tNormal );
+        const Matrix< DDRMat > tNormal = tLeaderGeometry->get_normal_current( tLeaderDofs );
+
+        // the gap uses the displacements at the two points, as the residual does. Displaced element nodes (valx_current) give another gap in cut cells,
+        // where the displacement is not linear, and the stabilization turns that difference into several percent of the pressure.
+        const Matrix< DDRMat > tCurrent = trans( tLeaderGeometry->valx() ) + tLeaderDofs->val();
+        const real             tGap     = dot( trans( tFollowerGeometry->valx() ) + tFollowerDofs->val() - tCurrent, tNormal );
+
         const Matrix< DDRMat > tTraction = mLeaderCM( static_cast< uint >( IWG_Constitutive_Type::ELAST_LIN_ISO ) )->traction( tLeaderGeometry->get_normal(), CM_Function_Type::PK1 );
 
         // same contact term as in the residual
