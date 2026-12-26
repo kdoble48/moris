@@ -1,14 +1,16 @@
 # Python CAD tools
 
-The `moris_cad` tools connect MORIS to Blender, STEP files, sketches and named dimensions. They all read and
-write the same `design.json`, so you can combine them.
+The `moris_cad` tools prepare CAD parts for MORIS and read its results. They connect it to Blender, STEP files, sketches and
+named dimensions, choose a grid, write the input, and check walls and volumes. All tools read and write the same
+`design.json`, so you can combine them.
 
 ```bash
-pip install -e "tools[blender,test]"    # Python 3.13; leave out "blender" to use your own Blender
+pip install -e "tools[blender]"          # Python 3.13; leave out "[blender]" to use your own Blender
+pip install -r tools/moris_cad/parametric/requirements.txt -r tools/moris_cad/sketch/requirements.txt
 ```
 
-Each tool has its own requirements in `tools/moris_cad/<tool>/requirements.txt` and its limits in
-`NOTES.md` next to it.
+Each tool lists its Python packages in `tools/moris_cad/<tool>/requirements.txt` and its limits in
+`NOTES.md` next to it. The second command installs what the two examples below need.
 
 ## One file, three parts
 
@@ -17,7 +19,7 @@ This plate has named dimensions. Change them, and the holes move and the grid fo
 ```{figure} img/plates.webp
 :alt: Three square plates with four, six and nine holes and different thicknesses.
 
-The MORIS meshes of one design file at three settings. Volumes are within 0.06 % of the CAD.
+The MORIS meshes of one design file at three settings. The volumes are within 0.06 % of the CAD part.
 ```
 
 ```bash
@@ -28,8 +30,9 @@ python -m moris_cad.domain xml plate.json run/part.xml                   # write
 (cd run && moris --meshgen part.xml)
 ```
 
-For the pictures, `<CrispEdges>true</CrispEdges>` was added to every `<Geometry>` in `part.xml`, because the
-tool does not write it yet. The XML route takes at most ten solids, here the plate and nine holes.
+To keep the edges of the plate and the holes sharp, add `<CrispEdges>true</CrispEdges>` to every `<Geometry>` in
+`part.xml` before you run MORIS, as was done for the picture. The tool takes at most ten solids, here the plate and nine
+holes.
 
 ## Sketches
 
@@ -39,14 +42,14 @@ holes and a named width:
 ```{figure} img/sketch_mesh.webp
 :alt: An L-shaped outline with two holes on a square grid.
 
-The sketch in MORIS as a 2D part, on 2 mm cells. The meshed area is within 0.04 % of the outline.
+A sketch, meshed by MORIS as a 2D part on 2 mm cells. The meshed area is within 0.04 % of the outline.
 ```
 
 ```bash
 cp tools/moris_cad/sketch/examples/bracket.sketch.json .
 python -m moris_cad.sketch check bracket.sketch.json --picture bracket.svg
-python -m moris_cad.sketch extrude angle.json body bracket.sketch.json --height 0.02
-python -m moris_cad.sketch rebuild angle.json --set width=0.11
+python -m moris_cad.sketch extrude angle.json body bracket.sketch.json --height 0.02    # 20 mm thick part
+python -m moris_cad.sketch rebuild angle.json --set width=0.11                        # change the named width
 ```
 
 ## All tools
@@ -67,4 +70,4 @@ python -m moris_cad.sketch rebuild angle.json --set width=0.11
 | `reconstruct` | turn an optimized shape into a clean solid | `python -m moris_cad.reconstruct result.exo` |
 | `mcp_server` | let an AI agent design and run | `python -m moris_cad.mcp_server --workspace ~/moris-workspace --moris-binary /path/to/moris` |
 
-XML alone cannot run an analysis yet, so `cases` writes a C++ input deck.
+An XML file only generates a mesh. For an analysis or an optimization, `cases` writes a C++ input deck.

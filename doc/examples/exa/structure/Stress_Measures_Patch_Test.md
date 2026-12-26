@@ -48,7 +48,7 @@ both sides. Its leader and follower name the same constitutive model, as many de
   twice must give the same result as two copies.
 - **Case 3:** the average from `MAX_NORMAL_STRESS`, with exponent 1, equals the exact normal stress in x within a relative 10⁻¹⁰.
 
-Each check guards against a bug that once gave a wrong number or stopped the run. The header of the deck lists them.
+The header of the deck explains what each check covers.
 
 ## Run it
 

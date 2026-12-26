@@ -55,14 +55,14 @@ source_suffix = {".md": "markdown", ".rst": "restructuredtext"}
 root_doc = "index"
 # (exclude_patterns also filter html_static_path: never exclude a bare "gallery", or _static/gallery is lost)
 exclude_patterns = ["_build", "_ext", "gallery/_vendor", "tests", "**/_generated", "Thumbs.db", ".DS_Store",
-                    "README.md"]
+                    "README.md",
+                    "internal"]    # design notes written for the repository, not for readers of the site
 
 myst_enable_extensions = ["colon_fence", "deflist", "dollarmath", "fieldlist", "attrs_inline"]
 myst_heading_anchors = 3
 
-# The design records in doc/internal/ are working notes written for GitHub:
-# their relative links point at repository files, not at site pages.
-suppress_warnings = ["myst.xref_missing", "myst.header"]
+# Links to generated HTML pages and to the anchors of headings are right in the built site, but MyST cannot resolve them.
+suppress_warnings = ["myst.xref_missing"]
 
 # -- Breathe -----------------------------------------------------------------
 

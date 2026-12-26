@@ -1,15 +1,26 @@
 # CAD in MORIS
 
-MORIS can take a CAD part, mesh it with its sharp edges intact, and optimize the material around
-the features you want to keep. No body-fitted mesh is needed: the part is cut out of a regular
-background grid.
+MORIS meshes a CAD part without a body-fitted mesh, keeps its sharp edges, and can optimize the material around
+the features you want to fix. These pages show how to bring a part in, how accurate the result is, and where the
+limits are.
 
 ```{figure} img/pump_mesh.webp
 :alt: A pump housing cut open. The cut face shows square grid cells inside the walls and small triangles along every surface.
 
-A pump housing, imported from an OBJ file and cut open. Blue cells are whole cells of the background
-grid. Orange cells are the pieces of cells that the surface passes through.
+A pump housing, imported from an OBJ file and cut open.
 ```
+
+## How it works
+
+1. **A regular background grid** covers the part and some space around it. The grid does not follow the part.
+2. **Each surface is a geometry** that tells MORIS for any point whether it is inside or outside: an imported
+   triangle mesh, a shape given by its dimensions, or a free boundary that the optimizer moves.
+3. **Cells that a surface passes through are cut.** MORIS splits them into small tetrahedra along the surface (orange in
+   the picture) and leaves all other cells whole (blue).
+4. **The analysis uses the grid functions** on both kinds of cells. Supports and loads are applied to the cut surface
+   in the weak form.
+
+The grid stays the same when a surface moves, so a changed dimension or an optimization step needs no manual meshing.
 
 ## Showcase
 
@@ -48,7 +59,7 @@ A tilted outlet that breaks into a stepped bore, and twelve bolt holes. Volume w
 :link: primitives
 :link-type: doc
 
-No CAD file at all: four cylinders and a box, written as numbers. Volume within 0.004 %.
+No CAD file: four cylinders and a box, given by their dimensions. Volume within 0.004 %.
 :::
 
 :::{grid-item-card} Crisp and smooth in one part
@@ -77,18 +88,16 @@ Four M12 bolts and 10 kN on a 25 mm pin, optimized at different weight limits.
 | CAD features to keep and a region to optimize | {doc}`optimized-part` |
 | a Blender scene, a STEP file, a sketch, or a part with named dimensions | {doc}`tools` |
 
-## Which pull requests it needs
+## When to use it
 
-These pages describe features from pull requests that merge separately. The showcase needs the first
-three.
+Immersed meshing suits parts that are hard to mesh with fitted elements, parts whose shape changes during an
+optimization, and studies with many variants of one part. Keep these points in mind:
 
-| Feature | Pull request |
-|---|---|
-| Imported parts with holes keep their volume | [108](https://github.com/kdoble48/moris/pull/108) |
-| `BOX`, `CYLINDER`, `CAPSULE`, `CONE` and `TORUS` | [115](https://github.com/kdoble48/moris/pull/115) |
-| Crisp edges | [120](https://github.com/kdoble48/moris/pull/120) |
-| STL files, and checks on imported meshes | [103](https://github.com/kdoble48/moris/pull/103) |
-| Fillets | [107](https://github.com/kdoble48/moris/pull/107) |
-| Imported shapes as design variables | [111](https://github.com/kdoble48/moris/pull/111) |
-| Crisp CAD with a smooth optimized boundary, 2D example | [118](https://github.com/kdoble48/moris/pull/118) |
-| Python tools | [96](https://github.com/kdoble48/moris/pull/96) to [102](https://github.com/kdoble48/moris/pull/102), [105](https://github.com/kdoble48/moris/pull/105), [106](https://github.com/kdoble48/moris/pull/106), [109](https://github.com/kdoble48/moris/pull/109), [110](https://github.com/kdoble48/moris/pull/110), [112](https://github.com/kdoble48/moris/pull/112), [113](https://github.com/kdoble48/moris/pull/113) |
+- **Cell size.** Put at least two or three cells across the thinnest wall. A wall thinner than one cell can vanish
+  without a message.
+- **Curved faces** are cut into flat facets. Smaller cells make them rounder.
+- **Sharp edges** are kept only with `CrispEdges` (XML) or `crisp_edges` (C++), which are off by default. See
+  {doc}`imported-parts`.
+- **Input.** An XML file is enough to generate a mesh. An analysis or an optimization needs a C++
+  {doc}`input deck <../user-guide/deck-anatomy>`, which the {doc}`Python tools <tools>` can write.
+- **Accuracy.** Compare the volume with the CAD volume first, then check results on two grids.
