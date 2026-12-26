@@ -18,7 +18,7 @@ SOURCES = {".cpp", ".hpp", ".py", ".txt", ".xml", ".m"}
 
 NOT_YET = set("""
 CAD_Cylinder_Hole_Radius Embedded_Plate_Bracket Laplace_2D_Cell_Agglomeration LevelSet_ADV_Filter LevelSet_CAD_Design
-Named_CAD_Faces STK_XTK_HeatConduction Struc_Hertz_Contact
+STK_XTK_HeatConduction Struc_Hertz_Contact
 """.split())    # pages with numbers that were measured in the results
 
 SUPERSCRIPT = str.maketrans("⁰¹²³⁴⁵⁶⁷⁸⁹⁻", "0123456789-")
