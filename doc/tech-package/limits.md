@@ -28,7 +28,6 @@
 - A 3D model of about 150,000 unknowns needs 10 GB. About 330,000 did not fit in 15.6 GB.
 - Nothing was run on more than four cores.
 
-## Known bugs without an owner
+## Known bug without an owner
 
-- In a deck with several hundred design variables from CAD dimensions, their ids repeat and silently merge.
-- The sweep algorithm looks wrong when only a later variable changes.
+The sweep algorithm looks wrong when only a later variable changes. This has not been investigated.
