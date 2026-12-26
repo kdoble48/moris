@@ -44,10 +44,7 @@ namespace exa_total_force_on_moving_face
         Matrix< DDRMat > tFiniteDifference;
         real             tFirstArea = 0.0;
 
-        // Moris adds the number of processors and the rank to the file name in parallel runs
-        const std::string tSuffix = par_size() > 1 ? "_" + std::to_string( par_size() ) + ".0" : "";
-
-        hid_t tSweepFile = open_hdf5_file( "Total_Force_On_Moving_Face_Sweep" + tSuffix + ".hdf5" );
+        hid_t tSweepFile = open_hdf5_file( "Total_Force_On_Moving_Face_Sweep.hdf5" );
         for ( const std::string tPoint : { " eval_1-3", " eval_2-3", " eval_3-3" } )
         {
             // The foundation carries the total forces, whatever the radius of the hole
