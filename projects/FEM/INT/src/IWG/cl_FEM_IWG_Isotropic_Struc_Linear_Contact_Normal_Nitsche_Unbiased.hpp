@@ -72,6 +72,10 @@ namespace moris::fem
         void compute_residual( real aWStar ) override;
 
         //------------------------------------------------------------------------------
+
+        void report_contact( real aWStar ) override;
+
+        //------------------------------------------------------------------------------
         /**
          * compute the jacobian
          * @param[ in ] aJacobians cell of cell of jacobian matrices to fill

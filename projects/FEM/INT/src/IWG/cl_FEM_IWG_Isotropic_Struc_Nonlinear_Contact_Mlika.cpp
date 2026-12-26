@@ -8,6 +8,7 @@
  *
  */
 
+#include "cl_FEM_Model.hpp"
 #include "cl_FEM_IWG_Isotropic_Struc_Nonlinear_Contact_Mlika.hpp"
 #include "armadillo"
 #include "cl_FEM_Enums.hpp"
@@ -89,6 +90,12 @@ namespace moris::fem
         uint const tResStopIndex  = mSet->get_res_dof_assembly_map()( tDofIndex )( 0, 1 );
         auto const tResRange      = std::make_pair( tResStartIndex, tResStopIndex );
 
+        // get follower index for residual dof type, indices for assembly
+        uint const tFollowerDofIndex      = mSet->get_dof_index_for_type( tDisplDofTypes( 0 ), mtk::Leader_Follower::FOLLOWER );
+        uint const tFollowerResStartIndex = mSet->get_res_dof_assembly_map()( tFollowerDofIndex )( 0, 0 );
+        uint const tFollowerResStopIndex  = mSet->get_res_dof_assembly_map()( tFollowerDofIndex )( 0, 1 );
+        auto const tFollowerResRange      = std::make_pair( tFollowerResStartIndex, tFollowerResStopIndex );
+
         // get field interpolator for the residual dof type
         Field_Interpolator*    tLeaderDofs     = mLeaderFIManager->get_field_interpolators_for_type( tDisplDofTypes( 0 ) );
         Geometry_Interpolator* tLeaderGeometry = mLeaderFIManager->get_IG_geometry_interpolator();
@@ -152,6 +159,12 @@ namespace moris::fem
                                                               - mTheta * trans( tTestTraction ) * tNormalProjector * tJump    //
                                                               + tNitscheParam * trans( tNL ) * tNormalProjector * tJump       //
                                                       );
+
+            // reaction on the follower, so that both bodies carry the same contact force
+            mSet->get_residual()( 0 )( tFollowerResRange ) += aWStar * 0.5 * (                                                      //
+                                                                      trans( tNF ) * tNormalProjector * tTraction                   //
+                                                                      - tNitscheParam * trans( tNF ) * tNormalProjector * tJump     //
+                                                              );
         }
         else
         {
@@ -162,6 +175,34 @@ namespace moris::fem
         // check for nan, infinity
         MORIS_ASSERT( isfinite( mSet->get_residual()( 0 ) ),
                 "IWG_Isotropic_Struc_Linear_Contact_Gap::compute_residual - Residual contains NAN or INF, exiting!" );
+    }
+
+    //------------------------------------------------------------------------------
+
+    void
+    IWG_Isotropic_Struc_Nonlinear_Contact_Mlika::report_contact( real aWStar )
+    {
+        Field_Interpolator*    tLeaderDofs       = mLeaderFIManager->get_field_interpolators_for_type( mResidualDofType( 0 )( 0 ) );
+        Geometry_Interpolator* tLeaderGeometry   = mLeaderFIManager->get_IG_geometry_interpolator();
+        Field_Interpolator*    tFollowerDofs     = mFollowerFIManager->get_field_interpolators_for_type( mResidualDofType( 0 )( 0 ) );
+        Geometry_Interpolator* tFollowerGeometry = mFollowerFIManager->get_IG_geometry_interpolator();
+
+        const Matrix< DDRMat > tNormal = tLeaderGeometry->get_normal_current( tLeaderDofs );
+
+        // the gap uses the displacements at the two points, as the residual does. Displaced element nodes (valx_current) give another gap in cut cells,
+        // where the displacement is not linear, and the stabilization turns that difference into several percent of the pressure.
+        const Matrix< DDRMat > tCurrent = trans( tLeaderGeometry->valx() ) + tLeaderDofs->val();
+        const real             tGap     = dot( trans( tFollowerGeometry->valx() ) + tFollowerDofs->val() - tCurrent, tNormal );
+
+        const Matrix< DDRMat > tTraction = mLeaderCM( static_cast< uint >( IWG_Constitutive_Type::ELAST_LIN_ISO ) )->traction( tLeaderGeometry->get_normal(), CM_Function_Type::PK1 );
+
+        // same contact term as in the residual
+        const real tNitscheParam = mStabilizationParam( static_cast< uint >( IWG_Stabilization_Type::NITSCHE_INTERFACE ) )->val()( 0 );
+        const real tContactTerm  = dot( tTraction, tNormal ) + tNitscheParam * tGap;
+        if ( tContactTerm < 0.0 )
+        {
+            mSet->get_fem_model()->add_contact_point( { this->get_phase_name(), tLeaderGeometry->valx(), tCurrent, tNormal, -tContactTerm, tGap, aWStar } );
+        }
     }
 
     //------------------------------------------------------------------------------

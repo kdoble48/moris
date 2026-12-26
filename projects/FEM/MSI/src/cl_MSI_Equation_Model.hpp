@@ -448,6 +448,13 @@ namespace moris
 
             //------------------------------------------------------------------------------
             /**
+             * @brief write where the contact is closed in the solution of the last assembly (if requested)
+             * @param[ in ] aTime time of the solution
+             */
+            virtual void write_contact_report( real aTime ) {}
+
+            //------------------------------------------------------------------------------
+            /**
              * @brief returns if this is a forward analysis
              * @returns mIsForwardAnalysis bool true if forward analysis
              */

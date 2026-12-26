@@ -739,6 +739,13 @@ namespace moris::fem
 
         //------------------------------------------------------------------------------
         /**
+         * hand the current integration point to the contact report of the FEM model if the contact is closed there
+         * @param[ in ] aWStar weight associated to the evaluation point
+         */
+        virtual void report_contact( real aWStar ) {}
+
+        //------------------------------------------------------------------------------
+        /**
          * evaluate the Jacobian
          * @param[ in ] aWStar weight associated to the evaluation point
          */

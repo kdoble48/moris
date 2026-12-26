@@ -129,6 +129,52 @@ namespace moris::fem
     //------------------------------------------------------------------------------
 
     void
+    Interpolation_Element::add_reference_motion(
+            const Vector< MSI::Dof_Type >& aDofTypeGroup,
+            Matrix< DDRMat >&              aCoeff,
+            mtk::Leader_Follower           aIsLeader ) const
+    {
+        // only displacements have a reference motion
+        if ( aDofTypeGroup( 0 ) != MSI::Dof_Type::UX || mSet->mFemModel == nullptr )
+        {
+            return;
+        }
+
+        const FEM_Model::Reference_Motion_Function tReferenceMotion = mSet->mFemModel->get_reference_motion_function();
+
+        if ( tReferenceMotion == nullptr )
+        {
+            return;
+        }
+
+        // the nodes of an interpolation cell can lie outside the body it belongs to, so the phase decides which motion applies
+        MORIS_ERROR( mSet->mIWGs.size() > 0,
+                "Interpolation_Element::add_reference_motion() - The reference motion needs an IWG on the set to get the phase name." );
+        const std::string tPhaseName = mSet->mIWGs( 0 )->get_phase_name( aIsLeader );
+
+        const mtk::Cell* tInterpolationCell = aIsLeader == mtk::Leader_Follower::LEADER ? mLeaderInterpolationCell : mFollowerInterpolationCell;
+
+        // get the motion of the nodes
+        const Matrix< DDRMat > tCoordinates = tInterpolationCell->get_vertex_coords();
+        Matrix< DDRMat >       tMotion( tCoordinates.n_rows(), tCoordinates.n_cols(), 0.0 );
+        tReferenceMotion( tMotion, tCoordinates, tPhaseName, mSet->get_equation_model()->get_time()( 1 ) );
+
+        MORIS_ERROR( aCoeff.n_cols() == tMotion.n_cols() && aCoeff.n_rows() % tMotion.n_rows() == 0,
+                "Interpolation_Element::add_reference_motion() - Size of the reference motion does not match the displacement coefficients." );
+
+        // add it on all time levels
+        for ( uint iRow = 0; iRow < aCoeff.n_rows(); iRow++ )
+        {
+            for ( uint iCol = 0; iCol < aCoeff.n_cols(); iCol++ )
+            {
+                aCoeff( iRow, iCol ) += tMotion( iRow % tMotion.n_rows(), iCol );
+            }
+        }
+    }
+
+    //------------------------------------------------------------------------------
+
+    void
     Interpolation_Element::set_field_interpolators_coefficients()
     {
         // dof field interpolators------------------------------------------
@@ -153,12 +199,20 @@ namespace moris::fem
             Matrix< DDRMat > tCoeff;
             this->reshape_pdof_values( tCoeff_Original( 0 ), tCoeff );
 
+            // add the known large motion of the body
+            this->add_reference_motion( tDofTypeGroup, tCoeff, mtk::Leader_Follower::LEADER );
+
             // set field interpolator coefficients
             mSet->get_field_interpolator_manager()->set_coeff_for_type( tDofTypeGroup( 0 ), tCoeff );
 
             // if previous solution
             if ( mSet->get_time_continuity() )
             {
+                // the previous solution is stored without the reference motion, so the motion would look like a jump in time
+                MORIS_ERROR( tDofTypeGroup( 0 ) != MSI::Dof_Type::UX || mSet->mFemModel == nullptr || mSet->mFemModel->get_reference_motion_function() == nullptr,
+                        "Interpolation_Element::set_field_interpolators_coefficients() - "
+                        "reference_motion_function cannot be used with time continuity terms on sets with displacements." );
+
                 // get the pdof values for the ith dof type group
                 Vector< Vector< Matrix< DDRMat > > > tCoeff_Original;
                 this->get_my_pdof_values( mSet->mPreviousPdofValues, tDofTypeGroup, tCoeff_Original );
@@ -214,6 +268,9 @@ namespace moris::fem
             // reshape tCoeffs into the order the cluster expects them
             Matrix< DDRMat > tCoeff;
             this->reshape_pdof_values( tCoeff_Original( 0 ), tCoeff );
+
+            // add the known large motion of the body
+            this->add_reference_motion( tDofTypeGroup, tCoeff, mtk::Leader_Follower::FOLLOWER );
 
             // set the field coefficients
             mSet->get_field_interpolator_manager( mtk::Leader_Follower::FOLLOWER )->set_coeff_for_type( tDofTypeGroup( 0 ), tCoeff );

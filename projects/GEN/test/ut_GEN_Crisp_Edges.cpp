@@ -16,6 +16,7 @@
 #include "cl_GEN_ADV_Manager.hpp"
 #include "cl_GEN_Combined_Fields.hpp"
 #include "cl_GEN_Crease_Field.hpp"
+#include "cl_GEN_Level_Set_Geometry.hpp"
 #include "cl_GEN_Scaled_Field.hpp"
 #include "cl_GEN_Surface_Mesh_Crease_Field.hpp"
 #include "fn_GEN_create_field.hpp"
@@ -151,6 +152,95 @@ namespace moris::gen
             // A blend has no sharp edges
             Combined_Fields tBlend( { tSphere, tNegative }, false, "blend", 0.1 );
             CHECK( tBlend.get_num_faces() == 1 );
+        }
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    TEST_CASE( "Spatial gradient on a sharp edge", "[gen], [field], [crisp edges]" )
+    {
+        // Two sloped planes, solid below both. Every plane parameter is an ADV.
+        ADV_Manager                        tADVManager( 0 );
+        Vector< Vector< real > >           tNormals = { { 0.2, 1.0, 0.1 }, { -0.1, 0.3, 1.0 } };
+        Vector< std::shared_ptr< Field > > tPlanes;
+        for ( const auto& iNormal : tNormals )
+        {
+            tPlanes.push_back( create_test_field(
+                    Field_Type::PLANE,
+                    { { "center_x", 0.0 }, { "center_y", 0.0 }, { "center_z", 0.0 }, { "normal_x", iNormal( 0 ) }, { "normal_y", iNormal( 1 ) }, { "normal_z", iNormal( 2 ) } },
+                    tADVManager ) );
+        }
+        auto                 tWedge = std::make_shared< Combined_Fields >( tPlanes, false, "wedge" );
+        Level_Set_Parameters tParameters;
+        tParameters.mUseAnalyticIntersection = true;
+        Level_Set_Geometry tGeometry( tWedge, tParameters );
+
+        // Direction of the edge
+        const Vector< real >& tFirst     = tNormals( 0 );
+        const Vector< real >& tSecond    = tNormals( 1 );
+        Vector< real >        tDirection = {
+            tFirst( 1 ) * tSecond( 2 ) - tFirst( 2 ) * tSecond( 1 ),
+            tFirst( 2 ) * tSecond( 0 ) - tFirst( 0 ) * tSecond( 2 ),
+            tFirst( 0 ) * tSecond( 1 ) - tFirst( 1 ) * tSecond( 0 )
+        };
+
+        for ( real iPosition : { -0.7, 0.0, 0.4 } )
+        {
+            // The derivative of a plane with respect to its center is the negative normal. On the edge, both derivatives have to belong
+            // to the same plane, or the velocities of the vertices there are wrong.
+            Matrix< DDRMat > tPoint         = { { iPosition * tDirection( 0 ), iPosition * tDirection( 1 ), iPosition * tDirection( 2 ) } };
+            Matrix< DDRMat > tGradient      = tGeometry.get_dfield_dcoordinates_at_point( tPoint, 1.0e-6 );
+            Matrix< DDRMat > tSensitivities = tGeometry.get_dfield_dadvs_at_point( tPoint );
+            REQUIRE( tSensitivities.numel() == 6 );
+            for ( uint iDimension = 0; iDimension < 3; iDimension++ )
+            {
+                CHECK( tGradient( iDimension ) == Approx( -tSensitivities( iDimension ) ).margin( 1.0e-8 ) );
+            }
+        }
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    TEST_CASE( "Derivatives on the edge of a box", "[gen], [field], [crisp edges]" )
+    {
+        // Only the center can change, so the derivatives with respect to it are the negative gradient of the face
+        ADV_Manager    tADVManager( 0 );
+        Parameter_List tParameterList = prm::create_field_parameter_list( Field_Type::BOX );
+        for ( const std::string iName : { "center_x", "center_y", "center_z" } )
+        {
+            tParameterList.set( iName, -0.05, 0.0, 0.05 );
+        }
+        tParameterList.set( "rotation", 0.4 );
+        tParameterList.set( "size_x", 0.9 );
+        tParameterList.set( "size_y", 0.7 );
+        tParameterList.set( "size_z", 0.8 );
+        Level_Set_Parameters tParameters;
+        tParameters.mUseAnalyticIntersection = true;
+        Level_Set_Geometry tGeometry( create_field( tParameterList, tADVManager ), tParameters );
+
+        // On the edge between the local x and y faces, and a hair inside and outside of it, as with round-off
+        for ( real iOffset : { -1.0e-13, 0.0, 1.0e-13 } )
+        {
+            const real       tX             = 0.45 + iOffset;
+            const real       tY             = 0.35 + 0.7 * iOffset;
+            Matrix< DDRMat > tPoint         = { { std::cos( 0.4 ) * tX - std::sin( 0.4 ) * tY, std::sin( 0.4 ) * tX + std::cos( 0.4 ) * tY, 0.1 } };
+            Matrix< DDRMat > tGradient      = tGeometry.get_dfield_dcoordinates_at_point( tPoint, 1.0e-6 );
+            Matrix< DDRMat > tSensitivities = tGeometry.get_dfield_dadvs_at_point( tPoint );
+            Vector< sint >   tADVIDs        = tGeometry.get_determining_adv_ids_at_point( tPoint );
+            REQUIRE( tSensitivities.numel() == tADVIDs.size() );
+
+            Vector< real > tDerivatives( 3, 0.0 );
+            for ( uint iSensitivity = 0; iSensitivity < tADVIDs.size(); iSensitivity++ )
+            {
+                if ( tADVIDs( iSensitivity ) >= 0 )
+                {
+                    tDerivatives( tADVIDs( iSensitivity ) ) += tSensitivities( iSensitivity );
+                }
+            }
+            for ( uint iDimension = 0; iDimension < 3; iDimension++ )
+            {
+                CHECK( tGradient( iDimension ) == Approx( -tDerivatives( iDimension ) ).margin( 1.0e-8 ) );
+            }
         }
     }
 

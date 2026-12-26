@@ -119,8 +119,10 @@ namespace moris::gen
 
     Matrix< DDRMat > Level_Set_Geometry::get_dfield_dadvs_at_point( const Matrix< DDRMat >& aCoordinates ) const
     {
-        // analytic fields ignore the node index and evaluate at the coordinates; copy (the field reuses its storage)
-        Matrix< DDRMat > tSensitivities = mField->get_dfield_dadvs( 0, aCoordinates );
+        // Only the active face, as in get_dfield_dcoordinates_at_point. Round-off can put a vertex on an edge a little outside of two
+        // faces, where the field is the distance to the edge and its own derivatives mix both faces.
+        Matrix< DDRMat > tSensitivities( 1, 0 );
+        mField->append_face_dfield_dadvs( mField->get_active_face( aCoordinates ), aCoordinates, 1.0, tSensitivities );
         return tSensitivities;
     }
 
@@ -128,13 +130,18 @@ namespace moris::gen
 
     Vector< sint > Level_Set_Geometry::get_determining_adv_ids_at_point( const Matrix< DDRMat >& aCoordinates ) const
     {
-        return mField->get_determining_adv_ids( 0, aCoordinates );
+        Vector< sint > tIDs;
+        mField->append_face_adv_ids( mField->get_active_face( aCoordinates ), aCoordinates, tIDs );
+        return tIDs;
     }
 
     //--------------------------------------------------------------------------------------------------------------
 
     Matrix< DDRMat > Level_Set_Geometry::get_dfield_dcoordinates_at_point( const Matrix< DDRMat >& aCoordinates, real aStep ) const
     {
+        // On a sharp edge, two faces are active and a difference across the edge would mix their gradients. The gradient has to be
+        // taken from the same face as the derivatives with respect to the ADVs.
+        const uint       tFace    = mField->get_active_face( aCoordinates );
         uint             tNumDims = aCoordinates.numel();
         Matrix< DDRMat > tGradient( 1, tNumDims, 0.0 );
         for ( uint iDim = 0; iDim < tNumDims; ++iDim )
@@ -143,7 +150,7 @@ namespace moris::gen
             Matrix< DDRMat > tMinus = aCoordinates;
             tPlus( iDim ) += aStep;
             tMinus( iDim ) -= aStep;
-            tGradient( iDim ) = ( mField->get_field_value_at_point( tPlus ) - mField->get_field_value_at_point( tMinus ) ) / ( 2.0 * aStep );
+            tGradient( iDim ) = ( mField->get_face_value( tFace, tPlus ) - mField->get_face_value( tFace, tMinus ) ) / ( 2.0 * aStep );
         }
         return tGradient;
     }

@@ -145,11 +145,14 @@ namespace moris
              * @param aPerformers Performers which can provide refinement data.
              * @param aSimultaneous If true (default), refinement steps are generated using all performers simultaneously.
              * If false, one performer will have all refinement steps performed before moving to the next performer.
+             * @param aMultilevelCutCells If true, cut cells keep the levels they have been refined to. If false (default), they are
+             * refined until all of them share one level.
              */
             void perform_refinement_old(
                     const std::shared_ptr< hmr::HMR >     &aHMR,
                     Vector< std::shared_ptr< Performer > > aPerformers,
-                    bool                                   aSimultaneous = true );
+                    bool                                   aSimultaneous       = true,
+                    bool                                   aMultilevelCutCells = false );
 
             //--------------------------------------------------------------------------------------------------------------
 

@@ -41,6 +41,11 @@ namespace moris::prm
         tParameterList.insert( "sort_basis_enrichment_levels", false );
         tParameterList.insert( "unenriched_mesh_indices", "" );
 
+        // cut cells on different refinement levels (2D only), off by default: all cut cells have to share one level and GEN
+        // refines them until they do. If on, the cut cells keep the levels they were refined to. A coarse cut cell takes over
+        // the hanging nodes on its sides, so that both sides of a level change are cut at the same points.
+        tParameterList.insert( "multilevel_cut_cells", false );
+
         // ghost stabilization and ghost related parameters
         tParameterList.insert( "ghost_stab", false );         // Perform ghost stabilization
         tParameterList.insert( "visualize_ghost", false );    // writes the ghost blocks, on the XTK output mesh

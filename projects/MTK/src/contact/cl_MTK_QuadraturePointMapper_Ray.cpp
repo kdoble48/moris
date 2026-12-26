@@ -86,13 +86,13 @@ namespace moris::mtk
 
         MappingResult tMappingResult( aSourceMeshIndex, tDim, tTotalNumPoints );
 
+        // get the normals of all facets once, not for every cell
+        Matrix< DDRMat > const tNormals          = tSurfaceMesh.get_facet_normals();
+        Matrix< DDRMat > const tReferenceNormals = tReferenceSurfaceMesh.get_facet_normals();
+
         for ( moris_index iCell = 0; iCell < static_cast< moris_index >( tNumCells ); iCell++ )
         {
-            Matrix< DDRMat > const tVertexCoordinates      = tSurfaceMesh.get_vertex_coordinates_of_cell( iCell );
-            Matrix< DDRMat > const tVertexNormals          = tSurfaceMesh.get_vertex_normals_of_cell( iCell );
-            Matrix< DDRMat > const tReferenceVertexNormals = tReferenceSurfaceMesh.get_vertex_normals_of_cell( iCell );
-            Matrix< DDRMat > const tNormals                = tSurfaceMesh.get_facet_normals();
-            Matrix< DDRMat > const tReferenceNormals       = tReferenceSurfaceMesh.get_facet_normals();
+            Matrix< DDRMat > const tVertexCoordinates = tSurfaceMesh.get_vertex_coordinates_of_cell( iCell );
 
             moris_index const tStartIndex = iCell * tNumRaysPerCell;
             for ( uint iPoint = 0; iPoint < tNumRaysPerCell; iPoint++ )

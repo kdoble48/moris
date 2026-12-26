@@ -8,6 +8,7 @@
  *
  */
 
+#include <array>
 #include <algorithm>
 #include <map>
 #include <set>
@@ -85,6 +86,9 @@ namespace moris::xtk
         {
             mOutputCutIgMesh = mXTKModel->mParameterList.get< bool >( "output_cut_ig_mesh" );
         }
+
+        mMultilevelCutCells = mXTKModel->mParameterList.exists( "multilevel_cut_cells" )
+                          and mXTKModel->mParameterList.get< bool >( "multilevel_cut_cells" );
     }
     // ----------------------------------------------------------------------------------
 
@@ -114,6 +118,21 @@ namespace moris::xtk
 
         // Allocate a child mesh for each background cell
         this->allocate_child_meshes( tGenerationData, tCutIntegrationMesh.get(), tBackgroundMesh );
+
+        // find the vertices that finer neighbors have on the sides of coarser cells
+        if ( mMultilevelCutCells )
+        {
+            MORIS_ERROR( this->get_spatial_dim() == 2,
+                    "Integration_Mesh_Generator::perform() - Cut cells on different refinement levels (multilevel_cut_cells) are only "
+                    "implemented in 2D." );
+            MORIS_ERROR( par_size() == 1,
+                    "Integration_Mesh_Generator::perform() - Cut cells on different refinement levels (multilevel_cut_cells) are only "
+                    "implemented for one processor." );
+            MORIS_ERROR( not mGeometryEngine->has_crisp_edges(),
+                    "Integration_Mesh_Generator::perform() - Cut cells on different refinement levels (multilevel_cut_cells) cannot be "
+                    "combined with crisp edges." );
+            this->find_hanging_vertices( tBackgroundMesh );
+        }
 
         // figure out which background cells are intersected and by which geometry they are intersected
         this->determine_intersected_background_cells( tGenerationData, tCutIntegrationMesh.get(), tBackgroundMesh );
@@ -736,6 +755,14 @@ namespace moris::xtk
         // without intersected cells on any processor the minimum stays above the maximum and the check passes
         aCutIntegrationMesh->mSameLevelChildMeshes = tGlobalMaxLevel <= tGlobalMinLevel;
 
+        // the child meshes match across level changes
+        if ( mMultilevelCutCells )
+        {
+            aCutIntegrationMesh->mSameLevelChildMeshes = true;
+            MORIS_LOG_INFO( "XTK - cut cells on refinement levels %d to %d", std::min( tGlobalMinLevel, tGlobalMaxLevel ), tGlobalMaxLevel );
+            return;
+        }
+
         if ( not aCutIntegrationMesh->mSameLevelChildMeshes )
         {
             // name the coarsest cut cell, so that the mismatch can be traced
@@ -760,6 +787,112 @@ namespace moris::xtk
                     tCoords( 0, 1 ),
                     tCoords.n_cols() > 2 ? tCoords( 0, 2 ) : 0.0 );
         }
+    }
+
+    // ----------------------------------------------------------------------------------
+
+    void
+    Integration_Mesh_Generator::find_hanging_vertices( mtk::Mesh* aBackgroundMesh )
+    {
+        Tracer tTracer( "XTK", "Integration_Mesh_Generator", "Find hanging vertices", mXTKModel->mVerboseLevel, 1 );
+
+        mHangingVertices.clear();
+
+        // relative distance to the side and its ends
+        const real tTolerance = 1e-8;
+
+        for ( moris_index iCell = 0; iCell < (moris_index)aBackgroundMesh->get_num_elems(); iCell++ )
+        {
+            const mtk::Cell&       tCell          = aBackgroundMesh->get_mtk_cell( iCell );
+            Vector< mtk::Vertex* > tVertices      = tCell.get_vertex_pointers();
+            Matrix< IndexMat >     tNeighborInds  = aBackgroundMesh->get_elements_connected_to_element_and_face_ind_loc_inds( iCell );
+            Matrix< IndexMat >     tNeighborSides = aBackgroundMesh->get_elements_connected_to_element_and_face_ord_loc_inds( iCell );
+
+            Vector< Hanging_Vertex > tHangingVertices;
+            for ( uint iNeighbor = 0; iNeighbor < tNeighborInds.n_cols(); iNeighbor++ )
+            {
+                const mtk::Cell& tNeighbor = aBackgroundMesh->get_mtk_cell( tNeighborInds( 0, iNeighbor ) );
+                if ( tNeighbor.get_level() <= tCell.get_level() )
+                {
+                    continue;
+                }
+
+                // side i of a quadrilateral goes from corner i to corner i + 1
+                moris_index      tSide          = tNeighborSides( 1, iNeighbor );
+                Matrix< DDRMat > tStart         = tVertices( tSide )->get_coords();
+                Matrix< DDRMat > tDirection     = tVertices( ( tSide + 1 ) % 4 )->get_coords() - tStart;
+                real             tLengthSquared = tDirection( 0 ) * tDirection( 0 ) + tDirection( 1 ) * tDirection( 1 );
+
+                Vector< mtk::Vertex* > tNeighborVertices = tNeighbor.get_vertex_pointers();
+                for ( uint iCorner = 0; iCorner < 4; iCorner++ )
+                {
+                    Matrix< DDRMat > tOffset   = tNeighborVertices( iCorner )->get_coords() - tStart;
+                    real             tPosition = ( tOffset( 0 ) * tDirection( 0 ) + tOffset( 1 ) * tDirection( 1 ) ) / tLengthSquared;
+                    real             tDistance = ( tOffset( 0 ) * tDirection( 1 ) - tOffset( 1 ) * tDirection( 0 ) ) / tLengthSquared;
+                    if ( std::abs( tDistance ) < tTolerance and tPosition > tTolerance and tPosition < 1.0 - tTolerance )
+                    {
+                        tHangingVertices.push_back( { tNeighborVertices( iCorner ), tSide, tPosition } );
+                    }
+                }
+            }
+
+            if ( tHangingVertices.size() == 0 )
+            {
+                continue;
+            }
+
+            // sort along the boundary; neighbors on the same side share vertices
+            std::sort( tHangingVertices.begin(), tHangingVertices.end(), []( const Hanging_Vertex& aFirst, const Hanging_Vertex& aSecond ) {
+                return aFirst.mSideOrdinal != aSecond.mSideOrdinal ? aFirst.mSideOrdinal < aSecond.mSideOrdinal : aFirst.mPosition < aSecond.mPosition;
+            } );
+            Vector< Hanging_Vertex >& tUnique = mHangingVertices[ iCell ];
+            for ( const Hanging_Vertex& iVertex : tHangingVertices )
+            {
+                if ( tUnique.size() == 0 or tUnique.back().mVertex->get_index() != iVertex.mVertex->get_index() )
+                {
+                    tUnique.push_back( iVertex );
+                }
+            }
+        }
+    }
+
+    // ----------------------------------------------------------------------------------
+
+    const Vector< Hanging_Vertex >&
+    Integration_Mesh_Generator::get_hanging_vertices( moris_index aBackgroundCellIndex ) const
+    {
+        static const Vector< Hanging_Vertex > tNone;
+
+        auto tIterator = mHangingVertices.find( aBackgroundCellIndex );
+        return tIterator == mHangingVertices.end() ? tNone : tIterator->second;
+    }
+
+    // ----------------------------------------------------------------------------------
+
+    moris_index
+    Integration_Mesh_Generator::get_common_side_ordinal(
+            Cut_Integration_Mesh*          aCutIntegrationMesh,
+            moris_index                    aBackgroundCellIndex,
+            Vector< mtk::Vertex* > const & aVertices )
+    {
+        // local coordinate and its value on each side of the quadrilateral
+        const std::array< std::pair< uint, real >, 4 > tSides = { { { 1, -1.0 }, { 0, 1.0 }, { 1, 1.0 }, { 0, -1.0 } } };
+
+        std::shared_ptr< IG_Vertex_Group > tVertexGroup = aCutIntegrationMesh->get_vertex_group( aBackgroundCellIndex );
+        for ( uint iSide = 0; iSide < tSides.size(); iSide++ )
+        {
+            bool tAllOnSide = true;
+            for ( mtk::Vertex* iVertex : aVertices )
+            {
+                std::shared_ptr< Matrix< DDRMat > > tLocalCoords = tVertexGroup->get_vertex_local_coords( iVertex->get_index() );
+                tAllOnSide                                       = tAllOnSide and std::abs( ( *tLocalCoords )( tSides[ iSide ].first ) - tSides[ iSide ].second ) < 1e-10;
+            }
+            if ( tAllOnSide )
+            {
+                return (moris_index)iSide;
+            }
+        }
+        return MORIS_INDEX_MAX;
     }
 
     // ----------------------------------------------------------------------------------
@@ -897,6 +1030,21 @@ namespace moris::xtk
                 {
                     tIsIntersected = mXTKModel->get_geom_engine()->is_intersected( iGeom, tGeometricQuery.get_query_entity_to_vertex_connectivity(), tGeometricQuery.get_query_indexed_coordinates(), tInteriorPoints );
                     tNumInteriorOnly += tIsIntersected;
+                }
+
+                // finer neighbors are cut on the shared side if the geometry changes sign at a hanging vertex
+                const Vector< Hanging_Vertex >& tHangingVertices = this->get_hanging_vertices( (moris_index)iCell );
+                if ( not tIsIntersected and tHangingVertices.size() > 0 )
+                {
+                    const Matrix< IndexMat >& tCorners = tGeometricQuery.get_query_entity_to_vertex_connectivity();
+                    Matrix< IndexMat >        tBoundaryVertices( 1, tCorners.numel() + tHangingVertices.size() );
+                    for ( uint iVertex = 0; iVertex < tBoundaryVertices.numel(); iVertex++ )
+                    {
+                        tBoundaryVertices( iVertex ) = iVertex < tCorners.numel()
+                                                             ? tCorners( iVertex )
+                                                             : tHangingVertices( iVertex - tCorners.numel() ).mVertex->get_index();
+                    }
+                    tIsIntersected = mXTKModel->get_geom_engine()->is_intersected( iGeom, tBoundaryVertices, tGeometricQuery.get_query_indexed_coordinates() );
                 }
 
                 if ( tIsIntersected )
@@ -1934,6 +2082,34 @@ namespace moris::xtk
                 moris_index tNeighborOrdinal        = tCellToCellSideOrd( 2, iNeighborIpCell );
                 moris_index tTransitionCellLocation = tCellToCellSideOrd( 3, iNeighborIpCell );
 
+                // with matching child meshes, the facets show which subphases touch across a level change
+                if ( mMultilevelCutCells and tOtherCell->get_level() != tCurrentCell->get_level() )
+                {
+                    moris_index tNeighborFacetIndex = aBackgroundMesh->get_entity_connected_to_entity_loc_inds(
+                            tOtherCell->get_index(),
+                            mtk::EntityRank::ELEMENT,
+                            aBackgroundMesh->get_facet_rank() )( tNeighborOrdinal );
+
+                    for ( const auto& iPair : this->collect_subphase_pairs_across_levels(
+                                  aCutIntegrationMesh,
+                                  aFacetConnectivity,
+                                  *aBgFacetToChildFacet,
+                                  tCurrentCell,
+                                  tFacetIndex,
+                                  tOtherCell,
+                                  tNeighborFacetIndex ) )
+                    {
+                        if ( aCutIntegrationMesh->get_subphase_bulk_phase( iPair.first ) == aCutIntegrationMesh->get_subphase_bulk_phase( iPair.second ) )
+                        {
+                            aSubphaseNeighborhood->mSubphaseToSubPhase( iPair.first )->push_back( iPair.second );
+                            aSubphaseNeighborhood->mSubphaseToSubPhaseMySideOrds( iPair.first )->push_back( tMyOrdinal );
+                            aSubphaseNeighborhood->mSubphaseToSubPhaseNeighborSideOrds( iPair.first )->push_back( tNeighborOrdinal );
+                            aSubphaseNeighborhood->mTransitionNeighborCellLocation( iPair.first )->push_back( tTransitionCellLocation );
+                        }
+                    }
+                    continue;
+                }
+
                 // find Ig-cells that are representative for connection from center-Bg-cell through currently treated side ordinal
                 Vector< moris_index > tMyCellSubphaseIndices( 0 );    // list of Sub-phases (indices) present on current Lag-elem
                 Vector< moris_index > tRepresentativeIgCells( 0 );    // index of single Ig-cell that is representative (what does representative mean?)
@@ -2298,6 +2474,104 @@ namespace moris::xtk
                     (uint)tPieces->second.size(),
                     tBulkPhase );
         }
+    }
+
+    // ----------------------------------------------------------------------------------
+
+    std::set< std::pair< moris_index, moris_index > >
+    Integration_Mesh_Generator::collect_subphase_pairs_across_levels(
+            Cut_Integration_Mesh*                                            aCutIntegrationMesh,
+            const std::shared_ptr< Facet_Based_Connectivity >&               aFacetConnectivity,
+            const Vector< std::shared_ptr< Vector< moris::moris_index > > >& aBgFacetToChildFacet,
+            mtk::Cell const *                                                aCell,
+            moris_index                                                      aFacetIndex,
+            mtk::Cell const *                                                aNeighborCell,
+            moris_index                                                      aNeighborFacetIndex ) const
+    {
+        // the side of the finer cell is the one that both cells share
+        bool              tCellIsFine       = aCell->get_level() > aNeighborCell->get_level();
+        mtk::Cell const * tFineCell         = tCellIsFine ? aCell : aNeighborCell;
+        mtk::Cell const * tCoarseCell       = tCellIsFine ? aNeighborCell : aCell;
+        moris_index       tFineFacetIndex   = tCellIsFine ? aFacetIndex : aNeighborFacetIndex;
+        moris_index       tCoarseFacetIndex = tCellIsFine ? aNeighborFacetIndex : aFacetIndex;
+
+        // subphase of a background cell on a child facet; the subphase of an uncut cell has the index of the cell
+        auto tSubphaseOnFacet = [ & ]( mtk::Cell const * aBgCell, moris_index aChildFacet ) {
+            if ( !aCutIntegrationMesh->parent_cell_has_children( aBgCell->get_index() ) )
+            {
+                return aBgCell->get_index();
+            }
+            for ( mtk::Cell* iIgCell : aFacetConnectivity->mFacetToCell( aChildFacet ) )
+            {
+                moris_index tSubphase = aCutIntegrationMesh->get_ig_cell_subphase_index( iIgCell->get_index() );
+                if ( aCutIntegrationMesh->get_subphase_parent_cell( tSubphase )->get_index() == aBgCell->get_index() )
+                {
+                    return tSubphase;
+                }
+            }
+            MORIS_ERROR( false,
+                    "Integration_Mesh_Generator::collect_subphase_pairs_across_levels() - the child meshes of background cells %d (level %u) "
+                    "and %d (level %u) do not match on their shared side.",
+                    tFineCell->get_index(),
+                    (uint)tFineCell->get_level(),
+                    tCoarseCell->get_index(),
+                    (uint)tCoarseCell->get_level() );
+            return MORIS_INDEX_MAX;
+        };
+
+        std::set< std::pair< moris_index, moris_index > > tPairs;
+        auto                                              tAddPair = [ & ]( moris_index aChildFacet ) {
+            moris_index tFine   = tSubphaseOnFacet( tFineCell, aChildFacet );
+            moris_index tCoarse = tSubphaseOnFacet( tCoarseCell, aChildFacet );
+            tPairs.insert( tCellIsFine ? std::make_pair( tFine, tCoarse ) : std::make_pair( tCoarse, tFine ) );
+        };
+
+        // finer cell is cut: go through its child facets on the shared side
+        if ( aCutIntegrationMesh->parent_cell_has_children( tFineCell->get_index() ) )
+        {
+            MORIS_ERROR( aBgFacetToChildFacet( tFineFacetIndex ) != nullptr,
+                    "Integration_Mesh_Generator::collect_subphase_pairs_across_levels() - no child facets on the side of cut background cell %d.",
+                    tFineCell->get_index() );
+            for ( moris_index iChildFacet : *aBgFacetToChildFacet( tFineFacetIndex ) )
+            {
+                tAddPair( iChildFacet );
+            }
+        }
+
+        // only the coarser cell is cut: find its child facet between the corners of the finer cell
+        else if ( aCutIntegrationMesh->parent_cell_has_children( tCoarseCell->get_index() ) )
+        {
+            MORIS_ERROR( aBgFacetToChildFacet( tCoarseFacetIndex ) != nullptr,
+                    "Integration_Mesh_Generator::collect_subphase_pairs_across_levels() - no child facets on the side of cut background cell %d.",
+                    tCoarseCell->get_index() );
+            std::set< moris_index > tFineCorners;
+            Vector< mtk::Vertex* >  tFineVertices = tFineCell->get_vertex_pointers();
+            for ( uint iCorner = 0; iCorner < 4; iCorner++ )
+            {
+                tFineCorners.insert( tFineVertices( iCorner )->get_index() );
+            }
+            for ( moris_index iChildFacet : *aBgFacetToChildFacet( tCoarseFacetIndex ) )
+            {
+                Vector< mtk::Vertex* > const & tFacetVertices = aFacetConnectivity->mFacetVertices( iChildFacet );
+                if ( tFineCorners.count( tFacetVertices( 0 )->get_index() ) > 0 and tFineCorners.count( tFacetVertices( 1 )->get_index() ) > 0 )
+                {
+                    tAddPair( iChildFacet );
+                }
+            }
+            MORIS_ERROR( tPairs.size() == 1,
+                    "Integration_Mesh_Generator::collect_subphase_pairs_across_levels() - background cell %d is cut on the side it shares with "
+                    "the uncut finer cell %d.",
+                    tCoarseCell->get_index(),
+                    tFineCell->get_index() );
+        }
+
+        // both cells are uncut
+        else
+        {
+            tPairs.insert( { aCell->get_index(), aNeighborCell->get_index() } );
+        }
+
+        return tPairs;
     }
 
     // ----------------------------------------------------------------------------------
@@ -4197,6 +4471,20 @@ namespace moris::xtk
             // get the parent BG element we're considering
             moris_index tFacetsParentBgCellIndex = aParentCellForDeduction( iFacet )->get_index();
 
+            // vertices on a level change may descend from the finer neighbor, so go by their position in the cell
+            if ( mMultilevelCutCells )
+            {
+                moris_index tSide     = get_common_side_ordinal( aCutIntegrationMesh, tFacetsParentBgCellIndex, tFacetVertices );
+                bool        tIsOnSide = tSide != MORIS_INDEX_MAX;
+
+                aIgFacetAncestry->mFacetParentEntityIndex( iFacet ) =
+                        tIsOnSide ? aBackgroundMesh->get_entity_connected_to_entity_loc_inds( tFacetsParentBgCellIndex, mtk::EntityRank::ELEMENT, aCutIntegrationMesh->get_facet_rank() )( tSide )
+                                  : tFacetsParentBgCellIndex;
+                aIgFacetAncestry->mFacetParentEntityRank( iFacet )                     = tIsOnSide ? (moris_index)tFacetRank : 3;
+                aIgFacetAncestry->mFacetParentEntityOrdinalWrtBackgroundCell( iFacet ) = tIsOnSide ? tSide : 0;
+                continue;
+            }
+
             // all we need to figure out is if the facet is a sub-facet or in the interior of the cell in this case.
 
             // iterate through vertices
@@ -4319,6 +4607,34 @@ namespace moris::xtk
 
         // std::cout<<"(moris_index)aCutIntegrationMesh->get_facet_rank() = "<<(moris_index)aCutIntegrationMesh->get_facet_rank()<<std::endl;
 
+        // On a level change, a child facet is part of the background facets of both cells
+        if ( mMultilevelCutCells )
+        {
+            for ( uint iFacet = 0; iFacet < aIgCellFacetConnectivity->mFacetVertices.size(); iFacet++ )
+            {
+                std::set< moris_index > tParentFacets;
+                for ( mtk::Cell* iIgCell : aIgCellFacetConnectivity->mFacetToCell( iFacet ) )
+                {
+                    moris_index tCellGroup   = aCutIntegrationMesh->get_ig_cell_group_memberships( iIgCell->get_index() )( 0 );
+                    moris_index tBgCellIndex = aCutIntegrationMesh->get_ig_cell_group_parent_cell( tCellGroup )->get_index();
+                    moris_index tSide        = get_common_side_ordinal( aCutIntegrationMesh, tBgCellIndex, aIgCellFacetConnectivity->mFacetVertices( iFacet ) );
+                    if ( tSide != MORIS_INDEX_MAX )
+                    {
+                        tParentFacets.insert( aBackgroundMesh->get_entity_connected_to_entity_loc_inds( tBgCellIndex, mtk::EntityRank::ELEMENT, aBackgroundMesh->get_facet_rank() )( tSide ) );
+                    }
+                }
+                for ( moris_index iParentFacet : tParentFacets )
+                {
+                    if ( aBgFacetToIgFacet( iParentFacet ) == nullptr )
+                    {
+                        aBgFacetToIgFacet( iParentFacet ) = std::make_shared< Vector< moris::moris_index > >();
+                    }
+                    aBgFacetToIgFacet( iParentFacet )->push_back( iFacet );
+                }
+            }
+            return;
+        }
+
         // iterate through facets in the Facet_Based_Connectivity
         for ( uint iFacet = 0; iFacet < aIgCellFacetConnectivity->mFacetVertices.size(); iFacet++ )
         {
@@ -4374,6 +4690,21 @@ namespace moris::xtk
         {
             // vertices of the edge
             Vector< mtk::Vertex* > const & tEdgeVertices = aIgCellGroupEdgeConnectivity->mEdgeVertices( iEdge );
+
+            // vertices on a level change may descend from the finer neighbor, so go by their position in the cell
+            if ( mMultilevelCutCells )
+            {
+                moris_index tParentCellIndex = aParentCellForDeduction( iEdge )->get_index();
+                moris_index tSide            = get_common_side_ordinal( aCutIntegrationMesh, tParentCellIndex, tEdgeVertices );
+                bool        tIsOnSide        = tSide != MORIS_INDEX_MAX;
+
+                aIgEdgeAncestry->mEdgeParentEntityIndex( iEdge ) =
+                        tIsOnSide ? aBackgroundMesh->get_entity_connected_to_entity_loc_inds( tParentCellIndex, mtk::EntityRank::ELEMENT, tFacetRank )( tSide )
+                                  : tParentCellIndex;
+                aIgEdgeAncestry->mEdgeParentEntityRank( iEdge )                     = tIsOnSide ? (moris_index)tFacetRank : 3;
+                aIgEdgeAncestry->mEdgeParentEntityOrdinalWrtBackgroundCell( iEdge ) = tIsOnSide ? tSide : 0;
+                continue;
+            }
 
             // get the parent of these vertices from the mesh
             Vector< moris::moris_index > tEdgeVertexParentInds( tEdgeVertices.size() );
@@ -4700,6 +5031,17 @@ namespace moris::xtk
             moris_index tCellGroupMembershipIndex = aCutIntegrationMesh->get_ig_cell_group_memberships( tCell->get_index() )( 0 );
 
             aBackgroundCellForEdge( iEdge ) = aCutIntegrationMesh->get_ig_cell_group_parent_cell( tCellGroupMembershipIndex );
+
+            // on a level change, use the finer background cell
+            for ( uint iCell = 1; mMultilevelCutCells and iCell < aEdgeBasedConnectivity->mEdgeToCell( iEdge ).size(); iCell++ )
+            {
+                moris_index tCellGroup   = aCutIntegrationMesh->get_ig_cell_group_memberships( aEdgeBasedConnectivity->mEdgeToCell( iEdge )( iCell )->get_index() )( 0 );
+                mtk::Cell*  tOtherBgCell = aCutIntegrationMesh->get_ig_cell_group_parent_cell( tCellGroup );
+                if ( tOtherBgCell->get_level() > aBackgroundCellForEdge( iEdge )->get_level() )
+                {
+                    aBackgroundCellForEdge( iEdge ) = tOtherBgCell;
+                }
+            }
         }
     }
 
