@@ -117,6 +117,70 @@ namespace moris
 
             std::shared_ptr< mtk::Contact_Mesh_Editor > mContactMeshEditor;
 
+          public:
+            /**
+             * Function that gives the reference motion of a phase, i.e. a known large displacement that the solver does not solve for
+             * param[ out ] aDisplacement displacement of the nodes ( number of nodes x space dimension )
+             * param[ in ]  aCoordinates  undeformed coordinates of the nodes ( number of nodes x space dimension )
+             * param[ in ]  aPhaseName    name of the phase the nodes are used for
+             * param[ in ]  aTime         end of the current time step
+             */
+            using Reference_Motion_Function = void ( * )(
+                    Matrix< DDRMat >       &aDisplacement,
+                    const Matrix< DDRMat > &aCoordinates,
+                    const std::string      &aPhaseName,
+                    real                    aTime );
+
+            /**
+             * get the reference motion function
+             * @return function pointer, nullptr if there is no reference motion
+             */
+            Reference_Motion_Function
+            get_reference_motion_function() const
+            {
+                return mReferenceMotionFunction;
+            }
+
+            /**
+             * integration point at which the contact is closed
+             */
+            struct Contact_Point
+            {
+                std::string      mPhaseName;
+                Matrix< DDRMat > mReferenceCoordinates;    // on the undeformed surface
+                Matrix< DDRMat > mCurrentCoordinates;      // on the deformed surface
+                Matrix< DDRMat > mCurrentNormal;           // outward normal of the deformed surface
+                real             mPressure = 0.0;          // positive in compression
+                real             mGap      = 0.0;          // negative where the bodies overlap
+                real             mWeight   = 0.0;          // surface area of the integration point
+            };
+
+            /**
+             * @return if the integration points with closed contact are collected during the assembly
+             */
+            bool
+            is_contact_reported() const
+            {
+                return !mContactReportFile.empty();
+            }
+
+            void
+            add_contact_point( const Contact_Point &aContactPoint )
+            {
+                mContactPoints.push_back( aContactPoint );
+            }
+
+            void write_contact_report( real aTime ) override;
+
+          private:
+            // file for the closed contact, empty if there is none, and the points of the last assembly
+            std::string             mContactReportFile;
+            bool                    mIsContactReportStarted = false;
+            Vector< Contact_Point > mContactPoints;
+
+            // reference motion of the phases, nullptr if there is none
+            Reference_Motion_Function mReferenceMotionFunction = nullptr;
+
             Vector< std::shared_ptr< fem::Field > > mFields;
             Vector< moris::sint >                   mFieldTypes;
             Vector< std::shared_ptr< fem::IQI > >   mIQIs;
@@ -238,6 +302,7 @@ namespace moris
                 mSideSetsGaussPoints             = 0;
                 mDoubleSidedSideSetsGaussPoints  = 0;
                 mNonconformalSideSetsGaussPoints = 0;
+                mContactPoints.clear();
             };
 
             //------------------------------------------------------------------------------

@@ -308,6 +308,22 @@ namespace moris::prm
         // determine the maximum ray length in the positive direction. This prevents mapping of elements that are too far apart to be even considered as neighbors.
         tParameterList.insert( "nonconformal_max_positive_ray_length", 0.1 );
 
+        // name of a function that gives the large reference motion of each phase, e.g. the rotation of a gear.
+        // The displacement is then u = u_reference( X, t ) + v and the solver only solves for v. The total displacement u
+        // is used everywhere else. A solution carried over from the previous time step thus moves with the body.
+        // Signature: void f( Matrix< DDRMat >& aDisplacement, const Matrix< DDRMat >& aCoordinates, const std::string& aPhaseName, real aTime )
+        // with one row per node; aTime is the end of the time step.
+        // Time continuity terms on sets with displacements are not supported and stop with an error.
+        tParameterList.insert( "reference_motion_function", "" );
+
+        // name of a csv file for the closed contact; no file is written if empty (default). Each time the solution is written to
+        // a mesh file, the file gets one line per contact integration point at which the contact is closed: time, phase of the
+        // body, point on its undeformed and deformed surface, outward normal of the deformed surface, contact pressure, gap and
+        // integration weight. The contact is integrated on both bodies, each with half of its pressure, so the
+        // contact force is half the sum of pressure times weight over both bodies; one body alone can be far off on a coarse mesh. The undeformed
+        // points can be used to refine the mesh of a following analysis where the contact is closed. 2D and one processor only.
+        tParameterList.insert( "contact_report_file", "" );
+
         // bool true to use moment-fitted cut-cell quadrature on non-trivial (cut) bulk cell clusters;
         // candidate points are the cluster's tessellation Gauss points, weights are fitted by NNLS
         // to the tessellation's moments; per-cluster fallback to the tessellated rule on fit failure

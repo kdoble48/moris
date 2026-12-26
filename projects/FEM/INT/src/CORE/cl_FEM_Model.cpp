@@ -11,6 +11,8 @@
 #include "cl_MTK_Integration_Rule.hpp"
 #include "cl_MTK_Side_Set.hpp"
 #include "cl_MTK_Integrator.hpp"
+#include <fstream>
+#include <iomanip>
 #include <unordered_set>
 #ifdef WITHGPERFTOOLS
 #include <gperftools/profiler.h>
@@ -887,6 +889,53 @@ namespace moris::fem
         mIQIs       = tModelInitializer->get_iqis();
         mFields     = tModelInitializer->get_fields();
         mFieldTypes = tModelInitializer->get_field_types();
+
+        // load the reference motion
+        if ( mParameterList.size() == 9 )
+        {
+            const std::string tReferenceMotionName =
+                    mParameterList( 5 )( 0 ).get< std::string >( "reference_motion_function" );
+
+            if ( !tReferenceMotionName.empty() )
+            {
+                mReferenceMotionFunction = aLibrary->load_function< Reference_Motion_Function >( tReferenceMotionName );
+            }
+
+            mContactReportFile = mParameterList( 5 )( 0 ).get< std::string >( "contact_report_file" );
+            MORIS_ERROR( mContactReportFile.empty() || par_size() == 1,
+                    "FEM_Model::initialize() - The contact report (contact_report_file) is only available on one processor." );
+        }
+    }
+
+    //------------------------------------------------------------------------------
+
+    void
+    FEM_Model::write_contact_report( real aTime )
+    {
+        if ( mContactReportFile.empty() )
+        {
+            return;
+        }
+
+        std::ofstream tFile( mContactReportFile, mIsContactReportStarted ? std::ios::app : std::ios::trunc );
+        MORIS_ERROR( tFile.is_open(), "FEM_Model::write_contact_report() - Cannot write to file %s.", mContactReportFile.c_str() );
+        if ( !mIsContactReportStarted )
+        {
+            tFile << "time,phase,X,Y,x,y,nx,ny,pressure,gap,weight\n";
+            mIsContactReportStarted = true;
+        }
+
+        tFile << std::setprecision( 12 );
+        for ( const Contact_Point &iPoint : mContactPoints )
+        {
+            tFile << aTime << "," << iPoint.mPhaseName << ","
+                  << iPoint.mReferenceCoordinates( 0 ) << "," << iPoint.mReferenceCoordinates( 1 ) << ","
+                  << iPoint.mCurrentCoordinates( 0 ) << "," << iPoint.mCurrentCoordinates( 1 ) << ","
+                  << iPoint.mCurrentNormal( 0 ) << "," << iPoint.mCurrentNormal( 1 ) << ","
+                  << iPoint.mPressure << "," << iPoint.mGap << "," << iPoint.mWeight << "\n";
+        }
+
+        MORIS_LOG_INFO( "Contact is closed at %u integration points (%s)", (uint)mContactPoints.size(), mContactReportFile.c_str() );
     }
 
     //------------------------------------------------------------------------------

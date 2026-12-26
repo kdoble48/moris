@@ -58,6 +58,49 @@ namespace moris::NLA
 
                 break;
             }
+            // constant relaxation parameter, damped while the residual jumps up
+            case sol::SolverRelaxationType::ConstantDamped:
+            {
+                // a residual that grows by more than this factor is taken as a jump
+                constexpr real tJumpFactor = 2.0;
+
+                // lower limit on the damping, so that the solver keeps moving
+                constexpr real tMinDamping = 0.125;
+
+                // the residual may grow in the first iterations, e.g. when bodies come into contact
+                constexpr sint tNumFreeIterations = 3;
+
+                const real tResNorm = aNonLinSolverManager->get_residual_norm();
+
+                if ( aIter <= 1 )
+                {
+                    mAlphak    = 1.0;
+                    mNumTrials = 0;
+                }
+                else if ( aIter > tNumFreeIterations && tResNorm > tJumpFactor * mResk )
+                {
+                    mAlphak    = std::max( tMinDamping, mBetaDamping * mAlphak );
+                    mNumTrials = 0;
+                }
+                else if ( tResNorm < mResk )
+                {
+                    // undo the damping from the second decrease in the residual on
+                    mNumTrials++;
+                    if ( mNumTrials > 1 )
+                    {
+                        mAlphak = std::min( 1.0, mAlphak / mBetaDamping );
+                    }
+                }
+
+                mResk = tResNorm;
+
+                aRelaxValue = mRelaxation * mAlphak;
+
+                // log relaxation value
+                MORIS_LOG_INFO( "Relaxation (ConstantDamped): %7.5e", aRelaxValue );
+
+                break;
+            }
             // residual dependent relaxation parameter
             case sol::SolverRelaxationType::InvResNorm:
             {

@@ -379,28 +379,35 @@ namespace moris::mtk
 
     Matrix< DDRMat > Surface_Mesh::get_vertex_coordinates_of_cell( moris_index aLocalCellIndex ) const
     {
-        Matrix< DDRMat >      tVertexCoordinates = this->get_vertex_coordinates();
-        Vector< moris_index > tVertexIndices     = this->get_vertices_of_cell( aLocalCellIndex );
-        size_t const          tDim               = tVertexCoordinates.n_rows();
-        size_t const          tNumVertices       = tVertexIndices.size();
+        // only touch the vertices of this cell, since this function is called for every cell and ray
+        Vector< moris_index > tVertexIndices = this->get_vertices_of_cell( aLocalCellIndex );
+        size_t const          tDim           = mVertexCoordinates.n_rows();
+        size_t const          tNumVertices   = tVertexIndices.size();
+        bool const            tIsDisplaced   = mDisplacements.n_cols() > 0;
         Matrix< DDRMat >      tCellVertexCoordinates{ tDim, tNumVertices };
         for ( moris::size_t i = 0; i < tNumVertices; i++ )
         {
-            tCellVertexCoordinates.set_column( i, tVertexCoordinates.get_column( tVertexIndices( i ) ) );
+            for ( moris::size_t iDim = 0; iDim < tDim; iDim++ )
+            {
+                tCellVertexCoordinates( iDim, i ) = mVertexCoordinates( iDim, tVertexIndices( i ) );
+                if ( tIsDisplaced )
+                {
+                    tCellVertexCoordinates( iDim, i ) += mDisplacements( iDim, tVertexIndices( i ) );
+                }
+            }
         }
         return tCellVertexCoordinates;
     }
 
     Matrix< DDRMat > Surface_Mesh::get_vertex_normals_of_cell( moris_index aLocalCellIndex ) const
     {
-        Matrix< DDRMat >      tVertexNormals = this->get_vertex_normals();
         Vector< moris_index > tVertexIndices = this->get_vertices_of_cell( aLocalCellIndex );
-        size_t const          tDim           = tVertexNormals.n_rows();
+        size_t const          tDim           = mVertexNormals.n_rows();
         size_t const          tNumVertices   = tVertexIndices.size();
         Matrix< DDRMat >      tCellVertexNormals{ tDim, tNumVertices };
         for ( moris::size_t i = 0; i < tNumVertices; i++ )
         {
-            tCellVertexNormals.set_column( i, tVertexNormals.get_column( tVertexIndices( i ) ) );
+            tCellVertexNormals.set_column( i, mVertexNormals.get_column( tVertexIndices( i ) ) );
         }
         return tCellVertexNormals;
     }
