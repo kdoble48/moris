@@ -248,6 +248,13 @@ namespace moris::gen
         Vector< real >& get_upper_bounds();
 
         /**
+         * Gets the names of the ADVs that were created from design variables. These ADVs come first in the vector of ADVs.
+         *
+         * @return vector of names, empty where the design variable has none
+         */
+        const Vector< std::string >& get_adv_names() const;
+
+        /**
          * Lets MDL know about the stored requested IQIs through the PDV host manager. This has to be done after
          * the model is set, that's why it's a separate call that needs to be performed at the right time.
          */

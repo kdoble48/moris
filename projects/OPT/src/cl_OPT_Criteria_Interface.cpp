@@ -23,7 +23,7 @@ namespace moris::opt
 
         if ( mCriteriaObserver )
         {
-            mCriteriaObserver( tCriteria );
+            mCriteriaObserver( tCriteria, aNewADVs );
         }
 
         return tCriteria;

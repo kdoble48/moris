@@ -63,6 +63,13 @@ namespace moris::opt
                 Matrix< IdMat >&  aIjklIds ) override;
 
         /**
+         * Gets the names of the global ADVs
+         *
+         * @return vector of names, empty for ADVs without a name
+         */
+        Vector< std::string > get_adv_names() override;
+
+        /**
          * Gets the criteria values
          *
          * @return vector of criteria

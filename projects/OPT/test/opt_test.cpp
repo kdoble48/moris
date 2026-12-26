@@ -2957,4 +2957,76 @@ namespace moris::opt
         std::filesystem::remove( "MMA_State_ids_reference.hdf5" );
         std::filesystem::remove( "MMA_State_ids_reordered.hdf5" );
     }
+
+    // ---------------------------------------------------------------------------------------------------------
+
+    // Rosenbrock interface with names for its two ADVs
+    class Interface_With_Names : public Interface_User_Defined
+    {
+      private:
+        Vector< std::string > mNames;
+
+      public:
+        explicit Interface_With_Names( const Vector< std::string >& aNames )
+                : Interface_User_Defined( &initialize_rosenbrock, &get_criteria_rosenbrock, &get_dcriteria_dadv_rosenbrock )
+                , mNames( aNames )
+        {
+        }
+
+        Vector< std::string >
+        get_adv_names() override
+        {
+            return mNames;
+        }
+    };
+
+    TEST_CASE( "Restart with named design variables", "[OPT],[restart],[adv_names]" )
+    {
+        if ( par_size() > 1 )
+        {
+            return;
+        }
+
+        auto tMakeProblem = []( const Vector< std::string >& aNames, const std::string& aRestartFile ) {
+            Parameter_List tParameterList = moris::prm::create_opt_problem_parameter_list();
+            tParameterList.set( "restart_file", aRestartFile );
+            return std::make_shared< Problem_User_Defined >(
+                    tParameterList,
+                    std::make_shared< Interface_With_Names >( aNames ),
+                    &get_constraint_types_rosenbrock,
+                    &compute_objectives_rosenbrock,
+                    &compute_constraints_rosenbrock,
+                    &compute_dobjective_dadv_rosenbrock,
+                    &compute_dobjective_dcriteria_rosenbrock,
+                    &compute_dconstraint_dadv_rosenbrock,
+                    &compute_dconstraint_dcriteria_rosenbrock );
+        };
+
+        // Write a design file with names, by a short optimization
+        Parameter_List tAlgorithmParameterList = moris::prm::create_mma_parameter_list();
+        tAlgorithmParameterList.set( "max_its", 1 );
+        Submodule_Parameter_Lists tAlgorithms( "Algorithms" );
+        tAlgorithms.add_parameter_list( tAlgorithmParameterList );
+        std::remove( "ADV_Alg_0_Iter_1.hdf5" );
+        Manager tManager( tAlgorithms, tMakeProblem( { "width", "height" }, "" ) );
+        tManager.perform();
+
+        const std::string tFile = "ADV_Names.hdf5";
+        std::filesystem::rename( "ADV_Alg_0_Iter_1.hdf5", tFile );
+
+        std::string tNames;
+        herr_t      tStatus = 0;
+        hid_t       tFileID = open_hdf5_file( tFile, false, true );
+        load_string_from_hdf5_file( tFileID, "ADVNames", tNames, tStatus );
+        close_hdf5_file( tFileID );
+        CHECK( tNames == "width,height" );
+
+        // The same names, or a problem without names, can restart from it. Another order or another name cannot.
+        CHECK_NOTHROW( tMakeProblem( { "width", "height" }, tFile )->initialize() );
+        CHECK_NOTHROW( tMakeProblem( {}, tFile )->initialize() );
+        CHECK_THROWS( tMakeProblem( { "height", "width" }, tFile )->initialize() );
+        CHECK_THROWS( tMakeProblem( { "width", "depth" }, tFile )->initialize() );
+
+        std::filesystem::remove( tFile );
+    }
 }    // namespace moris::opt

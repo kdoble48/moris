@@ -66,6 +66,7 @@ namespace moris::opt
 
         // Initialize ADVs
         mInterface->initialize( mADVs, mLowerBounds, mUpperBounds, mIjklIds );
+        mADVNames = mInterface->get_adv_names();
 
         // Override interface ADVs
         this->override_advs();
@@ -473,6 +474,26 @@ namespace moris::opt
 
     // -------------------------------------------------------------------------------------------------------------
 
+    std::string
+    Problem::get_adv_names() const
+    {
+        // Leave out the ADVs behind the last name
+        uint tNumNames = mADVNames.size();
+        while ( tNumNames > 0 and mADVNames( tNumNames - 1 ).empty() )
+        {
+            tNumNames--;
+        }
+
+        std::string tNames;
+        for ( uint iADV = 0; iADV < tNumNames; iADV++ )
+        {
+            tNames += ( iADV > 0 ? "," : "" ) + mADVNames( iADV );
+        }
+        return tNames;
+    }
+
+    // -------------------------------------------------------------------------------------------------------------
+
     void
     Problem::read_restart_file()
     {
@@ -495,6 +516,12 @@ namespace moris::opt
         load_vector_from_hdf5_file( tFileID, "ADVs", tRestartADVs.data(), tStatus );
         load_vector_from_hdf5_file( tFileID, "UpperBounds", tRestartUpperBounds.data(), tStatus );
         load_vector_from_hdf5_file( tFileID, "LowerBounds", tRestartLowerBounds.data(), tStatus );
+
+        std::string tFileNames;
+        if ( dataset_exists( tFileID, "ADVNames" ) )
+        {
+            load_string_from_hdf5_file( tFileID, "ADVNames", tFileNames, tStatus );
+        }
 
         load_scalar_from_hdf5_file( tFileID, "NumProcs", tParSizeFile, tStatus );
         mRestartFileNumProcs = tParSizeFile;
@@ -519,6 +546,15 @@ namespace moris::opt
                 "Number of restart upper bounds of ADVs does not match.\n" );
         MORIS_ERROR( tRestartLowerBounds.size() == mLowerBounds.size(),
                 "Number of restart lower bounds of ADVs does not match.\n" );
+
+        // The values belong to the design variables with the names in the file
+        const std::string tNames = this->get_adv_names();
+        MORIS_ERROR( tFileNames.empty() or tNames.empty() or tFileNames == tNames,
+                "The design variables in the restart file %s are not the ones of this problem, or have another order.\n"
+                "Restart file: %s\nThis problem: %s",
+                mRestartFile.c_str(),
+                tFileNames.c_str(),
+                tNames.c_str() );
 
         // reorder adv for new proc layout. FIXME see above
         if ( par_size() != tParSizeFile )

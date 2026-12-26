@@ -55,6 +55,7 @@ namespace moris::opt
         Vector< real > mADVs;        // Abstract Design Variable vector
         Vector< real > mCriteria;    // vector of criteria values
         Matrix< IdMat >  mIjklIds;     // ijklIds for restart
+        Vector< std::string > mADVNames;    // names of the first ADVs, empty for ADVs without a name
 
       public:
         /**
@@ -140,6 +141,13 @@ namespace moris::opt
         {
             return mLowerBounds;
         }
+
+        /**
+         * Gets the names of the ADVs, separated by commas and in the order of the ADV vector
+         *
+         * @return names, up to the last ADV that has one; empty if no ADV has a name
+         */
+        std::string get_adv_names() const;
 
         Matrix< IdMat >& get_ijklIDs()
         {
