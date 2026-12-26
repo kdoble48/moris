@@ -28,8 +28,9 @@ namespace moris::wrk
 {
     using Point = std::array< real, 3 >;
 
-    // cosine of the largest angle between the two surfaces of a wall, 30 degrees
-    static constexpr real sParallelCosine = 0.866;
+    // Cosine of the largest angle between the two surfaces of a wall, 60 degrees. The sides of a short neck are not parallel: in 14
+    // optimized designs with 34 necks, 30 degrees finds 26 of them, 45 degrees 31, and 60 degrees 33.
+    static constexpr real sParallelCosine = 0.5;
 
     //--------------------------------------------------------------------------------------------------------------
 
@@ -149,8 +150,12 @@ namespace moris::wrk
                 const Vector< const mtk::Cell* >& tCells = iCluster->get_primary_cells_in_cluster();
                 for ( uint iCell = 0; iCell < tCells.size(); iCell++ )
                 {
-                    const Vector< Point > tCorners = get_points( tCells( iCell )->get_geometric_vertices_on_side_ordinal( iCluster->get_cell_side_ordinal( iCell ) ) );
-                    const Point           tInside  = get_center( get_points( tCells( iCell )->get_vertex_pointers() ) );
+                    // the corners are the first vertices of a side
+                    const uint      tNumberOfCorners = tNumberOfDimensions == 2 ? 2 : tCells( iCell )->get_geometry_type() == mtk::Geometry_Type::TET ? 3
+                                                                                                                                                      : 4;
+                    Vector< Point > tCorners         = get_points( tCells( iCell )->get_vertices_on_side_ordinal( iCluster->get_cell_side_ordinal( iCell ) ) );
+                    tCorners.resize( tNumberOfCorners );
+                    const Point tInside = get_center( get_points( tCells( iCell )->get_vertex_pointers() ) );
 
                     // a line, a triangle, or a rectangle with two triangles
                     for ( uint iPiece = 0; iPiece + tNumberOfDimensions <= tCorners.size(); iPiece++ )

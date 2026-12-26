@@ -286,6 +286,7 @@ namespace moris::wrk
         }
         aWriter.end_list();
         aWriter.entry( "findings", aGeometry.mFindings );
+        aWriter.entry( "note", aGeometry.mNote );
         aWriter.end_object();
     }
 

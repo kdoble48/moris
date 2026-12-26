@@ -142,9 +142,23 @@ to the opposite surface. Walls that are too thin for the cells are findings, and
   another number.
 - `thinnest_cells` and `thinnest` are the thickness in cells and as a length. They and `position` are only there if a wall is too
   thin.
-- Two surfaces at more than 30 degrees to each other are a wedge and not a wall.
+- Two surfaces at more than 60 degrees to each other are a corner and not a wall.
 - With `minimum_wall_cells` above 0, a run measures every design too. The log has the thin walls of each design, and `run.json` those of
   the last one.
+- Only walls in the mesh can be measured. A level set that is thinner than a cell can lose a wall in the cut, partly or completely. For
+  geometries with an exact shape (analytic fields and their combinations), the check therefore also compares the shape with the cut on a
+  lattice of 4 × 4 (× 4) intervals in each cell. The XTK parameter `geometry_resolution_samples` sets a finer lattice.
+- The design field of an optimization is cut from its values on the grid, so the check measures the shape that the analysis uses. Imported
+  parts as signed distances (`SIGNED_DISTANCE_OBJECT`) lose thin walls without a warning: use them as a surface mesh with `crisp_edges`, and
+  compare the volume of the phase with the CAD part.
+
+How reliable the check is, for walls below 2 cells:
+
+| Test | Found | False alarms |
+| --- | --- | --- |
+| Analytic strips as one level set, 0.25 to 1.9 cells thick, 5 angles and 5 grid positions | 200 of 200 | none of 75 strips above 2 cells |
+| The same strips, 0.1 cells thick | 20 of 25 | |
+| Necks in 14 designs of a 2D level set optimization | 33 of 34 | 3 of 581 surface pieces |
 
 The two numbers come from a strip that is bent by a force at its end, at four angles to the grid from 6 to 45 degrees:
 

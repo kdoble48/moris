@@ -430,6 +430,12 @@ namespace moris::wrk
         // Read parameter list from shared object
         Module_Parameter_Lists tXTKParameterList = mPerformerManager->mLibrary->get_parameters_for_module( Module_Type::XTK );
 
+        // The geometry check also looks for features inside the cells that the cut would lose, unless the input has its own setting
+        if ( mPerformerManager->mGeometryCheck and tXTKParameterList( 0 )( 0 ).get< uint >( "geometry_resolution_samples" ) == 0 )
+        {
+            tXTKParameterList( 0 )( 0 ).set( "geometry_resolution_samples", 4u );
+        }
+
         // Create XTK
         xtk::Model* tXTKPerformer = new xtk::Model( tXTKParameterList( 0 )( 0 ) );
 
@@ -477,6 +483,25 @@ namespace moris::wrk
             }
 
             return tVector;
+        }
+
+        // keep what the cut has lost, as the cut mesh is deleted before the geometry check
+        if ( mPerformerManager->mGeometryCheck )
+        {
+            const xtk::Cut_Integration_Mesh* tCutMesh = tXTKPerformer->get_cut_integration_mesh();
+            gen::Geometry_Engine&            tGeometryEngine = *mPerformerManager->mGENPerformer( 0 );
+            mPerformerManager->mLostFeatures.resize( tGeometryEngine.get_number_of_geometries() );
+            for ( uint iGeometry = 0; iGeometry < mPerformerManager->mLostFeatures.size(); iGeometry++ )
+            {
+                Lost_Features& tLost = mPerformerManager->mLostFeatures( iGeometry );
+                tLost.mIsSampled     = tGeometryEngine.can_detect_cell_features( iGeometry );
+                if ( tLost.mIsSampled )
+                {
+                    tLost.mEdges        = tCutMesh->mResolutionHiddenEdges( iGeometry );
+                    tLost.mUnseenCells  = tCutMesh->mResolutionUnseenCells( iGeometry );
+                    tLost.mChangedCells = tCutMesh->mResolutionTopologyCells( iGeometry );
+                }
+            }
         }
 
         // store whether the new ghost has been used

@@ -354,7 +354,7 @@ int fn_WRK_Workflow_Main_Interface( int argc, char *argv[] )
         bool tIsGeometryChecked = false;
         if ( tOptions.mCheckGeometry )
         {
-            tPerformerManager.set_geometry_check( [ &tReporter, &tLibrary, &tIsGeometryChecked, &tFindThinWalls, tMinimumWallCells ]( const mtk::Integration_Mesh& aMesh ) {
+            tPerformerManager.set_geometry_check( [ &tReporter, &tLibrary, &tIsGeometryChecked, &tFindThinWalls, &tPerformerManager, tMinimumWallCells ]( const mtk::Integration_Mesh& aMesh ) {
                 Module_Parameter_Lists tFEMParameterList = tLibrary->get_parameters_for_module( Module_Type::FEM );
 
                 wrk::Geometry_Summary tSummary = wrk::summarize_geometry( aMesh );
@@ -363,6 +363,8 @@ int fn_WRK_Workflow_Main_Interface( int argc, char *argv[] )
                         aMesh,
                         tSummary,
                         tMinimumWallCells > 0.0 ? tMinimumWallCells : wrk::get_default_minimum_wall_cells( get_highest_spline_order( *tLibrary ) ) ) );
+                tSummary.mFindings.append( wrk::describe_lost_features( tPerformerManager.get_lost_features() ) );
+                tSummary.mNote = wrk::describe_blind_spots( tPerformerManager.get_lost_features() );
                 for ( const std::string& iFinding : tSummary.mFindings )
                 {
                     tReporter.warning( iFinding );

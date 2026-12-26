@@ -144,6 +144,22 @@ namespace moris::wrk
 
     //--------------------------------------------------------------------------------------------------------------
 
+    TEST_CASE( "WRK lost features", "[wrk][machine_readable]" )
+    {
+        // an exact shape without and with lost features, and one that cannot be sampled
+        const Vector< Lost_Features > tLost = { { true, 0, 0, 0 }, { true, 4, 1, 2 }, { false, 0, 0, 0 } };
+
+        const Vector< std::string > tDescriptions = describe_lost_features( tLost );
+        REQUIRE( tDescriptions.size() == 1 );
+        CHECK( tDescriptions( 0 ).find( "Geometry 1 has walls or gaps" ) == 0 );
+        CHECK( tDescriptions( 0 ).find( "at 4 cell edges and in 3 cells" ) != std::string::npos );
+
+        CHECK( describe_blind_spots( tLost ).find( "not at all for geometry 2," ) != std::string::npos );
+        CHECK( describe_blind_spots( { { true, 0, 0, 0 } } ).find( "not at all" ) == std::string::npos );
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
     TEST_CASE( "WRK wall thickness", "[wrk][machine_readable]" )
     {
         using Point = std::array< real, 3 >;
@@ -175,8 +191,8 @@ namespace moris::wrk
             tAddFacet( tFacets, { { { 20.0, 0.5, 0.0 }, { 21.0, 0.5, 0.0 } } }, tDown );
             tAddFacet( tFacets, { { { 20.0, 0.0, 0.0 }, { 21.0, 0.0, 0.0 } } }, tUp );
 
-            // a wedge of 45 degrees
-            tAddFacet( tFacets, { { { 30.0, 0.0, 0.0 }, { 31.0, 1.0, 0.0 } } }, { -std::sqrt( 0.5 ), std::sqrt( 0.5 ), 0.0 } );
+            // a corner of 63 degrees
+            tAddFacet( tFacets, { { { 30.0, 0.0, 0.0 }, { 31.0, 2.0, 0.0 } } }, { -2.0 / std::sqrt( 5.0 ), 1.0 / std::sqrt( 5.0 ), 0.0 } );
             tAddFacet( tFacets, { { { 30.0, 0.0, 0.0 }, { 31.0, 0.0, 0.0 } } }, tDown );
 
             Vector< Thin_Walls > tWalls = find_thin_walls( tFacets, { 0, 1 }, 2, 2.0 );
@@ -187,7 +203,7 @@ namespace moris::wrk
             CHECK( tWalls( 1 ).mCells == Approx( 1.5 ) );
             CHECK( tWalls( 1 ).mThickness == Approx( 1.5 ) );
             CHECK( tWalls( 1 ).mThinSurface == Approx( 2.0 * par_size() ) );
-            CHECK( tWalls( 1 ).mSurface == Approx( ( 7.0 + std::sqrt( 2.0 ) ) * par_size() ) );
+            CHECK( tWalls( 1 ).mSurface == Approx( ( 7.0 + std::sqrt( 5.0 ) ) * par_size() ) );
             CHECK( describe_thin_walls( tWalls( 1 ), 2, 2.0 ).find( "is 1.5 cells (1.5) thick at (0.5, 1.5)" ) != std::string::npos );
 
             // the other strip counts with a higher minimum

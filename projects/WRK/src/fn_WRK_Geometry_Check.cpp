@@ -168,6 +168,43 @@ namespace moris::wrk
 
     //--------------------------------------------------------------------------------------------------------------
 
+    Vector< std::string >
+    describe_lost_features( const Vector< Lost_Features >& aLostFeatures )
+    {
+        Vector< std::string > tDescriptions;
+        for ( uint iGeometry = 0; iGeometry < aLostFeatures.size(); iGeometry++ )
+        {
+            const Lost_Features& tLost = aLostFeatures( iGeometry );
+            if ( tLost.mEdges + tLost.mUnseenCells + tLost.mChangedCells > 0 )
+            {
+                tDescriptions.push_back( "Geometry " + std::to_string( iGeometry ) + " has walls or gaps thinner than a cell that the mesh has lost or changed: at "
+                                         + std::to_string( tLost.mEdges ) + " cell edges and in " + std::to_string( tLost.mUnseenCells + tLost.mChangedCells )
+                                         + " cells. Use smaller cells there." );
+            }
+        }
+        return tDescriptions;
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    std::string
+    describe_blind_spots( const Vector< Lost_Features >& aLostFeatures )
+    {
+        std::string tNotSampled;
+        for ( uint iGeometry = 0; iGeometry < aLostFeatures.size(); iGeometry++ )
+        {
+            if ( !aLostFeatures( iGeometry ).mIsSampled )
+            {
+                tNotSampled += ( tNotSampled.empty() ? "" : ", " ) + std::to_string( iGeometry );
+            }
+        }
+        return "The check measures the walls that are in the mesh. A wall that the mesh has lost completely is only found if it is "
+               "thicker than about a quarter of a cell"
+             + ( tNotSampled.empty() ? "." : ", and not at all for geometry " + tNotSampled + ", which has no exact shape to compare with. Compare the volume of the phase with the CAD part." );
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
     Vector< uint >
     get_material_phases(
             const Geometry_Summary& aSummary,
@@ -224,6 +261,10 @@ namespace moris::wrk
         for ( const std::string& iFinding : aSummary.mFindings )
         {
             tText << "  Warning: " << iFinding << '\n';
+        }
+        if ( !aSummary.mNote.empty() )
+        {
+            tText << "  Note: " << aSummary.mNote << '\n';
         }
         return tText.str();
     }
