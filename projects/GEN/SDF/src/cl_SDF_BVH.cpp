@@ -676,6 +676,72 @@ namespace moris::sdf
 
     //-------------------------------------------------------------------------------
 
+    uint
+    BVH::find_closest_facet( const real* aPoint ) const
+    {
+        uint tClosestFacet     = MORIS_UINT_MAX;
+        real tSmallestDistance = MORIS_REAL_MAX;
+        if ( mNodes.empty() )
+        {
+            return tClosestFacet;
+        }
+
+        // squared distance to the box of a node, which is a lower bound for all facets in it
+        auto tGetBoxDistance = [ & ]( uint aNodeIndex ) {
+            const Node& tNode     = mNodes[ aNodeIndex ];
+            real        tDistance = 0.0;
+            for ( uint iAxis = 0; iAxis < mDimension; ++iAxis )
+            {
+                real tOutside = std::max( { tNode.mMin[ iAxis ] - aPoint[ iAxis ], aPoint[ iAxis ] - tNode.mMax[ iAxis ], 0.0 } );
+                tDistance += tOutside * tOutside;
+            }
+            return tDistance;
+        };
+
+        uint tStack[ gBVHStackSize ];
+        uint tStackSize        = 0;
+        tStack[ tStackSize++ ] = 0;
+
+        while ( tStackSize > 0 )
+        {
+            uint        tNodeIndex = tStack[ --tStackSize ];
+            const Node& tNode      = mNodes[ tNodeIndex ];
+            if ( tGetBoxDistance( tNodeIndex ) > tSmallestDistance )
+            {
+                continue;
+            }
+
+            if ( tNode.mCount > 0 )
+            {
+                for ( uint iPosition = tNode.mFirst; iPosition < tNode.mFirst + tNode.mCount; ++iPosition )
+                {
+                    uint tFacet    = mFacetOrder[ iPosition ];
+                    real tDistance = this->compute_squared_distance_to_facet( aPoint, tFacet );
+                    if ( tDistance < tSmallestDistance or ( tDistance == tSmallestDistance and tFacet < tClosestFacet ) )
+                    {
+                        tSmallestDistance = tDistance;
+                        tClosestFacet     = tFacet;
+                    }
+                }
+            }
+            else
+            {
+                // visit the closer child first
+                uint tFirst  = tNodeIndex + 1;
+                uint tSecond = tNode.mFirst;
+                if ( tGetBoxDistance( tFirst ) > tGetBoxDistance( tSecond ) )
+                {
+                    std::swap( tFirst, tSecond );
+                }
+                tStack[ tStackSize++ ] = tSecond;
+                tStack[ tStackSize++ ] = tFirst;
+            }
+        }
+        return tClosestFacet;
+    }
+
+    //-------------------------------------------------------------------------------
+
     BVH_Region
     BVH::get_region(
             const real*     aPoint,

@@ -39,6 +39,8 @@ def _write(case: Case, out: Path, root: Path | None) -> dict:
     for name, path in case.files.items():
         if Path(path).resolve() != (out / name).resolve():
             shutil.copyfile(path, out / name)
+    for name, content in case.contents.items():
+        (out / name).write_text(content, encoding="utf-8")
     manifest = {
         "schema": "moris-cad-case/1",
         "name": case.name,
@@ -46,7 +48,7 @@ def _write(case: Case, out: Path, root: Path | None) -> dict:
         "source": source,
         "library": f"{case.name}.so",
         "run": ["moris", f"./{case.name}.so"],
-        "files": sorted(case.files),
+        "files": sorted([*case.files, *case.contents]),
         "outputs": case.outputs,
         "criteria": case.criteria,
         "phases": {str(phase): name for phase, name in case.phases.items()},

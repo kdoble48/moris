@@ -356,6 +356,7 @@ namespace moris::prm
         tSurfaceMeshParameterList.insert( "file_path", "" );                                   // path to .obj file
         tSurfaceMeshParameterList.insert( "crisp_edges", false );                              // put mesh edges on the sharp edges of the surface
         tSurfaceMeshParameterList.insert( "crisp_edge_angle", 40.0 );                          // an edge is sharp if the normals of its facets differ by more than this angle (degrees)
+        tSurfaceMeshParameterList.insert( "named_faces", false );                              // make an extra side set for every named group of facets in the .obj file: iside_b0_1_b1_0_wall for the group wall
         tSurfaceMeshParameterList.set( "geometry_type", "surface_mesh" );                      // set the geometry type to surface mesh
 
         // Shape variables of the surface mesh. Each of these can be a constant or a design variable. They move every

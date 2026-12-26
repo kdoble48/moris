@@ -68,6 +68,8 @@ class Case:
     criteria: list[str] = field(default_factory=list)
     # File name in the output directory -> source path of files the run reads.
     files: dict[str, str] = field(default_factory=dict)
+    # File name in the output directory -> content of files that are written for this case.
+    contents: dict[str, str] = field(default_factory=dict)
 
     def add(self, module: str, submodule: str | None = None, *, type: Enum | None = None,
             **parameters: object) -> ParameterBlock:

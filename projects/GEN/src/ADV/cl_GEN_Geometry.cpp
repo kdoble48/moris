@@ -46,6 +46,20 @@ namespace moris::gen
 
     //--------------------------------------------------------------------------------------------------------------
 
+    Vector< std::string > Geometry::get_face_names() const
+    {
+        return {};
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    uint Geometry::get_face_at_point( const Matrix< DDRMat >& aCoordinates )
+    {
+        return MORIS_UINT_MAX;
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
     bool Geometry::has_crisp_edges() const
     {
         return false;

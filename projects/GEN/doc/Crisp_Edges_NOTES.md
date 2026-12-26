@@ -11,6 +11,9 @@ of the mesh, so the cut along the surface does not have to turn a corner inside 
 
 A crease only splits cells. Phases, side sets and geometry numbers stay the same.
 
+A surface mesh can also give every named group of its facets a side set of its own, see `named_faces` in the example
+`Named_CAD_Faces`. With crisp edges, these sets end exactly at the edges of the faces.
+
 ## How to switch it on
 
 | Input | Setting |
@@ -60,7 +63,10 @@ nodes on its sharp edges have no shape derivatives and the gradients would be wr
 
 - Curved faces and rims are still made of flat facets. Their error is proportional to the square of the cell size.
 - Edges are found by sampling each cell at a quarter of its size (an eighth in 2D). Two edges that are closer together than
-  that, such as a small step, can be missed in some cells.
+  that, such as a small step, can be missed in some cells. The same happens where edges meet: a corner can lose or gain a
+  part of a cell. For a tilted 1.2 × 0.4 × 0.3 bar in cells of 0.125, three of eight grid positions gave the exact shape. In
+  the others, the volume was up to 0.03% too small, the surface up to 0.24% too large, and a face at such a corner up to
+  0.5% off.
 - The tip of a cone from a surface mesh is not resolved.
 - All cut cells must be on one refinement level. Where a sharp edge reaches into a coarser cell, it is cut off there, and
   a warning says so.

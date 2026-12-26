@@ -511,6 +511,25 @@ namespace moris::gen
         bool has_crisp_edges( uint aGeometryIndex ) const;
 
         /**
+         * Gets the names of the faces of a geometry that get their own side sets.
+         *
+         * @param aGeometryIndex Geometry index
+         * @return Face names, empty if there are none
+         */
+        Vector< std::string > get_face_names( uint aGeometryIndex ) const;
+
+        /**
+         * Gets the named face of a geometry that a point on its surface belongs to.
+         *
+         * @param aGeometryIndex Geometry index
+         * @param aCoordinates Point coordinates
+         * @return Position in get_face_names(), or MORIS_UINT_MAX if the point is not on a named face
+         */
+        uint get_face_at_point(
+                uint                    aGeometryIndex,
+                const Matrix< DDRMat >& aCoordinates );
+
+        /**
          * Gets the number of creases that a geometry could have.
          *
          * @param aGeometryIndex Geometry index

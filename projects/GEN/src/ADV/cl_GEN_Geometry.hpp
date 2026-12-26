@@ -103,6 +103,21 @@ namespace moris::gen
         virtual Geometric_Region get_geometric_region_at_point( const Matrix< DDRMat >& aCoordinates );
 
         /**
+         * Gets the names of the faces of this geometry that get their own side sets. Default: none.
+         *
+         * @return Face names
+         */
+        virtual Vector< std::string > get_face_names() const;
+
+        /**
+         * Gets the named face that a point on the surface of this geometry belongs to.
+         *
+         * @param aCoordinates Point coordinates
+         * @return Position in get_face_names(), or MORIS_UINT_MAX if the point is not on a named face
+         */
+        virtual uint get_face_at_point( const Matrix< DDRMat >& aCoordinates );
+
+        /**
          * Creates an intersection node based on the given information. The intersection node may or may not represent an intersection;
          * that is, its position may lie outside of the edge definition based on the given nodal coordinates. This information can be
          * requested from the created intersection node.

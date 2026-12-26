@@ -2,8 +2,10 @@
 
 Moris cuts a background grid, so painted faces do not survive as mesh faces. What exists after the cut is one
 side set per side of the grid (``SideSet_4_n_p1``) and one per pair of touching phases (``iside_b0_1_b1_0``).
-A region that is one whole side of the grid uses that set directly. Any other region uses the material-void
-interface, and its load or support is switched off by position outside the selector.
+A region that is one whole side of the grid uses that set directly. Faces of a mesh that keeps its sharp edges are
+named after their region in the mesh file, and Moris gives them a side set of their own (``iside_b0_1_b1_0_wall``).
+Any other region uses the material-void interface, and its load or support is switched off by position outside the
+selector.
 """
 
 from __future__ import annotations
@@ -44,7 +46,7 @@ class Region:
     code: str | None
     # Area of the selected faces of a mesh, to compare with what Moris measures.
     area: float | None = None
-    # Whether the cut follows the selected mesh faces exactly, up to their edges.
+    # Whether the selected mesh faces end where the cut has edges, so that no part of the next face is included.
     exact: bool = False
 
     @property
@@ -114,11 +116,28 @@ Inside_{key}( fem::Field_Interpolator_Manager* aFIManager )
         return Region(name, kind, data.get("value"), data, side_sets(side), None, found.distance, code)
     names = [f"iside_b0_{SOLID}_b1_{VOID}"] if geometry.level_sets else []
     if selector["type"] != "plane":
-        names += [entry for ordinal in _near_sides(design, found.distance, found.tolerance) for entry in side_sets(ordinal)]
+        near = [entry for ordinal in _near_sides(design, found.distance, found.tolerance) for entry in side_sets(ordinal)]
+        if not near and _name_face(geometry, data, selector, key):
+            return Region(name, kind, data.get("value"), data, (f"{names[0]}_{key}",), None, found.distance, code, found.area,
+                          _ends_at_sharp_edges(geometry.crisp_meshes[data["solid"]], set(selector["ids"])))
+        names += near
     if not names:
         raise CaseError(f"region {name!r} is not on the surface: the material fills the whole domain")
     return Region(name, kind, data.get("value"), data, tuple(names), f"Inside_{key}", found.distance, code, found.area,
                   found.exact)
+
+
+def _name_face(geometry: Geometry, data: dict, selector: dict, key: str) -> bool:
+    """Name the selected triangles of a mesh after the region, so that Moris gives them a side set of their own. Not
+    possible if another region has one of them already, because a triangle has only one name."""
+    solid = data.get("solid")
+    if selector["type"] != "face_ids" or not geometry.named_faces or solid not in geometry.crisp_meshes:
+        return False
+    names = geometry.face_names.setdefault(solid, {})
+    if any(index in names for index in selector["ids"]):
+        return False
+    names.update(dict.fromkeys(selector["ids"], key))
+    return True
 
 
 def _grid_side(design: Design, selector: dict) -> int | None:
@@ -200,14 +219,24 @@ def _follows(mesh: Mesh | None, chosen: set[int]) -> tuple[bool, bool]:
     for used in mesh.edges().values():
         if chosen.isdisjoint(used):
             continue
-        first, second = (triangle_normal(mesh.corners(index)) for index in used)
-        cosine = max(-1.0, min(1.0, sum(a * b for a, b in zip(first, second))))
-        angle = math.degrees(math.acos(cosine))
+        angle = _bend(mesh, used)
         if angle < 0.01:
             complete = complete and chosen.issuperset(used)
         elif angle <= CRISP_ANGLE:
             return False, False
     return True, complete
+
+
+def _bend(mesh: Mesh, triangles: list[int]) -> float:
+    """Angle in degrees between the normals of the two triangles at an edge."""
+    first, second = (triangle_normal(mesh.corners(index)) for index in triangles)
+    return math.degrees(math.acos(max(-1.0, min(1.0, sum(a * b for a, b in zip(first, second))))))
+
+
+def _ends_at_sharp_edges(mesh: Mesh, chosen: set[int]) -> bool:
+    """Whether Moris keeps every edge around the chosen triangles. If so, their side set ends exactly there."""
+    return all(chosen.isdisjoint(used) or chosen.issuperset(used) or _bend(mesh, used) > CRISP_ANGLE
+               for used in mesh.edges().values())
 
 
 def _coordinates(values: Point) -> str:

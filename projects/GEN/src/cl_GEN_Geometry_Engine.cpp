@@ -1062,6 +1062,24 @@ namespace moris::gen
 
     //--------------------------------------------------------------------------------------------------------------
 
+    Vector< std::string >
+    Geometry_Engine::get_face_names( uint aGeometryIndex ) const
+    {
+        return mGeometries( aGeometryIndex )->get_face_names();
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    uint
+    Geometry_Engine::get_face_at_point(
+            uint                    aGeometryIndex,
+            const Matrix< DDRMat >& aCoordinates )
+    {
+        return mGeometries( aGeometryIndex )->get_face_at_point( aCoordinates );
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
     uint
     Geometry_Engine::get_num_creases( uint aGeometryIndex )
     {

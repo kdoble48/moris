@@ -19,6 +19,7 @@
 #include "cl_Vector.hpp"
 #include "cl_XTK_Field.hpp"
 #include <unordered_map>
+#include <unordered_set>
 #include "cl_TOL_Memory_Map.hpp"
 #include "cl_XTK_Subphase_Group.hpp"
 
@@ -89,6 +90,11 @@ namespace moris::xtk
         Vector< Vector< moris_index > >                                 mDoubleSideSetsFollowerIndex;    // outer cell: index of the dbl-side set || inner cell: indices of all the follower of side clusters that live on this dbl-side set
         Vector< std::shared_ptr< mtk::Double_Side_Cluster > >           mDoubleSideClusters;
         Vector< std::shared_ptr< xtk::Side_Cluster > >                  mDoubleSideSingleSideClusters;    // lefts and rights of the double side sets
+
+        // Side sets of the named faces, and their clusters, each with the interface side cluster that it is a part of
+        std::unordered_set< std::string >                                                                    mNamedFaceSideSets;
+        Vector< std::pair< std::shared_ptr< xtk::Side_Cluster >, std::shared_ptr< xtk::Side_Cluster > > > mNamedFaceClusters;
+
         Matrix< IndexMat >                                              mBulkPhaseToDblSideIndex;
         Vector< Matrix< IndexMat > >                                    mLeaderDoubleSideSetColor;
         Vector< Matrix< IndexMat > >                                    mFollowerDoubleSideSetColor;
@@ -779,6 +785,15 @@ namespace moris::xtk
 
         void
         create_interface_side_sets_and_clusters();
+
+        //------------------------------------------------------------------------------
+
+        /**
+         * @brief Splits the interface side sets by the named faces of the geometries. Every face that a set contains gets a side set
+         * of its own, for example iside_b0_1_b1_0_wall. The interface side sets keep all their facets.
+         */
+        void
+        create_named_face_side_sets();
 
         //------------------------------------------------------------------------------
 

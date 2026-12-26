@@ -23,6 +23,7 @@
 #include "paths.hpp"
 
 #include "cl_SDF_Object.hpp"
+#include "fn_SDF_Raycast.hpp"
 
 namespace moris::sdf
 {
@@ -409,6 +410,40 @@ namespace moris::sdf
                 CHECK( tFlatArea == Approx( 2.0 * tArea ) );
             }
         }
+    }
+
+    //-------------------------------------------------------------------------------
+
+    TEST_CASE( "SDF::Object import: named groups", "[gen],[sdf],[object import]" )
+    {
+        // Every side of the cube is a polygon. The bottom comes before the first group, and the top is in a group without a name.
+        // The group wall is used twice, and one name has two words.
+        Object tObject = load( "groups.obj",
+                gCubeVertices
+                        + "f 1 4 3 2\n"
+                          "g\nf 5 6 7 8\n"
+                          "g wall\nf 1 2 6 5\n"
+                          "g mounting face\nf 2 3 7 6\n"
+                          "g wall\nf 3 4 8 7\nf 4 1 5 8\n" );
+
+        REQUIRE( tObject.get_group_names().size() == 2 );
+        CHECK( tObject.get_group_names()( 0 ) == "wall" );
+        CHECK( tObject.get_group_names()( 1 ) == "mounting_face" );
+
+        // the closest facet to points on, inside and outside of the sides
+        const real tPoints[ 8 ][ 3 ] = {
+            { 0.3, 0.4, 0.0 }, { 0.3, 0.4, 1.2 }, { 0.3, 0.0, 0.6 }, { 1.0, 0.3, 0.6 }, { 1.7, 0.3, 0.6 }, { 0.9, 0.3, 0.6 }, { 0.4, 1.1, 0.2 }, { 0.05, 0.4, 0.3 }
+        };
+        const uint tGroups[ 8 ] = { MORIS_UINT_MAX, MORIS_UINT_MAX, 0, 1, 1, 1, 0, 0 };
+        for ( uint iPoint = 0; iPoint < 8; iPoint++ )
+        {
+            CHECK( tObject.get_facet_group( get_bvh( tObject ).find_closest_facet( tPoints[ iPoint ] ) ) == tGroups[ iPoint ] );
+        }
+
+        // files without groups
+        Object tPlainObject = load( "no_groups.obj", gCubeVertices + cube_triangles() );
+        CHECK( tPlainObject.get_group_names().size() == 0 );
+        CHECK( tPlainObject.get_facet_group( 3 ) == MORIS_UINT_MAX );
     }
 
     //-------------------------------------------------------------------------------

@@ -27,6 +27,8 @@
 #include "cl_MTK_Cell_Info_Quad4.hpp"
 #include "fn_isempty.hpp"
 #include "cl_TOL_Memory_Map.hpp"
+#include <algorithm>
+#include <map>
 #include <memory>
 #include <utility>
 #include "cl_Logger.hpp"
@@ -3360,9 +3362,9 @@ namespace moris::xtk
         uint tNumSideClusters = 0;
         for ( uint iSideSet = 0; iSideSet < mSideSets.size(); iSideSet++ )
         {
-            // skip visualization ghost sets
+            // skip visualization ghost sets, and named faces, whose facets are in the interface side sets already
             std::string tSideSetName = mSideSetLabels( iSideSet );
-            if ( tSideSetName.find( "Ghost" ) != std::string::npos )
+            if ( tSideSetName.find( "Ghost" ) != std::string::npos or mNamedFaceSideSets.count( tSideSetName ) > 0 )
             {
                 continue;
             }
@@ -3403,9 +3405,9 @@ namespace moris::xtk
             // collect side clusters from each set
             for ( uint iSideSet = 0; iSideSet < mSideSets.size(); iSideSet++ )
             {
-                // skip visualization ghost sets
+                // skip visualization ghost sets, and named faces, whose facets are in the interface side sets already
                 std::string tSideSetName = mSideSetLabels( iSideSet );
-                if ( tSideSetName.find( "Ghost" ) != std::string::npos )
+                if ( tSideSetName.find( "Ghost" ) != std::string::npos or mNamedFaceSideSets.count( tSideSetName ) > 0 )
                 {
                     continue;
                 }
@@ -3618,6 +3620,12 @@ namespace moris::xtk
 
             // free unused memory
             mDblSideClusterGroups( tDMI ).shrink_to_fit();
+
+            // a part of an interface side cluster is in the same group as the whole cluster
+            for ( auto &iFaceCluster : mNamedFaceClusters )
+            {
+                iFaceCluster.first->set_cluster_group( tDMI, iFaceCluster.second->get_cluster_group( tDMI ) );
+            }
 
             // log how good the memory reservation works
             MORIS_LOG_INFO(
@@ -5261,6 +5269,8 @@ namespace moris::xtk
         this->declare_interface_side_sets();
 
         this->create_interface_side_sets_and_clusters();
+
+        this->create_named_face_side_sets();
     }
 
     //------------------------------------------------------------------------------
@@ -5327,6 +5337,156 @@ namespace moris::xtk
         this->communicate_sets_of_type( mtk::SetType::SIDESET );
 
     }    // end function: Enriched_Integration_Mesh::create_interface_side_sets_and_clusters()
+
+    //------------------------------------------------------------------------------
+
+    void
+    Enriched_Integration_Mesh::create_named_face_side_sets()
+    {
+        gen::Geometry_Engine *tGeometryEngine = mModel->get_geom_engine();
+        uint                  tNumGeometries  = tGeometryEngine->get_number_of_geometries();
+
+        // collect the face names. Faces with the same name on different geometries go in the same side sets.
+        Vector< std::string >    tNames;
+        Vector< Vector< uint > > tNameIndices( tNumGeometries );
+        for ( uint iGeometry = 0; iGeometry < tNumGeometries; iGeometry++ )
+        {
+            for ( const std::string &iName : tGeometryEngine->get_face_names( iGeometry ) )
+            {
+                uint tIndex = std::find( tNames.begin(), tNames.end(), iName ) - tNames.begin();
+                if ( tIndex == tNames.size() )
+                {
+                    tNames.push_back( iName );
+                }
+                tNameIndices( iGeometry ).push_back( tIndex );
+            }
+        }
+        if ( tNames.size() == 0 )
+        {
+            return;
+        }
+
+        Tracer tTracer( "XTK", "Enriched Integration Mesh", "create_named_face_side_sets", mModel->mVerboseLevel, 1 );
+
+        // Finds the named face of a facet. The facet is on the surface of a geometry if all its vertices are.
+        auto tGetName = [ & ]( const Side_Cluster &aCluster, uint aFacet ) -> uint {
+            Vector< mtk::Vertex const * > tVertices =
+                    aCluster.mIntegrationCells( aFacet )->get_vertices_on_side_ordinal( aCluster.mIntegrationCellSideOrdinals( aFacet ) );
+
+            Matrix< DDRMat > tCenter( 1, this->get_spatial_dim(), 0.0 );
+            for ( mtk::Vertex const *iVertex : tVertices )
+            {
+                const Matrix< DDRMat > tCoordinates = iVertex->get_coords();
+                for ( uint iDimension = 0; iDimension < tCenter.numel(); iDimension++ )
+                {
+                    tCenter( iDimension ) += tCoordinates( iDimension ) / tVertices.size();
+                }
+            }
+
+            for ( uint iGeometry = 0; iGeometry < tNumGeometries; iGeometry++ )
+            {
+                if ( tNameIndices( iGeometry ).size() == 0 )
+                {
+                    continue;
+                }
+                bool tIsOnSurface = true;
+                for ( mtk::Vertex const *iVertex : tVertices )
+                {
+                    tIsOnSurface = tIsOnSurface
+                               and tGeometryEngine->get_geometric_region( iGeometry, iVertex->get_index(), iVertex->get_coords() ) == gen::Geometric_Region::INTERFACE;
+                }
+                if ( tIsOnSurface )
+                {
+                    uint tFace = tGeometryEngine->get_face_at_point( iGeometry, tCenter );
+                    if ( tFace != MORIS_UINT_MAX )
+                    {
+                        return tNameIndices( iGeometry )( tFace );
+                    }
+                }
+            }
+            return MORIS_UINT_MAX;
+        };
+
+        // split the clusters of all interface side sets
+        struct New_Set
+        {
+            std::string                                         mName;
+            Matrix< IndexMat >                                  mColor;
+            Vector< std::shared_ptr< xtk::Side_Cluster > > mClusters;
+        };
+        Vector< New_Set > tNewSets;
+        moris_index       tNumBulkPhases = tGeometryEngine->get_num_bulk_phase();
+        for ( moris_index iBP0 = 0; iBP0 < tNumBulkPhases; iBP0++ )
+        {
+            for ( moris_index iBP1 = 0; iBP1 < tNumBulkPhases; iBP1++ )
+            {
+                if ( iBP0 == iBP1 )
+                {
+                    continue;
+                }
+                const std::string tInterfaceName = this->get_interface_side_set_name( 0, iBP0, iBP1 );
+                const uint        tFirstSet      = tNewSets.size();
+                for ( const std::string &iName : tNames )
+                {
+                    tNewSets.push_back( { tInterfaceName + "_" + iName, { { iBP0 } }, {} } );
+                }
+
+                for ( const std::shared_ptr< xtk::Side_Cluster > &iCluster : mSideSets( this->get_side_set_index( tInterfaceName ) ) )
+                {
+                    // sort the facets by face
+                    std::map< uint, Vector< uint > > tFacetsOnFace;
+                    for ( uint iFacet = 0; iFacet < iCluster->mIntegrationCells.size(); iFacet++ )
+                    {
+                        const uint tName = tGetName( *iCluster, iFacet );
+                        if ( tName != MORIS_UINT_MAX )
+                        {
+                            tFacetsOnFace[ tName ].push_back( iFacet );
+                        }
+                    }
+
+                    // each part differs from the whole cluster only in its facets
+                    for ( const auto &[ iName, iFacets ] : tFacetsOnFace )
+                    {
+                        std::shared_ptr< xtk::Side_Cluster > tPart = std::make_shared< xtk::Side_Cluster >( *iCluster );
+                        tPart->mIntegrationCells.clear();
+                        tPart->mIntegrationCellSideOrdinals.set_size( 1, iFacets.size() );
+                        for ( uint iFacet = 0; iFacet < iFacets.size(); iFacet++ )
+                        {
+                            tPart->mIntegrationCells.push_back( iCluster->mIntegrationCells( iFacets( iFacet ) ) );
+                            tPart->mIntegrationCellSideOrdinals( iFacet ) = iCluster->mIntegrationCellSideOrdinals( iFacets( iFacet ) );
+                        }
+                        tNewSets( tFirstSet + iName ).mClusters.push_back( tPart );
+                        mNamedFaceClusters.push_back( { tPart, iCluster } );
+                    }
+                }
+            }
+        }
+
+        // keep the sets that have facets on any processor
+        Matrix< DDRMat > tNumClusters( tNewSets.size(), 1 );
+        for ( uint iSet = 0; iSet < tNewSets.size(); iSet++ )
+        {
+            tNumClusters( iSet ) = tNewSets( iSet ).mClusters.size();
+        }
+        tNumClusters = sum_all_matrix( tNumClusters );
+
+        Vector< moris_index > tSideSetIndices;
+        for ( uint iSet = 0; iSet < tNewSets.size(); iSet++ )
+        {
+            if ( tNumClusters( iSet ) > 0.5 )
+            {
+                const moris_index tIndex = this->register_side_set_names( { tNewSets( iSet ).mName } )( 0 );
+                this->set_side_set_colors( tIndex, tNewSets( iSet ).mColor );
+                mSideSets( tIndex ) = tNewSets( iSet ).mClusters;
+                mNamedFaceSideSets.insert( tNewSets( iSet ).mName );
+                tSideSetIndices.push_back( tIndex );
+            }
+        }
+
+        // commit and communicate the side sets
+        this->commit_side_set( tSideSetIndices );
+        this->communicate_sets_of_type( mtk::SetType::SIDESET );
+    }
 
     //------------------------------------------------------------------------------
 

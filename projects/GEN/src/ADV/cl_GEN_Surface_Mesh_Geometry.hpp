@@ -32,6 +32,7 @@ namespace moris::gen
         Vector< real > mScale;
         std::string    mFilePath;
         bool           mCrispEdges;        // Resolve sharp edges of the surface mesh
+        bool           mNamedFaces;        // Make a side set for every named group of facets
         real           mCrispEdgeAngle;    // Smallest angle between the normals of two facets at a sharp edge, in degrees
 
         // Shape variables, always stored for 3D: translation (x, y, z), rotation (x, y, z), uniform scale, stretch (x, y, z)
@@ -135,6 +136,21 @@ namespace moris::gen
          * @return If sharp edges are resolved
          */
         bool has_crisp_edges() const override;
+
+        /**
+         * Gets the names of the groups in the object file, if named_faces is on.
+         *
+         * @return Face names
+         */
+        Vector< std::string > get_face_names() const override;
+
+        /**
+         * Gets the group of the facet that is closest to a point.
+         *
+         * @param aCoordinates Point coordinates
+         * @return Position in get_face_names(), or MORIS_UINT_MAX if the facet is in no named group
+         */
+        uint get_face_at_point( const Matrix< DDRMat >& aCoordinates ) override;
 
         /**
          * Gets the number of creases this geometry could have.
