@@ -146,7 +146,44 @@ namespace moris::xtk
         {
             std::shared_ptr< Child_Mesh_Experimental > tChildMesh = aCutIntegrationMesh->get_child_mesh( iCM );
 
-            if ( tChildMesh->mIgCells->mIgCellGroup.size() <= 1 )
+            const Vector< Hanging_Vertex >& tHangingVertices = aMeshGenerator->get_hanging_vertices( iCM );
+
+            // cell with hanging vertices: triangles from each piece of the boundary to the center
+            if ( tHangingVertices.size() > 0 )
+            {
+                MORIS_ERROR( tChildMesh->mIgCells->mIgCellGroup.size() <= 1,
+                        "Regular_Subdivision_Interface::perform_impl_generate_mesh() - Hanging vertices cannot be combined with an octree refinement." );
+
+                // corners and hanging vertices along the boundary
+                std::shared_ptr< IG_Vertex_Group > tVertexGroup = tChildMesh->mIgVerts;
+                moris_index                        tCenter      = tVertexGroup->get_vertex( 4 )->get_index();
+                Vector< moris_index >              tBoundary;
+                uint                               tNextHangingVertex = 0;
+                for ( uint iSide = 0; iSide < 4; iSide++ )
+                {
+                    mtk::Vertex const * tCorner = tVertexGroup->get_vertex( iSide );
+                    tBoundary.push_back( tCorner->get_index() );
+
+                    const Matrix< DDRMat > tStart = *tVertexGroup->get_vertex_local_coords( tCorner->get_index() );
+                    const Matrix< DDRMat > tEnd   = *tVertexGroup->get_vertex_local_coords( tVertexGroup->get_vertex( ( iSide + 1 ) % 4 )->get_index() );
+                    for ( ; tNextHangingVertex < tHangingVertices.size() and tHangingVertices( tNextHangingVertex ).mSideOrdinal == (moris_index)iSide; tNextHangingVertex++ )
+                    {
+                        const Hanging_Vertex& tVertex = tHangingVertices( tNextHangingVertex );
+                        tVertexGroup->add_vertex(
+                                tVertex.mVertex,
+                                std::make_shared< Matrix< DDRMat > >( tStart + tVertex.mPosition * ( tEnd - tStart ) ) );
+                        tBoundary.push_back( tVertex.mVertex->get_index() );
+                    }
+                }
+
+                for ( uint iVertex = 0; iVertex < tBoundary.size(); iVertex++ )
+                {
+                    mNewCellChildMeshIndex( tCurrentCellIndex )       = iCM;
+                    mNewCellToVertexConnectivity( tCurrentCellIndex ) = { tBoundary( iVertex ), tBoundary( ( iVertex + 1 ) % tBoundary.size() ), tCenter };
+                    tCurrentCellIndex++;
+                }
+            }
+            else if ( tChildMesh->mIgCells->mIgCellGroup.size() <= 1 )
             {
                 for ( moris::moris_index iNewCell = 0; iNewCell < this->get_num_ig_cells(); iNewCell++ )
                 {
@@ -220,7 +257,9 @@ namespace moris::xtk
                     aBackgroundMesh,
                     aDecompositionData );
 
-            mNumNewCells   = mNumNewCells + mRegularSubdivisionTemplate->get_num_ig_cells();
+            // each hanging vertex on a side splits one of the template's triangles
+            mNumNewCells = mNumNewCells + mRegularSubdivisionTemplate->get_num_ig_cells()
+                         + mGenerator->get_hanging_vertices( aChildMesh->get_parent_cell()->get_index() ).size();
             mNumTotalCells = mNumNewCells;
         }
         else

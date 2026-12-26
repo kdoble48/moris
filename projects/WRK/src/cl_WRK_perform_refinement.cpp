@@ -566,7 +566,8 @@ namespace moris::wrk
     Refinement_Mini_Performer::perform_refinement_old(
             const std::shared_ptr< hmr::HMR >&     aHMR,
             Vector< std::shared_ptr< Performer > > aPerformers,
-            bool                                   aSimultaneous )
+            bool                                   aSimultaneous,
+            bool                                   aMultilevelCutCells )
     {
         Tracer tTracer( "WRK", "Refinement Mini Performer", "Perform GEN refinement" );
 
@@ -633,7 +634,7 @@ namespace moris::wrk
         }    // end for: each pattern which is listed for local (geometric) refinement
 
         // refinement loop to ensure that all intersected elements are on same refinement level
-        for ( uint iMesh = 0; iMesh < tNumMeshes; iMesh++ )
+        for ( uint iMesh = 0; iMesh < tNumMeshes and not aMultilevelCutCells; iMesh++ )
         {
             moris_index tMeshIndex = tMeshIndices( iMesh );
 
@@ -696,7 +697,10 @@ namespace moris::wrk
         {
             moris_index tMeshIndex = tMeshIndices( iMesh );
 
-            this->equalize_cut_cell_levels( aHMR, aPerformers, tMeshIndex );
+            if ( not aMultilevelCutCells )
+            {
+                this->equalize_cut_cell_levels( aHMR, aPerformers, tMeshIndex );
+            }
 
             for ( moris_index iPerformer = 0; iPerformer < tNumPerformers; iPerformer++ )
             {
