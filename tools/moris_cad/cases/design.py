@@ -3,11 +3,21 @@
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from .errors import CaseError
+
+
+class Variable(float):
+    """A dimension that the optimizer may change. It counts as its first value; arithmetic gives plain numbers."""
+
+    def __new__(cls, name: str, value: float, low: float, high: float) -> Variable:
+        self = super().__new__(cls, value)
+        self.name, self.low, self.high = name, float(low), float(high)
+        return self
 
 
 @dataclass(frozen=True)
@@ -39,6 +49,8 @@ class Design:
     folder: Path
     dimension: int
     domain: Domain
+    # The design variables by name, if they were asked for. ``data`` holds them where the document refers to them.
+    variables: dict[str, Variable] = field(default_factory=dict)
 
     @property
     def name(self) -> str:
@@ -58,8 +70,11 @@ class Design:
         return self.data.get("csg") or {"op": "union", "args": list(self.solids)}
 
 
-def load_design(source: str | Path | Mapping, folder: str | Path | None = None) -> Design:
-    """Load a design from a path or an already parsed document. ``folder`` is what mesh paths are relative to."""
+def load_design(source: str | Path | Mapping, folder: str | Path | None = None, variables: bool = False) -> Design:
+    """Load a design from a path or an already parsed document. ``folder`` is what mesh paths are relative to.
+
+    ``variables`` keeps the parameters marked with ``design_variable`` as :class:`Variable` instead of plain numbers.
+    """
     if isinstance(source, Mapping):
         document, base = source, Path(folder or ".")
     else:
@@ -74,7 +89,10 @@ def load_design(source: str | Path | Mapping, folder: str | Path | None = None) 
     for key in ("name", "units", "dimension", "solids", "domain"):
         if not document.get(key):
             raise CaseError(f"the design has no {key!r}")
-    values = {name: entry["value"] for name, entry in document.get("parameters", {}).items()}
+    parameters = document.get("parameters", {})
+    values = {name: entry["value"] for name, entry in parameters.items()}
+    found = _variables(parameters) if variables else {}
+    values.update(found)
     data = _resolve({key: value for key, value in document.items() if key != "parameters"}, values)
     dimension = data["dimension"]
     if dimension not in (2, 3):
@@ -82,7 +100,26 @@ def load_design(source: str | Path | Mapping, folder: str | Path | None = None) 
     ids = [solid["id"] for solid in data["solids"]]
     if len(set(ids)) != len(ids):
         raise CaseError("solid ids must be unique")
-    return Design(data, base.resolve(), dimension, _domain(data["domain"], dimension))
+    return Design(data, base.resolve(), dimension, _domain(data["domain"], dimension), found)
+
+
+def _variables(parameters: Mapping[str, Mapping]) -> dict[str, Variable]:
+    """The parameters that the optimizer may change."""
+    found = {}
+    for name, entry in parameters.items():
+        if not entry.get("design_variable"):
+            continue
+        if "min" not in entry or "max" not in entry or not entry["min"] <= entry["value"] <= entry["max"]:
+            raise CaseError(f"design variable {name!r} needs a min and a max, with its value between them")
+        if "," in name:
+            raise CaseError(f"design variable {name!r}: the name must not contain a comma")
+        found[name] = Variable(name, entry["value"], entry["min"], entry["max"])
+    for name, entry in parameters.items():
+        # The case has the value of an expression, so the dimension would stay where it is.
+        used = sorted(set(re.findall(r"[^\W\d]\w*", str(entry.get("expr") or ""))) & set(found))
+        if used:
+            raise CaseError(f"dimension {name!r} is computed from design variable {used[0]!r}, which a case cannot follow")
+    return found
 
 
 def _resolve(node: object, values: Mapping[str, float]) -> object:
@@ -102,7 +139,7 @@ def vector(value: object, dimension: int, what: str) -> tuple[float, ...]:
     if not isinstance(value, (list, tuple)) or len(value) < dimension:
         raise CaseError(f"{what} needs {dimension} numbers")
     try:
-        return tuple(float(entry) for entry in value[:dimension])
+        return tuple(entry if isinstance(entry, Variable) else float(entry) for entry in value[:dimension])
     except (TypeError, ValueError) as error:
         raise CaseError(f"{what} needs {dimension} numbers") from error
 
