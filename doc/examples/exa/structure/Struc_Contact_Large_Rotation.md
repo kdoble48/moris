@@ -46,6 +46,8 @@ on the undeformed and on the deformed surface, outward normal of the deformed su
 integration weight. The contact is integrated on both bodies with half of the pressure on each, so the force on a body is
 half the sum over its own points plus half the reaction from the points of the other body. The undeformed points show
 where to refine the mesh of a following analysis.
+The contact force is half the sum of pressure times weight over both bodies. The sum over one body alone can be far off
+on a coarse mesh.
 
 **Solver (SOL).** Newton with `EveryNthIteration` remapping, so rays are traced again in each iteration, and
 `NLA_relaxation_strategy = ConstantDamped`. This strategy uses the constant `NLA_relaxation_parameter` and multiplies it

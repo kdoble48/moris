@@ -318,7 +318,8 @@ namespace moris::prm
         // name of a csv file for the closed contact; no file is written if empty (default). Each time the solution is written to
         // a mesh file, the file gets one line per contact integration point at which the contact is closed: time, phase of the
         // body, point on its undeformed and deformed surface, outward normal of the deformed surface, contact pressure, gap and
-        // integration weight. The contact is integrated on both bodies, each with half of its pressure. The undeformed
+        // integration weight. The contact is integrated on both bodies, each with half of its pressure, so the
+        // contact force is half the sum of pressure times weight over both bodies; one body alone can be far off on a coarse mesh. The undeformed
         // points can be used to refine the mesh of a following analysis where the contact is closed. 2D and one processor only.
         tParameterList.insert( "contact_report_file", "" );
 
