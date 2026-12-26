@@ -25,6 +25,8 @@
 #include "cl_MTK_Enums.hpp"
 //LINALG/src
 #include "op_equal_equal.hpp"
+#include "op_minus.hpp"
+#include "fn_norm.hpp"
 //FEM//INT//src
 #include "cl_FEM_Enums.hpp"
 #include "cl_FEM_Field_Interpolator.hpp"
@@ -35,6 +37,16 @@
 
 using namespace moris;
 using namespace fem;
+
+// value function that varies in space
+void
+tVaryingValFunc_Elast(
+        Matrix< DDRMat >&                  aPropMatrix,
+        Vector< Matrix< DDRMat > >&        aParameters,
+        moris::fem::Field_Interpolator_Manager* aFIManager )
+{
+    aPropMatrix = aParameters( 0 ) * ( 1.0 + std::abs( aFIManager->get_IP_geometry_interpolator()->valx()( 0 ) ) );
+}
 
 TEST_CASE( "IWG_Elasticity_Bulk", "[moris],[fem],[IWG_Elasticity_Bulk]" )
 {
@@ -307,6 +319,76 @@ TEST_CASE( "IWG_Elasticity_Bulk", "[moris],[fem],[IWG_Elasticity_Bulk]" )
                 // require check is true
                 REQUIRE( tCheckJacobian );
             }
+
+            // check the batched evaluation against the evaluation point by point, for a constant and for a varying
+            // Young's modulus, with body load and bedding
+            //------------------------------------------------------------------------------
+            for ( bool tIsVarying : { false, true } )
+            {
+                tPropEMod->set_val_function( tIsVarying ? tVaryingValFunc_Elast : tConstValFunc_Elast );
+
+                std::shared_ptr< fem::Property > tPropLoad = std::make_shared< fem::Property >();
+                tPropLoad->set_parameters( { Matrix< DDRMat >( iSpaceDim, 1, 0.7 ) } );
+                tPropLoad->set_val_function( tConstValFunc_Elast );
+                tIWG->set_property( tPropLoad, "Load" );
+
+                std::shared_ptr< fem::Property > tPropBedding = std::make_shared< fem::Property >();
+                tPropBedding->set_parameters( { {{ 2.5 }} } );
+                tPropBedding->set_val_function( tConstValFunc_Elast );
+                tIWG->set_property( tPropBedding, "Bedding" );
+                tIWG->set_field_interpolator_manager( &tFIManager );
+
+                Vector< Matrix< DDRMat > > tJacobians( 2 );
+                Vector< Matrix< DDRMat > > tResiduals( 2 );
+
+                for ( uint iBatched = 0; iBatched < 2; iBatched++ )
+                {
+                    tIWG->mSet->mResidual( 0 ).fill( 0.0 );
+                    tIWG->mSet->mJacobian.fill( 0.0 );
+
+                    if ( iBatched )
+                    {
+                        REQUIRE( tIWG->start_batch( tNumGPs ) );
+                    }
+
+                    for ( uint iGP = 0; iGP < tNumGPs; iGP++ )
+                    {
+                        Matrix< DDRMat > tParamPoint = tIntegPoints.get_column( iGP );
+                        tIWG->mSet->mLeaderFIManager->set_space_time( tParamPoint );
+                        tIWG->reset_eval_flags();
+
+                        const real tWStar = 0.5 + iGP;
+
+                        if ( iBatched )
+                        {
+                            tIWG->add_point_to_batch( tWStar, true );
+                        }
+                        else
+                        {
+                            tIWG->compute_residual( tWStar );
+                            tIWG->compute_jacobian( tWStar );
+                        }
+                    }
+
+                    if ( iBatched )
+                    {
+                        tIWG->finish_batch( true );
+                    }
+
+                    tJacobians( iBatched ) = tIWG->mSet->mJacobian;
+                    tResiduals( iBatched ) = tIWG->mSet->mResidual( 0 );
+                }
+
+                CHECK( norm( tJacobians( 0 ) ) > 0.0 );
+                CHECK( norm( tResiduals( 0 ) ) > 0.0 );
+                CHECK( norm( tJacobians( 1 ) - tJacobians( 0 ) ) < 1e-12 * norm( tJacobians( 0 ) ) );
+                CHECK( norm( tResiduals( 1 ) - tResiduals( 0 ) ) < 1e-12 * norm( tResiduals( 0 ) ) );
+            }
+
+            // back to the set-up of the checks above
+            tPropEMod->set_val_function( tConstValFunc_Elast );
+            tIWG->set_property( nullptr, "Load" );
+            tIWG->set_property( nullptr, "Bedding" );
 
             // clean up
             tLeaderFIs.clear();
