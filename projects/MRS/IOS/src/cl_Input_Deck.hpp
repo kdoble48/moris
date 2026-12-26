@@ -10,6 +10,7 @@
 
 #pragma once
 
+#include <algorithm>
 #include <array>
 
 #include "cl_Library_Enums.hpp"
@@ -177,8 +178,8 @@ namespace moris
         /**
          * Materializes declared objective/constraint expressions. Called by the
          * loader after the deck function returns (before untouched modules are
-         * cleared): writes GEN IQI_types in collection order (contract C1), the OPT
-         * constraint_types parameter, and registers the four OPT evaluation
+         * cleared): writes GEN IQI_types in collection order (contract C1), followed
+         * by the loaded areas of total loads, the OPT constraint_types parameter, and registers the four OPT evaluation
          * callbacks (values by tree evaluation, criteria gradients by reverse-mode
          * differentiation) in the function registry. No-op if no objective was
          * declared.
@@ -193,8 +194,42 @@ namespace moris
                 return;
             }
 
-            // criteria order -> GEN IQI_types (touches GEN: criteria are GEN-tracked IQIs)
-            this->module( Module_Type::GEN )( 0 ).set( "IQI_types", mCriteriaOrder );
+            // criteria order -> GEN IQI_types (touches GEN: criteria are GEN-tracked IQIs). Criteria that are listed there
+            // already keep their place, as the list can have others that are only reported.
+            Submodule_Parameter_Lists& tGENParameters  = this->module( Module_Type::GEN )( 0 );
+            Vector< std::string >      tCriteria       = tGENParameters( 0 ).get< Vector< std::string > >( "IQI_types" );
+            const size_t               tNumberOfListed = tCriteria.size();
+            for ( const std::string& iCriterion : mCriteriaOrder )
+            {
+                if ( std::find( tCriteria.begin(), tCriteria.end(), iCriterion ) == tCriteria.end() )
+                {
+                    MORIS_ERROR( tNumberOfListed == 0,
+                            "Input_Deck - the objective or a constraint uses criterion '%s', which is not in the GEN parameter IQI_types. "
+                            "Add it there, or leave IQI_types out.",
+                            iCriterion.c_str() );
+                    tCriteria.push_back( iCriterion );
+                }
+            }
+
+            // The derivative of a total load needs the loaded area as a criterion, also if no formula uses it
+            Module_Parameter_Lists& tFEMParameters = mParameterLists( (uint)Module_Type::FEM );
+            if ( tNumberOfListed == 0 and tFEMParameters.size() > static_cast< uint >( FEM::IWG ) )
+            {
+                for ( const Parameter_List& iIWG : tFEMParameters( FEM::IWG ) )
+                {
+                    const std::string tLoadArea = iIWG.exists( "load_area_IQI" ) ? iIWG.get< std::string >( "load_area_IQI" ) : "";
+                    if ( not tLoadArea.empty() and std::find( tCriteria.begin(), tCriteria.end(), tLoadArea ) == tCriteria.end() )
+                    {
+                        tCriteria.push_back( tLoadArea );
+                    }
+                }
+            }
+
+            mCriteriaOrder = tCriteria;
+            if ( tNumberOfListed == 0 )
+            {
+                tGENParameters.set( "IQI_types", mCriteriaOrder );
+            }
 
             // constraint types -> OPT parameter (consumed by Problem_User_Defined)
             std::string tConstraintTypes;
