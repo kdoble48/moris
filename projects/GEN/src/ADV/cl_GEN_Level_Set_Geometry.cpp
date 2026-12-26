@@ -135,6 +135,9 @@ namespace moris::gen
 
     Matrix< DDRMat > Level_Set_Geometry::get_dfield_dcoordinates_at_point( const Matrix< DDRMat >& aCoordinates, real aStep ) const
     {
+        // On a sharp edge, two faces are active and a difference across the edge would mix their gradients. The derivatives with
+        // respect to the ADVs belong to one of them, so the gradient has to be taken from that same face.
+        const uint       tFace    = mField->get_active_face( aCoordinates );
         uint             tNumDims = aCoordinates.numel();
         Matrix< DDRMat > tGradient( 1, tNumDims, 0.0 );
         for ( uint iDim = 0; iDim < tNumDims; ++iDim )
@@ -143,7 +146,7 @@ namespace moris::gen
             Matrix< DDRMat > tMinus = aCoordinates;
             tPlus( iDim ) += aStep;
             tMinus( iDim ) -= aStep;
-            tGradient( iDim ) = ( mField->get_field_value_at_point( tPlus ) - mField->get_field_value_at_point( tMinus ) ) / ( 2.0 * aStep );
+            tGradient( iDim ) = ( mField->get_face_value( tFace, tPlus ) - mField->get_face_value( tFace, tMinus ) ) / ( 2.0 * aStep );
         }
         return tGradient;
     }

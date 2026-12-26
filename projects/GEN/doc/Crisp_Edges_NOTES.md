@@ -93,3 +93,10 @@ The check of the derivatives also found an error that existed without crisp edge
 on an edge whose ends are themselves on a geometry. When those ends move with the design, field values interpolated at
 them change as well, and `Intersection_Node_Linear` left this out. The derivatives of the two criteria were off by up to
 0.1% in this case. They now match.
+
+A vertex on a sharp edge touches two faces. `get_dfield_dcoordinates_at_point` took a difference across the edge, which mixes the
+gradients of both faces, while the derivatives with respect to the design variables came from one face. In a crank arm with
+12 dimensions built from sloped planes and cylinders, the derivatives of the mass were off by up to 3% and those of the compliance by
+up to 6%. The gradient is now taken from the same face, and both match central finite differences to 1e-4 or better, except the
+compliance with respect to the hub radius. There, the mesh topology changes within the finite difference step on one side, and the
+one-sided difference on the other side agrees to 2e-4.
