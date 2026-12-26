@@ -152,8 +152,8 @@ Recovered contact pressure on the 160 × 160 mesh at δ = 0.005 against the Hert
 ```
 
 **Mesh convergence** (40 × 40 → 80 × 80 → 160 × 160, δ = 0.005): the profile $L_2$ error
-decreases as $O(h^{1.6})$ and the peak-pressure error as $O(h^{3.1})$, both at or above the $h^2$
-reference.
+decreases as $O(h^{1.6})$ and the peak-pressure error as $O(h^{3.1})$. The first is slower and the second faster than
+the $h^2$ reference.
 
 ```{figure} ../../../../projects/EXA/structure/contact/Struc_Hertz_Contact/doc/hertz_convergence.png
 :alt: Mesh convergence of the profile and peak errors

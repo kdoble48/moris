@@ -115,5 +115,7 @@ The ctest `Zienkiewicz_Zhu_Adaptive_Refinement-1-procs` needs a build with GCMMA
 
 ## Notes
 
+- `pdv_mesh_set_names` includes `ghost_p9` only when `tUseGhost` is false. With ghost on, the default, the ghost set is
+  missing from the density PDV. Add it when you adapt this deck.
 - The density shift starts after 20 output calls. This run stops after 19 iterations (`max_its = 19`), so the
   shift stays 0.0.

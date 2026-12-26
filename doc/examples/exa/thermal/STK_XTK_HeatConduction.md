@@ -82,5 +82,7 @@ ctest -R STK_XTK_HeatConduction-1-procs --output-on-failure     # in a build wit
 
 ## Notes
 
+- Do not copy the bulk terms as they stand: `IWGDiffusionBulk`, with the material of phase 0, acts on both phases, and
+  `IWGDiffusionVoid` adds a second bulk term on phase 1.
 - The element block of the mesh file must be named `HMR_dummy`.
 - The `STK_XTK` workflow does not refine the mesh, so the mesh file has to be fine enough at the interface.

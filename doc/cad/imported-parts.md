@@ -7,11 +7,11 @@ parts that are hard to mesh by hand, the accuracy to expect, and how to import y
 
 The volume is a strict check, because a lost tooth or a filled hole shows up at once.
 
-| Part | CAD volume | Error of the mesh | Run time |
+| Part | CAD volume in mm³ | Error of the mesh | Run time |
 |---|---|---|---|
-| Spur gear | 38 500 mm³ | +0.004 % | 82 s |
-| Pump housing | 130 568 mm³ | +0.023 % | 75 s |
-| Heat sink | 13 485 mm³ | +0.006 % | 58 s |
+| Spur gear | 38 500 | +0.004 % | 82 s |
+| Pump housing | 130 568 | +0.023 % | 75 s |
+| Heat sink | 13 485 | +0.006 % | 58 s |
 
 The grids have 65 × 65 × 14, 66 × 44 × 44 and 49 × 49 × 21 cells. All three use crisp edges. The CAD volume is that of the imported triangles, with 96 facets around each full circle. Run times
 are for generating the mesh on one core.

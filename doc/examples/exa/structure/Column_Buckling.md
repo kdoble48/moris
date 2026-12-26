@@ -111,4 +111,5 @@ Both require a build with `MORIS_HAVE_SLEPC`; without it the example compiles no
 
 ## Notes
 
+- Both materials set `model_type` to `PLANE_STRESS`. This only matters in 2D: with `tDim = 3` MORIS uses the full 3D material law.
 - The body-fitted deck also writes the HMR Lagrange mesh, to `LBAProblem.exo`.

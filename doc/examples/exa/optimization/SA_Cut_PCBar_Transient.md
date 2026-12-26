@@ -95,5 +95,7 @@ ctest -R SA_Cut_PCBar_Transient-1-procs --output-on-failure     # in a build wit
 
 ## Notes
 
+- Do not copy the PCM ghost term as it stands: it acts on `ghost_p1`, but the PCM is phase 2, so the PCM has no ghost
+  stabilization. {doc}`SA_Cut_Bar_Static <SA_Cut_Bar_Static>` uses `ghost_p2`.
 - `tHaveDirichlet`, `tHaveGhost` and `tIsPhaseChange` at the top of the deck switch the interface
   Nitsche IWG, the ghost IWGs and the phase-change model on and off.

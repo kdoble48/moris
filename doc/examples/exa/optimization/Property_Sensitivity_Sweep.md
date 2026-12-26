@@ -79,3 +79,8 @@ constraint, i.e. Catch2's default relative tolerance of `Approx` with an absolut
 ```bash
 ctest -R Property_Sensitivity_Sweep-1-procs --output-on-failure   # in a build with MORIS_USE_EXAMPLES=ON
 ```
+
+## Notes
+
+- Do not copy `tDerYoungsFunc` as it stands: a derivative with respect to the density field needs the shape functions
+  `N()` as a factor, as in `tDerDensityFunc`, and this function leaves them out.

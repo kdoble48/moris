@@ -62,7 +62,6 @@ Differences from 2D:
 | `INCOMPRESSIBLE_FLOW` parameters | `C_inv/1.0` | `C_inv` |
 | `SUPG_ADVECTION` parameters | `1.0` | not set |
 | Thermal-energy IQIs constitutive model | `CMFluidDiffusion` | `CMFluid` |
-
 | Output files | `Thermal_Flow_About_Sphere_2D_<case>.*` | `Channel3D.exo`, `Channel3D_SEN.hdf5`, `Channel3D_GEN.exo` |
 
 **Solver (SOL).** As in 2D: Amesos (`Amesos_Mumps` or `Amesos_Superludist`), a one-way staged
