@@ -101,6 +101,13 @@ namespace moris::gen
         bool has_exact_derived_node_values() const override;
 
         /**
+         * Interpolated derived-node values if the scaled field has them.
+         *
+         * @return If derived-node values are interpolated from background-node values
+         */
+        bool interpolates_derived_node_values() const override;
+
+        /**
          * Scaled field value at a point.
          *
          * @param aCoordinates Point coordinates

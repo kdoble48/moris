@@ -213,7 +213,7 @@ namespace moris::gen
                 //   locators, and an interpolated field can be zero up to rounding where two geometries share a surface;
                 // - a node that no geometry created, such as a midside node, lies between its locators if the field is
                 //   interpolated.
-                bool tValueInterpolatesLocators = not this->use_multilinear_interpolation() and not mField->has_exact_derived_node_values();
+                bool tValueInterpolatesLocators = not this->use_multilinear_interpolation() and mField->interpolates_derived_node_values();
 
                 bool                     tDecomposedBeforeNode = false;
                 const Intersection_Node* tIntersectionNode     = dynamic_cast< const Intersection_Node* >( &tDerivedNode );
@@ -262,6 +262,13 @@ namespace moris::gen
     bool Level_Set_Geometry::can_change_region_inside_cell() const
     {
         return not this->use_multilinear_interpolation() and mField->has_exact_derived_node_values();
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    bool Level_Set_Geometry::can_change_region_at_derived_nodes() const
+    {
+        return not this->use_multilinear_interpolation() and not mField->interpolates_derived_node_values();
     }
 
     //--------------------------------------------------------------------------------------------------------------

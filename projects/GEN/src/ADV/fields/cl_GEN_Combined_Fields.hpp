@@ -129,6 +129,13 @@ namespace moris::gen
         bool has_exact_derived_node_values() const override;
 
         /**
+         * The minimum or maximum of several fields is taken at the derived node, not at the background nodes.
+         *
+         * @return If there is only one field, and it is interpolated
+         */
+        bool interpolates_derived_node_values() const override;
+
+        /**
          * Minimum (or maximum) of the combined fields at a point.
          *
          * @param aCoordinates Point coordinates

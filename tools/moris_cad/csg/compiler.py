@@ -306,9 +306,8 @@ def choose_strategy(num_solids: int, num_materials: int) -> tuple[str, str]:
     if num_materials > 1 and num_solids > AUTO_PHASE_TABLE_MAX:
         return "phase_table", (
             f"{num_solids} solids with {num_materials} materials. A field tree would put two geometries on every "
-            "surface where two materials meet, and XTK failed on that in testing. So each solid stays its own "
-            "geometry and a generated phase function replaces the 2^n table (C++ input only, no meshgen XML). "
-            "Use a fine grid: XTK crashed on coarse grids where many of these surfaces cross the same cells.")
+            "surface where two materials meet, which a coarse grid resolves less well. So each solid stays its own "
+            "geometry and a generated phase function replaces the 2^n table (C++ input only, no meshgen XML).")
     if num_solids <= AUTO_PHASE_TABLE_MAX:
         return "phase_table", (
             f"{num_solids} solids give a table of {2**num_solids} entries, within the limit of "
@@ -404,7 +403,7 @@ def compile_design(design: Design, strategy: str = "auto", void_phase: str = "la
         carried = [s for s in relevant if design.solids[s]["kind"] not in ANALYTIC_KINDS
                    and not any(f == F("solid", (s,)) for _, f in owned)]
         # Their isocontour is moved far away, so they cut nothing. Left at zero, their surface would
-        # coincide with the result's surface, and XTK crashed on that in 2 of 8 random trees.
+        # coincide with the result's surface and cut elements that need no cut.
         for sid in carried:
             low.lower(F("solid", (sid,)), geometry=True)
             low.lists[-1]["set"]["isocontour_threshold"] = CARRIER_ISOCONTOUR
@@ -436,8 +435,8 @@ def compile_design(design: Design, strategy: str = "auto", void_phase: str = "la
                       infeasible_entries=int(((~signs[:, [i for i, g in enumerate(order) if g in rank]]).sum(axis=1) > 1).sum()))
         if len(owned) > 1:
             warnings.append("field tree with several materials: two geometries share the surface where two materials "
-                            "meet. In Moris runs this worked for one design and stopped XTK with an error for another. "
-                            "Use the phase table strategy for several materials.")
+                            "meet. Parts thinner than about two grid cells can then lose slivers to the wrong material. "
+                            "Refine the grid, or use the phase table strategy.")
     explicit = {s.get("material") for s in design.solids.values()}
     for name in dropped:
         if name not in explicit:
