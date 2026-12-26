@@ -17,7 +17,8 @@ forces, or another program.
 
 | Check | Reference | Difference |
 |---|---|---|
-| Gradients, 2D and 3D | Finite differences | about 2 × 10⁻⁷ |
+| Gradients: 2D beam with a slot of circles, 3D boss with a blend, no crisp edges | Finite differences | about 2 × 10⁻⁷ |
+| Gradients of CAD dimensions with crisp edges | Finite differences | **up to 30 % off on `develop`**, see {doc}`limits` |
 | Joint C from two different starting shapes | Each other | 1.89 J and 1.88 J |
 | Joints B, C, D, F on 4.2 mm instead of 8.3 mm cells | The finer grid | 8 to 10 % higher compliance, same order |
 | Same joint on 1 and 3 cores | Each other | same values |
@@ -27,6 +28,7 @@ forces, or another program.
 | Check | Reference | MORIS | Difference |
 |---|---|---|---|
 | Sun to planet tooth force, static set | Torque balance, 838 N/mm | 821 to 840 N/mm | −2 to +0.2 % |
+| Planet to ring tooth force, static set | Torque balance, 838 N/mm | 790 to 832 N/mm | −6 to −1 % |
 | Ring torque over sun torque, static set | Tooth counts, 4.714 | 4.707 | −0.15 % |
 | Same, full turn (needs PR 127) | 4.714 | 4.684 to 4.745 | ±0.7 % |
 | Peak contact compression, 0.016 mm cells | Hertz, 1198 MPa | 1209 and 1218 MPa | +1 and +2 % |
@@ -64,6 +66,6 @@ Do not use 1.25 mm cells for the load sharing near the handover.
 ## Tests and review
 
 - `develop` at commit 8c1d9c0: all 70 C++ test programs and all 703 Python tests passed.
-- Examples: 91 of 103 passed. Nine need the GCMMA library, which is not freely available. `ChannelTurbulent2D`
+- Examples: 91 of 103 passed. This run was on the combined pull requests before they were merged, not on that commit. Nine need the GCMMA library, which is not freely available. `ChannelTurbulent2D`
   has an outdated expected value, and `Laplace` on four processes crashes at random. Neither is part of this package.
 - The pull requests were reviewed by a second, independent Claude session. **No person has reviewed the code yet.**

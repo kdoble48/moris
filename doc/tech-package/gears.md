@@ -43,7 +43,8 @@ One tooth hands the load to the next. CalculiX uses a mesh that follows the teet
 Smaller cells remove the scatter. Use the 0.6 mm values.
 ```
 
-With 0.6 mm cells, the highest contact pressure is about 1155 MPa and the highest von Mises stress at the tooth root about
+With 0.6 mm cells, the contact pressure peaks at about 1177 MPa where contact starts low on
+the sun tooth, and again at about 1155 MPa near the pitch point. The highest von Mises stress at the tooth root is about
 260 MPa. Neither is read directly from this mesh. The pressure is the Hertz formula and the root stress is a separate fine model of
 the sun, both loaded with the tooth forces from MORIS.
 
@@ -71,13 +72,16 @@ The mesh follows the contact as the gears turn.
 |---|---|---|---|
 | 1.25 mm cells everywhere | 115,888 | 13.6 min | reference |
 | Small cells placed by hand | 49,204 | 11.3 min | within 0.7 % |
-| Small cells placed from a coarse solve | 50,556 | 11.4 min | within 0.3 % |
+| Small cells placed from a coarse solve | 50,556 | 11.4 min | within 0.3 % ¹ |
 
 ```{figure} img/gear-zones.webp
 :alt: Tooth forces with refined cells against uniform cells, and the difference in percent.
 
-One light first contact was missed by the coarse solve; that ring tooth is 2.7 % off.
+The exceptions are two lightly loaded teeth: a ring tooth that starts to touch, and a sun tooth that lets go.
 ```
+
+¹ Except +1.3 % on the sun tooth that lets go, which then carries only 29 N/mm. One ring tooth is up to 2.7 % off, because the coarse
+solve missed its first light contact.
 
 Fewer than half the unknowns save only 16 % of the time. Setting up the matrix takes most of a contact run, and it barely
 shrinks, because the cut cells and contact points stay the same:

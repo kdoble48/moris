@@ -20,17 +20,17 @@
 | Joint A, 0.77 kg, 8.3 mm cells, 60 steps | 55 min | 11,457 | 1 |
 | Joint B, 1.15 kg, 8.3 mm cells, 60 steps | 70 min | 11,457 | 1 |
 | Joint C, 1.53 kg, 8.3 mm cells, 60 steps | 71 min | 11,457 | 1 |
-| Joint D, 1.92 kg, 8.3 mm cells, 60 steps | 78 min | 11,457 | 1 |
+| Joint D, 1.92 kg, 8.3 mm cells, 60 steps | 78 min | 11,352 | 1 |
 | Joint E, 2.30 kg, 8.3 mm cells, 60 steps | 61 min | 11,457 | 1 |
-| Joint F, 2.68 kg, 8.3 mm cells, 60 steps | 77 min | 11,457 | 1 |
+| Joint F, 2.68 kg, 8.3 mm cells, 60 steps | 77 min | 11,352 | 1 |
 | Joint G, 3.45 kg, 8.3 mm cells, 60 steps | 62 min | 11,457 | 1 |
-| Joint C from few large holes, 60 steps | 66 min | 11,457 | 1 |
-| Joint B, single solve on 4.2 mm cells | 2.5 min | 26,517 | 1 |
-| Joint C, single solve on 4.2 mm cells | 2.6 min | 26,517 to 39,450 | 1 |
-| Joint D, single solve on 4.2 mm cells | 2.7 min | 26,517 to 39,450 | 1 |
+| Joint C from few large holes, 60 steps | 66 min | 11,352 | 1 |
+| Joint B, single solve on 4.2 mm cells | 2.5 min | 28,743 | 1 |
+| Joint C, single solve on 4.2 mm cells | 2.6 min | 30,585 | 1 |
+| Joint D, single solve on 4.2 mm cells | 2.7 min | 34,221 | 1 |
 | Joint F, single solve on 4.2 mm cells | 2.7 min | 39,450 | 1 |
 | Joint C, 2.8 mm cells, 39 steps | 76 min ² | 93,100 | 4 |
-| Joint C as from the study, single solve on 2.8 mm cells | 1.7 min |  | 4 |
+| Joint C as from the study, single solve on 2.8 mm cells | 1.7 min | 93,100 | 4 |
 | Pipe bracket in the CAD guide, coarse grid, 29 designs | 15 min | 4,512 | 1 |
 | Pipe bracket in the CAD guide, fine grid, 17 designs | 20 min | 19,857 | 1 |
 | Short bolted bracket, 15 % material, 60 steps | 34 min | 6,807 | 1 |

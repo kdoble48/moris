@@ -159,7 +159,7 @@
    "name": "Joint D, 1.92 kg, 8.3 mm cells, 60 steps",
    "seconds": 4683.59,
    "cores": 1,
-   "unknowns": 11457,
+   "unknowns": 11352,
    "source": "log",
    "size": "",
    "chart": "Joint D (slowest), 60 steps, 11k"
@@ -178,7 +178,7 @@
    "name": "Joint F, 2.68 kg, 8.3 mm cells, 60 steps",
    "seconds": 4592.68,
    "cores": 1,
-   "unknowns": 11457,
+   "unknowns": 11352,
    "source": "log",
    "size": ""
   },
@@ -196,7 +196,7 @@
    "name": "Joint C from few large holes, 60 steps",
    "seconds": 3940.38,
    "cores": 1,
-   "unknowns": 11457,
+   "unknowns": 11352,
    "source": "log"
   },
   "FNB": {
@@ -204,25 +204,24 @@
    "name": "Joint B, single solve on 4.2 mm cells",
    "seconds": 152.5,
    "cores": 1,
-   "unknowns": 26517,
-   "source": "log",
-   "size": "26,517 to 39,450"
+   "unknowns": 28743,
+   "source": "log"
   },
   "FNC": {
    "area": "opt",
    "name": "Joint C, single solve on 4.2 mm cells",
    "seconds": 156.6,
    "cores": 1,
-   "source": "log",
-   "size": "26,517 to 39,450"
+   "unknowns": 30585,
+   "source": "log"
   },
   "FND": {
    "area": "opt",
    "name": "Joint D, single solve on 4.2 mm cells",
    "seconds": 162.7,
    "cores": 1,
-   "source": "log",
-   "size": "26,517 to 39,450"
+   "unknowns": 34221,
+   "source": "log"
   },
   "FNF": {
    "area": "opt",
@@ -231,7 +230,6 @@
    "cores": 1,
    "unknowns": 39450,
    "source": "log",
-   "size": "26,517 to 39,450",
    "chart": "Joint F, one solve, 39k"
   },
   "C36": {
@@ -248,6 +246,7 @@
    "name": "Joint C as from the study, single solve on 2.8 mm cells",
    "seconds": 104.6,
    "cores": 4,
+   "unknowns": 93100,
    "source": "log",
    "size": ""
   },

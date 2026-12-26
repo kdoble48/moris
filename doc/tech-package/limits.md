@@ -20,6 +20,9 @@
 ## Geometry
 
 - Walls thinner than a cell can vanish without a message. Always compare the volume.
+- **Optimizing CAD dimensions with crisp edges is not reliable on `develop`.** For boxes, cones and sloped planes, the derivatives of strain energy
+  are 1.5 to 30 % off. [PR 129](https://github.com/kdoble48/moris/pull/129) fixes most of this; errors of up to 0.85 % remain on sloped
+  planes. The bolted joint is not affected, because it does not use crisp edges.
 - Blends are not true fillets, and their radius cannot be a design variable yet.
 - Small cells of different sizes along a cut surface (PR 128) work in 2D on one process, and not together with crisp edges.
 
