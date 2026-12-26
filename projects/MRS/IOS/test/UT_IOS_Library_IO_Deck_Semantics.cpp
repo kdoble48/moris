@@ -17,8 +17,7 @@
  *  (c) load_function(): finalize-gate, throw/no-throw on missing symbols, and the
  *      guard against loading *ParameterList symbols as user functions
  *  (d) finalize(): .so applied first, then XML on top; the library locks afterwards;
- *      XML presence RESETS modules that are absent from the XML file to defaults
- *      (including modules the .so had set or cleared)
+ *      modules that are absent from the XML file stay as the .so left them
  *
  * Uses the fixture deck fixtures/deck_semantics_fixture.cpp, compiled to a shared
  * object by CMake and passed in via the IOS_DECK_FIXTURE_SO compile definition.
@@ -310,33 +309,23 @@ namespace moris
         tLibrary.load_parameter_list( tXmlPath.string(), File_Type::XML_FILE );
         tLibrary.finalize( "" );
 
-        SECTION( "XML values are applied after (on top of) the .so pass — but APPENDED behind a fresh default" )
+        SECTION( "XML values change the values that a single parameter list has" )
         {
-            // NOTE: pinned as-is. The XML pass builds a fresh Module_Parameter_Lists (whose
-            // constructor seeds one default list per submodule) and APPENDS the XML-parsed
-            // list to it. The XML-set value therefore lands at index 1, behind an untouched
-            // default at index 0 — consumers that read index 0 never see XML values.
             Module_Parameter_Lists tHmrParams = tLibrary.get_parameters_for_module( Module_Type::HMR );
 
-            REQUIRE( tHmrParams( HMR::GENERAL ).size() == 2 );
-            CHECK( tHmrParams( HMR::GENERAL )( 0 ).get< uint >( "refinement_buffer" ) == 0 );    // ctor-seeded default
-            CHECK( tHmrParams( HMR::GENERAL )( 1 ).get< uint >( "refinement_buffer" ) == 3 );    // XML-parsed list
+            REQUIRE( tHmrParams( HMR::GENERAL ).size() == 1 );
+            CHECK( tHmrParams( HMR::GENERAL )( 0 ).get< uint >( "refinement_buffer" ) == 3 );
         }
 
-        SECTION( "modules absent from the XML are RESET to defaults, discarding .so values" )
+        SECTION( "modules absent from the XML stay as the .so left them" )
         {
-            // NOTE: pinned as-is. The XML pass rebuilds every module that is not named in
-            // the XML file from defaults — so the value set by the .so's OPTParameterList
-            // is LOST, and the GEN module the .so pass had cleared is re-created with
-            // default parameter lists. This makes .so + XML composition module-granular,
-            // not key-granular. Deliberately surprising; candidates for redesign.
             Module_Parameter_Lists tOptParams = tLibrary.get_parameters_for_module( Module_Type::OPT );
 
-            REQUIRE( tOptParams( OPT::OPTIMIZATION_PROBLEMS ).size() >= 1 );
-            CHECK( tOptParams( OPT::OPTIMIZATION_PROBLEMS )( 0 ).get< bool >( "is_optimization_problem" ) == false );
+            REQUIRE( tOptParams( OPT::OPTIMIZATION_PROBLEMS ).size() == 1 );
+            CHECK( tOptParams( OPT::OPTIMIZATION_PROBLEMS )( 0 ).get< bool >( "is_optimization_problem" ) == true );
 
-            // GEN was cleared by the .so pass (missing symbol) but is re-created by the XML pass
-            CHECK( tLibrary.get_parameters_for_module( Module_Type::GEN ).size() > 0 );
+            // GEN was cleared by the .so pass (missing symbol)
+            CHECK( tLibrary.get_parameters_for_module( Module_Type::GEN ).size() == 0 );
         }
 
         std::filesystem::remove( tXmlPath );

@@ -205,13 +205,18 @@ int fn_WRK_Workflow_Main_Interface( int argc, char *argv[] )
     {
         tReporter.warning( iFinding );
     }
+    // an entry that is not read is most likely a mistake, which would give a result for other parameters than intended
     if ( !tOptions.mXmlFile.empty() && !tOptions.mMeshgen )
     {
+        std::string tIgnoredEntries;
         for ( const std::string &iFinding : wrk::find_ignored_xml_entries( tOptions.mXmlFile, tLibrary->get_parameter_lists() ) )
         {
-            MORIS_LOG( "Ignored in %s: %s", tOptions.mXmlFile.c_str(), iFinding.c_str() );
-            tReporter.warning( "Ignored in " + tOptions.mXmlFile + ": " + iFinding );
+            tIgnoredEntries += "\n  " + iFinding;
         }
+        MORIS_ERROR( tIgnoredEntries.empty(),
+                "%s has entries that are not read:%s\nCorrect or remove them. The option --schema writes a file with all parameters.",
+                tOptions.mXmlFile.c_str(),
+                tIgnoredEntries.c_str() );
     }
 
     // load the OPT parameter list

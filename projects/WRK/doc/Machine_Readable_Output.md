@@ -82,13 +82,13 @@ out of date.
 
 A variant is one kind of parameter list for a submodule, such as a circle or a plane among the geometries.
 `xml_supported` is false if the XML reader cannot create that list, so it needs an `.so` input. `xml_selector` is the
-parameter and value that select the variant in an XML file.
+parameter and value that select the variant in an XML file. The arrays of fields have the selector of their field, and any
+parameter of the array makes it an array.
 
 - `type` is `bool`, `uint`, `int`, `real`, `string`, `string_pair`, `uint_list`, `int_list`, `real_list`,
   `string_list`, `design_variable`, or `enum`.
-- An `enum` is stored as the index into `allowed`. XML files need the index.
-- A `design_variable` is a constant, or a list of lower bound, initial value, and upper bound. The XML
-  reader only takes a constant.
+- An `enum` is stored as the index into `allowed`. XML files can have the name or the index.
+- A `design_variable` is a constant, or a list of lower bound, initial value, upper bound, and optionally a name.
 - `allowed` lists the valid values. `minimum` and `maximum` limit a value; for a design variable, `exclusive_minimum`
   and `exclusive_maximum` do.
 - `allowed_from` and `same_size_as` name another parameter that this one depends on.
@@ -98,8 +98,7 @@ parameter and value that select the variant in an XML file.
 ## What `--check` finds
 
 It fails with exit code 3 if a file cannot be read, a value has the wrong type or is outside of its allowed values, or
-the OPT module is missing. It warns about names that do not match between modules, and, for XML input, about modules,
-submodules, and parameters that MORIS does not know and therefore ignores. With `--meshgen`, the second kind of warning
-is not given.
+the OPT module is missing. In an XML input, it also fails for modules, submodules, and parameters that MORIS does not know,
+except with `--meshgen`. It warns about names that do not match between modules.
 
 It does not run anything, so it cannot find errors that only show up when the mesh or the solver is built.

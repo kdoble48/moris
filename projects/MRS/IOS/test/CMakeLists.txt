@@ -19,6 +19,7 @@ set(TEST_SOURCES
     UT_IOS_Library_IO_Deck_Semantics.cpp
     UT_IOS_Library_IO_Meshgen_Primitives.cpp
     UT_IOS_Library_IO_Geometry_Numbers.cpp
+    UT_IOS_Library_IO_XML_Input.cpp
     UT_IOS_Input_Deck_Formulas.cpp
     UT_IOS_Input_Deck_Typed_Layer.cpp )
 

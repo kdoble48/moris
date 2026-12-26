@@ -10,6 +10,9 @@
 
 #include "cl_XML_Parser.hpp"
 
+#include <algorithm>
+#include <cctype>
+
 #include <string>
 #include <set>
 #include <exception>
@@ -118,6 +121,24 @@ namespace moris
 
     // -----------------------------------------------------------------------------
 
+    void
+    XML_Parser::add_parameter_to_buffer( const std::string& aName, const std::string& aValue )
+    {
+        const bool tIsElementName = !aName.empty()
+                                and !std::isdigit( static_cast< unsigned char >( aName.front() ) )
+                                and std::all_of( aName.begin(), aName.end(), []( unsigned char aCharacter ) { return std::isalnum( aCharacter ) or aCharacter == '_'; } );
+
+        // the name is no path here, so it can have dots
+        boost::property_tree::ptree tParameter( aValue );
+        if ( !tIsElementName )
+        {
+            tParameter.put( "<xmlattr>.name", aName );
+        }
+        mBuffer.push_back( { tIsElementName ? aName : "Parameter", tParameter } );
+    }
+
+    // -----------------------------------------------------------------------------
+
     /**
      * counts number of entries in a subtree
      */
@@ -175,9 +196,15 @@ namespace moris
                         BOOST_FOREACH ( boost::property_tree::ptree::value_type &w,
                                 v.second )
                         {
-                            if ( w.second.empty() )
+                            // attributes and comments are not entries, and an entry can have them
+                            bool tHasElements = w.first.front() == '<';
+                            for ( const auto& iInner : w.second )
                             {
-                                aFirst.push_back( w.first.data() );
+                                tHasElements = tHasElements or iInner.first.front() != '<';
+                            }
+                            if ( !tHasElements )
+                            {
+                                aFirst.push_back( w.second.get< std::string >( "<xmlattr>.name", w.first ) );
                                 aSecond.push_back( w.second.data() );
                             }
                         }

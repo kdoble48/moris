@@ -12,7 +12,9 @@
 #include "cl_Library_Enums.hpp"
 #include "cl_Input_Deck.hpp"
 #include "fn_Library_Interlink_Checks.hpp"
+#include "fn_Parameter_List_From_Text.hpp"
 #include "cl_XML_Parser.hpp"
+#include <algorithm>
 #include <cstdlib>
 #include <cctype>
 #include <cstddef>
@@ -435,131 +437,128 @@ namespace moris
         // check that an XML file has been initialized
         MORIS_ERROR( mXmlParserIsInitialized, "Library_IO::load_parameters_from_xml() - No XML file has been loaded." );
 
-        // go through the various parameter list names and see if they exist in the provided xml file
-        for ( uint iParamListType = 0; iParamListType < (uint)( Module_Type::END_ENUM ); iParamListType++ )
+        // go through the modules and see if they exist in the provided xml file
+        for ( uint iModule = 0; iModule < static_cast< uint >( Module_Type::END_ENUM ); iModule++ )
         {
-            // get the current enum
-            Module_Type tParamListType = (Module_Type)( iParamListType );
+            const Module_Type     tModule      = static_cast< Module_Type >( iModule );
+            const std::string     tModuleName  = convert_parameter_list_enum_to_string( tModule );
+            const std::string     tModulePath  = XML_PARAMETER_FILE_ROOT + "." + tModuleName;
+            const size_t          tModuleCount = mXmlReader->count_keys_in_subtree( XML_PARAMETER_FILE_ROOT, tModuleName );
+            Module_Parameter_Lists& tLists     = mParameterLists( iModule );
 
-            // get the name of the module, e.g. "HMR"
-            std::string tModuleName = convert_parameter_list_enum_to_string( tParamListType );
+            MORIS_ERROR( tModuleCount < 2,
+                    "Module %s is given %lu times in %s. Put all of its parameters into one element.",
+                    tModuleName.c_str(),
+                    static_cast< unsigned long >( tModuleCount ),
+                    mXmlFilePath.c_str() );
 
-            // find this module name in the XML-tree
-            size_t tCount = mXmlReader->count_keys_in_subtree( XML_PARAMETER_FILE_ROOT, tModuleName );
-
-            // Make sure that a module is not listed twice
-            // COMPILATION ERROR HERE (CHECK WITH ADAM)
-            // MORIS_ERROR( tCount < 2,
-            //         "Library_IO::load_parameters_from_xml() - "
-            //         "Module '%s' has been specified %i times in XML input file. Only one definition allowed.",
-            //         tModuleName,
-            //         tCount );
-
-            // check if an entry for this Module exists in the XML file, if not, skip to next module
-
-
-            // get the number of sub-parameter lists that could be specified
-            uint tMaxNumSubParamLists = get_number_of_sub_parameter_lists_in_module( tParamListType );
-
-            // temporary storage for the parameter lists, later addded to mParamterLists
-            Module_Parameter_Lists tParameterList( tParamListType );
-
-            // If there are no modules of this type, create a default parameter list
-            if ( tCount == 0 )
+            // a module that is not in the file stays as it is in the .so file. Without a .so file it is disabled, the same as if
+            // its function was missing there. OPT is always needed, because it selects the workflow.
+            if ( tModuleCount == 0 )
             {
-                // Loop over all the sub-modules in this module and create the respective parameter lists with the defaults
-                for ( uint iSubModule = 0; iSubModule < tMaxNumSubParamLists; iSubModule++ )
+                if ( !mSoLibIsInitialized and tModule != Module_Type::OPT )
                 {
-                    tParameterList( iSubModule ).add_parameter_list( create_parameter_list( tParamListType, iSubModule, 0 ) );
+                    MORIS_LOG( "Module %s is not in the XML file; the module is disabled.", tModuleName.c_str() );
+                    tLists.clear();
                 }
-                mParameterLists( iParamListType ) = tParameterList;
                 continue;
             }
 
-            // get the root of the current Module parameter list
-            std::string tModuleRoot = XML_PARAMETER_FILE_ROOT + "." + tModuleName;
-
-            // get all submodule names
-            Vector< std::string > tSubmoduleNames = get_submodule_names( tParamListType );
-
-            // go over each of the sub-parameter lists
-            for ( uint iSubParamList = 0; iSubParamList < tMaxNumSubParamLists; iSubParamList++ )
+            // a module that the .so file does not have starts with its default parameters
+            const bool tIsNew = !mSoLibIsInitialized or tLists.size() == 0;
+            if ( tIsNew )
             {
-                // get the name for this sub-parameter list
-                std::string tOuterSubParamListName = tSubmoduleNames( iSubParamList );
-
-                // check if the sub-parameter list is found
-                size_t tSubParamListCount = mXmlReader->count_keys_in_subtree( tModuleRoot, tOuterSubParamListName );
-
-                // COMPILATION ERROR HERE (CHECK WITH ADAM)
-                // MORIS_ERROR( tSubParamListCount < 2,
-                //         "Library_IO::load_parameters_from_xml() - "
-                //         "Sub-parameter list '%s' in module '%s' has been specified %i times in XML input file. Only one definition allowed.",
-                //         tOuterSubParamListName,
-                //         tModuleName,
-                //         tSubParamListCount );
-
-                // if the sub-parameter list is missing skip everything here after
-                if ( tSubParamListCount == 0 )
-                {
-                    if ( tOuterSubParamListName != "Geometries" && tOuterSubParamListName != "Algorithms" && tOuterSubParamListName != "Linear_Algorithm" )
-                    {
-                        tParameterList( iSubParamList ).add_parameter_list( create_parameter_list( tParamListType, iSubParamList, 0 ) );
-                    }
-                    continue;
-                }
-
-                // get the names of the inner parameter lists for this sub-parameter list
-                std::string tInnerSubParamListName = get_inner_sub_parameter_list_name( tParamListType, iSubParamList );
-
-                // if there is no name for the inner parameter list, this is just a general parameter list without inner children
-
-                std::string           tInnerSubParamListRoot = tModuleRoot + "." + tOuterSubParamListName;
-                Vector< std::string > tKeys;
-                Vector< std::string > tValues;
-                if ( tInnerSubParamListName != "" )
-                {
-                    size_t tInnerSubParamListCount = mXmlReader->count_keys_in_subtree( tInnerSubParamListRoot, tInnerSubParamListName );
-                    // tInnerSubParamListRoot         = tInnerSubParamListRoot + "." + tInnerSubParamListName;
-
-                    if ( tInnerSubParamListCount == 1 )
-                    {
-                        // tKeys and tValues are filled with the keys and values of the inner sub-parameter list
-                        mXmlReader->get_keys_from_subtree( tInnerSubParamListRoot, tInnerSubParamListName, 0, tKeys, tValues );
-
-                        // getting the index of the inner sub-module type by reading from the XML file parameter list (used for special forms like "GEN/Geometry", "OPT/Algorithm" and "SOL/Linear_Algorithm")
-                        uint tIndex = get_subchild_index_from_xml_list( tInnerSubParamListName, tKeys, tValues );
-                        // Adding the parameter list with set values from the XML file to tParameterList (that is added to mParameterLists)
-                        tParameterList( iSubParamList ).add_parameter_list( create_and_set_parameter_list( tParamListType, iSubParamList, tIndex, tKeys, tValues ) );
-                    }
-                    else
-                    {
-                        for ( uint iInnerSubParamList = 0; iInnerSubParamList < tInnerSubParamListCount; iInnerSubParamList++ )
-                        {
-                            tKeys.clear();
-                            tValues.clear();
-                            // tKeys and tValues are filled with the keys and values of the inner sub-parameter list
-                            mXmlReader->get_keys_from_subtree( tInnerSubParamListRoot, tInnerSubParamListName, iInnerSubParamList, tKeys, tValues );
-
-                            // getting the index of the inner sub-module type by reading from the XML file parameter list (used for special forms like "GEN/Geometry", "OPT/Algorithm" and "SOL/Linear_Algorithm")
-                            uint tIndex = get_subchild_index_from_xml_list( tInnerSubParamListName, tKeys, tValues );
-
-                            // Adding the parameter list with set values from the XML file to tParameterList (that is added to mParameterLists)
-                            tParameterList( iSubParamList ).add_parameter_list( create_and_set_parameter_list( tParamListType, iSubParamList, tIndex, tKeys, tValues ) );
-                        }
-                    }
-                }
-                else
-                {
-                    // If there is no inner sub-parameter list, just adding the set parameter list from the xml file to the Module_Parameter_Lists
-                    // mXmlReader->get_keys_from_subtree( tInnerSubParamListRoot, tInnerSubParamListName, 0, tKeys, tValues );
-                    mXmlReader->get_keys_from_subtree( tModuleRoot, tOuterSubParamListName, 0, tKeys, tValues );
-
-                    tParameterList( iSubParamList ).add_parameter_list( create_and_set_parameter_list( tParamListType, iSubParamList, 0, tKeys, tValues ) );
-                }
+                tLists = Module_Parameter_Lists( tModule );
             }
-            // adding the Module_Parameter_Lists to the mParameterLists (which is a vector of Module_Parameter_Listss)
-            mParameterLists( iParamListType ) = tParameterList;
+
+            // read the submodules
+            const Vector< std::string > tSubmoduleNames = get_submodule_names( tModule );
+            for ( uint iSubmodule = 0; iSubmodule < tLists.size(); iSubmodule++ )
+            {
+                this->load_submodule_from_xml( tModule, iSubmodule, tModulePath, tSubmoduleNames( iSubmodule ) );
+            }
+
+            // without phases, FEM uses mesh set names, and it tells these apart by the number of submodules
+            if ( tIsNew and tModule == Module_Type::FEM
+                    and tLists( FEM_Submodule::PHASES ).size() == 0
+                    and tLists( FEM_Submodule::MATERIAL_MODELS ).size() == 0 )
+            {
+                tLists.hack_for_legacy_fem();
+            }
+        }
+    }
+
+    //------------------------------------------------------------------------------------------------------------------
+
+    void
+    Library_IO::load_submodule_from_xml(
+            Module_Type        aModule,
+            uint               aSubmodule,
+            const std::string& aModulePath,
+            const std::string& aSubmoduleName )
+    {
+        const size_t tSubmoduleCount = mXmlReader->count_keys_in_subtree( aModulePath, aSubmoduleName );
+        if ( tSubmoduleCount == 0 )
+        {
+            return;
+        }
+
+        // the parameters are either directly in the submodule or in elements for each parameter list
+        std::string       tPath        = aModulePath;
+        std::string       tElementName = get_inner_sub_parameter_list_name( aModule, aSubmodule );
+        size_t            tListCount   = tSubmoduleCount;
+        if ( tElementName.empty() )
+        {
+            tElementName = aSubmoduleName;
+        }
+        else
+        {
+            MORIS_ERROR( tSubmoduleCount == 1,
+                    "%s.%s is given %lu times in %s. Put all of its parameter lists into one element.",
+                    aModulePath.c_str(),
+                    aSubmoduleName.c_str(),
+                    static_cast< unsigned long >( tSubmoduleCount ),
+                    mXmlFilePath.c_str() );
+            tPath += "." + aSubmoduleName;
+            tListCount = mXmlReader->count_keys_in_subtree( tPath, tElementName );
+        }
+
+        // one list can be all there is, as for general parameters. Then the file changes the values that it has. Otherwise its
+        // lists take the place of all lists there are.
+        Submodule_Parameter_Lists& tLists       = mParameterLists( static_cast< uint >( aModule ) )( aSubmodule );
+        const bool                 tHasOnlyOne  = Module_Parameter_Lists( aModule )( aSubmodule ).size() == 1 and tLists.size() == 1 and tListCount == 1;
+        if ( !tHasOnlyOne )
+        {
+            while ( !tLists.empty() )
+            {
+                tLists.erase( tLists.size() - 1 );
+            }
+        }
+
+        for ( uint iList = 0; iList < tListCount; iList++ )
+        {
+            Vector< std::string > tNames;
+            Vector< std::string > tValues;
+            mXmlReader->get_keys_from_subtree( tPath, tElementName, iList, tNames, tValues );
+
+            const std::string tLocation = tPath + "." + tElementName + "[" + std::to_string( iList ) + "]";
+            for ( uint iName = 0; iName < tNames.size(); iName++ )
+            {
+                MORIS_ERROR( std::count( tNames.begin(), tNames.end(), tNames( iName ) ) == 1,
+                        "Parameter %s is given more than once in %s of %s.",
+                        tNames( iName ).c_str(),
+                        tLocation.c_str(),
+                        mXmlFilePath.c_str() );
+            }
+
+            // tell where the parameters are, as the errors that can follow only have their names
+            MORIS_LOG( "Reading %s", tLocation.c_str() );
+            const Parameter_List tDefaults = create_default_parameter_list( aModule, aSubmodule, tNames, tValues );
+            if ( !tHasOnlyOne )
+            {
+                tLists.add_parameter_list( tDefaults );
+            }
+            set_parameters_from_text( tLists( iList ), tDefaults, tNames, tValues );
         }
     }
 
@@ -613,8 +612,32 @@ namespace moris
             // initialize the xml writer by defining the root
             mXmlWriter->initialize_write( aOutputFileName );
 
-            // write root of the tree
-            // mXmlWriter->flush_buffer_to_tree( XML_PARAMETER_FILE_ROOT );
+            // a design variable that is used in several places needs a name, or it would be several variables in the file
+            std::map< sint, uint > tUses;
+            for ( Module_Parameter_Lists& iModuleLists : mParameterLists )
+            {
+                for ( Submodule_Parameter_Lists& iSubmoduleLists : iModuleLists )
+                {
+                    for ( const Parameter_List& iParameterList : iSubmoduleLists )
+                    {
+                        for ( const auto& iParameter : iParameterList )
+                        {
+                            if ( iParameter.get_parameter().index() == variant_index< Design_Variable >() )
+                            {
+                                tUses[ iParameter.get_parameter().get_value< Design_Variable >().get_id() ]++;
+                            }
+                        }
+                    }
+                }
+            }
+            mSharedDesignVariables.clear();
+            for ( const auto& [ iID, iNumberOfUses ] : tUses )
+            {
+                if ( iNumberOfUses > 1 )
+                {
+                    mSharedDesignVariables[ iID ] = "shared_" + std::to_string( mSharedDesignVariables.size() + 1 );
+                }
+            }
 
             // go through the modules and print their parameters to file
             for ( uint iModule = 0; iModule < (uint)( Module_Type::END_ENUM ); iModule++ )
@@ -678,7 +701,18 @@ namespace moris
         for ( const auto& iParamToAdd : aParameterList )
         {
             // ... and add or modify them
-            mXmlWriter->set_in_buffer( iParamToAdd.get_name(), iParamToAdd.get_parameter().get_string() );
+            const Parameter& tParameter = iParamToAdd.get_parameter();
+            std::string      tText      = tParameter.get_string();
+            if ( tParameter.index() == variant_index< Design_Variable >() )
+            {
+                const Design_Variable& tVariable = tParameter.get_value< Design_Variable >();
+                auto                   tShared   = mSharedDesignVariables.find( tVariable.get_id() );
+                if ( !tVariable.is_constant() and tVariable.get_name().empty() and tShared != mSharedDesignVariables.end() )
+                {
+                    tText.insert( tText.size() - 1, ", " + tShared->second );
+                }
+            }
+            mXmlWriter->add_parameter_to_buffer( iParamToAdd.get_name(), tText );
         }
     }
 
@@ -940,265 +974,6 @@ namespace moris
     }
 
     //------------------------------------------------------------------------------------------------------------------
-
-    uint get_subchild_index_from_xml_list( std::string tInnerSubParamListName, Vector< std::string >& tKeys, Vector< std::string >& tValues )
-    {
-        uint tIndex = 0;
-        if ( tInnerSubParamListName == "Geometry" )
-        {
-            // Finding field_type in the keys of the XML file parameter list
-            auto it = std::find( tKeys.begin(), tKeys.end(), "field_type" );
-            if ( it != tKeys.end() )
-            {
-                // Index is the value of field_type
-                tIndex = (uint)std::stoi( tValues( std::distance( tKeys.begin(), it ) ) );
-            }
-
-            // tParameterList( iSubParamList ).push_back( create_and_set_parameter_list( tParamListType, iSubParamList, tFieldType, tKeys, tValues ) );
-        }
-        else if ( tInnerSubParamListName == "Algorithms" )
-        {
-            std::string tAlgorithm;
-
-            // Finding algorithm in the keys of the XML file parameter list
-            auto it = std::find( tKeys.begin(), tKeys.end(), "algorithm" );
-            if ( it != tKeys.end() )
-            {
-                tAlgorithm = tValues( std::distance( tKeys.begin(), it ) );
-                // Need to create cl_OPT_Enums and create the algorithms enum to check against that
-                // For now, just using the string with a else if statement
-                if ( tAlgorithm == "gcmma" )
-                {
-                    tIndex = 0;
-                }
-                else if ( tAlgorithm == "lbfgs" )
-                {
-                    tIndex = 1;
-                }
-                else if ( tAlgorithm == "sql" )
-                {
-                    tIndex = 2;
-                }
-                else
-                {
-                    tIndex = 3;
-                }
-            }
-        }
-        else if ( tInnerSubParamListName == "Linear_Algorithm" )
-        {
-            // Finding solver_type in the keys of the XML file parameter list
-            std::string tSolverType;
-            auto        it = std::find( tKeys.begin(), tKeys.end(), "solver_type" );
-            if ( it != tKeys.end() )
-            {
-                // Index is the value of solver_type
-
-                // solver_type returns a string name of the solver type
-                tSolverType = tValues( std::distance( tKeys.begin(), it ) );
-
-                // Transforming the string to uppercase
-                transform( tSolverType.begin(), tSolverType.end(), tSolverType.begin(), ::toupper );
-
-                // Finding the index of the solver type in SolverType ENUM
-                auto iFind = std::find( sol::SolverType_String::values.begin(), sol::SolverType_String::values.end(), tSolverType );
-                if ( iFind != sol::SolverType_String::values.end() )
-                {
-                    tIndex = std::distance( sol::SolverType_String::values.begin(), iFind );
-                }
-            }
-        }
-        else
-        {
-            tIndex = 0;
-        }
-
-        return tIndex;
-    }
-
-    /**
-     * @brief create_and_set_parameter_list - Calls the create_parameter_list function and sets the parameter list with the values from the XML file in the correct data type
-     * @param aModule - Module in Parameter_List_Type enum type
-     * @param aChild - The index of the sub-module
-     * @param aSubChild - The index of the sub-module type for special forms like "GEN/Geometry", "OPT/Algorithm" and "SOL/Linear_Algorithm", if not these forms, then 0
-     * @param tKeys - The keys of the XML file parameter list
-     * @param tValues - The values of the XML file parameter list
-     * @return Parameter_List - The parameter list with the set values from the XML file
-     */
-
-    Parameter_List create_and_set_parameter_list( Module_Type aModule,
-            uint                                                      aChild,
-            uint                                                      aSubChild,
-            const Vector< std::string >&                              aKeys,
-            const Vector< std::string >&                              aValues )
-    {
-        // Create the parameter list with default values
-        Parameter_List tParameterList = create_parameter_list( aModule, aChild, aSubChild );
-
-        // Loop through the default parameter list
-        for ( auto iElements : tParameterList )
-        {
-            //  Cannot set locked parameters
-            if ( iElements.get_parameter().is_locked() )
-            {
-                continue;
-            }
-
-            // Find the key in the XML file parameter list
-            auto tFind = std::find( aKeys.begin(), aKeys.end(), iElements.get_name() );
-
-            if ( tFind == aKeys.end() )
-            {
-                continue;
-            }
-
-            // Set the value of the parameter list with the value from the XML file by converting the string to the correct data type
-            // Calls the convert_parameter_from_string_to_type function for bool, uint, sint, real
-            // Calls the string_to_vector function for std::string, std::pair< std::string, std::string >, Vector< uint >, Vector< sint >, Vector< real >, Vector< std::string > and Design_Variable
-            if ( iElements.get_parameter().index() == variant_index< bool >() )
-            {
-                if ( tFind != aKeys.end() )
-                {
-                    bool tBool = convert_parameter_from_string_to_type< bool >( aValues( std::distance( aKeys.begin(), tFind ) ) );
-                    iElements.get_parameter().set_value( iElements.get_name(), tBool, false );
-                }
-            }
-            else if ( iElements.get_parameter().index() == variant_index< uint >() )
-            {
-                if ( tFind != aKeys.end() )
-                {
-                    if ( iElements.get_parameter().get_entry_type() == Entry_Type::SELECTION )
-                    {
-                        uint tUint = convert_parameter_from_string_to_type< uint >( aValues( std::distance( aKeys.begin(), tFind ) ) );
-                        iElements.get_parameter().set_value( iElements.get_name(), tUint, false );
-                    }
-                    else
-                    {
-                        uint tUint = convert_parameter_from_string_to_type< uint >( aValues( std::distance( aKeys.begin(), tFind ) ) );
-                        iElements.get_parameter().set_value( iElements.get_name(), tUint, false );
-                    }
-                    // uint tUint = convert_parameter_from_string_to_type< uint >( aValues( std::distance( aKeys.begin(), tFind ) ) );
-                    // iElements.get_parameter().set_value( iElements.get_name(), tUint, false );
-                }
-            }
-            else if ( iElements.get_parameter().index() == variant_index< sint >() )
-            {
-                if ( tFind != aKeys.end() )
-                {
-                    sint tSint = convert_parameter_from_string_to_type< sint >( aValues( std::distance( aKeys.begin(), tFind ) ) );
-
-                    iElements.get_parameter().set_value( iElements.get_name(), tSint, false );
-                }
-            }
-            else if ( iElements.get_parameter().index() == variant_index< real >() )
-            {
-                if ( tFind != aKeys.end() )
-                {
-                    real tReal = convert_parameter_from_string_to_type< real >( aValues( std::distance( aKeys.begin(), tFind ) ) );
-                    iElements.get_parameter().set_value( iElements.get_name(), tReal, false );
-                }
-            }
-            else if ( iElements.get_parameter().index() == variant_index< std::string >() )
-            {
-                if ( tFind != aKeys.end() )
-                {
-                    std::string tString = aValues( std::distance( aKeys.begin(), tFind ) );
-                    // Strip the string of leading and trailing quotation marks
-                    tString.erase( std::remove( tString.begin(), tString.end(), '\"' ), tString.end() );
-                    iElements.get_parameter().set_value( iElements.get_name(), tString, false );
-                }
-            }
-            else if ( iElements.get_parameter().index() == variant_index< std::pair< std::string, std::string > >() )
-            {
-                if ( tFind != aKeys.end() )
-                {
-                    Vector< std::string >          tVec = string_to_vector< std::string >( aValues( std::distance( aKeys.begin(), tFind ) ) );
-                    std::pair< std::string, std::string > tPair;
-                    if ( tVec.size() < 2 )
-                    {
-                        tPair = std::make_pair( "", "" );
-                    }
-                    else
-                    {
-                        tPair = std::make_pair( tVec( 0 ), tVec( 1 ) );
-                    }
-                    iElements.get_parameter().set_value( iElements.get_name(), tPair, false );
-                }
-            }
-            else if ( iElements.get_parameter().index() == variant_index< Vector< uint > >() )
-            {
-                if ( tFind != aKeys.end() )
-                {
-                    Vector< uint > tVec = string_to_vector< uint >( aValues( std::distance( aKeys.begin(), tFind ) ) );
-                    iElements.get_parameter().set_value( iElements.get_name(), tVec, false );
-                }
-            }
-            else if ( iElements.get_parameter().index() == variant_index< Vector< sint > >() )
-            {
-                if ( tFind != aKeys.end() )
-                {
-                    Vector< sint > tVec = string_to_vector< sint >( aValues( std::distance( aKeys.begin(), tFind ) ) );
-                    iElements.get_parameter().set_value( iElements.get_name(), tVec, false );
-                }
-            }
-            else if ( iElements.get_parameter().index() == variant_index< Vector< real > >() )
-            {
-                if ( tFind != aKeys.end() )
-                {
-                    Vector< real > tVec = string_to_vector< real >( aValues( std::distance( aKeys.begin(), tFind ) ) );
-                    iElements.get_parameter().set_value( iElements.get_name(), tVec, false );
-                }
-            }
-            else if ( iElements.get_parameter().index() == variant_index< Vector< std::string > >() )
-            {
-                if ( tFind != aKeys.end() )
-                {
-                    Vector< std::string > tVec = string_to_vector< std::string >( aValues( std::distance( aKeys.begin(), tFind ) ) );
-                    iElements.get_parameter().set_value( iElements.get_name(), tVec, false );
-                }
-            }
-            else
-            {
-                // Vector< real >  tVec            = string_to_vector< real >( aValues( std::distance( aKeys.begin(), tFind ) ) );
-                // Design_Variable tDesignVariable = Design_Variable( tVec( 0 ), tVec( 1 ), tVec( 2 ) );
-                Design_Variable tDesignVariable = convert_parameter_from_string_to_type< real >( aValues( std::distance( aKeys.begin(), tFind ) ) );
-                iElements.get_parameter().set_value( iElements.get_name(), tDesignVariable, false );
-            }
-        }
-
-        return tParameterList;
-    }
-
-    /**
-     * @brief convert_parameter_from_string_to_type - Converts the string value from the XML file to the correct data type
-     * @tparam T - The data type of the parameter
-     * @param aValue - The string value of the parameter from the XML file
-     * @return T - The value of the parameter in the correct data type
-     */
-
-    template< typename T >
-    T convert_parameter_from_string_to_type( const std::string& aValue )
-    {
-        return (T)std::stod( aValue );
-    }
-
-    // Specialization for bool
-    template<>
-    bool convert_parameter_from_string_to_type< bool >( const std::string& aValue )
-    {
-        if ( aValue == "0" || aValue == "false" || aValue == "False" || aValue == "FALSE" )
-        {
-            return false;
-        }
-        else if ( aValue == "1" || aValue == "true" || aValue == "True" || aValue == "TRUE" )
-        {
-            return true;
-        }
-        else
-        {
-            throw std::invalid_argument( "Invalid value for conversion to bool" );
-        }
-    }
 
     /**
      * @brief create_parameter_list - This function creates a parameter list for a given module, child, and sub-child

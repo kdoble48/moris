@@ -10,6 +10,7 @@
 
 #pragma once
 
+#include <map>
 #include <string>
 #include <set>
 #include <algorithm>
@@ -70,6 +71,9 @@ namespace moris
 
         // XML parser for output
         std::unique_ptr< XML_Parser > mXmlWriter;
+
+        // names in the output for design variables without a name that several parameters share, by their ID
+        std::map< sint, std::string > mSharedDesignVariables;
 
         // -----------------------------------------------------------------------------
 
@@ -269,11 +273,12 @@ namespace moris
                 return tRegisteredFunction;
             }
 
-            // get a handle to the library handle
-            void* tLibraryHandle = this->get_shared_object_library_handle();
-
-            // get the pointer to the user-defined function
-            Function_Type aUserFunction = reinterpret_cast< Function_Type >( dlsym( tLibraryHandle, aFunctionName.c_str() ) );
+            // get the pointer to the user-defined function, where an XML file alone has none
+            Function_Type aUserFunction = nullptr;
+            if ( mSoLibIsInitialized )
+            {
+                aUserFunction = reinterpret_cast< Function_Type >( dlsym( this->get_shared_object_library_handle(), aFunctionName.c_str() ) );
+            }
 
             // if the deck does not define this function, fall back to a built-in
             // implementation if one exists for this name (deck-defined symbols win)
@@ -285,6 +290,10 @@ namespace moris
             // depending on the flag throw an error
             if ( aThrowError )
             {
+                MORIS_ERROR( aUserFunction != nullptr || mSoLibIsInitialized,
+                        "The function %s is not built into MORIS. Compile it in a .so input file and give that file together with the XML file.",
+                        aFunctionName.c_str() );
+
                 // make sure that loading succeeded
                 MORIS_ERROR( aUserFunction != 0,
                         "Could not find symbol %s  within file %s",
@@ -322,6 +331,20 @@ namespace moris
         void check_parameters();
 
       private:
+
+        /**
+         * Reads the parameter lists of one submodule from the XML file.
+         *
+         * @param aModule Module
+         * @param aSubmodule Submodule index
+         * @param aModulePath Location of the module in the file
+         * @param aSubmoduleName Name of the submodule in the file
+         */
+        void load_submodule_from_xml(
+                Module_Type        aModule,
+                uint               aSubmodule,
+                const std::string& aModulePath,
+                const std::string& aSubmoduleName );
 
         /**
          * Creates the functions for an objective and constraints that are given as formulas in the OPT parameters.
@@ -368,43 +391,6 @@ namespace moris
     string_ends_with(
             std::string const & aString,
             std::string const & aEnding );
-
-    /**
-     * @brief get_subchild_index_from_xml_list - Get the index of the sub-module type from the XML file
-     * @param tInnerSubParamListName - The name of the inner sub-parameter list
-     * @param tKeys - The keys of the XML file parameter list
-     * @param tValues - The values of the XML file parameter list
-     * @return uint - The index of the sub-module type for special forms like "GEN/Geometry", "OPT/Algorithm" and "SOL/Linear_Algorithm", if not these forms, returns 0
-     */
-    uint get_subchild_index_from_xml_list( std::string tInnerSubParamListName, Vector< std::string >& aKeys, Vector< std::string >& aValues );
-
-    /**
-     * @brief convert_parameter_from_string_to_type - Converts the string value from the XML file to the correct data type
-     * @tparam T - The data type of the parameter
-     * @param aValue - The string value of the parameter from the XML file
-     * @return T - The value of the parameter in the correct data type
-     */
-    template< typename T >
-    T convert_parameter_from_string_to_type( const std::string& aString );
-
-    template<>
-    bool convert_parameter_from_string_to_type< bool >( const std::string& aString );
-
-    /**
-     * @brief create_and_set_parameter_list - Calls the create_parameter_list function and sets the parameter list with the values from the XML file in the correct data type
-     * @param aModule - Module in Parameter_List_Type enum type
-     * @param aChild - The index of the sub-module
-     * @param aSubChild - The index of the sub-module type for special forms like "GEN/Geometry", "OPT/Algorithm" and "SOL/Linear_Algorithm", if not these forms, then 0
-     * @param tKeys - The keys of the XML file parameter list
-     * @param tValues - The values of the XML file parameter list
-     * @return Parameter_List - The parameter list with the set values from the XML file
-     */
-
-    Parameter_List create_and_set_parameter_list( Module_Type aModule,
-            uint                                                      aChild,
-            uint                                                      aSubChild,
-            const Vector< std::string >&                              aKeys,
-            const Vector< std::string >&                              aValues );
 
     /**
      * @brief Create a parameter list for a given module, child, and sub-child
