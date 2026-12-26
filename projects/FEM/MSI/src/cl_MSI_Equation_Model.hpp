@@ -539,6 +539,16 @@ namespace moris
 
             //------------------------------------------------------------------------------
             /**
+             * @brief Starts the derivative of the total loads with respect to the loaded areas from zero. It is a sum over all time
+             * slabs, so this must happen once per sensitivity analysis and not with every assembly.
+             */
+            virtual void
+            reset_total_load_sensitivities()
+            {
+            }
+
+            //------------------------------------------------------------------------------
+            /**
              * @brief Adds the current time slab to the derivative of the total loads with respect to the loaded areas. Does nothing
              * if there are none.
              */

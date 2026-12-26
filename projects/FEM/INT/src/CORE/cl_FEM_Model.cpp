@@ -1308,6 +1308,17 @@ namespace moris::fem
     //------------------------------------------------------------------------------
 
     void
+    FEM_Model::reset_total_load_sensitivities()
+    {
+        for ( Total_Load &iLoad : mTotalLoads )
+        {
+            iLoad.mAdjointTimesResidual.set_size( 0, 0 );
+        }
+    }
+
+    //------------------------------------------------------------------------------
+
+    void
     FEM_Model::compute_total_load_sensitivities()
     {
         if ( mTotalLoads.empty() )

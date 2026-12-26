@@ -311,10 +311,6 @@ namespace moris
                 mDoubleSidedSideSetsGaussPoints  = 0;
                 mNonconformalSideSetsGaussPoints = 0;
                 mContactPoints.clear();
-                for ( Total_Load &iLoad : mTotalLoads )
-                {
-                    iLoad.mAdjointTimesResidual.set_size( 0, 0 );
-                }
             };
 
             //------------------------------------------------------------------------------
@@ -532,6 +528,12 @@ namespace moris
              * @brief Measures the loaded areas of the current design and scales the loads that are given as totals by 1 / area.
              */
             void update_load_scales() override;
+
+            //------------------------------------------------------------------------------
+            /**
+             * @brief Starts the sum over the time slabs in compute_total_load_sensitivities() from zero.
+             */
+            void reset_total_load_sensitivities() override;
 
             //------------------------------------------------------------------------------
             /**

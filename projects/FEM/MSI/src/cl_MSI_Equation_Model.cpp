@@ -140,6 +140,8 @@ namespace moris::MSI
         // fill dQIdp implicit/explicit vectors with zeros
         mExplicitdQidp->vec_put_scalar( 0.0 );
         mImplicitdQidp->vec_put_scalar( 0.0 );
+
+        this->reset_total_load_sensitivities();
     }
 
     //------------------------------------------------------------------------------

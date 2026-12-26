@@ -323,7 +323,10 @@ namespace moris
         aParameterLists( SOL::NONLINEAR_SOLVERS ).add_parameter_list();
         aParameterLists.set( "NLA_DofTypes", "UX,UY,UZ" );
 
+        // two time steps, because the gradient of a total load is a sum over the time steps
         aParameterLists( SOL::TIME_SOLVER_ALGORITHMS ).add_parameter_list();
+        aParameterLists.set( "TSA_Num_Time_Steps", 2 );
+        aParameterLists.set( "TSA_Time_Frame", 1.0 );
 
         aParameterLists( SOL::TIME_SOLVERS ).add_parameter_list();
         aParameterLists.set( "TSA_DofTypes", "UX,UY,UZ" );

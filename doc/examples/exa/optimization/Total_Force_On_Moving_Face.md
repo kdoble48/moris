@@ -38,6 +38,7 @@ MORIS measures the area of every design before it solves, and divides the load b
 | Material | linear elastic, E = 6.9 × 10¹⁰, ν = 0.33, phase 1 |
 | Support | elastic foundation in the whole plate, k = 10¹⁰ |
 | Loads | total force (1000, 0, 0) and pressure 5000 on the wall of the hole, total force (0, 500, 0) on the end x = 2 |
+| Time | two equal steps from 0 to 1 with constant loads |
 | Evaluations | radius 0.2, 0.25 and 0.3 |
 
 The foundation carries the whole load, so the integral of k · u equals the applied force on any mesh.
@@ -47,8 +48,8 @@ The pressure adds no force, because the wall is closed.
 
 - The reaction of the foundation is 1000 in x and 500 in y for all three radii, to a relative
   tolerance of 10⁻⁶, and its analytic gradients are zero.
-- The analytic gradients of the strain energy equal the central finite differences to a relative
-  tolerance of 5 · 10⁻⁵.
+- The analytic gradients of the strain energy, summed over both time steps, equal the central finite
+  differences to a relative tolerance of 5 · 10⁻⁵.
 
 ## Run it
 
