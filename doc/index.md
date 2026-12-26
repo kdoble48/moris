@@ -58,6 +58,7 @@ user-guide/deck-anatomy
 user-guide/modules
 user-guide/interlinks
 user-guide/deck-api-v2
+user-guide/xml-input
 user-guide/workflow
 ```
 

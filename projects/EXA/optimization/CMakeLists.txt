@@ -7,6 +7,7 @@
 
 add_subdirectory(Property_Sensitivity_Sweep)
 add_subdirectory(CAD_Cylinder_Hole_Radius)
+add_subdirectory(Cantilever_From_XML)
 add_subdirectory(Total_Force_On_Moving_Face)
 add_subdirectory(Crisp_Pocket_Free_Boundary)
 add_subdirectory(Shape_Sensitivity_Sweep)

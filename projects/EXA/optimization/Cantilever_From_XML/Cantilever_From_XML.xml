@@ -1,0 +1,273 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Cantilever plate with a round hole, optimized without compiling an input file.
+
+  Run it with:  moris Cantilever_From_XML.xml
+-->
+<ParameterLists>
+
+  <OPT>
+    <OPTIMIZATION_PROBLEMS>
+      <OptimizationProblem>
+        <is_optimization_problem>true</is_optimization_problem>
+        <objective>IQIStrainEnergy / initial( IQIStrainEnergy )</objective>
+        <constraints>IQIVolume &lt;= 2.8</constraints>
+      </OptimizationProblem>
+    </OPTIMIZATION_PROBLEMS>
+    <ALGORITHMS>
+      <!-- compares the gradients with finite differences, at a chosen hole_x, hole_y and hole_radius -->
+      <Algorithms>
+        <algorithm>sweep</algorithm>
+        <hdf5_path>Cantilever_From_XML_Sweep.hdf5</hdf5_path>
+        <custom_adv_evaluations>0.93; 0.57; 0.23</custom_adv_evaluations>
+        <finite_difference_type>all</finite_difference_type>
+        <finite_difference_epsilons>1e-6</finite_difference_epsilons>
+      </Algorithms>
+      <Algorithms>
+        <algorithm>mma</algorithm>
+        <max_its>60</max_its>
+        <step_size>0.05</step_size>
+        <move_adapt>false</move_adapt>
+      </Algorithms>
+    </ALGORITHMS>
+  </OPT>
+
+  <!-- Plate of 3 x 1 in 60 x 20 cells -->
+  <HMR>
+    <GENERAL>
+      <General>
+        <number_of_elements_per_dimension>60, 20</number_of_elements_per_dimension>
+        <domain_dimensions>3.0, 1.0</domain_dimensions>
+        <domain_offset>0.0, 0.0</domain_offset>
+        <pattern_initial_refinement>0</pattern_initial_refinement>
+      </General>
+    </GENERAL>
+    <LAGRANGE_MESHES>
+      <LagrangeMeshes>
+        <order>1</order>
+      </LagrangeMeshes>
+    </LAGRANGE_MESHES>
+    <BSPLINE_MESHES>
+      <BSplineMeshes>
+        <orders>1</orders>
+      </BSplineMeshes>
+    </BSPLINE_MESHES>
+  </HMR>
+
+  <XTK>
+    <General>
+      <decompose>true</decompose>
+      <decomposition_type>conformal</decomposition_type>
+      <enrich_mesh_indices>0</enrich_mesh_indices>
+      <ghost_stab>true</ghost_stab>
+    </General>
+  </XTK>
+
+  <!-- Phase 0 is the hole, phase 1 the plate. A dimension is one number, or lower bound, initial value, upper bound, name -->
+  <GEN>
+    <GEOMETRIES>
+      <Geometry>
+        <field_type>CIRCLE</field_type>
+        <center_x>0.5, 1.03, 2.5, hole_x</center_x>
+        <center_y>0.3, 0.52, 0.7, hole_y</center_y>
+        <radius>0.1, 0.2, 0.28, hole_radius</radius>
+      </Geometry>
+    </GEOMETRIES>
+  </GEN>
+
+  <FEM>
+    <PROPERTIES>
+      <Property>
+        <property_name>PropYoungs</property_name>
+        <function_parameters>2.1e11</function_parameters>
+        <value_function>Func_Const</value_function>
+      </Property>
+      <Property>
+        <property_name>PropPoisson</property_name>
+        <function_parameters>0.3</function_parameters>
+        <value_function>Func_Const</value_function>
+      </Property>
+      <Property>
+        <property_name>PropUnit</property_name>
+        <function_parameters>1.0</function_parameters>
+        <value_function>Func_Const</value_function>
+      </Property>
+      <Property>
+        <property_name>PropFixed</property_name>
+        <function_parameters>0.0; 0.0</function_parameters>
+        <value_function>Func_Const</value_function>
+      </Property>
+      <Property>
+        <property_name>PropForce</property_name>
+        <function_parameters>0.0; -1000.0</function_parameters>
+        <value_function>Func_Const</value_function>
+      </Property>
+    </PROPERTIES>
+
+    <CONSTITUTIVE_MODELS>
+      <CM>
+        <constitutive_name>CMElastic</constitutive_name>
+        <constitutive_type>STRUC_LIN_ISO</constitutive_type>
+        <dof_dependencies>UX,UY | Displacement</dof_dependencies>
+        <properties>PropYoungs,YoungsModulus; PropPoisson,PoissonRatio</properties>
+        <model_type>PLANE_STRESS</model_type>
+      </CM>
+    </CONSTITUTIVE_MODELS>
+
+    <STABILIZATION>
+      <SP>
+        <stabilization_name>SPNitsche</stabilization_name>
+        <stabilization_type>DIRICHLET_NITSCHE</stabilization_type>
+        <function_parameters>100.0</function_parameters>
+        <leader_properties>PropYoungs,Material</leader_properties>
+      </SP>
+      <SP>
+        <stabilization_name>SPGhost</stabilization_name>
+        <stabilization_type>GHOST_DISPL</stabilization_type>
+        <function_parameters>0.01</function_parameters>
+        <leader_properties>PropYoungs,Material</leader_properties>
+      </SP>
+    </STABILIZATION>
+
+    <IWG>
+      <IWG>
+        <IWG_name>IWGPlate</IWG_name>
+        <IWG_type>STRUC_LINEAR_BULK</IWG_type>
+        <dof_residual>UX,UY</dof_residual>
+        <leader_dof_dependencies>UX,UY</leader_dof_dependencies>
+        <leader_constitutive_models>CMElastic,ElastLinIso</leader_constitutive_models>
+        <mesh_set_names>HMR_dummy_n_p1,HMR_dummy_c_p1</mesh_set_names>
+      </IWG>
+      <!-- held at x = 0 -->
+      <IWG>
+        <IWG_name>IWGHeld</IWG_name>
+        <IWG_type>STRUC_LINEAR_DIRICHLET_UNSYMMETRIC_NITSCHE</IWG_type>
+        <dof_residual>UX,UY</dof_residual>
+        <leader_dof_dependencies>UX,UY</leader_dof_dependencies>
+        <leader_properties>PropFixed,Dirichlet</leader_properties>
+        <leader_constitutive_models>CMElastic,ElastLinIso</leader_constitutive_models>
+        <stabilization_parameters>SPNitsche,DirichletNitsche</stabilization_parameters>
+        <mesh_set_names>SideSet_4_n_p1,SideSet_4_c_p1</mesh_set_names>
+      </IWG>
+      <!-- total force of 1000 downwards at x = 3 -->
+      <IWG>
+        <IWG_name>IWGForce</IWG_name>
+        <IWG_type>STRUC_LINEAR_NEUMANN</IWG_type>
+        <dof_residual>UX,UY</dof_residual>
+        <leader_dof_dependencies>UX,UY</leader_dof_dependencies>
+        <leader_properties>PropForce,Traction</leader_properties>
+        <load_area_IQI>IQIEndArea</load_area_IQI>
+        <mesh_set_names>SideSet_2_n_p1,SideSet_2_c_p1</mesh_set_names>
+      </IWG>
+      <IWG>
+        <IWG_name>IWGGhost</IWG_name>
+        <IWG_type>GHOST_NORMAL_FIELD</IWG_type>
+        <dof_residual>UX,UY</dof_residual>
+        <leader_dof_dependencies>UX,UY</leader_dof_dependencies>
+        <follower_dof_dependencies>UX,UY</follower_dof_dependencies>
+        <stabilization_parameters>SPGhost,GhostSP</stabilization_parameters>
+        <mesh_set_names>ghost_p1</mesh_set_names>
+      </IWG>
+    </IWG>
+
+    <IQI>
+      <IQI>
+        <IQI_name>IQIStrainEnergy</IQI_name>
+        <IQI_type>STRAIN_ENERGY</IQI_type>
+        <leader_dof_dependencies>UX,UY</leader_dof_dependencies>
+        <leader_constitutive_models>CMElastic,Elast</leader_constitutive_models>
+        <mesh_set_names>HMR_dummy_n_p1,HMR_dummy_c_p1</mesh_set_names>
+      </IQI>
+      <IQI>
+        <IQI_name>IQIVolume</IQI_name>
+        <IQI_type>VOLUME</IQI_type>
+        <leader_dof_dependencies>UX,UY</leader_dof_dependencies>
+        <leader_properties>PropUnit,Density</leader_properties>
+        <mesh_set_names>HMR_dummy_n_p1,HMR_dummy_c_p1</mesh_set_names>
+      </IQI>
+      <IQI>
+        <IQI_name>IQIEndArea</IQI_name>
+        <IQI_type>VOLUME</IQI_type>
+        <leader_dof_dependencies>UX,UY</leader_dof_dependencies>
+        <leader_properties>PropUnit,Density</leader_properties>
+        <mesh_set_names>SideSet_2_n_p1,SideSet_2_c_p1</mesh_set_names>
+      </IQI>
+      <IQI>
+        <IQI_name>IQIUX</IQI_name>
+        <IQI_type>DOF</IQI_type>
+        <dof_quantity>UX,UY</dof_quantity>
+        <leader_dof_dependencies>UX,UY</leader_dof_dependencies>
+        <vectorial_field_index>0</vectorial_field_index>
+        <mesh_set_names>HMR_dummy_n_p1,HMR_dummy_c_p1</mesh_set_names>
+      </IQI>
+      <IQI>
+        <IQI_name>IQIUY</IQI_name>
+        <IQI_type>DOF</IQI_type>
+        <dof_quantity>UX,UY</dof_quantity>
+        <leader_dof_dependencies>UX,UY</leader_dof_dependencies>
+        <vectorial_field_index>1</vectorial_field_index>
+        <mesh_set_names>HMR_dummy_n_p1,HMR_dummy_c_p1</mesh_set_names>
+      </IQI>
+    </IQI>
+  </FEM>
+
+  <SOL>
+    <LINEAR_ALGORITHMS>
+      <LinearAlgorithm>
+        <Solver_Implementation>AMESOS_IMPL</Solver_Implementation>
+        <Solver_Type>Amesos_Klu</Solver_Type>
+      </LinearAlgorithm>
+    </LINEAR_ALGORITHMS>
+    <LINEAR_SOLVERS>
+      <LinearSolver/>
+    </LINEAR_SOLVERS>
+    <NONLINEAR_ALGORITHMS>
+      <NonLinearAlgorithm>
+        <NLA_combined_res_jac_assembly>true</NLA_combined_res_jac_assembly>
+        <NLA_rel_res_norm_drop>1.0</NLA_rel_res_norm_drop>
+        <NLA_max_iter>1</NLA_max_iter>
+      </NonLinearAlgorithm>
+    </NONLINEAR_ALGORITHMS>
+    <NONLINEAR_SOLVERS>
+      <NonLinearSolver>
+        <NLA_DofTypes>UX,UY</NLA_DofTypes>
+      </NonLinearSolver>
+    </NONLINEAR_SOLVERS>
+    <TIME_SOLVER_ALGORITHMS>
+      <TimeSolverAlgorithm/>
+    </TIME_SOLVER_ALGORITHMS>
+    <TIME_SOLVERS>
+      <TimeSolver>
+        <TSA_DofTypes>UX,UY</TSA_DofTypes>
+        <TSA_Output_Indices>0</TSA_Output_Indices>
+        <TSA_Output_Criteria>Output_Criterion</TSA_Output_Criteria>
+      </TimeSolver>
+    </TIME_SOLVERS>
+    <PRECONDITIONERS>
+      <Preconditioner>
+        <Preconditioner_Implementation>NONE</Preconditioner_Implementation>
+      </Preconditioner>
+    </PRECONDITIONERS>
+  </SOL>
+
+  <MSI>
+    <General>
+      <UX>0</UX>
+      <UY>0</UY>
+    </General>
+  </MSI>
+
+  <VIS>
+    <General>
+      <OutputMesh>
+        <File_Name>./ | Cantilever_From_XML.exo</File_Name>
+        <Set_Names>HMR_dummy_n_p1,HMR_dummy_c_p1</Set_Names>
+        <Field_Names>UX,UY,STRAIN_ENERGY,VOLUME</Field_Names>
+        <Field_Type>NODAL,NODAL,GLOBAL,GLOBAL</Field_Type>
+        <IQI_Names>IQIUX,IQIUY,IQIStrainEnergy,IQIVolume</IQI_Names>
+        <Save_Frequency>1</Save_Frequency>
+      </OutputMesh>
+    </General>
+  </VIS>
+
+</ParameterLists>
