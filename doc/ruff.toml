@@ -1,0 +1,6 @@
+# Python checks of the documentation tools, run by doc/ci_build.sh
+line-length = 140
+
+[lint]
+select = ["E9", "F", "B"] # syntax errors, unused or undefined names, likely bugs
+ignore = ["B905"]         # zip() of lists with different lengths is intended here

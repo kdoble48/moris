@@ -20,6 +20,7 @@ warnings are errors, a different version can surface warnings CI does not.
 |---|---|
 | `make -C doc html` | Doxygen (XML and HTML), then Sphinx; the Doxygen HTML is copied to `_build/html/doxygen/` |
 | `make -C doc html-nodox` | Sphinx only — fast, for editing prose; API directives render as placeholders |
+| `make -C doc lint` | spelling (codespell) and errors in the Python tools (ruff); a word that is a name goes into `doc/.codespellrc` |
 | `make -C doc clean` | remove `doc/_build` |
 
 The Sphinx step runs with warnings as errors, as CI does. From a configured CMake tree,
@@ -28,7 +29,7 @@ The Sphinx step runs with warnings as errors, as CI does. From a configured CMak
 ## Publishing
 
 Two workflows share the build script `doc/ci_build.sh`, which installs the pinned Doxygen and the
-Python requirements and runs `make -C doc html`:
+Python requirements and runs `make -C doc lint`, the tests in `doc/tests` and `make -C doc html`:
 
 - `.github/workflows/docs.yml` builds the site as a check on every pull request that touches
   `doc/` or a header. It uses no action besides `actions/checkout`.
