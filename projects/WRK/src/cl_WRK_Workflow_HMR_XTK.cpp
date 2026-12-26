@@ -827,6 +827,11 @@ namespace moris::wrk
             return {};
         }
 
+        if ( mPerformerManager->mCutMeshObserver )
+        {
+            mPerformerManager->mCutMeshObserver( *mPerformerManager->mMTKPerformer( 1 )->get_mesh_pair( 0 ).get_integration_mesh() );
+        }
+
         // get the MIG parameter list
         Module_Parameter_Lists tMIGParameterList = mPerformerManager->mLibrary->get_parameters_for_module( Module_Type::MIG );
 

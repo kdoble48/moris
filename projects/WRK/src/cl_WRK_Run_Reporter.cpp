@@ -291,6 +291,42 @@ namespace moris::wrk
 
     //--------------------------------------------------------------------------------------------------------------
 
+    void Run_Reporter::set_walls( const Vector< Thin_Walls >& aWalls, uint aNumberOfDimensions, real aMinimumCells )
+    {
+        mWalls              = aWalls;
+        mNumberOfDimensions = aNumberOfDimensions;
+        mMinimumWallCells   = aMinimumCells;
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    static void write_walls( Json_Writer& aWriter, const Vector< Thin_Walls >& aWalls, uint aNumberOfDimensions, real aMinimumCells )
+    {
+        aWriter.key( "walls" ).begin_object();
+        aWriter.entry( "minimum_cells", aMinimumCells );
+        aWriter.key( "phases" ).begin_list();
+        for ( const Thin_Walls& iWalls : aWalls )
+        {
+            aWriter.begin_object()
+                    .entry( "phase", iWalls.mPhase )
+                    .entry( "surface", iWalls.mSurface )
+                    .entry( "thin_surface", iWalls.mThinSurface );
+            if ( iWalls.mThinSurface > 0.0 )
+            {
+                Vector< real > tPosition( aNumberOfDimensions );
+                std::copy_n( iWalls.mPosition.begin(), aNumberOfDimensions, tPosition.begin() );
+                aWriter.entry( "thinnest_cells", iWalls.mCells )
+                        .entry( "thinnest", iWalls.mThickness )
+                        .entry( "position", tPosition );
+            }
+            aWriter.end_object();
+        }
+        aWriter.end_list();
+        aWriter.end_object();
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
     /**
      * Gets the output files in a directory, together with their state.
      */
@@ -436,6 +472,10 @@ namespace moris::wrk
                 if ( mHasGeometry )
                 {
                     write_geometry( tWriter, mGeometry );
+                }
+                if ( !mWalls.empty() )
+                {
+                    write_walls( tWriter, mWalls, mNumberOfDimensions, mMinimumWallCells );
                 }
                 tWriter.end_object();
                 tStream << '\n';

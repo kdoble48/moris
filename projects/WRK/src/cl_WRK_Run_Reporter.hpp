@@ -20,6 +20,7 @@
 #include "cl_Vector.hpp"
 #include "cl_WRK_Command_Line.hpp"
 #include "fn_WRK_Geometry_Check.hpp"
+#include "fn_WRK_Wall_Thickness.hpp"
 #include "moris_typedefs.hpp"
 
 namespace moris::wrk
@@ -73,6 +74,9 @@ namespace moris::wrk
         Vector< real >        mDesignVariables;
         bool                  mHasGeometry = false;
         Geometry_Summary      mGeometry;
+        Vector< Thin_Walls >  mWalls;
+        uint                  mNumberOfDimensions = 0;
+        real                  mMinimumWallCells   = 0.0;
 
         // Directories searched for output files, and what they contained before the run
         Vector< std::string >               mOutputDirectories;
@@ -169,6 +173,15 @@ namespace moris::wrk
          * @param aGeometry Measures and findings
          */
         void set_geometry( const Geometry_Summary& aGeometry );
+
+        /**
+         * Sets the thin walls of the current design.
+         *
+         * @param aWalls Thin walls of each phase with material
+         * @param aNumberOfDimensions 2 or 3
+         * @param aMinimumCells Number of cells that a wall needs
+         */
+        void set_walls( const Vector< Thin_Walls >& aWalls, uint aNumberOfDimensions, real aMinimumCells );
 
         /**
          * Adds directories to search for output files. This has to be done before the output files are written.

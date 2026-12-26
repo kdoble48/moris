@@ -25,6 +25,7 @@
 #include "cl_WRK_Run_Reporter.hpp"
 #include "fn_WRK_Geometry_Check.hpp"
 #include "fn_WRK_Parameter_Schema.hpp"
+#include "fn_WRK_Wall_Thickness.hpp"
 #include "paths.hpp"
 
 namespace moris::wrk
@@ -139,6 +140,73 @@ namespace moris::wrk
         CHECK( tText.find( "phase 1: volume 2.5" ) != std::string::npos );
         CHECK( tText.find( "SideSet_4_n_p1: area 1" ) != std::string::npos );
         CHECK( tText.find( "bore" ) == std::string::npos );
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    TEST_CASE( "WRK wall thickness", "[wrk][machine_readable]" )
+    {
+        using Point = std::array< real, 3 >;
+
+        CHECK( get_default_minimum_wall_cells( 1 ) == 4.0 );
+        CHECK( get_default_minimum_wall_cells( 2 ) == 2.0 );
+
+        // cells with an edge length of 1; every processor has the same surface
+        auto tAddFacet = []( Vector< Wall_Facet >& aFacets, const std::array< Point, 3 >& aCorners, const Point& aNormal ) {
+            aFacets.push_back( { 1, aCorners, aNormal, 1.0 } );
+        };
+        const Point tUp   = { 0.0, 1.0, 0.0 };
+        const Point tDown = { 0.0, -1.0, 0.0 };
+
+        SECTION( "Strips in 2D" )
+        {
+            Vector< Wall_Facet > tFacets;
+
+            // 1.5 cells thick, with the lower surface in two pieces that meet opposite of the middle of the upper one
+            tAddFacet( tFacets, { { { 0.0, 1.5, 0.0 }, { 1.0, 1.5, 0.0 } } }, tUp );
+            tAddFacet( tFacets, { { { 0.0, 0.0, 0.0 }, { 0.5, 0.0, 0.0 } } }, tDown );
+            tAddFacet( tFacets, { { { 0.5, 0.0, 0.0 }, { 1.0, 0.0, 0.0 } } }, tDown );
+
+            // exactly 2 cells thick
+            tAddFacet( tFacets, { { { 10.0, 2.0, 0.0 }, { 11.0, 2.0, 0.0 } } }, tUp );
+            tAddFacet( tFacets, { { { 10.0, 0.0, 0.0 }, { 11.0, 0.0, 0.0 } } }, tDown );
+
+            // a gap, with the material on the outside
+            tAddFacet( tFacets, { { { 20.0, 0.5, 0.0 }, { 21.0, 0.5, 0.0 } } }, tDown );
+            tAddFacet( tFacets, { { { 20.0, 0.0, 0.0 }, { 21.0, 0.0, 0.0 } } }, tUp );
+
+            // a wedge of 45 degrees
+            tAddFacet( tFacets, { { { 30.0, 0.0, 0.0 }, { 31.0, 1.0, 0.0 } } }, { -std::sqrt( 0.5 ), std::sqrt( 0.5 ), 0.0 } );
+            tAddFacet( tFacets, { { { 30.0, 0.0, 0.0 }, { 31.0, 0.0, 0.0 } } }, tDown );
+
+            Vector< Thin_Walls > tWalls = find_thin_walls( tFacets, { 0, 1 }, 2, 2.0 );
+            REQUIRE( tWalls.size() == 2 );
+            CHECK( tWalls( 0 ).mSurface == 0.0 );
+            CHECK( describe_thin_walls( tWalls( 0 ), 2, 2.0 ).empty() );
+            CHECK( tWalls( 1 ).mPhase == 1 );
+            CHECK( tWalls( 1 ).mCells == Approx( 1.5 ) );
+            CHECK( tWalls( 1 ).mThickness == Approx( 1.5 ) );
+            CHECK( tWalls( 1 ).mThinSurface == Approx( 2.0 * par_size() ) );
+            CHECK( tWalls( 1 ).mSurface == Approx( ( 7.0 + std::sqrt( 2.0 ) ) * par_size() ) );
+            CHECK( describe_thin_walls( tWalls( 1 ), 2, 2.0 ).find( "is 1.5 cells (1.5) thick at (0.5, 1.5)" ) != std::string::npos );
+
+            // the other strip counts with a higher minimum
+            CHECK( find_thin_walls( tFacets, { 1 }, 2, 3.0 )( 0 ).mThinSurface == Approx( 4.0 * par_size() ) );
+        }
+
+        SECTION( "Plate in 3D" )
+        {
+            Vector< Wall_Facet > tFacets;
+            tAddFacet( tFacets, { { { 0.0, 0.8, 0.0 }, { 1.0, 0.8, 0.0 }, { 0.0, 0.8, 1.0 } } }, tUp );
+            tAddFacet( tFacets, { { { 1.0, 0.8, 1.0 }, { 1.0, 0.8, 0.0 }, { 0.0, 0.8, 1.0 } } }, tUp );
+            tAddFacet( tFacets, { { { 0.0, 0.0, 0.0 }, { 1.0, 0.0, 0.0 }, { 1.0, 0.0, 1.0 } } }, tDown );
+            tAddFacet( tFacets, { { { 0.0, 0.0, 0.0 }, { 0.0, 0.0, 1.0 }, { 1.0, 0.0, 1.0 } } }, tDown );
+
+            const Thin_Walls tWalls = find_thin_walls( tFacets, { 1 }, 3, 2.0 )( 0 );
+            CHECK( tWalls.mCells == Approx( 0.8 ) );
+            CHECK( tWalls.mSurface == Approx( 2.0 * par_size() ) );
+            CHECK( tWalls.mThinSurface == Approx( 2.0 * par_size() ) );
+        }
     }
 
     //--------------------------------------------------------------------------------------------------------------

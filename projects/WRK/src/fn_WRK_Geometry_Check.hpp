@@ -65,6 +65,17 @@ namespace moris::wrk
             Module_Parameter_Lists& aFEMParameterLists );
 
     /**
+     * Gets the phases that the finite element model has material in.
+     *
+     * @param aSummary Measures of all sets
+     * @param aFEMParameterLists FEM parameters
+     * @return Phases with a volume; all of them if the terms of the model do not name bulk sets
+     */
+    Vector< uint > get_material_phases(
+            const Geometry_Summary& aSummary,
+            Module_Parameter_Lists& aFEMParameterLists );
+
+    /**
      * Writes the measures and findings as text.
      *
      * @param aSummary Measures and findings

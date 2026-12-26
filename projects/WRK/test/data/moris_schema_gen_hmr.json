@@ -322,6 +322,13 @@
          "default": false
         },
         {
+         "name": "minimum_wall_cells",
+         "type": "real",
+         "default": 0.0,
+         "minimum": 0.0,
+         "maximum": 100.0
+        },
+        {
          "name": "diagnostics",
          "type": "bool",
          "default": false
