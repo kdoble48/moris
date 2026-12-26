@@ -1796,6 +1796,10 @@ namespace moris::gen
         {
             std::copy( mGeometries.begin(), mGeometries.end(), tDesigns.begin() );
             std::copy( mProperties.begin(), mProperties.end(), tDesigns.begin() + mGeometries.size() );
+            for ( const auto& iGeometry : mGeometries )
+            {
+                iGeometry->update_dependencies( tDesigns );
+            }
             for ( uint tPropertyIndex = 0; tPropertyIndex < mProperties.size(); tPropertyIndex++ )
             {
                 mProperties( tPropertyIndex )->update_dependencies( tDesigns );
