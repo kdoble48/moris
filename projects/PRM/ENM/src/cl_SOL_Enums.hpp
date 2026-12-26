@@ -49,11 +49,14 @@ namespace moris::sol
      * Constant: Constant relaxation parameter
      * InvResNorm: Relaxation parameter proportional to inverse of residual norm
      * InvResNormAdaptive: Relaxation parameter proportional to inverse of residual norm with adaptation
+     * ConstantDamped: Constant relaxation parameter that is reduced while the residual jumps up, e.g. when contact flips between
+     *                 open and closed, and returns to the full value while the residual goes down. Every step is accepted.
      */
     ENUM_MACRO( SolverRelaxationType,
             Constant,
             InvResNorm,
-            InvResNormAdaptive )
+            InvResNormAdaptive,
+            ConstantDamped )
 
     /**
      * SolverLoadControlType notes
