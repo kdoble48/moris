@@ -1,0 +1,43 @@
+{
+ "schema": "moris-joints/1",
+ "name": "lug_bracket",
+ "load_case": "10 kN down on the pin, 240 mm from the wall",
+ "notes": [
+  "Solid lug bracket with four M12 bolts, written by make_joint.py (reach=2.4). Half model, mirrored at z = 50 mm.",
+  "The 10 kN is a made-up load for trying the method, not a requirement.",
+  "The bolt pads are held rigidly on the wall side. There is no preload, slip, prying or contact."
+ ],
+ "model_units": {"length_m": 0.1, "force_N": 1.0},
+ "material": {"name": "aluminium", "youngs_modulus_Pa": 69e9, "poisson_ratio": 0.33, "density_kg_m3": 2700},
+ "blocks": ["*_p1"],
+ "symmetry": [{"point": [0, 0, 0.5], "normal": [0, 0, 1]}],
+ "tolerance": 0.001,
+ "applied_load_tolerance": 0.01,
+ "joints": [
+  {
+   "name": "bolt_lower",
+   "kind": "bolt",
+   "position": [0, 0.2, 0.2],
+   "axis": [1, 0, 0],
+   "notes": "Cut off by x = 50 mm, y = 41.7 mm and z = 41.7 mm. The cut in z keeps the region off the symmetry plane.",
+   "region": {"type": "box", "min": [null, null, null], "max": [0.5, 0.41666666667, 0.41666666667], "fade": [0.33333333333, 0.5, 0.08333333333]}
+  },
+  {
+   "name": "bolt_upper",
+   "kind": "bolt",
+   "position": [0, 1.13333333333, 0.2],
+   "axis": [1, 0, 0],
+   "notes": "Cut off by x = 50 mm, y = 91.7 mm and z = 41.7 mm.",
+   "region": {"type": "box", "min": [null, 0.91666666667, null], "max": [0.5, null, 0.41666666667], "fade": [0.33333333333, 0.5, 0.08333333333]}
+  },
+  {
+   "name": "pin",
+   "kind": "pin",
+   "position": [2.4, 0.66666666667, 0.5],
+   "axis": [0, 0, 1],
+   "applied_force_N": [0, -10000, 0],
+   "notes": "Everything beyond x = 166.7 mm. The pin sits on the symmetry plane, so its two halves are added.",
+   "region": {"type": "box", "min": [1.66666666667, null, null], "max": [null, null, null], "fade": 0.33333333333}
+  }
+ ]
+}

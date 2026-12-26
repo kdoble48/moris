@@ -63,6 +63,7 @@ python -m moris_cad.sketch rebuild angle.json --set width=0.11
 | `regions` | paint loads and supports on faces | `python -m moris_cad.regions check design.json` |
 | `cases` | write a stress, heat or optimization input | `python -m moris_cad.cases design.json --template linear_elasticity --out run` |
 | `results` | look at results in Blender | `python -m moris_cad.results info result.exo` |
+| `jointloads` | read the force and moment at each bolt and pin from a result | `python -m moris_cad.jointloads export joints.json --result result.exo` |
 | `reconstruct` | turn an optimized shape into a clean solid | `python -m moris_cad.reconstruct result.exo` |
 | `mcp_server` | let an AI agent design and run | `python -m moris_cad.mcp_server --workspace ~/moris-workspace --moris-binary /path/to/moris` |
 

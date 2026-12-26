@@ -1,0 +1,311 @@
+{
+ "schema": "moris-joint-loads/1",
+ "name": "lug_bracket",
+ "load_case": "10 kN down on the pin, 240 mm from the wall",
+ "created_by": "moris_cad.jointloads 0.1.0",
+ "units": {
+  "force": "N",
+  "length": "m",
+  "moment": "N m",
+  "mass": "kg",
+  "energy": "J"
+ },
+ "convention": [
+  "Every force and moment is that of the joint on the part, for the whole part: mirror images at symmetry planes are listed.",
+  "Positions and directions use the axes of the Moris model. Positions are in metres.",
+  "A moment is taken about the position of its joint.",
+  "The axis of a joint points from the surface the part is mounted on into the part. tension_N is the force that pulls the part against the axis, toward that surface. A negative tension_N means that the surface pushes on the part.",
+  "The forces come from a linear elastic model. They hold no preload, slip, prying or contact unless the model has them."
+ ],
+ "status": "ok",
+ "joints": [
+  {
+   "name": "bolt_lower",
+   "kind": "bolt",
+   "position_m": [
+    0.0,
+    0.02,
+    0.02
+   ],
+   "axis": [
+    1.0,
+    0.0,
+    0.0
+   ],
+   "force_N": [
+    12238.67447,
+    2499.378267,
+    2183.361206
+   ],
+   "moment_Nm": [
+    -6.796644144,
+    11.17599211,
+    28.37988241
+   ],
+   "tension_N": -12238.67447,
+   "shear_N": 3318.728352,
+   "torsion_Nm": -6.796644144,
+   "bending_Nm": 30.50115613,
+   "mirror_of": null,
+   "halves_added": 1,
+   "notes": "Cut off by x = 50 mm, y = 41.7 mm and z = 41.7 mm. The cut in z keeps the region off the symmetry plane."
+  },
+  {
+   "name": "bolt_lower_mirror",
+   "kind": "bolt",
+   "position_m": [
+    0.0,
+    0.02,
+    0.08
+   ],
+   "axis": [
+    1.0,
+    0.0,
+    0.0
+   ],
+   "force_N": [
+    12238.67447,
+    2499.378267,
+    -2183.361206
+   ],
+   "moment_Nm": [
+    6.796644144,
+    -11.17599211,
+    28.37988241
+   ],
+   "tension_N": -12238.67447,
+   "shear_N": 3318.728352,
+   "torsion_Nm": 6.796644144,
+   "bending_Nm": 30.50115613,
+   "mirror_of": "bolt_lower",
+   "halves_added": 1,
+   "notes": "Cut off by x = 50 mm, y = 41.7 mm and z = 41.7 mm. The cut in z keeps the region off the symmetry plane."
+  },
+  {
+   "name": "bolt_upper",
+   "kind": "bolt",
+   "position_m": [
+    0.0,
+    0.1133333333,
+    0.02
+   ],
+   "axis": [
+    1.0,
+    0.0,
+    0.0
+   ],
+   "force_N": [
+    -12238.58614,
+    2499.174576,
+    -2182.679272
+   ],
+   "moment_Nm": [
+    -6.797345762,
+    -11.18306616,
+    28.37436892
+   ],
+   "tension_N": 12238.58614,
+   "shear_N": 3318.126333,
+   "torsion_Nm": -6.797345762,
+   "bending_Nm": 30.49861932,
+   "mirror_of": null,
+   "halves_added": 1,
+   "notes": "Cut off by x = 50 mm, y = 91.7 mm and z = 41.7 mm."
+  },
+  {
+   "name": "bolt_upper_mirror",
+   "kind": "bolt",
+   "position_m": [
+    0.0,
+    0.1133333333,
+    0.08
+   ],
+   "axis": [
+    1.0,
+    0.0,
+    0.0
+   ],
+   "force_N": [
+    -12238.58614,
+    2499.174576,
+    2182.679272
+   ],
+   "moment_Nm": [
+    6.797345762,
+    11.18306616,
+    28.37436892
+   ],
+   "tension_N": 12238.58614,
+   "shear_N": 3318.126333,
+   "torsion_Nm": 6.797345762,
+   "bending_Nm": 30.49861932,
+   "mirror_of": "bolt_upper",
+   "halves_added": 1,
+   "notes": "Cut off by x = 50 mm, y = 91.7 mm and z = 41.7 mm."
+  },
+  {
+   "name": "pin",
+   "kind": "pin",
+   "position_m": [
+    0.24,
+    0.06666666667,
+    0.05
+   ],
+   "axis": [
+    0.0,
+    0.0,
+    1.0
+   ],
+   "force_N": [
+    -0.1711764574,
+    -9995.382086,
+    0.0
+   ],
+   "moment_Nm": [
+    0.0,
+    0.0,
+    0.7452171651
+   ],
+   "tension_N": 0.0,
+   "shear_N": 9995.382088,
+   "torsion_Nm": 0.7452171651,
+   "bending_Nm": 0.0,
+   "mirror_of": null,
+   "halves_added": 2,
+   "notes": "Everything beyond x = 166.7 mm. The pin sits on the symmetry plane, so its two halves are added."
+  }
+ ],
+ "balance": {
+  "force_residual_N": [
+   0.005495991505,
+   1.723599347,
+   0.0
+  ],
+  "force_scale_N": 30358.76609,
+  "force_ratio": 5.677464308e-05,
+  "moment_point_m": [
+   0.048,
+   0.06666666667,
+   0.05
+  ],
+  "moment_residual_Nm": [
+   -2.273736754e-14,
+   0.0,
+   -0.1763897372
+  ],
+  "moment_scale_Nm": 2043.988337,
+  "moment_ratio": 8.629684134e-05,
+  "tolerance": 0.001,
+  "balanced": true
+ },
+ "applied_loads": [
+  {
+   "joint": "pin",
+   "applied_force_N": [
+    0.0,
+    -10000.0,
+    0.0
+   ],
+   "joint_force_N": [
+    -0.1711764574,
+    -9995.382086,
+    0.0
+   ],
+   "difference_N": 4.621085346,
+   "ratio": 0.0004621085346,
+   "tolerance": 0.01,
+   "within_tolerance": true
+  }
+ ],
+ "part": {
+  "volume_m3": 0.00283192654,
+  "mass_kg": 7.646201659,
+  "center_of_mass_m": [
+   0.1294034611,
+   0.06743915913,
+   0.05
+  ],
+  "strain_energy_J": 0.3549115141,
+  "symmetry_copies": 2
+ },
+ "checks": [
+  {
+   "name": "regions",
+   "passed": true,
+   "detail": "every joint region holds part of the model and stays clear of the other joints"
+  },
+  {
+   "name": "balance",
+   "passed": true,
+   "detail": "the joint forces fail to balance by 0.00568 % of the force passing through the part and the moments by 0.00863 %; the limit is 0.1 %"
+  },
+  {
+   "name": "applied_load:pin",
+   "passed": true,
+   "detail": "the force at pin differs from the load meant to act there by 0.0462 %; the limit is 1 %"
+  },
+  {
+   "name": "run",
+   "passed": true,
+   "detail": "Moris reported status 'ok', exit code 0"
+  }
+ ],
+ "warnings": [],
+ "fingerprint": {
+  "result_files": [
+   {
+    "file": "solid24.exo.e-s.0002.2.0",
+    "sha256": "20219a2716d9d48b51b7f06aba3a5a6dbfb2c8ea1667f8a9ed16c824bd1e7985",
+    "bytes": 12864512
+   },
+   {
+    "file": "solid24.exo.e-s.0002.2.1",
+    "sha256": "8ae9f0e35ff1d2aab86badab3330c1083fe084e0c6cb0d73e5305d2329c35a9a",
+    "bytes": 12621808
+   }
+  ],
+  "iteration": 2,
+  "time": 21.0,
+  "joints_file": {
+   "file": "lug_bracket.joints.json",
+   "sha256": "f3ff87d45408a32e41f076bc10e8873e0f4bdfa809a97b2a34ad46c30bda5d7d",
+   "bytes": 1805
+  },
+  "moris_input": {
+   "file": "solid24.cpp",
+   "sha256": "2bde50b5eb8102542a7403cd05bd84e02ac3842a55797a48d467e22773623486",
+   "bytes": 29569
+  },
+  "moris_version": "8c1d9c099ef94f024a9f12dce27c7e326609b755 (develop)",
+  "run": {
+   "status": "ok",
+   "exit_code": 0,
+   "seconds": 92.1882
+  },
+  "grid": {
+   "nodes": 128455,
+   "elements": 361435,
+   "cell_size_m": [
+    0.004166666667,
+    0.004166666667,
+    0.004166666667
+   ],
+   "cut_cells_rebuilt": 5965,
+   "cut_cells_read_by_element": 0
+  },
+  "moris_globals": {
+   "STRAIN_ENERGY": 1.7745575703919856,
+   "VOLUME": 1.4159632701842133
+  },
+  "material": {
+   "name": "aluminium",
+   "youngs_modulus_Pa": 69000000000.0,
+   "poisson_ratio": 0.33,
+   "density_kg_m3": 2700
+  },
+  "model_units": {
+   "length_m": 0.1,
+   "force_N": 1.0
+  }
+ }
+}

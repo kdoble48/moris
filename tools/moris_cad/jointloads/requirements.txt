@@ -1,0 +1,5 @@
+numpy>=2.0
+netCDF4>=1.7
+jsonschema>=4.20
+# Tests only.
+# pytest>=8

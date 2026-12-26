@@ -1,0 +1,441 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "moris-joints/1",
+ "title": "Joints of a part analyzed in Moris",
+ "description": "Says where each joint holds the part, so that the force and moment at each joint can be read from a Moris result. Positions, sizes and regions are in model units, the units of the mesh.",
+ "type": "object",
+ "required": [
+  "schema",
+  "name",
+  "model_units",
+  "material",
+  "joints"
+ ],
+ "additionalProperties": false,
+ "properties": {
+  "schema": {
+   "const": "moris-joints/1"
+  },
+  "name": {
+   "type": "string",
+   "minLength": 1
+  },
+  "load_case": {
+   "type": "string",
+   "description": "Name of the load case that the result was run for."
+  },
+  "notes": {
+   "type": "array",
+   "items": {
+    "type": "string"
+   }
+  },
+  "model_units": {
+   "type": "object",
+   "required": [
+    "length_m",
+    "force_N"
+   ],
+   "additionalProperties": false,
+   "properties": {
+    "length_m": {
+     "type": "number",
+     "exclusiveMinimum": 0,
+     "description": "Metres in one model length unit."
+    },
+    "force_N": {
+     "type": "number",
+     "exclusiveMinimum": 0,
+     "description": "Newtons in one model force unit."
+    }
+   }
+  },
+  "material": {
+   "type": "object",
+   "required": [
+    "youngs_modulus_Pa",
+    "poisson_ratio"
+   ],
+   "additionalProperties": false,
+   "properties": {
+    "name": {
+     "type": "string"
+    },
+    "source": {
+     "type": "string"
+    },
+    "youngs_modulus_Pa": {
+     "type": "number",
+     "exclusiveMinimum": 0
+    },
+    "poisson_ratio": {
+     "type": "number",
+     "exclusiveMinimum": -1,
+     "exclusiveMaximum": 0.5
+    },
+    "density_kg_m3": {
+     "type": "number",
+     "exclusiveMinimum": 0
+    }
+   }
+  },
+  "blocks": {
+   "type": "array",
+   "items": {
+    "type": "string"
+   },
+   "minItems": 1,
+   "description": "Names or patterns of the element blocks that are the part. Default: every block."
+  },
+  "displacement": {
+   "type": "array",
+   "items": {
+    "type": "string"
+   },
+   "minItems": 2,
+   "maxItems": 3,
+   "description": "Names of the nodal displacement fields. Default: UX, UY, UZ."
+  },
+  "plane": {
+   "enum": [
+    "stress",
+    "strain"
+   ],
+   "description": "2D models only. Default: stress."
+  },
+  "thickness": {
+   "type": "number",
+   "exclusiveMinimum": 0,
+   "description": "2D models only, in model units. Default: 1."
+  },
+  "grid": {
+   "type": "object",
+   "required": [
+    "origin",
+    "cell_size"
+   ],
+   "additionalProperties": false,
+   "description": "The background grid, when the result holds no whole cells to read it from.",
+   "properties": {
+    "origin": {
+     "type": "array",
+     "items": {
+      "type": "number"
+     },
+     "minItems": 2,
+     "maxItems": 3
+    },
+    "cell_size": {
+     "oneOf": [
+      {
+       "type": "number",
+       "exclusiveMinimum": 0
+      },
+      {
+       "type": "array",
+       "items": {
+        "type": "number",
+        "exclusiveMinimum": 0
+       },
+       "minItems": 2,
+       "maxItems": 3
+      }
+     ]
+    }
+   }
+  },
+  "symmetry": {
+   "type": "array",
+   "description": "Symmetry planes of the model. The joint loads are given for the whole part.",
+   "items": {
+    "type": "object",
+    "required": [
+     "point",
+     "normal"
+    ],
+    "additionalProperties": false,
+    "properties": {
+     "point": {
+      "type": "array",
+      "items": {
+       "type": "number"
+      },
+      "minItems": 3,
+      "maxItems": 3
+     },
+     "normal": {
+      "type": "array",
+      "items": {
+       "type": "number"
+      },
+      "minItems": 3,
+      "maxItems": 3
+     },
+     "mirror_suffix": {
+      "type": "string",
+      "minLength": 1
+     }
+    }
+   }
+  },
+  "tolerance": {
+   "type": "number",
+   "exclusiveMinimum": 0,
+   "description": "Largest share by which the joint forces and moments may fail to balance. Default: 0.001."
+  },
+  "applied_load_tolerance": {
+   "type": "number",
+   "exclusiveMinimum": 0,
+   "description": "Largest share by which a joint force may differ from the load that was meant to act there. Default: 0.01."
+  },
+  "joints": {
+   "type": "array",
+   "minItems": 1,
+   "items": {
+    "type": "object",
+    "required": [
+     "name",
+     "position",
+     "region"
+    ],
+    "additionalProperties": false,
+    "properties": {
+     "name": {
+      "type": "string",
+      "minLength": 1
+     },
+     "kind": {
+      "enum": [
+       "bolt",
+       "pin",
+       "weld",
+       "bond",
+       "support",
+       "load",
+       "other"
+      ]
+     },
+     "position": {
+      "type": "array",
+      "items": {
+       "type": "number"
+      },
+      "minItems": 3,
+      "maxItems": 3,
+      "description": "Point that the moment is taken about, usually the middle of the joint's face."
+     },
+     "axis": {
+      "type": "array",
+      "items": {
+       "type": "number"
+      },
+      "minItems": 3,
+      "maxItems": 3,
+      "description": "Direction of the fastener. Point it from the surface the part is mounted on into the part."
+     },
+     "region": {
+      "type": "object",
+      "required": [
+       "type",
+       "fade"
+      ],
+      "properties": {
+       "type": {
+        "enum": [
+         "box",
+         "half_space",
+         "cylinder",
+         "sphere"
+        ]
+       },
+       "fade": {
+        "description": "Thickness of the cut in model units: the weight falls from 1 to 0 over this distance. A box may give one value per axis.",
+        "oneOf": [
+         {
+          "type": "number",
+          "exclusiveMinimum": 0
+         },
+         {
+          "type": "array",
+          "items": {
+           "type": "number",
+           "exclusiveMinimum": 0
+          },
+          "minItems": 2,
+          "maxItems": 3
+         }
+        ]
+       },
+       "margin": {
+        "type": "number",
+        "minimum": 0,
+        "description": "Round shapes and half spaces: distance added around the shape before the fade starts."
+       },
+       "min": {
+        "type": "array",
+        "items": {
+         "type": [
+          "number",
+          "null"
+         ]
+        },
+        "minItems": 2,
+        "maxItems": 3
+       },
+       "max": {
+        "type": "array",
+        "items": {
+         "type": [
+          "number",
+          "null"
+         ]
+        },
+        "minItems": 2,
+        "maxItems": 3
+       },
+       "center": {
+        "type": "array",
+        "items": {
+         "type": "number"
+        },
+        "minItems": 3,
+        "maxItems": 3
+       },
+       "point": {
+        "type": "array",
+        "items": {
+         "type": "number"
+        },
+        "minItems": 3,
+        "maxItems": 3
+       },
+       "normal": {
+        "type": "array",
+        "items": {
+         "type": "number"
+        },
+        "minItems": 3,
+        "maxItems": 3
+       },
+       "axis": {
+        "type": "array",
+        "items": {
+         "type": "number"
+        },
+        "minItems": 3,
+        "maxItems": 3
+       },
+       "radius": {
+        "type": "number",
+        "exclusiveMinimum": 0
+       },
+       "extent": {
+        "type": "array",
+        "items": {
+         "type": "number"
+        },
+        "minItems": 2,
+        "maxItems": 2
+       }
+      },
+      "allOf": [
+       {
+        "if": {
+         "properties": {
+          "type": {
+           "const": "box"
+          }
+         }
+        },
+        "then": {
+         "required": [
+          "min",
+          "max"
+         ]
+        }
+       },
+       {
+        "if": {
+         "properties": {
+          "type": {
+           "const": "half_space"
+          }
+         }
+        },
+        "then": {
+         "required": [
+          "point",
+          "normal"
+         ],
+         "properties": {
+          "fade": {
+           "type": "number"
+          }
+         }
+        }
+       },
+       {
+        "if": {
+         "properties": {
+          "type": {
+           "const": "cylinder"
+          }
+         }
+        },
+        "then": {
+         "required": [
+          "point",
+          "axis",
+          "radius"
+         ],
+         "properties": {
+          "fade": {
+           "type": "number"
+          }
+         }
+        }
+       },
+       {
+        "if": {
+         "properties": {
+          "type": {
+           "const": "sphere"
+          }
+         }
+        },
+        "then": {
+         "required": [
+          "center",
+          "radius"
+         ],
+         "properties": {
+          "fade": {
+           "type": "number"
+          }
+         }
+        }
+       }
+      ],
+      "additionalProperties": false
+     },
+     "on_symmetry_plane": {
+      "type": "boolean",
+      "description": "Set it when the tool should not decide from the position."
+     },
+     "applied_force_N": {
+      "type": "array",
+      "items": {
+       "type": "number"
+      },
+      "minItems": 3,
+      "maxItems": 3,
+      "description": "Force that was meant to act on the whole part at this joint, in newtons. It is compared with the force read from the result."
+     },
+     "notes": {
+      "type": "string"
+     }
+    }
+   }
+  }
+ }
+}
