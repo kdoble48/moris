@@ -433,6 +433,10 @@
      },
      "notes": {
       "type": "string"
+     },
+     "allow_symmetry_contact": {
+      "type": "boolean",
+      "description": "Accept that the region of this joint touches a symmetry plane that the joint does not lie on. Its force across that plane then includes what the plane carries."
      }
     }
    }

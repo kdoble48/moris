@@ -10,13 +10,16 @@ pip install -r tools/moris_cad/jointloads/requirements.txt
 export PYTHONPATH=tools
 python -m moris_cad.jointloads export joints.json --result run/part.exo --output joint_loads.json \
     --run-json run/run.json --moris-log run/log --moris-input run/part.cpp
-python -m moris_cad.jointloads check joint_loads.json     # schema, status and balance, without the result
+python -m moris_cad.jointloads check joint_loads.json --tolerance 0.001   # without the result
 python -m moris_cad.jointloads table joint_loads.json
 python -m pytest --import-mode=importlib tools/moris_cad/jointloads
 ```
 
 The exit code is 0 if every check passed, 1 if one failed (the file is still written, with
-`"status": "failed"`), and 2 for an error. Agents get the same three functions through `TOOLS`
+`"status": "failed"`), and 2 for an error. `check` reads only the file: schema, status, joint
+names, the values worked out from force, moment and axis, the applied loads and the balance. Give
+it your own `--tolerance` when you did not write the file; otherwise it uses the limit written in
+the file. It reports which limit it used and repeats the file's warnings. Agents get the same three functions through `TOOLS`
 in `tools.py`. The schemas are `schemas/joints.schema.json` (what goes in) and
 `schemas/joint_loads.schema.json` (what comes out). `examples/` holds both files for the lug
 bracket.
@@ -77,7 +80,9 @@ How to place a region:
   cell away from that face (`margin` does this for the round shapes).
 - Keep the region off a symmetry plane unless the joint lies on that plane. A region that touches
   the plane adds the force that the plane carries to the joint's force across the plane. On the
-  lug bracket this hid a 2.2 kN side force on each bolt. The tool warns about it.
+  lug bracket this hid a 2.2 kN side force on each bolt: the shear read 2.5 kN instead of 3.3 kN,
+  and the balance looked better. So this fails the `regions` check. A joint can accept it with
+  `"allow_symmetry_contact": true`; the file then carries a warning.
 
 ## The joint loads file
 
@@ -89,7 +94,7 @@ For the whole part, mirror images at symmetry planes included:
   toward the surface it is mounted on, and negative when that surface pushes on the part.
 - `balance`: the sum of all joint forces and moments, which is zero for a part in equilibrium,
   as a share of the load passing through the part (half the sum of the force sizes; moments the
-  same way about the middle of the joints).
+  same way about the middle of the joints). A part with no load passing through it fails.
 - `applied_loads`: each load that was meant to act, beside the force the result gives.
 - `part`: volume, mass, center of mass and strain energy of the whole part.
 - `checks` and `status`: `regions`, `balance`, one `applied_load` per load, and `run` if a
@@ -123,7 +128,7 @@ this. The `balance` check measures it for every file.
 ## Measured on the lug bracket
 
 Solid lug bracket with four M12 bolts, 10 kN down on the pin 240 mm from the wall, aluminium,
-half model (`/mnt/project-files/bolted-joint/make_joint.py`, `reach=2.4`). Moris at 8c1d9c0.
+half model. Moris at 8c1d9c0.
 
 | | 8.3 mm cells | 4.2 mm cells |
 |---|---|---|

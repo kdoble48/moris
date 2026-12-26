@@ -66,10 +66,16 @@ def region_problems(joints: list[dict], weights: np.ndarray, fld: Field, planes:
                 on_plane = abs((position - point) @ normal) <= 1e-6 * size
             touches = used & (weights[i] > 1e-9) & (np.abs((fld.sites - point) @ normal) <= 1e-6 * size)
             if not on_plane and touches.any():
-                warnings.append(
+                message = (
                     f"joint {name}: its region touches a symmetry plane, so its force across that plane "
-                    "includes what the plane carries; end the region before the plane to split them"
+                    "includes what the plane carries"
                 )
+                if joint.get("allow_symmetry_contact"):
+                    warnings.append(message + "; the joints file accepts this")
+                else:
+                    errors.append(
+                        message + "; end the region before the plane, or set allow_symmetry_contact for this joint"
+                    )
     return errors, warnings
 
 
@@ -115,6 +121,7 @@ def unfold(loads: list[JointLoad], joints: list[dict], planes: list[dict], size:
                 _reflect(load.force, normal),
                 -_reflect(load.moment, normal),
                 mirror_of=load.mirror_of or load.name,
+                copies=load.copies,
             )
             unfolded += [load, image]
         loads = unfolded
@@ -127,7 +134,8 @@ def balance(loads: list[JointLoad], tolerance: float) -> dict:
     The force is compared with half the sum of the force sizes, which is the load passing through
     the part.  The moment is taken about the middle of the joints and compared the same way.  Where
     no moment passes through the part, it is compared with a millionth of the force times the
-    distance across the joints, so that rounding does not count as a fault.
+    distance across the joints, so that rounding does not count as a fault.  A part with no load
+    passing through it is not balanced: there is nothing to hand on.
     """
     positions = np.array([load.position for load in loads])
     middle = positions.mean(axis=0)
@@ -148,5 +156,6 @@ def balance(loads: list[JointLoad], tolerance: float) -> dict:
         "moment_scale": moment_scale,
         "moment_ratio": moment_ratio,
         "tolerance": tolerance,
-        "balanced": bool(force_ratio <= tolerance and moment_ratio <= tolerance),
+        "loaded": bool(force_scale > 0.0),
+        "balanced": bool(force_scale > 0.0 and force_ratio <= tolerance and moment_ratio <= tolerance),
     }

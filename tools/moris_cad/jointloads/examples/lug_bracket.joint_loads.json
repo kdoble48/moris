@@ -268,8 +268,8 @@
   "time": 21.0,
   "joints_file": {
    "file": "lug_bracket.joints.json",
-   "sha256": "f3ff87d45408a32e41f076bc10e8873e0f4bdfa809a97b2a34ad46c30bda5d7d",
-   "bytes": 1805
+   "sha256": "eac38b3b79684be75f2fc4900ede03177e4a0ec8418c0faa25c2b87c03e3988d",
+   "bytes": 1767
   },
   "moris_input": {
    "file": "solid24.cpp",

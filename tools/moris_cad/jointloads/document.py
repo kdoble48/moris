@@ -150,6 +150,13 @@ def export(
     errors, warnings = loads.region_problems(joints["joints"], weights, fld, planes)
     modeled, totals = loads.integrate(joints["joints"], fld, weights)
     whole = loads.unfold(modeled, joints["joints"], planes, size)
+    names = [load.name for load in whole]
+    twice = sorted({name for name in names if names.count(name) > 1})
+    if twice:
+        raise JointsError(
+            f"the mirror image of a joint gets the name {twice[0]!r}, which another joint already has; "
+            "rename a joint or set mirror_suffix on the symmetry plane"
+        )
     balance = loads.balance(whole, tolerance)
     volume, energy, center, copies = _whole_part(totals, planes)
 
@@ -241,9 +248,13 @@ def export(
             "name": "balance",
             "passed": balance["balanced"],
             "detail": (
-                f"the joint forces fail to balance by {100.0 * balance['force_ratio']:.3g} % of the force passing "
-                f"through the part and the moments by {100.0 * balance['moment_ratio']:.3g} %; "
-                f"the limit is {100.0 * tolerance:g} %"
+                (
+                    f"the joint forces fail to balance by {100.0 * balance['force_ratio']:.3g} % of the force passing "
+                    f"through the part and the moments by {100.0 * balance['moment_ratio']:.3g} %; "
+                    f"the limit is {100.0 * tolerance:g} %"
+                )
+                if balance["loaded"]
+                else "every joint force is zero: no load passes through the part, so there is nothing to hand on"
             ),
         },
     ]
@@ -318,37 +329,99 @@ def export(
     return document
 
 
-def check(document: dict) -> dict:
+def _derived_problems(joint: dict) -> list[str]:
+    """Faults in the values worked out from force, moment and axis."""
+    if joint.get("axis") is None:
+        return []
+    keys = ("tension_N", "shear_N", "torsion_Nm", "bending_Nm")
+    missing = [key for key in keys if key not in joint]
+    if missing:
+        return [f"joint {joint['name']} has an axis but no {missing[0]}"]
+    axis = np.asarray(joint["axis"], dtype=float)
+    if not np.linalg.norm(axis) > 0.0:
+        return [f"joint {joint['name']} has an axis of length zero"]
+    axis = axis / np.linalg.norm(axis)
+    force, moment = np.asarray(joint["force_N"]), np.asarray(joint["moment_Nm"])
+    along, about = float(force @ axis), float(moment @ axis)
+    expected = {
+        "tension_N": (-along, np.linalg.norm(force)),
+        "shear_N": (float(np.linalg.norm(force - along * axis)), np.linalg.norm(force)),
+        "torsion_Nm": (about, np.linalg.norm(moment)),
+        "bending_Nm": (float(np.linalg.norm(moment - about * axis)), np.linalg.norm(moment)),
+    }
+    return [
+        f"joint {joint['name']}: {key} is {joint[key]:g}, but force, moment and axis give {value:g}"
+        for key, (value, scale) in expected.items()
+        if abs(joint[key] - value) > 1e-6 * scale + 1e-9
+    ]
+
+
+def check(document: dict, tolerance: float | None = None) -> dict:
     """Check a joint loads document without the result it came from.
 
-    The file must match the schema, its status must be ok and agree with its checks, and the
-    balance is worked out again from the listed joints.
+    The file must match the schema, its status must be ok and agree with its checks, every joint
+    name must be used once, tension, shear, torsion and bending must follow from force, moment and
+    axis, each applied load must be compared with the joint it names, and the balance is worked out
+    again from the listed joints.  ``tolerance`` is the reader's own balance limit; without it the
+    limit written in the file is used.  The result says which limit was used and repeats the
+    warnings of the file.
     """
     problems = _problems(document, "joint_loads.schema.json")
     if problems:
-        return {"passed": False, "problems": problems}
+        return {"passed": False, "problems": problems, "warnings": []}
     if document["status"] != "ok":
         failed = [c["name"] + ": " + c["detail"] for c in document["checks"] if not c["passed"]]
         problems.append("status is failed" + (": " + "; ".join(failed) if failed else ""))
     if (document["status"] == "ok") != all(c["passed"] for c in document["checks"]):
         problems.append("status does not agree with the checks in the file")
+    names = [j["name"] for j in document["joints"]]
+    problems += [f"joint name {name!r} is used twice" for name in sorted(set(names)) if names.count(name) > 1]
+    problems += [
+        f"joint {j['name']} is the mirror of {j['mirror_of']}, which is not listed"
+        for j in document["joints"]
+        if j["mirror_of"] and j["mirror_of"] not in names
+    ]
+    for joint in document["joints"]:
+        problems += _derived_problems(joint)
+    by_name = {j["name"]: j for j in document["joints"]}
+    for entry in document["applied_loads"]:
+        joint = by_name.get(entry["joint"])
+        if joint is None:
+            problems.append(f"an applied load names the joint {entry['joint']!r}, which is not listed")
+            continue
+        meant, found = np.asarray(entry["applied_force_N"]), np.asarray(joint["force_N"])
+        size = float(np.linalg.norm(meant))
+        if np.abs(found - np.asarray(entry["joint_force_N"])).max() > 1e-6 * np.linalg.norm(found) + 1e-9:
+            problems.append(f"the applied load at {entry['joint']} is compared with a force that is not that joint's")
+        ratio = float(np.linalg.norm(found - meant)) / size if size > 0.0 else float(np.linalg.norm(found) > 0.0)
+        if (ratio <= entry["tolerance"]) != entry["within_tolerance"] or ratio > entry["tolerance"]:
+            problems.append(
+                f"the force at {entry['joint']} differs from the load meant to act there by {100.0 * ratio:.3g} %; "
+                f"the limit in the file is {100.0 * entry['tolerance']:g} %"
+            )
     listed = [
         loads.JointLoad(j["name"], j["kind"], np.array(j["position_m"]), None, np.array(j["force_N"]), np.array(j["moment_Nm"]))
         for j in document["joints"]
     ]
-    again = loads.balance(listed, document["balance"]["tolerance"])
-    if again["balanced"] != document["balance"]["balanced"] or not again["balanced"]:
+    used = document["balance"]["tolerance"] if tolerance is None else tolerance
+    again = loads.balance(listed, used)
+    if not again["loaded"]:
+        problems.append("every joint force is zero: no load passes through the part")
+    elif not again["balanced"]:
         problems.append(
             f"the listed joints fail to balance by {100.0 * again['force_ratio']:.3g} % in force and "
-            f"{100.0 * again['moment_ratio']:.3g} % in moment; the file says balanced = {document['balance']['balanced']}"
+            f"{100.0 * again['moment_ratio']:.3g} % in moment; the limit is {100.0 * used:g} %"
         )
-    names = [j["name"] for j in document["joints"]]
-    problems += [f"joint {j['name']} is the mirror of {j['mirror_of']}, which is not listed" for j in document["joints"] if j["mirror_of"] and j["mirror_of"] not in names]
+    if tolerance is None and again["balanced"] != document["balance"]["balanced"]:
+        problems.append(f"the file says balanced = {document['balance']['balanced']}, and the listed joints say otherwise")
     return {
         "passed": not problems,
         "problems": problems,
+        "warnings": list(document["warnings"]),
         "force_ratio": again["force_ratio"],
         "moment_ratio": again["moment_ratio"],
+        "tolerance": used,
+        "tolerance_from": "file" if tolerance is None else "reader",
     }
 
 

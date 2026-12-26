@@ -244,10 +244,28 @@ def test_symmetry_adds_halves_and_mirrors(tmp_path):
     assert image.mirror_of == "left" and image.position == pytest.approx([0, 0.5, 0.75])
     assert image.force == pytest.approx(left.force, abs=1e-9)
     assert loads.balance(whole, 1e-9)["balanced"]
-    # a region that reaches the plane mixes the joint's force with what the plane carries
-    _, warnings = loads.region_problems(joints, weights, fld, planes)
-    assert any("left" in warning and "symmetry plane" in warning for warning in warnings)
-    assert not any("right" in warning for warning in warnings)
+    # a region that reaches the plane mixes the joint's force with what the plane carries: a fault
+    errors, warnings = loads.region_problems(joints, weights, fld, planes)
+    assert any("left" in error and "symmetry plane" in error for error in errors)
+    assert not any("right" in text for text in errors + warnings)  # the right joint lies on the plane
+    joints[0]["allow_symmetry_contact"] = True  # unless the joints file accepts it for that joint
+    errors, warnings = loads.region_problems(joints, weights, fld, planes)
+    assert not errors and any("left" in warning and "accepts" in warning for warning in warnings)
+
+
+def test_two_symmetry_planes_keep_the_count_of_halves(tmp_path):
+    # a quarter of a 4 x 1 x 1 bar: y = 0.5 and z = 0.5 are symmetry planes
+    mesh = bar(tmp_path / "quarter.exo", cells=(8, 2, 2), size=(4.0, 0.5, 0.5))
+    joints = end_joints()
+    joints[0]["position"] = [0, 0.25, 0.5]  # on the z plane only
+    planes = [{"point": [0, 0, 0.5], "normal": [0, 0, 1]}, {"point": [0, 0.5, 0], "normal": [0, 1, 0], "mirror_suffix": "_y"}]
+    _, _, found, _ = joint_loads(mesh, joints)
+    whole = loads.unfold(found, joints, planes, size=4.0)
+    assert [(load.name, load.copies) for load in whole] == [("left", 2), ("left_y", 2), ("right", 4)]
+    pull = YOUNG * STRAIN
+    assert whole[2].force == pytest.approx([pull, 0, 0], abs=1e-9)
+    assert whole[0].force + whole[1].force == pytest.approx([-pull, 0, 0], abs=1e-9)
+    assert loads.balance(whole, 1e-9)["balanced"]
 
 
 def test_mirror_of_force_and_moment():
@@ -351,7 +369,7 @@ def test_check_finds_a_changed_force(tmp_path):
     assert document.check(written)["passed"]
     written["joints"][0]["force_N"][0] *= 0.9
     found = document.check(written)
-    assert not found["passed"] and "fail to balance" in found["problems"][0]
+    assert not found["passed"] and any("fail to balance" in problem for problem in found["problems"])
     del written["fingerprint"]
     assert "fingerprint" in document.check(written)["problems"][0]
 
@@ -401,3 +419,101 @@ def test_lug_bracket_joint_loads_file_passes_its_check():
 def test_tools_are_listed_with_descriptions():
     assert set(tools.TOOLS) == {"export_joint_loads", "check_joint_loads", "joint_loads_table"}
     assert all(function.__doc__ for function in tools.TOOLS.values())
+
+
+def half_bar(tmp_path, **left):
+    """Half of the bar with z = 0.5 as its symmetry plane, and the left joint off that plane."""
+    result = tmp_path / "half.exo"
+    bar(result, cells=(8, 2, 2), size=(4.0, 1.0, 0.5))
+    joints = joints_file(tmp_path / "joints.json", 2.0 * YOUNG * STRAIN, symmetry=[{"point": [0, 0, 0.5], "normal": [0, 0, 1]}])
+    content = json.loads(joints.read_text())
+    content["joints"][0].update(position=[0, 0.5, 0.25], **left)
+    joints.write_text(json.dumps(content))
+    return joints, result
+
+
+def test_a_region_on_a_symmetry_plane_fails_the_file(tmp_path):
+    joints, result = half_bar(tmp_path)
+    written = document.export(joints, result)
+    assert written["status"] == "failed"
+    failed = [check for check in written["checks"] if not check["passed"]]
+    assert [check["name"] for check in failed] == ["regions"] and "symmetry plane" in failed[0]["detail"]
+    assert not document.check(written)["passed"]
+
+
+def test_an_accepted_region_on_a_symmetry_plane_is_a_warning_that_check_repeats(tmp_path):
+    joints, result = half_bar(tmp_path, allow_symmetry_contact=True)
+    written = document.export(joints, result)
+    assert written["status"] == "ok" and "symmetry plane" in written["warnings"][0]
+    found = document.check(written)
+    assert found["passed"] and found["warnings"] == written["warnings"]
+
+
+def test_a_mirror_name_that_is_taken_is_an_error(tmp_path, capsys):
+    joints, result = half_bar(tmp_path, allow_symmetry_contact=True)
+    content = json.loads(joints.read_text())
+    content["joints"][1]["name"] = "left_mirror"
+    joints.write_text(json.dumps(content))
+    assert main(["export", str(joints), "--result", str(result)]) == 2
+    assert "left_mirror" in capsys.readouterr().err
+
+
+def test_a_result_with_no_load_fails(tmp_path):
+    result = tmp_path / "still.exo"
+    bar(result, moved=lambda coords: 0.0 * coords)
+    joints = joints_file(tmp_path / "joints.json", 20.0)
+    content = json.loads(joints.read_text())
+    del content["joints"][1]["applied_force_N"]
+    joints.write_text(json.dumps(content))
+    written = document.export(joints, result)
+    assert written["status"] == "failed" and not written["balance"]["balanced"]
+    balance = [check for check in written["checks"] if check["name"] == "balance"][0]
+    assert not balance["passed"] and "no load" in balance["detail"]
+    written["status"], written["checks"] = "ok", []  # even a file that claims to be fine
+    found = document.check(written)
+    assert not found["passed"] and any("no load" in problem for problem in found["problems"])
+
+
+def test_check_compares_tension_and_shear_with_the_force(tmp_path):
+    result = tmp_path / "bar.exo"
+    bar(result)
+    written = document.export(joints_file(tmp_path / "joints.json", 20.0), result)
+    for key in ("tension_N", "shear_N", "torsion_Nm", "bending_Nm"):
+        changed = json.loads(json.dumps(written))
+        changed["joints"][0][key] = 1.0
+        found = document.check(changed)
+        assert not found["passed"] and key in found["problems"][0]
+    del written["joints"][0]["tension_N"]
+    assert "no tension_N" in document.check(written)["problems"][0]
+
+
+def test_check_takes_the_limit_of_the_reader(tmp_path, capsys):
+    result = tmp_path / "bar.exo"
+    bar(result)
+    written = document.export(joints_file(tmp_path / "joints.json", 20.0), result, tolerance=1.0)
+    written["joints"][0]["force_N"][0] *= 0.6  # 40 % off, inside the limit that the file names
+    written["joints"][0]["tension_N"] *= 0.6
+    lenient = document.check(written)
+    assert lenient["passed"] and lenient["tolerance"] == 1.0 and lenient["tolerance_from"] == "file"
+    strict = document.check(written, tolerance=0.001)
+    assert not strict["passed"] and strict["tolerance_from"] == "reader" and "limit is 0.1 %" in strict["problems"][0]
+    path = tmp_path / "loads.json"
+    path.write_text(json.dumps(written))
+    assert main(["check", str(path)]) == 0
+    assert main(["check", str(path), "--tolerance", "0.001"]) == 1
+    assert '"tolerance_from": "reader"' in capsys.readouterr().out
+
+
+def test_check_finds_an_applied_load_that_is_off_or_compared_with_another_force(tmp_path):
+    result = tmp_path / "bar.exo"
+    bar(result)
+    written = document.export(joints_file(tmp_path / "joints.json", 20.0), result)
+    changed = json.loads(json.dumps(written))
+    changed["applied_loads"][0]["applied_force_N"] = [30.0, 0.0, 0.0]
+    assert "differs from the load meant" in document.check(changed)["problems"][0]
+    changed = json.loads(json.dumps(written))
+    changed["applied_loads"][0]["joint_force_N"] = [19.0, 0.0, 0.0]
+    assert "not that joint's" in document.check(changed)["problems"][0]
+    changed = json.loads(json.dumps(written))
+    changed["joints"][1]["name"] = "left"
+    assert any("used twice" in problem for problem in document.check(changed)["problems"])

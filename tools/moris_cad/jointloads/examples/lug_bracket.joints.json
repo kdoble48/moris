@@ -3,7 +3,7 @@
  "name": "lug_bracket",
  "load_case": "10 kN down on the pin, 240 mm from the wall",
  "notes": [
-  "Solid lug bracket with four M12 bolts, written by make_joint.py (reach=2.4). Half model, mirrored at z = 50 mm.",
+  "Solid lug bracket with four M12 bolts. Half model, mirrored at z = 50 mm.",
   "The 10 kN is a made-up load for trying the method, not a requirement.",
   "The bolt pads are held rigidly on the wall side. There is no preload, slip, prying or contact."
  ],

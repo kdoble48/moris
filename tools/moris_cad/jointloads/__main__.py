@@ -31,6 +31,7 @@ def main(arguments=None):
     text = "Check a joint loads file: schema, status and balance."
     sub = commands.add_parser("check", help=text, description=text)
     sub.add_argument("loads")
+    sub.add_argument("--tolerance", type=float, help="your own balance limit as a share; default: the limit in the file")
     text = "Print a joint loads file as a table."
     sub = commands.add_parser("table", help=text, description=text)
     sub.add_argument("loads")
@@ -53,7 +54,7 @@ def main(arguments=None):
             print(json.dumps(document, indent=1) if options.json else tools.joint_loads_table(document))
             return 0 if document["status"] == "ok" else 1
         if options.command == "check":
-            result = tools.check_joint_loads(options.loads)
+            result = tools.check_joint_loads(options.loads, options.tolerance)
             print(json.dumps(result, indent=1))
             return 0 if result["passed"] else 1
         print(tools.joint_loads_table(json.loads(Path(options.loads).read_text())))

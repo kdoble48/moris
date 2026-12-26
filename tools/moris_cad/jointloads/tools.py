@@ -44,14 +44,17 @@ def export_joint_loads(
     return loads
 
 
-def check_joint_loads(loads_path: str) -> dict:
+def check_joint_loads(loads_path: str, tolerance: float | None = None) -> dict:
     """Check a joint loads file without the result it came from.
 
     Passes only if the file matches its schema, its status is "ok" and agrees with its own checks,
-    and the listed joint forces and moments balance within the file's limit. Returns `passed`, the
-    `problems` found, and the balance worked out again.
+    joint names are used once, tension, shear, torsion and bending follow from force, moment and
+    axis, and the listed joint forces and moments balance. `tolerance` is the reader's own balance
+    limit as a share (0.001 is 0.1 %); without it the limit written in the file is used, so pass
+    your own if you did not write the file. Returns `passed`, the `problems` found, the file's
+    `warnings`, the balance worked out again, and the limit used.
     """
-    return document.check(json.loads(Path(loads_path).read_text()))
+    return document.check(json.loads(Path(loads_path).read_text()), tolerance)
 
 
 def joint_loads_table(loads: dict | str) -> str:
