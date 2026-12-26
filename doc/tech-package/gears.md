@@ -11,8 +11,6 @@ The tooth counts are those of a 750 kW wind turbine gearbox, but with straight i
 
 ## Over one full turn
 
-**Needs PR 127.**
-
 ```{figure} img/gear-forces-over-turn.webp
 :alt: Sun torque and the force on each tooth over 360 degrees of sun rotation.
 
@@ -25,8 +23,6 @@ the small wiggles or any stress.
 
 ## Tooth forces against regular finite elements
 
-**Needs PR 128.**
-
 ```{figure} img/gear-forces-against-calculix.webp
 :alt: Force on two sun teeth over one tooth cycle, MORIS against CalculiX.
 
@@ -34,8 +30,6 @@ One tooth hands the load to the next. CalculiX uses a mesh that follows the teet
 ```
 
 ## Stress over one tooth cycle
-
-**Needs PR 127.**
 
 ```{figure} img/gear-stress-finer-cells.webp
 :alt: Contact pressure and root stress against contact position for three cell sizes.
@@ -50,8 +44,6 @@ the sun, both loaded with the tooth forces from MORIS.
 
 ## Contact pressure
 
-**Needs PR 128.**
-
 ```{figure} img/gear-pressure-hertz.webp
 :alt: Contact pressure across the contact for the sun and ring side, against the Hertz curve.
 
@@ -59,8 +51,6 @@ With 0.04 mm cells, MORIS resolves the pressure itself.
 ```
 
 ## Small cells only where the teeth touch
-
-**Needs PR 128.**
 
 ```{figure} img/gear-stress-and-mesh.webp
 :alt: Mesh and von Mises stress around a tooth contact, and an enlarged view.

@@ -18,7 +18,7 @@ forces, or another program.
 | Check | Reference | Difference |
 |---|---|---|
 | Gradients: 2D beam with a slot of circles, 3D boss with a blend, no crisp edges | Finite differences | about 2 × 10⁻⁷ |
-| Gradients of CAD dimensions with crisp edges | Finite differences | **up to 30 % off on `develop`**, see {doc}`limits` |
+| Gradients of CAD dimensions with crisp edges | Finite differences | within 0.01 %; sloped planes up to 0.85 %, see {doc}`limits` |
 | Joint C from two different starting shapes | Each other | 1.89 J and 1.88 J |
 | Joints B, C, D, F on 4.2 mm instead of 8.3 mm cells | The finer grid | 8 to 10 % higher compliance, same order |
 | Same joint on 1 and 3 cores | Each other | same values |
@@ -30,11 +30,11 @@ forces, or another program.
 | Sun to planet tooth force, static set | Torque balance, 838 N/mm | 821 to 840 N/mm | −2 to +0.2 % |
 | Planet to ring tooth force, static set | Torque balance, 838 N/mm | 790 to 832 N/mm | −6 to −1 % |
 | Ring torque over sun torque, static set | Tooth counts, 4.714 | 4.707 | −0.15 % |
-| Same, full turn (needs PR 127) | 4.714 | 4.684 to 4.745 | ±0.7 % |
+| Same, full turn | 4.714 | 4.684 to 4.745 | ±0.7 % |
 | Peak contact compression, 0.016 mm cells | Hertz, 1198 MPa | 1209 and 1218 MPa | +1 and +2 % |
-| Peak contact pressure, 0.04 mm cells (needs PR 128) | Hertz, 1156 MPa | 1147 and 1164 MPa | within 0.8 % |
-| Tooth forces, 0.6 mm cells, 0 to 18° (needs PR 127) | CalculiX | | within 4 % |
-| Tooth forces, 0.08 mm cells at the contact, 6 to 18° (needs PR 128) | CalculiX | | within 5 % |
+| Peak contact pressure, 0.04 mm cells | Hertz, 1156 MPa | 1147 and 1164 MPa | within 0.8 % |
+| Tooth forces, 0.6 mm cells, 0 to 18° | CalculiX | | within 4 % |
+| Tooth forces, 0.08 mm cells at the contact, 6 to 18° | CalculiX | | within 5 % |
 
 The peak pressure with 0.04 mm cells is an average over one cell. Single integration points scatter and reach up to
 3.3 times the Hertz value.

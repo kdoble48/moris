@@ -15,16 +15,17 @@
 - **The full turn is coarse.** Use its torque and force pattern, not its stress.
 - **The handover needs fine cells.** See {doc}`verification`.
 - **Not checked:** the 2.5 mm full turn against CalculiX, and the contact pressure in whole-tooth CalculiX models.
-- Contact reports written by versions of PR 128 before commit 04769a0 read 0.3 to 6 % high.
+- Contact reports written by versions before commit 04769a0 read 0.3 to 6 % high.
 
 ## Geometry
 
 - Walls thinner than a cell can vanish without a message. Always compare the volume.
-- **Optimizing CAD dimensions with crisp edges is not reliable on `develop`.** For boxes, cones and sloped planes, the derivatives of strain energy
-  are 1.5 to 30 % off. [PR 129](https://github.com/kdoble48/moris/pull/129) fixes most of this; errors of up to 0.85 % remain on sloped
-  planes. The bolted joint is not affected, because it does not use crisp edges.
+- **CAD dimensions with crisp edges:** the derivatives of strain energy match finite differences within 0.01 % for tilted boxes, cones and
+  cylinders. A shape made of sloped planes can still be up to 0.85 % off, and the cause is not known. Before
+  [PR 129](https://github.com/kdoble48/moris/pull/129) the error was up to 30 %, so do not trust such optimizations from older builds.
+  The bolted joint does not use crisp edges.
 - Blends are not true fillets, and their radius cannot be a design variable yet.
-- Small cells of different sizes along a cut surface (PR 128) work in 2D on one process, and not together with crisp edges.
+- Small cells of different sizes along a cut surface work in 2D on one process, and not together with crisp edges.
 
 ## Size and speed
 

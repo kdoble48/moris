@@ -26,10 +26,8 @@ The main optimization result. Each letter is a finished design; a designer picks
 | CAD import, crisp edges, primitives, blends | Done, tested | `develop` |
 | Bolted joint: seven designs, one refined | Done, for one load case | `develop` |
 | Gears, static set | Done, checked | `develop` |
-| Gears, full turn with large motion | Done, coarse cells | [PR 127](https://github.com/kdoble48/moris/pull/127), not merged |
-| Gears, small cells only at contacts | Done, checked | [PR 128](https://github.com/kdoble48/moris/pull/128), not merged, builds on 127 |
-
-Results that need an open pull request are marked **needs PR 127** or **needs PR 128** on every page.
+| Gears, full turn with large motion | Done, coarse cells | `develop` |
+| Gears, small cells only at contacts | Done, checked | `develop` |
 
 ## Pages
 

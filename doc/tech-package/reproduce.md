@@ -1,18 +1,18 @@
 # Input files
 
-"Needs" names an open pull request that the input depends on. The others run on `develop`.
+All inputs run on `develop`.
 
-| Result | Input | Needs |
-|---|---|---|
-| Bolted joint, design C | {download}`bolted-joint-c.cpp <inputs/bolted-joint-c.cpp>` | – |
-| Static gear set, 1.25 mm | {download}`gear-static-set.cpp <inputs/gear-static-set.cpp>` | – |
-| One tooth contact, 0.016 mm | {download}`gear-tooth-contact.cpp <inputs/gear-tooth-contact.cpp>` | – |
-| Full turn, 2.5 mm | {download}`gear-full-turn.cpp <inputs/gear-full-turn.cpp>` | PR 127 |
-| One tooth cycle, 0.6 mm | {download}`gear-tooth-cycle.cpp <inputs/gear-tooth-cycle.cpp>` | PR 127 |
-| One tooth cycle, zones from a coarse solve | {download}`gear-zones.cpp <inputs/zones/gear-zones.cpp>` and its {download}`coarse-contact.csv <inputs/zones/coarse-contact.csv>` | PR 128 |
-| Contact pressure, 0.04 mm | {download}`gear-contact-0.04mm.cpp <inputs/contact-0.04mm/gear-contact-0.04mm.cpp>` and its {download}`coarse-contact.csv <inputs/contact-0.04mm/coarse-contact.csv>` | PR 128 |
-| Boss and chamfer meshes | {download}`boss-chamfer-mesh.cpp <inputs/boss-chamfer-mesh.cpp>` | – |
-| Gear, pump, heat sink and rod meshes | {doc}`../cad/imported-parts` | – |
+| Result | Input |
+|---|---|
+| Bolted joint, design C | {download}`bolted-joint-c.cpp <inputs/bolted-joint-c.cpp>` |
+| Static gear set, 1.25 mm | {download}`gear-static-set.cpp <inputs/gear-static-set.cpp>` |
+| One tooth contact, 0.016 mm | {download}`gear-tooth-contact.cpp <inputs/gear-tooth-contact.cpp>` |
+| Full turn, 2.5 mm | {download}`gear-full-turn.cpp <inputs/gear-full-turn.cpp>` |
+| One tooth cycle, 0.6 mm | {download}`gear-tooth-cycle.cpp <inputs/gear-tooth-cycle.cpp>` |
+| One tooth cycle, zones from a coarse solve | {download}`gear-zones.cpp <inputs/zones/gear-zones.cpp>` and its {download}`coarse-contact.csv <inputs/zones/coarse-contact.csv>` |
+| Contact pressure, 0.04 mm | {download}`gear-contact-0.04mm.cpp <inputs/contact-0.04mm/gear-contact-0.04mm.cpp>` and its {download}`coarse-contact.csv <inputs/contact-0.04mm/coarse-contact.csv>` |
+| Boss and chamfer meshes | {download}`boss-chamfer-mesh.cpp <inputs/boss-chamfer-mesh.cpp>` |
+| Gear, pump, heat sink and rod meshes | {doc}`../cad/imported-parts` |
 
 ## Run a deck
 

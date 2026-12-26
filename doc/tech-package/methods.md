@@ -66,9 +66,9 @@ $\gamma$ is enough, unlike in a plain penalty method. The term is integrated on 
 are treated alike. There is no friction.
 
 - **Static gear set:** the neutral Nitsche form for small rotations, with $\gamma$ factor 20.
-- **Turning gears** (needs PR 127): the form of Mlika and co-workers for large sliding, with factor 5. Each gear gets its known
+- **Turning gears**: the form of Mlika and co-workers for large sliding, with factor 5. Each gear gets its known
   rotation as a prescribed motion, and MORIS solves only for the deformation on top of it.
-- **Small cells at contacts** (needs PR 128): a coarse solve writes the points where contact is closed. The next deck
+- **Small cells at contacts**: a coarse solve writes the points where contact is closed. The next deck
   refines around those points.
 
 The gear model is 2D plane strain, so every force is per mm of gear width.
