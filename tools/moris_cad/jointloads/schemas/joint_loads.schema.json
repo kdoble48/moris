@@ -1,0 +1,551 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "moris-joint-loads/1",
+ "title": "Joint loads of a part, read from a Moris result",
+ "description": "Force and moment of each joint on the whole part for one load case, in SI units, with the checks made on them and a fingerprint of the run they came from. A reader must refuse a file whose status is not ok.",
+ "type": "object",
+ "additionalProperties": false,
+ "required": [
+  "schema",
+  "name",
+  "created_by",
+  "units",
+  "convention",
+  "status",
+  "joints",
+  "balance",
+  "applied_loads",
+  "part",
+  "checks",
+  "warnings",
+  "fingerprint"
+ ],
+ "properties": {
+  "schema": {
+   "const": "moris-joint-loads/1"
+  },
+  "name": {
+   "type": "string"
+  },
+  "load_case": {
+   "type": "string"
+  },
+  "created_by": {
+   "type": "string"
+  },
+  "units": {
+   "type": "object",
+   "required": [
+    "force",
+    "length",
+    "moment",
+    "mass",
+    "energy"
+   ],
+   "additionalProperties": false,
+   "properties": {
+    "force": {
+     "const": "N"
+    },
+    "length": {
+     "const": "m"
+    },
+    "moment": {
+     "const": "N m"
+    },
+    "mass": {
+     "const": "kg"
+    },
+    "energy": {
+     "const": "J"
+    }
+   }
+  },
+  "convention": {
+   "type": "array",
+   "items": {
+    "type": "string"
+   }
+  },
+  "status": {
+   "enum": [
+    "ok",
+    "failed"
+   ],
+   "description": "ok only if every check passed."
+  },
+  "joints": {
+   "type": "array",
+   "minItems": 1,
+   "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "name",
+     "kind",
+     "position_m",
+     "force_N",
+     "moment_Nm",
+     "mirror_of",
+     "halves_added"
+    ],
+    "properties": {
+     "name": {
+      "type": "string"
+     },
+     "kind": {
+      "type": "string"
+     },
+     "position_m": {
+      "type": "array",
+      "items": {
+       "type": "number"
+      },
+      "minItems": 3,
+      "maxItems": 3
+     },
+     "axis": {
+      "oneOf": [
+       {
+        "type": "array",
+        "items": {
+         "type": "number"
+        },
+        "minItems": 3,
+        "maxItems": 3
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "force_N": {
+      "type": "array",
+      "items": {
+       "type": "number"
+      },
+      "minItems": 3,
+      "maxItems": 3,
+      "description": "Force of the joint on the part."
+     },
+     "moment_Nm": {
+      "type": "array",
+      "items": {
+       "type": "number"
+      },
+      "minItems": 3,
+      "maxItems": 3,
+      "description": "Moment of the joint on the part, about position_m."
+     },
+     "tension_N": {
+      "type": "number",
+      "description": "Force that pulls the part against the axis, toward the surface it is mounted on. Negative: the surface pushes on the part."
+     },
+     "shear_N": {
+      "type": "number",
+      "minimum": 0,
+      "description": "Size of the force across the axis."
+     },
+     "torsion_Nm": {
+      "type": "number",
+      "description": "Moment about the axis."
+     },
+     "bending_Nm": {
+      "type": "number",
+      "minimum": 0,
+      "description": "Size of the moment across the axis."
+     },
+     "mirror_of": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "Name of the modeled joint that this one is the mirror image of."
+     },
+     "halves_added": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "More than 1 for a joint that a symmetry plane cuts: the modeled pieces were added up."
+     },
+     "notes": {
+      "type": "string"
+     }
+    }
+   }
+  },
+  "balance": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "force_residual_N",
+    "force_scale_N",
+    "force_ratio",
+    "moment_point_m",
+    "moment_residual_Nm",
+    "moment_scale_Nm",
+    "moment_ratio",
+    "tolerance",
+    "balanced"
+   ],
+   "properties": {
+    "force_residual_N": {
+     "type": "array",
+     "items": {
+      "type": "number"
+     },
+     "minItems": 3,
+     "maxItems": 3
+    },
+    "force_scale_N": {
+     "type": "number"
+    },
+    "force_ratio": {
+     "type": "number"
+    },
+    "moment_point_m": {
+     "type": "array",
+     "items": {
+      "type": "number"
+     },
+     "minItems": 3,
+     "maxItems": 3
+    },
+    "moment_residual_Nm": {
+     "type": "array",
+     "items": {
+      "type": "number"
+     },
+     "minItems": 3,
+     "maxItems": 3
+    },
+    "moment_scale_Nm": {
+     "type": "number"
+    },
+    "moment_ratio": {
+     "type": "number"
+    },
+    "tolerance": {
+     "type": "number"
+    },
+    "balanced": {
+     "type": "boolean"
+    }
+   }
+  },
+  "applied_loads": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "joint",
+     "applied_force_N",
+     "joint_force_N",
+     "difference_N",
+     "ratio",
+     "tolerance",
+     "within_tolerance"
+    ],
+    "properties": {
+     "joint": {
+      "type": "string"
+     },
+     "applied_force_N": {
+      "type": "array",
+      "items": {
+       "type": "number"
+      },
+      "minItems": 3,
+      "maxItems": 3
+     },
+     "joint_force_N": {
+      "type": "array",
+      "items": {
+       "type": "number"
+      },
+      "minItems": 3,
+      "maxItems": 3
+     },
+     "difference_N": {
+      "type": "number"
+     },
+     "ratio": {
+      "type": "number"
+     },
+     "tolerance": {
+      "type": "number"
+     },
+     "within_tolerance": {
+      "type": "boolean"
+     }
+    }
+   }
+  },
+  "part": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "volume_m3",
+    "mass_kg",
+    "center_of_mass_m",
+    "strain_energy_J",
+    "symmetry_copies"
+   ],
+   "properties": {
+    "volume_m3": {
+     "type": "number"
+    },
+    "mass_kg": {
+     "oneOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "center_of_mass_m": {
+     "type": "array",
+     "items": {
+      "type": "number"
+     },
+     "minItems": 3,
+     "maxItems": 3
+    },
+    "strain_energy_J": {
+     "type": "number"
+    },
+    "symmetry_copies": {
+     "type": "integer",
+     "minimum": 1
+    }
+   }
+  },
+  "checks": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "name",
+     "passed",
+     "detail"
+    ],
+    "properties": {
+     "name": {
+      "type": "string"
+     },
+     "passed": {
+      "type": "boolean"
+     },
+     "detail": {
+      "type": "string"
+     }
+    }
+   }
+  },
+  "warnings": {
+   "type": "array",
+   "items": {
+    "type": "string"
+   }
+  },
+  "fingerprint": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "result_files",
+    "iteration",
+    "joints_file",
+    "moris_input",
+    "moris_version",
+    "run",
+    "grid",
+    "moris_globals",
+    "material",
+    "model_units"
+   ],
+   "properties": {
+    "result_files": {
+     "type": "array",
+     "minItems": 1,
+     "items": {
+      "type": "object",
+      "required": [
+       "file",
+       "sha256",
+       "bytes"
+      ],
+      "additionalProperties": false,
+      "properties": {
+       "file": {
+        "type": "string"
+       },
+       "sha256": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{64}$"
+       },
+       "bytes": {
+        "type": "integer",
+        "minimum": 0
+       }
+      }
+     }
+    },
+    "iteration": {
+     "type": [
+      "integer",
+      "null"
+     ]
+    },
+    "time": {
+     "type": "number"
+    },
+    "joints_file": {
+     "type": "object",
+     "required": [
+      "file",
+      "sha256",
+      "bytes"
+     ],
+     "additionalProperties": false,
+     "properties": {
+      "file": {
+       "type": "string"
+      },
+      "sha256": {
+       "type": "string",
+       "pattern": "^[0-9a-f]{64}$"
+      },
+      "bytes": {
+       "type": "integer",
+       "minimum": 0
+      }
+     }
+    },
+    "moris_input": {
+     "oneOf": [
+      {
+       "type": "object",
+       "required": [
+        "file",
+        "sha256",
+        "bytes"
+       ],
+       "additionalProperties": false,
+       "properties": {
+        "file": {
+         "type": "string"
+        },
+        "sha256": {
+         "type": "string",
+         "pattern": "^[0-9a-f]{64}$"
+        },
+        "bytes": {
+         "type": "integer",
+         "minimum": 0
+        }
+       }
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "moris_version": {
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "run": {
+     "oneOf": [
+      {
+       "type": "object",
+       "additionalProperties": false,
+       "required": [
+        "status",
+        "exit_code",
+        "seconds"
+       ],
+       "properties": {
+        "status": {
+         "type": [
+          "string",
+          "null"
+         ]
+        },
+        "exit_code": {
+         "type": [
+          "integer",
+          "null"
+         ]
+        },
+        "seconds": {
+         "type": [
+          "number",
+          "null"
+         ]
+        }
+       }
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "grid": {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "nodes",
+      "elements",
+      "cell_size_m",
+      "cut_cells_rebuilt",
+      "cut_cells_read_by_element"
+     ],
+     "properties": {
+      "nodes": {
+       "type": "integer"
+      },
+      "elements": {
+       "type": "integer"
+      },
+      "cell_size_m": {
+       "oneOf": [
+        {
+         "type": "array",
+         "items": {
+          "type": "number"
+         }
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "cut_cells_rebuilt": {
+       "type": "integer"
+      },
+      "cut_cells_read_by_element": {
+       "type": "integer"
+      }
+     }
+    },
+    "moris_globals": {
+     "type": "object",
+     "additionalProperties": {
+      "type": "number"
+     }
+    },
+    "material": {
+     "type": "object"
+    },
+    "model_units": {
+     "type": "object"
+    }
+   }
+  }
+ }
+}
