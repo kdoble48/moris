@@ -201,6 +201,51 @@ namespace moris::gen
 
     //--------------------------------------------------------------------------------------------------------------
 
+    TEST_CASE( "Derivatives on the edge of a box", "[gen], [field], [crisp edges]" )
+    {
+        // Only the center can change, so the derivatives with respect to it are the negative gradient of the face
+        ADV_Manager    tADVManager( 0 );
+        Parameter_List tParameterList = prm::create_field_parameter_list( Field_Type::BOX );
+        for ( const std::string iName : { "center_x", "center_y", "center_z" } )
+        {
+            tParameterList.set( iName, -0.05, 0.0, 0.05 );
+        }
+        tParameterList.set( "rotation", 0.4 );
+        tParameterList.set( "size_x", 0.9 );
+        tParameterList.set( "size_y", 0.7 );
+        tParameterList.set( "size_z", 0.8 );
+        Level_Set_Parameters tParameters;
+        tParameters.mUseAnalyticIntersection = true;
+        Level_Set_Geometry tGeometry( create_field( tParameterList, tADVManager ), tParameters );
+
+        // On the edge between the local x and y faces, and a hair inside and outside of it, as with round-off
+        for ( real iOffset : { -1.0e-13, 0.0, 1.0e-13 } )
+        {
+            const real       tX             = 0.45 + iOffset;
+            const real       tY             = 0.35 + 0.7 * iOffset;
+            Matrix< DDRMat > tPoint         = { { std::cos( 0.4 ) * tX - std::sin( 0.4 ) * tY, std::sin( 0.4 ) * tX + std::cos( 0.4 ) * tY, 0.1 } };
+            Matrix< DDRMat > tGradient      = tGeometry.get_dfield_dcoordinates_at_point( tPoint, 1.0e-6 );
+            Matrix< DDRMat > tSensitivities = tGeometry.get_dfield_dadvs_at_point( tPoint );
+            Vector< sint >   tADVIDs        = tGeometry.get_determining_adv_ids_at_point( tPoint );
+            REQUIRE( tSensitivities.numel() == tADVIDs.size() );
+
+            Vector< real > tDerivatives( 3, 0.0 );
+            for ( uint iSensitivity = 0; iSensitivity < tADVIDs.size(); iSensitivity++ )
+            {
+                if ( tADVIDs( iSensitivity ) >= 0 )
+                {
+                    tDerivatives( tADVIDs( iSensitivity ) ) += tSensitivities( iSensitivity );
+                }
+            }
+            for ( uint iDimension = 0; iDimension < 3; iDimension++ )
+            {
+                CHECK( tGradient( iDimension ) == Approx( -tDerivatives( iDimension ) ).margin( 1.0e-8 ) );
+            }
+        }
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
     TEST_CASE( "Crease of surface mesh edges", "[gen], [field], [crisp edges]" )
     {
         // Two edges of a horizontal face which turns by 90 degrees, with vertical faces below

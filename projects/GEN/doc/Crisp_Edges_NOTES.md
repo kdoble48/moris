@@ -94,9 +94,12 @@ on an edge whose ends are themselves on a geometry. When those ends move with th
 them change as well, and `Intersection_Node_Linear` left this out. The derivatives of the two criteria were off by up to
 0.1% in this case. They now match.
 
-A vertex on a sharp edge touches two faces. `get_dfield_dcoordinates_at_point` took a difference across the edge, which mixes the
-gradients of both faces, while the derivatives with respect to the design variables came from one face. In a crank arm with
-12 dimensions built from sloped planes and cylinders, the derivatives of the mass were off by up to 3% and those of the compliance by
-up to 6%. The gradient is now taken from the same face, and both match central finite differences to 1e-4 or better, except the
-compliance with respect to the hub radius. There, the mesh topology changes within the finite difference step on one side, and the
-one-sided difference on the other side agrees to 2e-4.
+A vertex on a sharp edge touches two faces. Its derivatives with respect to the coordinates and to the design variables have to come
+from the same face. Before, the first ones were a difference across the edge, and for a box the second ones could mix two faces as
+well. In a crank arm with 12 dimensions built from sloped planes and cylinders, the derivatives of the mass were off by up to 3% and
+those of the compliance by up to 6%. They now match finite differences to 1e-4 or better, and to 2e-4 for the hub radius (a one-sided
+difference, because the mesh topology changes on the other side of the step). A tilted box with 10 dimensions was off by up to 18% in
+strain energy and is now within 5e-5 of the largest derivative.
+
+One case is not solved: a shape made of six sloped planes still had errors of up to 0.4% in volume and 0.85% in strain energy at some
+positions of the grid, and none at others. The cause is not known.
