@@ -19,6 +19,9 @@ using namespace moris;
 // defined at global scope in WRK - must be declared outside the example namespace
 int fn_WRK_Workflow_Main_Interface( int argc, char* argv[] );
 
+// position of the background mesh
+extern moris::uint gCaseIndex;
+
 namespace exa_named_cad_faces
 {
     TEST_CASE( "Named_CAD_Faces",
@@ -27,6 +30,10 @@ namespace exa_named_cad_faces
         char  tString1[] = "";
         char  tString2[] = "Named_CAD_Faces.so";
         char* argv[ 2 ]  = { tString1, tString2 };
+
+        // the other positions of the background mesh test the corners, which do not depend on the number of processors
+        gCaseIndex = par_size() == 1 ? GENERATE( 0, 1, 2, 3, 4, 5 ) : 0;
+        CAPTURE( gCaseIndex );
 
         REQUIRE( fn_WRK_Workflow_Main_Interface( 2, argv ) == 0 );
 
