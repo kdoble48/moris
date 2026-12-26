@@ -102,6 +102,7 @@ namespace moris::dla
     {
         Tracer tTracer( "LinearProblem", "AssembleJacobian" );
 
+        this->renew_matrix_id();
         mMat->mat_put_scalar( 0.0 );
 
         // assemble Jacobian
@@ -128,9 +129,23 @@ namespace moris::dla
 
     //----------------------------------------------------------------------------------------
     void
+    Linear_Problem::renew_matrix_id()
+    {
+        static uint sLastMatrixId = 0;
+
+        mMatrixId           = ++sLastMatrixId;
+        mTransposedMatrixId = 0;
+    }
+
+    //--------------------------------------------------------------------------
+
+    void
     Linear_Problem::copy_transposed_jacobian( Linear_Problem& aOther )
     {
         Tracer tTracer( "LinearProblem", "CopyTransposedJacobian" );
+
+        this->renew_matrix_id();
+        mTransposedMatrixId = aOther.mMatrixId;
 
         mMat->mat_put_scalar( 0.0 );
         mMat->add_transpose_of( *aOther.mMat );
@@ -144,6 +159,7 @@ namespace moris::dla
     {
         Tracer tTracer( "LinearProblem", "AssembleResidualAndJacobian" );
 
+        this->renew_matrix_id();
         mPointVectorRHS->vec_put_scalar( 0.0 );
         mMat->mat_put_scalar( 0.0 );
 
