@@ -65,6 +65,8 @@ nodes on its sharp edges have no shape derivatives and the gradients would be wr
 - Curved faces and rims are still made of flat facets. Their error is proportional to the square of the cell size.
 - Edges are found by sampling each cell at a quarter of its size (an eighth in 2D). Two edges that are closer together than
   that, such as a small step, can be missed in some cells.
+- Walls thinner than one cell are not exact: a plate of 0.1 in cells of 0.125 had a face that was 2 to 3.7% off at 7 of 18
+  grid positions.
 - Next to a corner, both faces of an edge can reach into a cell that the edge itself does not pass through. For a surface
   mesh, the edge is also cut there: a tilted 1.2 × 0.4 × 0.3 bar in cells of 0.125 has the exact volume and surface at eight
   of eight grid positions. For combined and box fields, such a cell can still lose or gain a small part of the corner.
