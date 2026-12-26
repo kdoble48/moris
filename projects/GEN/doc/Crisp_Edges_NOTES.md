@@ -56,17 +56,18 @@ nodes on its sharp edges have no shape derivatives and the gradients would be wr
   is f_i - f_j = 0. It is an exact field with derivatives, so the vertices on it move correctly with the design.
 - For a surface mesh, the crease is the difference of the two facet planes at the closest sharp edge, blended where the
   closest edge changes.
-- A crease is only cut in the background cells that its sharp edge passes through. In the cells around them, only the
-  edges they share with those cells are cut, so that the mesh stays conforming. This also works across processors.
+- A crease is only cut in the background cells that its sharp edge passes through. For a surface mesh, these are also the
+  cells within one cell size of the edge that both of its faces reach into. In the cells around them, only the edges they
+  share with those cells are cut, so that the mesh stays conforming. This also works across processors.
 
 ## Limits
 
 - Curved faces and rims are still made of flat facets. Their error is proportional to the square of the cell size.
 - Edges are found by sampling each cell at a quarter of its size (an eighth in 2D). Two edges that are closer together than
-  that, such as a small step, can be missed in some cells. The same happens where edges meet: a corner can lose or gain a
-  part of a cell. For a tilted 1.2 × 0.4 × 0.3 bar in cells of 0.125, three of eight grid positions gave the exact shape. In
-  the others, the volume was up to 0.03% too small, the surface up to 0.24% too large, and a face at such a corner up to
-  0.5% off.
+  that, such as a small step, can be missed in some cells.
+- Next to a corner, both faces of an edge can reach into a cell that the edge itself does not pass through. For a surface
+  mesh, the edge is also cut there: a tilted 1.2 × 0.4 × 0.3 bar in cells of 0.125 has the exact volume and surface at eight
+  of eight grid positions. For combined and box fields, such a cell can still lose or gain a small part of the corner.
 - The tip of a cone from a surface mesh is not resolved.
 - All cut cells must be on one refinement level. Where a sharp edge reaches into a coarser cell, it is cut off there, and
   a warning says so.

@@ -56,7 +56,8 @@ namespace moris
     {
         aParameterLists.set( "number_of_elements_per_dimension", Vector< uint >{ 12, 8, 6 } );
         aParameterLists.set( "domain_dimensions", Vector< real >{ 1.5, 1.0, 0.8 } );
-        aParameterLists.set( "domain_offset", Vector< real >{ 0.05, 0.05, 0.05 } );
+        // at this position, both faces of some sharp edges reach into grid cells that the edge itself does not pass through
+        aParameterLists.set( "domain_offset", Vector< real >{ 0.03, 0.01, 0.02 } );
         aParameterLists.set( "refinement_buffer", 1 );
         aParameterLists.set( "staircase_buffer", 1 );
         aParameterLists.set( "pattern_initial_refinement", Vector< uint >{ 0 } );

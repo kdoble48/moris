@@ -64,9 +64,9 @@ aParameterLists.set( "named_faces", true );
 - The areas of `held` and `loaded` are 0.12, and the area of `sides` is 1.68, to a relative tolerance of 10⁻⁸.
 - The strain energy is F² L / (2 E A) = 7.2464 × 10⁻⁵, to a relative tolerance of 10⁻⁶.
 
-The areas are exact because the mesh follows every edge and corner of the bar at this position of the background
-mesh. At other positions, a cell at a corner of the bar can be cut slightly wrong. In eight positions that were
-compared, the area of an end face was at most 0.5% off, and the strain energy at most 0.4%.
+The areas are exact because the mesh follows every edge and corner of the bar. At the position of the background mesh that
+the example uses, some cells at the corners contain parts of both faces of an edge, but not the edge itself. MORIS separates
+the two faces in these cells as well.
 
 ## Run it
 
