@@ -659,6 +659,9 @@ namespace moris::vis
         // log/time this operation
         Tracer tTracer( "VIS", "Output Manager", "Write Fields" );
 
+        // write where the contact is closed
+        aEquationModel->write_contact_report( aTime );
+
         // number of set names
         uint tNumSetNames = mOutputData( aVisMeshIndex ).mSetNames.size();
 

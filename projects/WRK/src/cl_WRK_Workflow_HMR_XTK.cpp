@@ -226,8 +226,13 @@ namespace moris::wrk
 
                 std::shared_ptr< Performer > tGenInterfacePerformer = std::make_shared< wrk::Gen_Performer >( tGeometryEngine );
 
+                // cut cells may stay on different levels if XTK is set up for it
+                Module_Parameter_Lists tXTKParameterList   = mPerformerManager->mLibrary->get_parameters_for_module( Module_Type::XTK );
+                bool                   tMultilevelCutCells = tXTKParameterList( 0 )( 0 ).exists( "multilevel_cut_cells" )
+                                       and tXTKParameterList( 0 )( 0 ).get< bool >( "multilevel_cut_cells" );
+
                 // perform initial refinement for GEN and user defined refinement functions
-                tRefinementPerformer.perform_refinement_old( mPerformerManager->mHMRPerformer( 0 ), { tGenInterfacePerformer } );
+                tRefinementPerformer.perform_refinement_old( mPerformerManager->mHMRPerformer( 0 ), { tGenInterfacePerformer }, true, tMultilevelCutCells );
             }
 
             // HMR finalize

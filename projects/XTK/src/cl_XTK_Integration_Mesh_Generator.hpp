@@ -11,6 +11,7 @@
 #ifndef MORIS_CL_XTK_Integration_Mesh_Generator_HPP_
 #define MORIS_CL_XTK_Integration_Mesh_Generator_HPP_
 
+#include <set>
 #include <utility>
 
 #include <unordered_map>
@@ -259,6 +260,16 @@ namespace moris::xtk
 
     // ----------------------------------------------------------------------------------
 
+    /**
+     * Vertex of a finer neighbor inside a side of a background cell (2D)
+     */
+    struct Hanging_Vertex
+    {
+        moris::mtk::Vertex* mVertex      = nullptr;
+        moris_index         mSideOrdinal = MORIS_INDEX_MAX;    // side of the coarse cell the vertex is on
+        real                mPosition    = 0.0;                // position along that side, 0 at its first and 1 at its second vertex
+    };
+
     class Decomposition_Algorithm;
     class Integration_Mesh_Generator
     {
@@ -270,6 +281,12 @@ namespace moris::xtk
         Vector< enum Subdivision_Method > mSubdivisionMethods;
 
         bool mOutputCutIgMesh = false;
+
+        // allow cut cells on different refinement levels
+        bool mMultilevelCutCells = false;
+
+        // hanging vertices on the sides of each background cell, sorted by side and position (only with multilevel cut cells)
+        std::unordered_map< moris_index, Vector< Hanging_Vertex > > mHangingVertices;
 
       public:
         // ----------------------------------------------------------------------------------
@@ -417,6 +434,34 @@ namespace moris::xtk
                 Integration_Mesh_Generation_Data& aMeshGenerationData,
                 Cut_Integration_Mesh*             aCutIntegrationMesh,
                 moris::mtk::Mesh*                 aBackgroundMesh );
+
+        // ----------------------------------------------------------------------------------
+
+        /**
+         * Find the vertices of finer neighbors that lie inside the sides of each background cell. These vertices are
+         * added to the child mesh of the cell if it is cut, such that the child meshes on both sides of a level change
+         * share their facets, and thereby also the points at which these are cut.
+         */
+        void
+        find_hanging_vertices( moris::mtk::Mesh* aBackgroundMesh );
+
+        /**
+         * @return hanging vertices on the sides of a background cell, sorted by side ordinal and position on the side
+         */
+        const Vector< Hanging_Vertex >&
+        get_hanging_vertices( moris_index aBackgroundCellIndex ) const;
+
+        /**
+         * Side of a background cell that all given vertices lie on, from their local coordinates in the child mesh (2D).
+         * In contrast to the vertex ancestry, this also works for vertices on the side of a coarser neighbor.
+         *
+         * @return side ordinal, or MORIS_INDEX_MAX if the vertices are not all on one side
+         */
+        static moris_index
+        get_common_side_ordinal(
+                Cut_Integration_Mesh*                 aCutIntegrationMesh,
+                moris_index                           aBackgroundCellIndex,
+                Vector< moris::mtk::Vertex* > const & aVertices );
 
         // ----------------------------------------------------------------------------------
 
@@ -732,6 +777,28 @@ namespace moris::xtk
                 moris::mtk::Cell const *            aNeighborCell,
                 const Vector< moris::moris_index >& aCellSubphases,
                 const Vector< moris::moris_index >& aNeighborSubphases ) const;
+
+        // ----------------------------------------------------------------------------------
+
+        /**
+         * Pairs of subphases that touch each other across the side between two background cells on different refinement
+         * levels. Needs the hanging vertices in the child mesh of the coarser cell.
+         *
+         * @param aCell background cell
+         * @param aFacetIndex background facet of aCell towards the neighbor
+         * @param aNeighborCell neighbor on another refinement level
+         * @param aNeighborFacetIndex background facet of the neighbor towards aCell
+         * @return pairs of subphase indices ( on aCell, on aNeighborCell ) without duplicates
+         */
+        std::set< std::pair< moris_index, moris_index > >
+        collect_subphase_pairs_across_levels(
+                Cut_Integration_Mesh*                                            aCutIntegrationMesh,
+                const std::shared_ptr< Facet_Based_Connectivity >&               aFacetConnectivity,
+                const Vector< std::shared_ptr< Vector< moris::moris_index > > >& aBgFacetToChildFacet,
+                moris::mtk::Cell const *                                         aCell,
+                moris_index                                                      aFacetIndex,
+                moris::mtk::Cell const *                                         aNeighborCell,
+                moris_index                                                      aNeighborFacetIndex ) const;
 
         // ----------------------------------------------------------------------------------
 

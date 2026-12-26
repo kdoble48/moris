@@ -11,7 +11,11 @@
 #include <catch.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <fstream>
+#include <map>
+#include <sstream>
 
 #include "cl_Communication_Tools.hpp"
 #include "cl_Logger.hpp"
@@ -109,6 +113,79 @@ namespace exa_struc_contact_large_rotation
         REQUIRE( tLargestDeformation > 0.5 * ( tPush - tHalfGapAtApex ) );
         REQUIRE( tLargestError < 1.0e-6 * tLargestDeformation );
     }
+
+    //---------------------------------------------------------------
+
+    /**
+     * checks the file with the points at which the contact is closed (contact_report_file)
+     */
+    void
+    check_contact_report()
+    {
+        std::ifstream tFile( "Struc_Contact_Large_Rotation_Contact.csv" );
+        REQUIRE( tFile.good() );
+
+        std::string tLine;
+        std::getline( tFile, tLine );
+        REQUIRE( tLine == "time,phase,X,Y,x,y,nx,ny,pressure,gap,weight" );
+
+        // X, Y, x, y, nx, ny, pressure, gap, weight of the points of every body, for every step
+        std::map< std::string, std::map< std::string, Vector< std::array< real, 9 > > > > tPoints;
+
+        while ( std::getline( tFile, tLine ) )
+        {
+            std::stringstream tStream( tLine );
+            std::string       tTime;
+            std::string       tPhase;
+            std::getline( tStream, tTime, ',' );
+            std::getline( tStream, tPhase, ',' );
+
+            std::array< real, 9 > tPoint{};
+            for ( real &tValue : tPoint )
+            {
+                std::string tEntry;
+                REQUIRE( std::getline( tStream, tEntry, ',' ) );
+                tValue = std::stod( tEntry );
+            }
+            tPoints[ tTime ][ tPhase ].push_back( tPoint );
+        }
+
+        REQUIRE( tPoints.size() == 3 );
+
+        // force of the first step, on each body
+        std::map< std::string, real > tFirstForce;
+
+        for ( const auto &[ tTime, tBodies ] : tPoints )
+        {
+            REQUIRE( tBodies.size() == 2 );
+
+            std::map< std::string, real > tForce;
+
+            for ( const auto &[ tPhase, tBodyPoints ] : tBodies )
+            {
+                for ( const auto &tPoint : tBodyPoints )
+                {
+                    // contact is around the apexes, on the undeformed surfaces
+                    REQUIRE( std::abs( tPoint[ 0 ] ) < 0.3 );
+                    REQUIRE( std::abs( tPoint[ 1 ] ) < 0.05 );
+                    REQUIRE( tPoint[ 6 ] > 0.0 );
+                    REQUIRE( tPoint[ 8 ] > 0.0 );
+
+                    tForce[ tPhase ] += tPoint[ 6 ] * tPoint[ 8 ];
+                }
+
+                // turning the pair changes neither the points nor the force
+                REQUIRE( tBodyPoints.size() == tPoints.begin()->second.at( tPhase ).size() );
+                tFirstForce.emplace( tPhase, tForce[ tPhase ] );
+                REQUIRE( std::abs( tForce[ tPhase ] - tFirstForce[ tPhase ] ) < 1.0e-6 * tFirstForce[ tPhase ] );
+            }
+
+            // both bodies feel the same force
+            const real tTop    = tForce.begin()->second;
+            const real tBottom = tForce.rbegin()->second;
+            REQUIRE( std::abs( tTop - tBottom ) < 0.01 * tTop );
+        }
+    }
 }    // namespace exa_struc_contact_large_rotation
 
 //---------------------------------------------------------------
@@ -128,6 +205,7 @@ TEST_CASE( "Struc_Contact_Large_Rotation",
     fn_WRK_Workflow_Main_Interface( argc, argv );
 
     exa_struc_contact_large_rotation::check_results();
+    exa_struc_contact_large_rotation::check_contact_report();
 #else
     MORIS_LOG_INFO( "Struc_Contact_Large_Rotation: Example skipped as ArborX is not installed" );
 #endif

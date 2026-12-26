@@ -342,6 +342,9 @@ namespace moris
         aParameterLists.set( "nonconformal_max_positive_ray_length", 0.5 );
 
         aParameterLists.set( "reference_motion_function", "Func_Reference_Motion" );
+
+        // where the contact is closed, and its pressure
+        aParameterLists.set( "contact_report_file", "Struc_Contact_Large_Rotation_Contact.csv" );
     }
 
     /* --------------------------------------------- SOL -------------------------------------------- */
