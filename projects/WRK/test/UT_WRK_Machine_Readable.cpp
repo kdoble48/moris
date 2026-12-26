@@ -23,6 +23,7 @@
 #include "cl_WRK_Command_Line.hpp"
 #include "cl_WRK_Json_Writer.hpp"
 #include "cl_WRK_Run_Reporter.hpp"
+#include "fn_WRK_Geometry_Check.hpp"
 #include "fn_WRK_Parameter_Schema.hpp"
 #include "paths.hpp"
 
@@ -96,6 +97,52 @@ namespace moris::wrk
 
     //--------------------------------------------------------------------------------------------------------------
 
+    TEST_CASE( "WRK geometry check", "[wrk][machine_readable]" )
+    {
+        // A plate with a hole, where phase 0 is the hole
+        Geometry_Summary tSummary;
+        tSummary.mNumberOfDimensions = 3;
+        tSummary.mPhases             = { { 0, 0.5 }, { 1, 2.5 } };
+        tSummary.mSets               = {
+            { "HMR_dummy_n_p1", true, 2.0 },
+            { "HMR_dummy_c_p1", true, 0.5 },
+            { "SideSet_4_n_p1", false, 1.0 },
+            { "SideSet_4_c_p1", false, 0.0 },
+            { "iside_b0_1_b1_0_bore", false, 0.0 }
+        };
+
+        Module_Parameter_Lists tFEM( Module_Type::FEM );
+        auto                   tAddTerm = [ &tFEM ]( const std::string& aName, const std::string& aSets ) {
+            tFEM( FEM_Submodule::IWG ).add_parameter_list();
+            tFEM( FEM_Submodule::IWG ).set( "IWG_name", aName );
+            tFEM( FEM_Submodule::IWG ).set( "mesh_set_names", aSets );
+        };
+        tAddTerm( "Bulk", "HMR_dummy_n_p1,HMR_dummy_c_p1" );
+        tAddTerm( "Support", "SideSet_4_n_p1,SideSet_4_c_p1" );
+        tAddTerm( "Ghost", "ghost_p1" );
+        tAddTerm( "Of_A_Phase", "" );
+        CHECK( find_empty_regions( tSummary, tFEM ).empty() );
+
+        // A load on an empty set, and one on a set that does not exist
+        tAddTerm( "Load", "iside_b0_1_b1_0_bore" );
+        tAddTerm( "Pressure", "SideSet_4_c_p1,iside_b0_1_b1_0_boer" );
+        Vector< std::string > tFindings = find_empty_regions( tSummary, tFEM );
+        REQUIRE( tFindings.size() == 2 );
+        CHECK( tFindings( 0 ).find( "Load acts on nothing" ) != std::string::npos );
+        CHECK( tFindings( 1 ).find( "The mesh does not have iside_b0_1_b1_0_boer" ) != std::string::npos );
+
+        // A phase without any material
+        tSummary.mPhases[ 2 ] = 0.0;
+        CHECK( find_empty_regions( tSummary, tFEM ).size() == 3 );
+
+        const std::string tText = print_geometry_summary( tSummary );
+        CHECK( tText.find( "phase 1: volume 2.5" ) != std::string::npos );
+        CHECK( tText.find( "SideSet_4_n_p1: area 1" ) != std::string::npos );
+        CHECK( tText.find( "bore" ) == std::string::npos );
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
     TEST_CASE( "WRK command line", "[wrk][machine_readable]" )
     {
         SECTION( "Input files and options" )
@@ -104,6 +151,8 @@ namespace moris::wrk
             CHECK( tOptions.mError == "" );
             CHECK( tOptions.mCheck );
             CHECK_FALSE( tOptions.mMeshgen );
+            CHECK_FALSE( tOptions.mCheckGeometry );
+            CHECK( parse( { "--check-geometry", "input.so" } ).mCheckGeometry );
             CHECK( tOptions.mStatusFile == "status.jsonl" );
             CHECK( tOptions.mSoFile == "input.so" );
             CHECK( tOptions.mXmlFile == "input.xml" );
@@ -142,6 +191,9 @@ namespace moris::wrk
         {
             CHECK( parse( {} ).mError != "" );
             CHECK( parse( { "--check" } ).mError != "" );
+            CHECK( parse( { "--check-geometry" } ).mError != "" );
+            CHECK( parse( { "--check-geometry", "--check", "input.so" } ).mError != "" );
+            CHECK( parse( { "--check-geometry", "--meshgen", "input.xml" } ).mError != "" );
             CHECK( parse( { "--chekc", "input.so" } ).mError.find( "--chekc" ) != std::string::npos );
             CHECK( parse( { "one.so", "two.so" } ).mError != "" );
             CHECK( parse( { "one.xml", "two.xml" } ).mError != "" );

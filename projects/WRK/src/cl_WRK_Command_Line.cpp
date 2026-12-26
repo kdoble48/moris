@@ -58,6 +58,10 @@ namespace moris::wrk
             {
                 tOptions.mCheck = true;
             }
+            else if ( tArgument == "--check-geometry" )
+            {
+                tOptions.mCheckGeometry = true;
+            }
             else if ( tArgument == "--pause" or tArgument == "-p" or tArgument == "--verbose" or tArgument == "-v" )
             {
                 // evaluated in main() and by the logger
@@ -134,10 +138,14 @@ namespace moris::wrk
         bool tHasInput = !tOptions.mSoFile.empty() or !tOptions.mXmlFile.empty();
         if ( !tOptions.mSchemaFile.empty() )
         {
-            if ( tHasInput or tOptions.mCheck or tOptions.mMeshgen or !tOptions.mStatusFile.empty() )
+            if ( tHasInput or tOptions.mCheck or tOptions.mCheckGeometry or tOptions.mMeshgen or !tOptions.mStatusFile.empty() )
             {
-                tOptions.mError = "Option --schema does not run MORIS and cannot be combined with an input file, --check, --meshgen, or --status.";
+                tOptions.mError = "Option --schema does not run MORIS and cannot be combined with an input file, --check, --check-geometry, --meshgen, or --status.";
             }
+        }
+        else if ( tOptions.mCheckGeometry and ( tOptions.mCheck or tOptions.mMeshgen ) )
+        {
+            tOptions.mError = "Option --check-geometry cannot be combined with --check or --meshgen.";
         }
         else if ( !tHasInput )
         {
@@ -162,6 +170,7 @@ namespace moris::wrk
                "  --version                 print the version; must be the only argument\n"
                "  --meshgen, -mg            only generate foreground and background meshes (for EXHUME project)\n"
                "  --check                   load and validate the input without running it\n"
+               "  --check-geometry          cut the mesh of the first design, measure it, and stop\n"
                "  --schema <file>           write all input parameters as JSON; takes no input\n"
                "  --status <file>           append the progress of the run as JSON lines\n"
                "  --pause, -p               report process IDs and pause until user input (for debugging)\n"

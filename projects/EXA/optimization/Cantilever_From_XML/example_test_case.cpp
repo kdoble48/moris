@@ -11,6 +11,7 @@
 #include <boost/property_tree/json_parser.hpp>
 #include <catch.hpp>
 
+#include <cmath>
 #include <filesystem>
 #include <string>
 #include <vector>
@@ -28,16 +29,45 @@ namespace exa_cantilever_from_xml
     TEST_CASE( "Cantilever_From_XML",
             "[moris],[example],[optimization],[sweep],[EXA_Cantilever_From_XML]" )
     {
+        std::filesystem::remove( "Cantilever_From_XML_Sweep.hdf5" );
+
         // the XML file is the only input
         std::filesystem::copy_file(
                 std::filesystem::path( get_base_moris_dir() ) / "projects/EXA/optimization/Cantilever_From_XML/Cantilever_From_XML.xml",
                 "Cantilever_From_XML.xml",
                 std::filesystem::copy_options::overwrite_existing );
 
-        char  tString1[] = "";
-        char  tString2[] = "Cantilever_From_XML.xml";
-        char* argv[ 2 ]  = { tString1, tString2 };
+        char tString1[] = "";
+        char tString2[] = "Cantilever_From_XML.xml";
 
+        // Cut the mesh of the first design and stop. The hole has a radius of 0.2.
+        {
+            char  tOption[] = "--check-geometry";
+            char* argv[ 3 ] = { tString1, tOption, tString2 };
+            REQUIRE( fn_WRK_Workflow_Main_Interface( 3, argv ) == 0 );
+            CHECK_FALSE( std::filesystem::exists( "Cantilever_From_XML_Sweep.hdf5" ) );
+
+            boost::property_tree::ptree tResult;
+            boost::property_tree::read_json( "run.json", tResult );
+            real tHole = 0.0, tPlate = 0.0, tEnd = 0.0;
+            for ( const auto& iPhase : tResult.get_child( "geometry.phases" ) )
+            {
+                ( iPhase.second.get< uint >( "phase" ) == 0 ? tHole : tPlate ) += iPhase.second.get< real >( "measure" );
+            }
+            for ( const auto& iSet : tResult.get_child( "geometry.sets" ) )
+            {
+                if ( iSet.second.get< std::string >( "name" ).rfind( "SideSet_2_", 0 ) == 0 )
+                {
+                    tEnd += iSet.second.get< real >( "measure" );
+                }
+            }
+            CHECK( tHole == Approx( 0.04 * M_PI ).epsilon( 0.01 ) );
+            CHECK( tHole + tPlate == Approx( 3.0 ) );
+            CHECK( tEnd == Approx( 1.0 ) );
+            CHECK( tResult.get_child( "geometry.findings" ).empty() );
+        }
+
+        char* argv[ 2 ] = { tString1, tString2 };
         REQUIRE( fn_WRK_Workflow_Main_Interface( 2, argv ) == 0 );
 
         herr_t           tStatus = 0;
