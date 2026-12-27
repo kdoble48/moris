@@ -39,7 +39,8 @@ namespace moris::gen
     create_level_set_parameters(
             bool aLinear,
             real aFilterRadius,
-            uint aDirection = 0 )
+            uint aDirection = 0,
+            bool aAdditive  = false )
     {
         Submodule_Parameter_Lists tFieldParameterLists( "FIELDS" );
         if ( aLinear )
@@ -62,6 +63,10 @@ namespace moris::gen
         tFieldParameterLists.set( "discretization_lower_bound", -10.0 );
         tFieldParameterLists.set( "discretization_upper_bound", 10.0 );
         tFieldParameterLists.set( "adv_filter_radius", aFilterRadius );
+        if ( aAdditive )
+        {
+            tFieldParameterLists.set( "discretization_mode", "additive" );
+        }
         return tFieldParameterLists;
     }
 
@@ -279,6 +284,96 @@ namespace moris::gen
                         tValue += tWeight * tPsi( iColumn );
                     }
                     CHECK( tFiltered( iRow ) == Approx( tValue / tWeightSum ).margin( 1e-10 ) );
+                }
+            }
+
+            SECTION( "Additive discretization: the filter acts on the B-spline correction" )
+            {
+                // the same circle, with a filtered correction, an unfiltered correction and as a filtered B-spline field
+                Submodule_Parameter_Lists tFilteredParameterLists = create_level_set_parameters( false, 1.5 * tSpacing, 0, true );
+                Submodule_Parameter_Lists tPlainParameterLists    = create_level_set_parameters( false, 0.0, 0, true );
+                Submodule_Parameter_Lists tReplacedParameterLists = create_level_set_parameters( false, 1.5 * tSpacing );
+
+                Geometry_Engine_Parameters tFilteredParameters, tPlainParameters, tReplacedParameters;
+                ADV_Manager                tFilteredADVManager, tPlainADVManager, tReplacedADVManager;
+                Design_Factory             tFilteredDesignFactory( tFilteredParameterLists, tFilteredADVManager );
+                Design_Factory             tPlainDesignFactory( tPlainParameterLists, tPlainADVManager );
+                Design_Factory             tReplacedDesignFactory( tReplacedParameterLists, tReplacedADVManager );
+                tFilteredParameters.mGeometries = tFilteredDesignFactory.get_geometries();
+                tPlainParameters.mGeometries    = tPlainDesignFactory.get_geometries();
+                tReplacedParameters.mGeometries = tReplacedDesignFactory.get_geometries();
+                Geometry_Engine_Test tFilteredEngine( tMesh, tFilteredParameters );
+                Geometry_Engine_Test tPlainEngine( tMesh, tPlainParameters );
+                Geometry_Engine_Test tReplacedEngine( tMesh, tReplacedParameters );
+                REQUIRE( tFilteredEngine.has_adv_filter() );
+
+                // the coefficients of the correction are filtered like those of a B-spline field
+                Vector< real > tPsi      = random_vector( tFilteredEngine.get_advs().size(), 5 );
+                Vector< real > tFiltered = tFilteredEngine.apply_adv_filter( tPsi );
+                Vector< real > tExpected = tReplacedEngine.apply_adv_filter( tPsi );
+                REQUIRE( tFiltered.size() == tExpected.size() );
+                for ( uint iADV = 0; iADV < tPsi.size(); iADV++ )
+                {
+                    CHECK( tFiltered( iADV ) == Approx( tExpected( iADV ) ).margin( 1e-14 ) );
+                }
+
+                // the field is the circle plus the filtered correction
+                tFilteredEngine.set_advs( tPsi );
+                tPlainEngine.set_advs( tFiltered );
+                for ( uint iNode = 0; iNode < tMesh->get_num_nodes(); iNode++ )
+                {
+                    Matrix< DDRMat > tCoordinates = tMesh->get_node_coordinate( iNode );
+                    CHECK( tFilteredEngine.get_geometry( 0 )->get_field()->get_field_value( iNode, tCoordinates )
+                            == Approx( tPlainEngine.get_geometry( 0 )->get_field()->get_field_value( iNode, tCoordinates ) ).margin( 1e-12 ) );
+                }
+
+                // the gradient of J = sum_nodes phi^3 with respect to the optimizer's variables, F^T times the gradient with
+                // respect to the coefficients, agrees with central differences (in serial and without other ADVs, the coefficient
+                // IDs count from 1 in the order of the ADVs)
+                if ( par_size() == 1 )
+                {
+                    auto tObjective = [ & ]() {
+                        real tSum = 0.0;
+                        for ( uint iNode = 0; iNode < tMesh->get_num_nodes(); iNode++ )
+                        {
+                            Matrix< DDRMat > tCoordinates = tMesh->get_node_coordinate( iNode );
+                            tSum += std::pow( tFilteredEngine.get_geometry( 0 )->get_field()->get_field_value( iNode, tCoordinates ), 3 );
+                        }
+                        return tSum;
+                    };
+
+                    Vector< real > tCoefficientGradient( tPsi.size(), 0.0 );
+                    for ( uint iNode = 0; iNode < tMesh->get_num_nodes(); iNode++ )
+                    {
+                        Matrix< DDRMat > tCoordinates = tMesh->get_node_coordinate( iNode );
+                        const auto       tField       = tFilteredEngine.get_geometry( 0 )->get_field();
+                        const real       tValue       = tField->get_field_value( iNode, tCoordinates );
+
+                        const Matrix< DDRMat > tSensitivities = tField->get_dfield_dadvs( iNode, tCoordinates );
+                        const Vector< sint >   tADVIDs        = tField->get_determining_adv_ids( iNode, tCoordinates );
+                        REQUIRE( tSensitivities.numel() == tADVIDs.size() );
+                        for ( uint iADV = 0; iADV < tADVIDs.size(); iADV++ )
+                        {
+                            if ( tADVIDs( iADV ) != gNoID )
+                            {
+                                tCoefficientGradient( tADVIDs( iADV ) - 1 ) += 3.0 * tValue * tValue * tSensitivities( iADV );
+                            }
+                        }
+                    }
+                    const Vector< real > tGradient = tFilteredEngine.apply_adv_filter_transpose( tCoefficientGradient );
+
+                    const real tStep = 1e-5;
+                    for ( uint iADV = 0; iADV < tPsi.size(); iADV++ )
+                    {
+                        Vector< real > tPerturbed = tPsi;
+                        tPerturbed( iADV )        = tPsi( iADV ) + tStep;
+                        tFilteredEngine.set_advs( tPerturbed );
+                        const real tPlus   = tObjective();
+                        tPerturbed( iADV ) = tPsi( iADV ) - tStep;
+                        tFilteredEngine.set_advs( tPerturbed );
+                        const real tMinus = tObjective();
+                        CHECK( tGradient( iADV ) == Approx( ( tPlus - tMinus ) / ( 2.0 * tStep ) ).epsilon( 1e-6 ).margin( 1e-7 ) );
+                    }
                 }
             }
 
