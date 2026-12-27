@@ -558,11 +558,8 @@ namespace moris::prm
 
         tLinAlgorithmParameterList.set( "Solver_Implementation", sol::SolverType::AMESOS_IMPL );
 
-#ifdef MORIS_USE_PARDISO
-        tLinAlgorithmParameterList.insert( "Solver_Type", "Amesos_Pardiso" );
-#else
-        tLinAlgorithmParameterList.insert( "Solver_Type", "Amesos_Umfpack" );
-#endif
+        // "Automatic" takes the first of these that Trilinos was built with: Amesos_Mumps, Amesos_Pardiso, Amesos_Umfpack, Amesos_Klu
+        tLinAlgorithmParameterList.insert( "Solver_Type", "Automatic" );
 
         tLinAlgorithmParameterList.insert( "PrintStatus", false );
 

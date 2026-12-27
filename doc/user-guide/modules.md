@@ -110,13 +110,10 @@ reference linear solvers, which reference linear algorithms and preconditioners.
 | Time (TSA) | `MONOLITHIC`, `STAGGERED` |
 | Sensitivities | `ADJOINT`, `DIRECT` |
 
-:::{admonition} Set the Amesos backend explicitly
-:class: warning
-
-The default Amesos `Solver_Type` is `Amesos_Pardiso`, which many Trilinos installations do not
-include; a deck relying on it aborts at the first solve. Set `Solver_Type` to `Amesos_Klu`
-(serial) or `Amesos_Superludist` (parallel) explicitly.
-:::
+The Amesos `Solver_Type` is `Automatic` by default. It takes the first direct solver that Trilinos was built with, from
+`Amesos_Mumps`, `Amesos_Pardiso`, `Amesos_Umfpack` and `Amesos_Klu`. A solver that is named, but not in the Trilinos
+installation, is an error at the first solve. `Amesos_Klu` is in every installation, but it can take several times longer on
+3D models.
 
 Newton robustness options on the nonlinear list include relaxation
 (`SolverRelaxationType`), load control (`SolverLoadControlType`), and pseudo-time continuation
