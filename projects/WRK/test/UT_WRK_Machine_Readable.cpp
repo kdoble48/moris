@@ -218,6 +218,14 @@ namespace moris::wrk
             tAddFacet( tFacets, { { { 0.0, 0.0, 0.0 }, { 1.0, 0.0, 0.0 }, { 1.0, 0.0, 1.0 } } }, tDown );
             tAddFacet( tFacets, { { { 0.0, 0.0, 0.0 }, { 0.0, 0.0, 1.0 }, { 1.0, 0.0, 1.0 } } }, tDown );
 
+            // slivers that the cut leaves at a sharp edge are no wall, alone or next to one
+            Vector< Wall_Facet > tSlivers;
+            tAddFacet( tSlivers, { { { 5.0, 0.1, 0.0 }, { 5.05, 0.1, 0.0 }, { 5.0, 0.1, 0.05 } } }, tUp );
+            tAddFacet( tSlivers, { { { 5.0, 0.0, 0.0 }, { 5.05, 0.0, 0.0 }, { 5.0, 0.0, 0.05 } } }, tDown );
+            CHECK( find_thin_walls( tSlivers, { 1 }, 3, 2.0 )( 0 ).mThinSurface == 0.0 );
+            tSlivers.append( tFacets );
+            CHECK( find_thin_walls( tSlivers, { 1 }, 3, 2.0 )( 0 ).mCells == Approx( 0.8 ) );
+
             const Thin_Walls tWalls = find_thin_walls( tFacets, { 1 }, 3, 2.0 )( 0 );
             CHECK( tWalls.mCells == Approx( 0.8 ) );
             CHECK( tWalls.mSurface == Approx( 2.0 * par_size() ) );

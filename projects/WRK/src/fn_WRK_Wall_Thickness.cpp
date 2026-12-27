@@ -14,6 +14,7 @@
 #include <cmath>
 #include <cstdio>
 #include <map>
+#include <numeric>
 #include <regex>
 #include <vector>
 
@@ -31,6 +32,10 @@ namespace moris::wrk
     // Cosine of the largest angle between the two surfaces of a wall, 60 degrees. The sides of a short neck are not parallel: in 14
     // optimized designs with 34 necks, 30 degrees finds 26 of them, 45 degrees 31, and 60 degrees 33.
     static constexpr real sParallelCosine = 0.5;
+
+    // The cut leaves slivers of surface at the rims of holes, each about 0.001 to 0.003 of one side of a cell in two CAD parts, and a few
+    // look like a wall. A real wall is about as long as a cell, so the thinnest pieces only count from this share of a side on, together.
+    static constexpr real sSmallestThinSurface = 0.05;
 
     //--------------------------------------------------------------------------------------------------------------
 
@@ -349,15 +354,17 @@ namespace moris::wrk
             }
         }
 
-        // measure from the pieces of this processor
-        Vector< Thin_Walls > tWalls( aPhases.size() );
+        // measure from the pieces of this processor. For each thin one: thickness in cells and as a length, size in sides of a cell, position
+        Vector< Thin_Walls >     tWalls( aPhases.size() );
+        Vector< Vector< real > > tPieces( aPhases.size() );
         for ( uint iPhase = 0; iPhase < aPhases.size(); iPhase++ )
         {
             tWalls( iPhase ).mPhase = aPhases( iPhase );
         }
         for ( const Wall_Facet& iFacet : aFacets )
         {
-            Thin_Walls& tWall    = tWalls( std::distance( aPhases.begin(), std::find( aPhases.begin(), aPhases.end(), iFacet.mPhase ) ) );
+            const uint  tIndex   = std::distance( aPhases.begin(), std::find( aPhases.begin(), aPhases.end(), iFacet.mPhase ) );
+            Thin_Walls& tWall    = tWalls( tIndex );
             const real  tMeasure = get_measure( iFacet, aNumberOfDimensions );
             tWall.mSurface += tMeasure;
 
@@ -396,30 +403,44 @@ namespace moris::wrk
             if ( tThickness < tReach * ( 1.0 - 1e-6 ) )
             {
                 tWall.mThinSurface += tMeasure;
-                if ( tThickness / iFacet.mCellLength < tWall.mCells )
-                {
-                    tWall.mCells     = tThickness / iFacet.mCellLength;
-                    tWall.mThickness = tThickness;
-                    tWall.mPosition  = tStart;
-                }
+                tPieces( tIndex ).append( { tThickness / iFacet.mCellLength,
+                        tThickness,
+                        tMeasure / std::pow( iFacet.mCellLength, aNumberOfDimensions - 1 ),
+                        tStart[ 0 ],
+                        tStart[ 1 ],
+                        tStart[ 2 ] } );
             }
         }
 
         // combine the processors
-        for ( Thin_Walls& iWall : tWalls )
+        for ( uint iPhase = 0; iPhase < aPhases.size(); iPhase++ )
         {
-            iWall.mSurface     = sum_all( iWall.mSurface );
-            iWall.mThinSurface = sum_all( iWall.mThinSurface );
+            Thin_Walls& tWall  = tWalls( iPhase );
+            tWall.mSurface     = sum_all( tWall.mSurface );
+            tWall.mThinSurface = sum_all( tWall.mThinSurface );
 
-            const Vector< real > tThinnest = gather_all( Vector< real >{ iWall.mCells, iWall.mThickness, iWall.mPosition[ 0 ], iWall.mPosition[ 1 ], iWall.mPosition[ 2 ] } );
-            for ( uint iStart = 0; iStart < tThinnest.size(); iStart += 5 )
+            // go from the thinnest wall up, until the pieces are more than slivers
+            const Vector< real > tAll = gather_all( tPieces( iPhase ) );
+            std::vector< uint >  tOrder( tAll.size() / 6 );
+            std::iota( tOrder.begin(), tOrder.end(), 0 );
+            std::stable_sort( tOrder.begin(), tOrder.end(), [ &tAll ]( uint aA, uint aB ) {
+                return tAll( 6 * aA ) < tAll( 6 * aB );
+            } );
+            real tSides = 0.0;
+            for ( uint iPiece : tOrder )
             {
-                if ( tThinnest( iStart ) < iWall.mCells or iStart == 0 )
+                tSides += tAll( 6 * iPiece + 2 );
+                if ( tSides >= sSmallestThinSurface )
                 {
-                    iWall.mCells     = tThinnest( iStart );
-                    iWall.mThickness = tThinnest( iStart + 1 );
-                    iWall.mPosition  = { tThinnest( iStart + 2 ), tThinnest( iStart + 3 ), tThinnest( iStart + 4 ) };
+                    tWall.mCells     = tAll( 6 * iPiece );
+                    tWall.mThickness = tAll( 6 * iPiece + 1 );
+                    tWall.mPosition  = { tAll( 6 * iPiece + 3 ), tAll( 6 * iPiece + 4 ), tAll( 6 * iPiece + 5 ) };
+                    break;
                 }
+            }
+            if ( tSides < sSmallestThinSurface )
+            {
+                tWall.mThinSurface = 0.0;
             }
         }
 
