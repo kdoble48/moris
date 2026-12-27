@@ -23,6 +23,7 @@
 #include "GEN_Data_Types.hpp"
 #include "cl_GEN_Design_Factory.hpp"
 #include "cl_GEN_BSpline_Field.hpp"
+#include "cl_GEN_Summed_Fields.hpp"
 #include "cl_GEN_Background_Node.hpp"
 #include "cl_GEN_Parent_Node.hpp"
 
@@ -382,7 +383,14 @@ namespace moris::gen
             mHasADVFilter = true;
 
             // the filter acts on B-spline coefficients
-            std::shared_ptr< BSpline_Field > tBSplineField = std::dynamic_pointer_cast< BSpline_Field >( iGeometry->get_field() );
+            // an additive geometry is its original field plus a B-spline correction, the last field of the sum: filter the correction
+            std::shared_ptr< Field > tField = iGeometry->get_field();
+            if ( const auto tSummedFields = std::dynamic_pointer_cast< Summed_Fields >( tField ) )
+            {
+                const Vector< std::shared_ptr< Field > >& tSummands = tSummedFields->get_fields();
+                tField                                              = tSummands( tSummands.size() - 1 );
+            }
+            std::shared_ptr< BSpline_Field > tBSplineField = std::dynamic_pointer_cast< BSpline_Field >( tField );
             MORIS_ERROR( tBSplineField != nullptr,
                     "Geometry_Engine: adv_filter_radius needs a B-spline discretized level set (discretization_mesh_index >= 0): %s",
                     iGeometry->get_name().c_str() );

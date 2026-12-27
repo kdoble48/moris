@@ -50,6 +50,16 @@ namespace moris::gen
         void reset_nodal_data( mtk::Interpolation_Mesh* aMesh ) override;
 
         /**
+         * Gets the fields that are added up, in the order given to the constructor.
+         *
+         * @return Summed fields
+         */
+        const Vector< std::shared_ptr< Field > >& get_fields() const
+        {
+            return mFields;
+        }
+
+        /**
          * Gets whether any child field has ADVs.
          *
          * @return true if at least one child has ADVs
