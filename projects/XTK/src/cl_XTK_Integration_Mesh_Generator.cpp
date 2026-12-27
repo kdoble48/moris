@@ -526,7 +526,7 @@ namespace moris::xtk
             uint                              aGeometryIndex )
     {
         // fields interpolated from the corners cannot change region inside a cell with uniform corners
-        if ( not this->get_geom_engine()->can_change_region_inside_cell( aGeometryIndex ) )
+        if ( not this->get_geom_engine()->can_change_region_at_derived_nodes( aGeometryIndex ) )
         {
             return;
         }

@@ -171,6 +171,13 @@ namespace moris::gen
 
     //--------------------------------------------------------------------------------------------------------------
 
+    bool Combined_Fields::interpolates_derived_node_values() const
+    {
+        return mFields.size() == 1 and mFields( 0 )->interpolates_derived_node_values();
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
     real Combined_Fields::get_field_value_at_point( const Matrix< DDRMat >& aCoordinates )
     {
         Vector< real > tScaledValues;
@@ -338,6 +345,23 @@ namespace moris::gen
         for ( const auto& iField : mFields )
         {
             iField->import_advs( aOwnedADVs );
+        }
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    void Combined_Fields::update_dependencies( const Vector< std::shared_ptr< Field > >& aUpdatedFields )
+    {
+        for ( auto& iField : mFields )
+        {
+            for ( const auto& iUpdatedField : aUpdatedFields )
+            {
+                if ( iUpdatedField->get_name() == iField->get_name() )
+                {
+                    iField = iUpdatedField;
+                    break;
+                }
+            }
         }
     }
 

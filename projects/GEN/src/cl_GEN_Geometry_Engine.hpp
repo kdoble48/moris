@@ -317,6 +317,15 @@ namespace moris::gen
         bool can_change_region_inside_cell( uint aGeometryIndex );
 
         /**
+         * Returns if vertices that the decomposition creates in a background cell can be in another region of the given
+         * geometry than all corners of the cell.
+         *
+         * @param aGeometryIndex Geometry index
+         * @return If the vertices need to be tested
+         */
+        bool can_change_region_at_derived_nodes( uint aGeometryIndex );
+
+        /**
          * Sub-cell feature refinement of a geometry (MB-084): lattice sub-intervals per cell direction, 0 = off (also
          * for geometries that are not analytic level sets).
          */

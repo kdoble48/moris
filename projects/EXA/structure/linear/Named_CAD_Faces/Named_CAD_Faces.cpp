@@ -21,6 +21,8 @@
 #include "parameters.hpp"
 #include "paths.hpp"
 
+// position of the background mesh, set by the test. The moris program does not have it and takes the first position.
+extern moris::uint gCaseIndex __attribute__( ( weak ) );
 
 extern "C" {
 
@@ -54,9 +56,22 @@ namespace moris
     void
     HMRParameterList( Module_Parameter_Lists& aParameterLists )
     {
-        aParameterLists.set( "number_of_elements_per_dimension", Vector< uint >{ 12, 8, 6 } );
+        // at these positions, both faces of some sharp edges reach into grid cells that the edge itself does not pass through
+        const Vector< Vector< uint > > tNumbersOfElements = {
+            { 12, 8, 6 }, { 18, 12, 9 }, { 24, 16, 12 }, { 18, 12, 9 }, { 12, 8, 6 }, { 18, 12, 9 }
+        };
+        const Vector< Vector< real > > tOffsets = {
+            { 0.03, 0.01, 0.02 },
+            { 0.05, 0.05, 0.05 },
+            { 0.05, 0.05, 0.05 },
+            { 0.04762, 0.05391, 0.06128 },
+            { 0.05030, 0.04036, 0.02067 },
+            { 0.03842, 0.01536, 0.06608 }
+        };
+        const uint tCase = &gCaseIndex ? gCaseIndex : 0;
+        aParameterLists.set( "number_of_elements_per_dimension", tNumbersOfElements( tCase ) );
         aParameterLists.set( "domain_dimensions", Vector< real >{ 1.5, 1.0, 0.8 } );
-        aParameterLists.set( "domain_offset", Vector< real >{ 0.05, 0.05, 0.05 } );
+        aParameterLists.set( "domain_offset", tOffsets( tCase ) );
         aParameterLists.set( "refinement_buffer", 1 );
         aParameterLists.set( "staircase_buffer", 1 );
         aParameterLists.set( "pattern_initial_refinement", Vector< uint >{ 0 } );
