@@ -91,6 +91,33 @@ namespace moris::fem
          */
         void compute_dRdp( real aWStar ) override;
 
+        //------------------------------------------------------------------------------
+        /**
+         * analytical geometric sensitivities are available if the elasticity CM provides the spatial derivatives
+         * of its strain and constitutive matrix and the spatial variation of the thickness is known
+         * (see classify_property_spatial_variation); otherwise the FD geometry path is used
+         */
+        bool supports_analytical_dRdp_geometry() override;
+
+        //------------------------------------------------------------------------------
+        /**
+         * the thickness property scales the whole residual contribution
+         */
+        std::shared_ptr< Property > get_geometric_sensitivity_thickness_property() override;
+
+        //------------------------------------------------------------------------------
+        /**
+         * derivatives of the residual contribution wrt the evaluation point location, at fixed weight
+         * (see IWG::compute_dRdx_geometry_integrand)
+         * @param[ in ]  aWStar weight associated to the evaluation point
+         * @param[ out ] adRdx  derivatives wrt the evaluation point location, one column per space direction
+         * @param[ out ] adRdn  derivatives wrt the normal components (empty for bulk)
+         */
+        void compute_dRdx_geometry_integrand(
+                real                        aWStar,
+                Vector< Matrix< DDRMat > >& adRdx,
+                Vector< Matrix< DDRMat > >& adRdn ) override;
+
     };
     //------------------------------------------------------------------------------
 }    // namespace moris::fem

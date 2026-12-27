@@ -12,7 +12,10 @@
 #include "cl_FEM_Set.hpp"
 #include "cl_FEM_Field_Interpolator_Manager.hpp"
 #include "fn_FEM_Stress_Measures.hpp"
+#include "cl_FEM_CM_Struc_Linear.hpp"
+#include "fn_FEM_Geometric_Sensitivity.hpp"
 // LINALG/src
+#include "fn_dot.hpp"
 #include "fn_trans.hpp"
 
 namespace moris::fem
@@ -189,6 +192,85 @@ namespace moris::fem
 #endif
 
             MORIS_ERROR( false, "IWG_Isotropic_Spatial_Diffusion_Bulk::compute_dRdp - Not implemented." );
+        }
+
+        //------------------------------------------------------------------------------
+
+        bool
+        IWG_Struc_Stress::supports_analytical_dRdp_geometry()
+        {
+            // the spatial derivatives are implemented for the linear structural CMs
+            CM_Struc_Linear* tCMElasticity = dynamic_cast< CM_Struc_Linear* >(
+                    mLeaderCM( static_cast< uint >( IWG_Constitutive_Type::ELAST_LIN_ISO ) ).get() );
+
+            return tCMElasticity != nullptr                                 //
+                && tCMElasticity->has_spatial_strain_derivatives()          //
+                && tCMElasticity->has_spatial_constitutive_derivatives()    //
+                && has_known_spatial_variation_nonzero( mLeaderProp( static_cast< uint >( IWG_Property_Type::THICKNESS ) ) );
+        }
+
+        //------------------------------------------------------------------------------
+
+        std::shared_ptr< Property >
+        IWG_Struc_Stress::get_geometric_sensitivity_thickness_property()
+        {
+            return mLeaderProp( static_cast< uint >( IWG_Property_Type::THICKNESS ) );
+        }
+
+        //------------------------------------------------------------------------------
+
+        void
+        IWG_Struc_Stress::compute_dRdx_geometry_integrand(
+                real                        aWStar,
+                Vector< Matrix< DDRMat > >& adRdx,
+                Vector< Matrix< DDRMat > >& adRdn )
+        {
+            // get field interpolator of the projected stress
+            Field_Interpolator* tFISig = mLeaderFIManager->get_field_interpolators_for_type( mResidualDofType( 0 )( 0 ) );
+
+            // get elasticity CM
+            CM_Struc_Linear* tCMElasticity = dynamic_cast< CM_Struc_Linear* >(
+                    mLeaderCM( static_cast< uint >( IWG_Constitutive_Type::ELAST_LIN_ISO ) ).get() );
+
+            MORIS_ASSERT( tCMElasticity != nullptr,
+                    "IWG_Struc_Stress::compute_dRdx_geometry_integrand - elasticity CM is not a CM_Struc_Linear" );
+
+            // multiplying aWStar by user defined thickness
+            const std::shared_ptr< Property >& tPropThickness =
+                    mLeaderProp( static_cast< uint >( IWG_Property_Type::THICKNESS ) );
+            aWStar *= ( tPropThickness != nullptr ) ? tPropThickness->val()( 0 ) : 1;
+
+            // difference between the projected and the discrete stress, and derivative of the latter wrt the flux
+            const Matrix< DDRMat >& tFlux         = tCMElasticity->flux();
+            const real              tDifference   = tFISig->val()( 0 ) - eval_stress_measure( mStressType, tFlux, 0, 0 );
+            const Matrix< DDRMat >  tdStressdFlux = eval_dstress_measure_dflux( mStressType, tFlux );
+
+            // unperturbed quantities
+            const Matrix< DDRMat >& tConst   = tCMElasticity->constitutive();
+            const Matrix< DDRMat >& tStrain  = tCMElasticity->strain();
+            const Matrix< DDRMat >& tdNdx    = tFISig->dnNdxn( 1 );
+            const Matrix< DDRMat >& tdSigdx  = tFISig->gradx( 1 );
+            const uint              tNumDirs = tdNdx.n_rows();
+
+            adRdx.resize( tNumDirs );
+            adRdn.clear();
+
+            Matrix< DDRMat > tdStraindx;
+            Matrix< DDRMat > tdConstdx;
+            for ( uint iDir = 0; iDir < tNumDirs; iDir++ )
+            {
+                // derivative of the flux wrt x_k: dsigma = C deps + dC eps
+                tCMElasticity->eval_dStraindx( iDir, tdStraindx );
+                tCMElasticity->eval_dConstdx( iDir, tdConstdx );
+                const Matrix< DDRMat > tdFluxdx = tConst * tdStraindx + tdConstdx * tStrain;
+
+                const real tdDifference = tdSigdx( iDir ) - dot( tdStressdFlux, tdFluxdx );
+
+                // d/dx_k ( N^T ( s_h - s ) ) = dN^T ( s_h - s ) + N^T ( ds_h - ds )
+                const Matrix< DDRMat > tdNdxk = tdNdx( { iDir, iDir }, { 0, tdNdx.n_cols() - 1 } );
+
+                adRdx( iDir ) = aWStar * ( tDifference * trans( tdNdxk ) + tdDifference * tFISig->N_trans() );
+            }
         }
 
         //------------------------------------------------------------------------------

@@ -403,6 +403,43 @@ namespace
             return tFI;
         }
 
+        // create a scalar field interpolator on the IP element, the only residual dof type of the IWG
+        Field_Interpolator*
+        create_scalar_FI( MSI::Dof_Type aDofType )
+        {
+            mtk::Geometry_Type tIPGeometryType = mSpaceDim == 2 ? mtk::Geometry_Type::QUAD : mtk::Geometry_Type::HEX;
+
+            mtk::Interpolation_Order tOrder = mOrder == 1 ? mtk::Interpolation_Order::LINEAR : mtk::Interpolation_Order::QUADRATIC;
+
+            mtk::Interpolation_Rule tFIRule(
+                    tIPGeometryType,
+                    mtk::Interpolation_Type::LAGRANGE,
+                    tOrder,
+                    mtk::Interpolation_Type::LAGRANGE,
+                    mtk::Interpolation_Order::LINEAR );
+
+            Field_Interpolator* tFI = new Field_Interpolator( 1, tFIRule, mIPGI, { aDofType } );
+
+            mNumDofs = tFI->get_number_of_space_time_bases();
+            tFI->set_coeff( displacement_coefficients( mNumDofs, 1 ) );
+
+            return tFI;
+        }
+
+        // let the scalar dof type own the residual (the displacements keep index 0 in the FI manager)
+        void
+        populate_set_scalar_dof_maps(
+                Set*          aSet,
+                MSI::Dof_Type aDofType )
+        {
+            aSet->mUniqueDofTypeMap( static_cast< int >( aDofType ) ) = 1;
+            aSet->mLeaderDofTypeMap( static_cast< int >( aDofType ) ) = 1;
+
+            const Matrix< DDSMat > tRange = { { 0, static_cast< sint >( mNumDofs ) - 1 } };
+
+            aSet->mResDofAssemblyMap = { tRange, tRange };
+        }
+
         // set the set maps for the displacement dof type
         void
         populate_set_dof_maps( Set* aSet )
@@ -527,7 +564,8 @@ namespace
             uint                          aSpaceDim,
             uint                          aOrder,
             bool                          aIsSide,
-            bool                          aExpectAnalytical = true )
+            bool                          aExpectAnalytical = true,
+            MSI::Dof_Type                 aScalarDofType    = MSI::Dof_Type::UNDEFINED )
     {
         Geo_Sens_Setup tSetup( aSpaceDim, aOrder, aIsSide );
 
@@ -540,13 +578,23 @@ namespace
         Vector< Field_Interpolator* > tFIs( 1, tSetup.create_displacement_FI() );
         tSetup.populate_set_dof_maps( tSet );
 
+        // residual of a scalar field that depends on the displacements
+        Vector< Vector< MSI::Dof_Type > > tDofTypes = tGeoSensDispDofTypes;
+        if ( aScalarDofType != MSI::Dof_Type::UNDEFINED )
+        {
+            tDofTypes.push_back( { aScalarDofType } );
+            tFIs.push_back( tSetup.create_scalar_FI( aScalarDofType ) );
+            tSetup.populate_set_scalar_dof_maps( tSet, aScalarDofType );
+            tSet->mResidual( 0 ).set_size( tSetup.mNumDofs, 1, 0.0 );
+        }
+
         aIWG->get_global_dof_type_list();
-        aIWG->mRequestedLeaderGlobalDofTypes = tGeoSensDispDofTypes;
+        aIWG->mRequestedLeaderGlobalDofTypes = tDofTypes;
 
         // field interpolator manager
         Vector< Vector< gen::PDV_Type > >   tDummyDv;
         Vector< Vector< mtk::Field_Type > > tDummyField;
-        Field_Interpolator_Manager          tFIManager( tGeoSensDispDofTypes, tDummyDv, tDummyField, tSet );
+        Field_Interpolator_Manager          tFIManager( tDofTypes, tDummyDv, tDummyField, tSet );
 
         tFIManager.mFI                     = tFIs;
         tFIManager.mIPGeometryInterpolator = tSetup.mIPGI;
@@ -1243,6 +1291,70 @@ TEST_CASE( "Analytic_Geo_Sens_Varying_IQI_Strain_Energy", "[fem],[Analytic_Geo_S
 }
 
 //------------------------------------------------------------------------------
+
+//------------------------------------------------------------------------------
+
+TEST_CASE( "Analytic_Geo_Sens_IWG_Struc_Stress", "[fem],[Analytic_Geo_Sens],[Analytic_Geo_Sens_IWG_Struc_Stress]" )
+{
+    const Vector< Vector< MSI::Dof_Type > > tStressDofTypes = { { MSI::Dof_Type::STRESS_DOF } };
+
+    for ( Geo_Sens_Variation tVariation : { Geo_Sens_Variation::CONSTANT, Geo_Sens_Variation::VARYING_WITH_DER, Geo_Sens_Variation::VARYING_NO_DER } )
+    {
+        // without the space derivatives of the properties, the FD path is used
+        const bool tExpectAnalytical = tVariation != Geo_Sens_Variation::VARYING_NO_DER;
+
+        for ( uint iSpaceDim = 2; iSpaceDim < 4; iSpaceDim++ )
+        {
+            for ( uint iOrder = 1; iOrder < 3; iOrder++ )
+            {
+                IWG_Factory tIWGFactory;
+
+                std::shared_ptr< IWG > tIWG = tIWGFactory.create_IWG( IWG_Type::STRUC_VON_MISES_STRESS );
+                tIWG->set_residual_dof_type( tStressDofTypes );
+                tIWG->set_dof_type_list( { { MSI::Dof_Type::UX }, { MSI::Dof_Type::STRESS_DOF } }, mtk::Leader_Follower::LEADER );
+                tIWG->set_constitutive_model( create_elastic_CM( iSpaceDim, Model_Type::PLANE_STRESS, tVariation ), "ElastLinIso", mtk::Leader_Follower::LEADER );
+                tIWG->set_property( create_property( { { 1.3 } }, tVariation ), "Thickness", mtk::Leader_Follower::LEADER );
+
+                const real tError = check_IWG_geometric_sensitivities(
+                        tIWG, iSpaceDim, iOrder, false, tExpectAnalytical, MSI::Dof_Type::STRESS_DOF );
+
+                CAPTURE( static_cast< int >( tVariation ), iSpaceDim, iOrder, tError );
+                CHECK( tError < tGeoSensTolerance );
+            }
+        }
+    }
+}
+
+//------------------------------------------------------------------------------
+
+TEST_CASE( "Analytic_Geo_Sens_IQI_Max_Dof", "[fem],[Analytic_Geo_Sens],[Analytic_Geo_Sens_IQI_Max_Dof]" )
+{
+    for ( Geo_Sens_Variation tVariation : { Geo_Sens_Variation::CONSTANT, Geo_Sens_Variation::VARYING_WITH_DER, Geo_Sens_Variation::VARYING_NO_DER } )
+    {
+        const bool tExpectAnalytical = tVariation != Geo_Sens_Variation::VARYING_NO_DER;
+
+        for ( uint iSpaceDim = 2; iSpaceDim < 4; iSpaceDim++ )
+        {
+            for ( uint iOrder = 1; iOrder < 3; iOrder++ )
+            {
+                IQI_Factory tIQIFactory;
+
+                // ( UY / 0.2 + 1 )^4 with a weight that varies in space
+                std::shared_ptr< IQI > tIQI = tIQIFactory.create_IQI( IQI_Type::MAX_DOF );
+                tIQI->set_dof_type_list( tGeoSensDispDofTypes, mtk::Leader_Follower::LEADER );
+                tIQI->set_quantity_dof_type( { MSI::Dof_Type::UX, MSI::Dof_Type::UY } );
+                tIQI->set_output_type_index( 1 );
+                tIQI->set_parameters( { { { 0.2 } }, { { 4.0 } }, { { -1.0 } }, { { 1.0 } } } );
+                tIQI->set_property( create_property( { { 0.7 } }, tVariation ), "Weight", mtk::Leader_Follower::LEADER );
+
+                const real tError = check_IQI_geometric_sensitivities( tIQI, iSpaceDim, iOrder, tExpectAnalytical );
+
+                CAPTURE( static_cast< int >( tVariation ), iSpaceDim, iOrder, tError );
+                CHECK( tError < tGeoSensTolerance );
+            }
+        }
+    }
+}
 
 //------------------------------------------------------------------------------
 
