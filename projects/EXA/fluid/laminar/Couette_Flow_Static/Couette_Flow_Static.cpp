@@ -185,6 +185,13 @@ namespace moris
         aParameterLists.set( "function_parameters", "1.0" );
         aParameterLists.set( "value_function", "Func_Const" );
 
+        // the velocity is prescribed on both circles, so the pressure level is free;
+        // this weak spring sets it, otherwise the matrix is singular
+        aParameterLists( FEM::PROPERTIES ).add_parameter_list();
+        aParameterLists.set( "property_name", "PropPressureSpring" );
+        aParameterLists.set( "function_parameters", "1.0e-4" );
+        aParameterLists.set( "value_function", "Func_Const" );
+
         // create parameter list for property 3
         aParameterLists( FEM::PROPERTIES ).add_parameter_list();
         aParameterLists.set( "property_name", "PropDirichletInU" );
@@ -271,6 +278,7 @@ namespace moris
         aParameterLists.set( "IWG_type",  fem::IWG_Type::INCOMPRESSIBLE_NS_PRESSURE_BULK ) ;
         aParameterLists.set( "dof_residual", "P" );
         aParameterLists.set( "leader_dof_dependencies", "VX,VY;P" );
+        aParameterLists.set( "leader_properties", "PropPressureSpring,PressureSpring" );
         aParameterLists.set( "leader_constitutive_models", "CMFluid,IncompressibleFluid" );
         aParameterLists.set( "stabilization_parameters", "SPIncFlow,IncompressibleFlow" );
         aParameterLists.set( "mesh_set_names", sFluid );
@@ -438,9 +446,9 @@ namespace moris
         aParameterLists.set( "File_Name", std::pair< std::string, std::string >( "./", "Couette_Flow_Static.exo" ) );
         aParameterLists.set( "Mesh_Type",  vis::VIS_Mesh_Type::STANDARD ) ;
         aParameterLists.set( "Set_Names", sFluid + "," + sInterfaces );
-        aParameterLists.set( "Field_Names", "VX,VY,P,L2_ERROR_ANALYTIC,H1_ERROR_ANALYTIC" );
-        aParameterLists.set( "Field_Type", "NODAL,NODAL,NODAL,NODAL,NODAL" );
-        aParameterLists.set( "IQI_Names", "IQIBulkVX,IQIBulkVY,IQIBulkP,IQIBulkL2Error,IQIBulkH1Error" );
+        aParameterLists.set( "Field_Names", "VX,VY,P,L2_ERROR_ANALYTIC,H1_ERROR_ANALYTIC,PressureIntegral,VelocityErrorIntegral" );
+        aParameterLists.set( "Field_Type", "NODAL,NODAL,NODAL,NODAL,NODAL,GLOBAL,GLOBAL" );
+        aParameterLists.set( "IQI_Names", "IQIBulkVX,IQIBulkVY,IQIBulkP,IQIBulkL2Error,IQIBulkH1Error,IQIBulkP,IQIBulkL2Error" );
     }
 
     void

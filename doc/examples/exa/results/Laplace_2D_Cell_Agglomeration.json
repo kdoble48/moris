@@ -1,0 +1,6 @@
+{
+ "laplace_linear": {"unknowns": 231, "negative_eigenvalues": 0, "condition_number": 371.22409603066376},
+ "laplace_quadratic": {"unknowns": 264, "negative_eigenvalues": 0, "condition_number": 362.53129441165777},
+ "laplace_plain_linear": {"unknowns": 252, "negative_eigenvalues": 21, "condition_number": 3915.8997418780586},
+ "laplace_plain_quadratic": {"unknowns": 286, "negative_eigenvalues": 22, "condition_number": 26308004022.3978}
+}
