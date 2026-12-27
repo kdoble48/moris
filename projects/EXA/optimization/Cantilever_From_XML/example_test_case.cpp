@@ -1,0 +1,93 @@
+/*
+ * Copyright (c) 2022 University of Colorado
+ * Licensed under the MIT license. See LICENSE.txt file in the MORIS root for details.
+ *
+ *------------------------------------------------------------------------------------
+ *
+ * example_test_case.cpp
+ *
+ */
+
+#include <boost/property_tree/json_parser.hpp>
+#include <catch.hpp>
+
+#include <filesystem>
+#include <string>
+#include <vector>
+
+#include "HDF5_Tools.hpp"
+#include "paths.hpp"
+
+using namespace moris;
+
+// defined at global scope in WRK - must be declared outside the example namespace
+int fn_WRK_Workflow_Main_Interface( int argc, char* argv[] );
+
+namespace exa_cantilever_from_xml
+{
+    TEST_CASE( "Cantilever_From_XML",
+            "[moris],[example],[optimization],[sweep],[EXA_Cantilever_From_XML]" )
+    {
+        // the XML file is the only input
+        std::filesystem::copy_file(
+                std::filesystem::path( get_base_moris_dir() ) / "projects/EXA/optimization/Cantilever_From_XML/Cantilever_From_XML.xml",
+                "Cantilever_From_XML.xml",
+                std::filesystem::copy_options::overwrite_existing );
+
+        char  tString1[] = "";
+        char  tString2[] = "Cantilever_From_XML.xml";
+        char* argv[ 2 ]  = { tString1, tString2 };
+
+        REQUIRE( fn_WRK_Workflow_Main_Interface( 2, argv ) == 0 );
+
+        herr_t           tStatus = 0;
+        Matrix< DDRMat > tAnalytical;
+        Matrix< DDRMat > tFiniteDifference;
+
+        // The gradients come from the formulas for the objective and the constraint
+        hid_t tSweepFile = open_hdf5_file( "Cantilever_From_XML_Sweep.hdf5" );
+        for ( const std::string tName : { "objective_gradients", "constraint_gradients" } )
+        {
+            load_matrix_from_hdf5_file( tSweepFile, tName + " eval_1-1 analytical", tAnalytical, tStatus );
+            load_matrix_from_hdf5_file( tSweepFile, tName + " eval_1-1 epsilon_1-1 fd_central", tFiniteDifference, tStatus );
+
+            REQUIRE( tAnalytical.numel() == 3 );
+            REQUIRE( tFiniteDifference.numel() == 3 );
+            for ( uint iADV = 0; iADV < 3; iADV++ )
+            {
+                CHECK( tAnalytical( iADV ) == Approx( tFiniteDifference( iADV ) ).epsilon( 1E-5 ).margin( 1E-6 ) );
+            }
+        }
+        close_hdf5_file( tSweepFile );
+
+        uint tIteration = 0;
+        while ( std::filesystem::exists( "ADV_Alg_1_Iter_" + std::to_string( tIteration + 1 ) + ".hdf5" ) )
+        {
+            tIteration++;
+        }
+
+        std::vector< real > tADVs;
+        std::string         tNames;
+        hid_t               tADVFile = open_hdf5_file( "ADV_Alg_1_Iter_" + std::to_string( tIteration ) + ".hdf5" );
+        load_vector_from_hdf5_file( tADVFile, "ADVs", tADVs, tStatus );
+        load_string_from_hdf5_file( tADVFile, "ADVNames", tNames, tStatus );
+        close_hdf5_file( tADVFile );
+
+        CHECK( tNames == "hole_x,hole_y,hole_radius" );
+        REQUIRE( tADVs.size() == 3 );
+
+        // Close to the loaded end, where the plate bends least
+        CHECK( tADVs[ 0 ] == Approx( 2.34 ).epsilon( 0.03 ) );
+
+        // The center is on the neutral axis. The area is the 0.2 that the volume limit asks for, with straight edges in the cut cells.
+        CHECK( tADVs[ 1 ] == Approx( 0.5 ).epsilon( 0.01 ) );
+        CHECK( tADVs[ 2 ] == Approx( 0.253 ).epsilon( 0.005 ) );
+
+        // Strain energy in mJ of the last design. The plate without a hole stores 0.277 mJ.
+        boost::property_tree::ptree tRun;
+        boost::property_tree::read_json( "run.json", tRun );
+        const real tStrainEnergy = 1.0e3 * tRun.get_child( "criteria" ).front().second.get_value< real >();
+        CHECK( tStrainEnergy == Approx( 0.293 ).epsilon( 0.005 ) );
+        CHECK( tStrainEnergy > 0.277 );
+    }
+}    // namespace exa_cantilever_from_xml

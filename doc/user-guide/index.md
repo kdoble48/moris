@@ -9,6 +9,7 @@ This guide is for people who write and run MORIS input decks.
   couplings, and most of them fail silently.
 - {doc}`deck-api-v2` — the single-entry-point deck style: typed set names, physics presets,
   and objective/constraint expressions with automatic criteria gradients.
+- {doc}`xml-input` — an analysis or optimization as one XML file, with nothing to compile.
 - {doc}`workflow` — the recommended path from a new deck to a trustworthy optimization run:
   forward check, short run, sensitivity sweep, production run.
 

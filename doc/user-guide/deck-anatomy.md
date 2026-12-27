@@ -75,6 +75,8 @@ MORIS_DECK( aDeck )
 Both styles load through the same machinery and produce the same `Parameter_Receipt.xml`;
 mixing them in one shared object is an error. See {doc}`deck-api-v2` for the full API.
 
+An input that needs no functions of its own can also be an XML file, which is not compiled. See {doc}`xml-input`.
+
 ## Reading an unfamiliar deck
 
 Read the modules in dependency order rather than file order:
