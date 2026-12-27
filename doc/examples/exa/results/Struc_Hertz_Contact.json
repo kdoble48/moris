@@ -1,0 +1,8 @@
+{
+ "case_1": {"elements": 80, "load": 0.5296150466364419, "half_width_ratio": 1.004279578285257, "peak_ratio": 0.9056605321742647, "half_width_over_radius": 0.05215786958295237, "error_l2": 0.11194268756411599, "r_squared": 0.8436976062555819},
+ "case_3": {"elements": 40, "load": 1.2233891238935388, "half_width_ratio": 1.1684652677964245, "peak_ratio": 0.7123674410425194, "half_width_over_radius": 0.09223232792405166, "error_l2": 0.2673287813991477, "r_squared": -3.3501831653535383},
+ "case_4": {"elements": 80, "load": 1.1683980192476522, "half_width_ratio": 0.9941823181995438, "peak_ratio": 0.9572203593760183, "half_width_over_radius": 0.07669136997226271, "error_l2": 0.07206924569020667, "r_squared": 0.943491450060918},
+ "case_5": {"elements": 160, "load": 1.1514681199987304, "half_width_ratio": 0.9900546392811734, "peak_ratio": 0.9980730015135042, "half_width_over_radius": 0.07581762524470732, "error_l2": 0.027917193509860758, "r_squared": 0.9897491030860444},
+ "case_7": {"elements": 80, "load": 2.635853044482219, "half_width_ratio": 0.9631881340508955, "peak_ratio": 0.9949768978721861, "half_width_over_radius": 0.11159809352675804, "error_l2": 0.04233896731136167, "r_squared": 0.9664962280225645},
+ "order": {"error_l2": 1.6296946747941203}
+}

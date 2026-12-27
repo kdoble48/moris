@@ -41,8 +41,8 @@ How far one design variable reaches. Top row: the design variables sit one per c
 variable (red +) it receives. At radius 1.5 cells the variable keeps 39 % and passes 13 % to
 each side neighbour and 2 % to each diagonal one; at 2 cells the shares are 24 %, 12 % and 7 %.
 Bottom row: the change of the design field when that one variable changes by 1. Without the
-filter it is one quadratic B-spline, reaching 1.4 cells from the centre. With the filter the
-same change spreads over 2.2 cells with a half (1.5 cells) or a third (2 cells) of the peak.
+filter it is one quadratic B-spline, reaching 1.4 cells from the centre (white line: 1 % of its
+peak). With the filter the same change reaches 2.2 cells, with a half (1.5 cells) or a third (2 cells) of the peak.
 ```
 
 ## Why level-set designs need it
@@ -60,9 +60,9 @@ for one cell of boundary travel (RMS ripple of the boundary, in cells):
 | Bar angle | Ripple wavelength | No filter | Filter 1.5 cells | Filter 2.5 cells |
 |---|---|---|---|---|
 | 0° | none | 0 | 0 | 0 |
-| 15° | 4–8 cells | 0.030 | 0.007 | 0.0012 |
-| 30° | 2–4 cells | 0.015 | 0.003 | 0.0008 |
-| 45° | 1–2 cells | 0.002 | 0.002 | 0.0004 |
+| 15° | 4–8 cells | 0.034 | 0.008 | 0.0013 |
+| 30° | 2–4 cells | 0.017 | 0.004 | 0.0010 |
+| 45° | 1–2 cells | 0.008 | 0.001 | 0.0004 |
 
 With the filter, one variable cannot make a bump narrower than about four cells, so the step
 is smooth along the boundary. Barrera, Geiss and Maute (2022) use radius 1.5 cells in 2D and
@@ -120,8 +120,8 @@ then decides when they do, and the final design depends on the build.
 | | Case 0, no filter | Case 1, filter 1.5 h |
 |---|---|---|
 | Design variables with a nonzero volume gradient | 36 | 64 |
-| Worst analytic vs central-difference error, objective | 5.2 × 10⁻⁷ | 8.2 × 10⁻⁷ |
-| Worst analytic vs central-difference error, constraint | 1.7 × 10⁻⁹ | 4.7 × 10⁻⁹ |
+| Worst analytic vs central-difference error, objective | 5 × 10⁻⁷ | 8 × 10⁻⁷ |
+| Worst analytic vs central-difference error, constraint | 2 × 10⁻⁹ | 5 × 10⁻⁹ |
 | Strain energy at the initial design | 23.773 | 22.717 |
 | Volume at the initial design | 1.7243 | 1.7568 |
 
@@ -134,7 +134,7 @@ field, so its criteria differ from case 0.
 ```{figure} img/LevelSet_ADV_Filter_designs.png
 :alt: Cantilever starting design with 13 holes, and the final designs after 100 iterations without and with the filter, with zooms on the cell grid.
 
-Top: the starting design and the final designs after 100 iterations without (case 2) and with
+Top: the starting design. Middle: the final designs after 100 iterations without (case 2) and with
 (case 3) the filter. Bottom: the marked window of both final designs on the cell grid. Without
 the filter the members have kinked, ragged edges and small stray holes. With the filter the
 members are smooth and the layout is simpler.
@@ -143,14 +143,18 @@ members are smooth and the layout is simpler.
 | | Case 2, no filter | Case 3, filter 1.5 h |
 |---|---|---|
 | Evaluations (100 iterations) | 101 | 101 |
-| Final volume (limit 1.0) | 0.9995 | 1.0000 |
-| Final strain energy | 29.91 | 32.20 |
-| Turning of the boundary (degrees per cell of length) | 21.5 | 7.7 |
+| Final volume (limit 1.0) | 1.0007 | 1.0000 |
+| Final strain energy | 30.18 | 32.20 |
+| Turning of the boundary (degrees per cell of length) | 29.8 | 8.8 |
+| Ripple of the boundary (cells) | 0.191 | 0.112 |
+
+Turning is the total change of direction along the boundary, measured between points half a cell apart. Ripple is the RMS
+distance of the boundary from its Gaussian-smoothed self (standard deviation one cell).
 
 At the same volume the filtered design is about 7 % more compliant: the unfiltered run keeps thin
 members and small holes that the filter removes. The filtered result is the same to six digits on
-two builds of MORIS. The unfiltered one is not: its strain energy was 29.91 and 30.18, because its
-path amplifies rounding. Neither run is a proven optimum; the example shows the trend.
+two builds of MORIS. The unfiltered one is not, because its path amplifies rounding: its strain energy, turning and
+ripple change by up to a fifth from build to build. Neither run is a proven optimum; the example shows the trend.
 
 ## Using the filter in a deck
 
@@ -188,28 +192,11 @@ aParameterLists.set( "adv_filter_radius", 1.5 * h );            // physical unit
 (choosing-the-radius)=
 ## Choosing the radius
 
-A parameter study on a finer mesh compared smoothing methods on the 2 × 1 cantilever: 80 × 40
-cells (h = 1/40), minimum strain energy, volume ≤ 1.0, two starting designs per method. Ripple is
-the RMS distance of the boundary from its smoothed self, in cells.
+{doc}`LevelSet_CAD_Design` compares no filter with radii of 2 and 4 cells on a finer mesh. The larger radius gives the smoother
+boundary at the same stiffness.
 
-| Method | Mean strain energy | Mean ripple (cells) |
-|---|---|---|
-| No filter | 30.28 | 0.128 |
-| This filter, radius 2.04 h | 30.15 | 0.104 |
-| This filter, radius 3.94 h | 29.89 | 0.087 |
-| Helmholtz (PDE) filter, length 0.66 h | 29.95 | 0.106 |
-| Helmholtz (PDE) filter, length 1.38 h | 30.28 | 0.088 |
-| Design mesh 2× coarser, no filter | 30.11 | 0.106 |
-| Design mesh 4× coarser, no filter | 31.57 | 0.065 |
-
-- The larger radius removed about a third of the ripple at no cost in stiffness. The differences
-  in strain energy are smaller than the 1–3.5 % between the two starting designs.
-- A Helmholtz filter of the same width gave the same result, and some of its runs stalled. MORIS
-  therefore provides the linear filter only.
-- The 4× coarser design mesh was smoothest but lost thin members from one of the two starting
-  designs, which cost 8 % in strain energy.
-
-The study covers one 2D problem on one mesh.
+Keep the material under the load fixed, as that example does with its load block. In a test of cases 2 and 3 on 80 × 40 cells with a
+radius of 4 cells, the optimizer removed the loaded edge, and with it the load.
 
 (finish-on-a-finer-grid)=
 ## 3D: finish on a finer grid
@@ -238,12 +225,10 @@ in the picture. This part is not one of the example's cases.
 | Cells (half part) | 24 × 12 × 3 | 48 × 24 × 6 |
 | Filter radius | 0.167 (2 cells) | 0.125 (3 cells) |
 | `step_size` | 0.03 | 0.02 |
-| Mean angle between neighbouring facets of the web | 4.5° | 1.0° |
 | Volume of the half part, both on the fine grid | 0.2453 | 0.2432 |
 | Strain energy, both on the fine grid | 2.649 | 2.455 |
 
-Halving the cells alone halves the facet angle; the rest comes from the wider filter in cells and
-the extra steps. The fine run also removed the two loose pieces that the coarse design had. A
+The fine run also removed the two loose pieces that the coarse design had. A
 small perimeter term (5 % of the initial objective) was added in the fine run only.
 
 ## What the test checks

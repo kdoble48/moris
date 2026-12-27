@@ -1,0 +1,7 @@
+{
+ "case_0": {"objective": 1.0, "objective_gradient_error": 5.110755470709951e-06, "objective_gradient_nonzero": 180, "constraint": 0.5268136308536007, "constraint_gradient_error": 3.737547661311509e-09, "constraint_gradient_nonzero": 180},
+ "case_1": {"iterations": 54, "strain_energy": 37.26176496376242, "volume": 0.9728194774583403, "turning": 19.01697053744439, "ripple": 0.12601562645931597, "corner_distance": 1.1102230246251565e-16},
+ "radius_2_cells": {"iterations": 60, "strain_energy": 40.73415109680119, "volume": 0.9726796138701573, "turning": 9.158336412025863, "ripple": 0.1119978624450421, "corner_distance": 1.1102230246251565e-16},
+ "case_2": {"iterations": 60, "strain_energy": 40.664069545075606, "volume": 0.9728857456104807, "turning": 6.598032944142365, "ripple": 0.09877633090544571, "corner_distance": 1.1102230246251565e-16},
+ "start": {"strain_energy": 56.57226854430843, "volume": 1.3583210941846664}
+}

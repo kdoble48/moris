@@ -43,7 +43,7 @@ the transverse shear $\gamma$. The factor $r = t^2 / ( t^2 + 0.3 h^2 )$ avoids s
 ## Results
 
 The table gives the average downward movement of the plate. The reference is the same part with the full 6 mm plate, meshed
-outside MORIS with quadratic tetrahedra that follow the surface: 0.457 and 0.460 mm on its two finest meshes.
+outside MORIS with quadratic tetrahedra that follow the surface (`reference.py`): 0.456 and 0.460 mm with elements of 4 and 3 mm.
 
 | Grid | Plate as a surface | Plate as a solid |
 |---|---|---|
