@@ -102,11 +102,15 @@ def _neck(depth: np.ndarray, cell: float, step: float) -> float:
 
 
 def _thin(surface: Surface, cell: float) -> float:
-    """The share of the surface where the material behind it is thinner than a cell, such as at the lip of a groove."""
+    """The share of the surface where the material behind it is thinner than a cell, such as at the lip of a groove. Only walls between
+    two opposite faces count, not the material beside a sharp edge."""
     mesh = trimesh.Trimesh(surface.vertices, surface.faces, process=False)
     points, faces = trimesh.sample.sample_surface(mesh, _SAMPLES, seed=1)
-    walls = trimesh.proximity.thickness(mesh, points, normals=mesh.face_normals[faces], method="ray")
-    return float(np.mean(walls < cell))
+    normals = mesh.face_normals[faces]
+    ends, rays, hit = mesh.ray.intersects_location(points - 1e-3 * cell * normals, -normals, multiple_hits=False)
+    near = np.linalg.norm(ends - points[rays], axis=1) < cell
+    opposite = np.einsum("ij,ij->i", mesh.face_normals[hit], normals[rays]) < -0.7
+    return float((near & opposite).sum() / len(points))
 
 
 def _distance(tree: cKDTree, points: np.ndarray, cell: float) -> tuple[np.ndarray, np.ndarray]:
