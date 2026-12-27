@@ -67,6 +67,7 @@ user-guide/workflow
 :caption: CAD
 
 cad/index
+cad/step-to-report
 cad/imported-parts
 cad/primitives
 cad/optimized-part
