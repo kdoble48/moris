@@ -5,7 +5,7 @@ usage: python doc/examples/exa/measure.py RUNS [PAGE ...]     default: all pages
 RUNS holds one folder per run, with the deck's output and the printed log in the file "log". Each function below lists its
 runs. "as it is" means the example's test, for example: ctest -R CAD_Cylinder_Hole_Radius. For the others, make the change
 in the deck, compile it and run the same test. Its checks can fail then, because they belong to the unchanged deck.
-doc/tests/test_example_numbers.py compares the pages with the results files. Needs numpy and netCDF4.
+doc/tests/test_example_numbers.py compares the pages with the results files. Needs numpy, scipy and netCDF4.
 """
 
 import json
@@ -15,6 +15,7 @@ from pathlib import Path
 
 import netCDF4
 import numpy as np
+from scipy.optimize import least_squares
 
 ROOT = Path(__file__).resolve().parents[3]
 
@@ -50,10 +51,56 @@ def stk_xtk_heatconduction(_runs):
     return {"mesh": {axis: [float(mesh[f"coord{axis}"][:].min()), float(mesh[f"coord{axis}"][:].max())] for axis in "xy"}}
 
 
+def hertz_pressure(runs, case):
+    """Positions and pressures on the top face of the flat body, y = 0.5025. Values of several elements at one node are averaged."""
+    data = netCDF4.Dataset(runs / f"hertz{case}" / f"Struc_Hertz_Contact_Case_{case}.e-s.0000")
+    names = [b"".join(name.compressed()).decode() for name in data["name_nod_var"][:]]
+    stress = np.ma.filled(data[f"vals_nod_var{names.index('STRESSNodalBottomYY') + 1}"][-1], np.nan)
+    face = (abs(data["coordy"][:] - 0.5025) < 1e-7) & np.isfinite(stress)
+    x, index = np.unique(np.round(data["coordx"][face], 7), return_inverse=True)
+    return x, -np.bincount(index, stress[face]) / np.bincount(index)
+
+
+def hertz(x, peak, half_width, center):
+    return peak * np.sqrt(np.maximum(1 - ((x - center) / half_width) ** 2, 0))
+
+
+def closest_half_ellipse(x, pressure, peak, half_width, center):
+    """The factors on the peak and the half-width that bring the Hertz pressure closest to the computed one."""
+    weight = np.sqrt(np.gradient(x))
+    return least_squares(lambda free: weight * (hertz(x, free[0] * peak, free[1] * half_width, center) - pressure), [1.0, 1.0]).x
+
+
+def struc_hertz_contact(runs):
+    """hertz1, hertz3, hertz4, hertz5, hertz7: the cases 1, 3, 4, 5 and 7 as they are."""
+    results, radius, modulus = {}, 0.5, 500.0
+    for case, elements in ((1, 80), (3, 40), (4, 80), (5, 160), (7, 80)):
+        x, pressure = hertz_pressure(runs, case)
+        load = np.trapezoid(np.maximum(pressure, 0), x)
+        center = np.trapezoid(x * np.maximum(pressure, 0), x) / load
+        half_width, peak = 2 * np.sqrt(load * radius / np.pi / modulus), np.sqrt(load * modulus / np.pi / radius)
+        fit = closest_half_ellipse(x, pressure, peak, half_width, center)
+        inside = abs(x - center) < half_width
+        exact, found, x = hertz(x, peak, half_width, center)[inside], pressure[inside], x[inside]
+        results[f"case_{case}"] = {
+            "elements": elements,
+            "load": float(load),
+            "half_width_ratio": float(fit[1]),
+            "peak_ratio": float(fit[0]),
+            "half_width_over_radius": float(fit[1] * half_width / radius),
+            "error_l2": float(np.sqrt(np.trapezoid((found - exact) ** 2, x) / np.trapezoid(exact**2, x))),
+            "r_squared": float(1 - ((found - exact) ** 2).sum() / ((found - found.mean()) ** 2).sum()),
+        }
+    coarse, fine = results["case_3"], results["case_5"]
+    results["order"] = {"error_l2": float(np.log2(coarse["error_l2"] / fine["error_l2"]) / 2)}
+    return results
+
+
 MEASURE = {
     "CAD_Cylinder_Hole_Radius": cad_cylinder_hole_radius,
     "Laplace_2D_Cell_Agglomeration": laplace_2d_cell_agglomeration,
     "STK_XTK_HeatConduction": stk_xtk_heatconduction,
+    "Struc_Hertz_Contact": struc_hertz_contact,
 }
 
 if __name__ == "__main__":

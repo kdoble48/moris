@@ -17,7 +17,7 @@ CALCULATED = yaml.load((ROOT / "doc/examples/exa/numbers.yml").read_text(encodin
 FUNCTIONS = {name: getattr(math, name) for name in ("pi", "sqrt", "log", "exp", "tan")}
 SOURCES = {".cpp", ".hpp", ".py", ".txt", ".xml", ".m"}
 
-NOT_YET = {"Embedded_Plate_Bracket", "LevelSet_ADV_Filter", "LevelSet_CAD_Design", "Struc_Hertz_Contact"}    # pages with measured numbers that are not in results/ yet
+NOT_YET = {"Embedded_Plate_Bracket", "LevelSet_ADV_Filter", "LevelSet_CAD_Design"}    # pages with measured numbers that are not in results/ yet
 
 SUPERSCRIPT = str.maketrans("⁰¹²³⁴⁵⁶⁷⁸⁹⁻", "0123456789-")
 POWER = re.compile(r"(?:(?<![\w.])(\d+(?:\.\d+)?) ?[×·] ?)?(?<![\d.])10([⁰¹²³⁴⁵⁶⁷⁸⁹⁻]+)")
