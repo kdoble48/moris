@@ -44,6 +44,9 @@ Heated_Channel_2D:
   0.0302: 20 * 100 / 100 / sqrt((1 + 287.058 / 0.718e+3) * 287.058 * 273) / 2
   0.302: 10 * 20 * 100 / 100 / sqrt((1 + 287.058 / 0.718e+3) * 287.058 * 273) / 2
   3.31: 0.1 / (20 * 100 / 100 / sqrt((1 + 287.058 / 0.718e+3) * 287.058 * 273) / 2)
+LevelSet_ADV_Filter:
+  0.167: 2 / 12
+  0.125: 3 / 24
 image_bear:
   files: [share/doc/mesh_generation/examples/Bear_Example.xml]
   0.01: 8.80 / 880
