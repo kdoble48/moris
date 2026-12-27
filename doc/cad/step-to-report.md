@@ -45,6 +45,7 @@ The STEP file has the shape. A small JSON file has the rest:
 | `regions` | The supports and loads. `kind` is `fixed`, `force` (the total in N), `traction` (force per area) or `pressure`. |
 | `faces` | The CAD faces of a region. A face has to match every filter: `ids`, `surface`, `radius` or `normal`. `near` then keeps the one closest to a point. |
 | `options` | Settings of the analysis, such as `{"order": 1}` for linear elements and a quick look. |
+| `optimize` | Settings of an optimization, see below. Without this entry, the part is only analysed. |
 
 This lists the faces of a part with their numbers, normals and radii:
 
@@ -85,10 +86,44 @@ The picture in the report of the plate.
 The inner corner of the bracket is perfectly sharp, so the stress there has no fixed value: it grows with every smaller cell.
 Give such a corner its real fillet before you use the number.
 
+## Optimize the part
+
+Add one entry to the job file, and the command also looks for the stiffest shape with less material:
+
+```json
+"optimize": {"volume_fraction": 0.5, "max_iterations": 30}
+```
+
+After the first analysis, MORIS removes material inside the part and keeps the loaded and held faces. The command then cleans up
+the last design to a closed solid and analyses it with the same settings, so the report can show both parts next to each other.
+The solid is in `clean/` as STL, OBJ and 3MF.
+
+```{figure} img/run_optimized.webp
+:alt: The bracket after the optimization. Two arms with openings connect the wall plate with the loaded end.
+:width: 480px
+
+The bracket with half the material after 30 steps.
+```
+
+| Bracket, 1,000 N | Full part | Optimized |
+|---|---|---|
+| Volume | 43,011 mm³ | 21,489 mm³ |
+| Compliance (force times movement) | 0.587 J | 0.990 J |
+| Largest movement | 0.599 mm | 1.02 mm |
+| Largest stress | 111 MPa | 188 MPa |
+
+The 30 steps took 793 s on four processes. They are a trial: the energy still fell by 1.2 % in the last step, and a converged design
+can need hundreds of steps. The optimization makes the part stiff and does not limit the stress, so check the stress of the result.
+
+- **Compiler.** The starting holes are a C++ function. Set `MORIS_COMPILER` to the compiler MORIS was built with and all its flags
+  and include paths.
+- **Cell size.** Arms thinner than two cells are not resolved. On 4 mm cells and with 40 % of the material, this bracket breaks
+  apart. The report then says so and has no optimized shape.
+
 ## Limits
 
 - The analysis is linear elastic, with small movements.
 - The stress is an average over each element, so it is a little below the peak at the edge of a hole. Compare two cell sizes.
 - Put at least two cells across the thinnest wall.
-- For contact, heat or an optimization, write the input with the {doc}`other tools <tools>` or as an
+- For contact or heat, write the input with the {doc}`other tools <tools>` or as an
   {doc}`input deck <../user-guide/deck-anatomy>`.
