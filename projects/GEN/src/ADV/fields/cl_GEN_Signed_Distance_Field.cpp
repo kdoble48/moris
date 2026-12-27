@@ -9,6 +9,9 @@
  */
 
 #include "cl_GEN_Signed_Distance_Field.hpp"
+
+#include <algorithm>
+
 #include "cl_SDF_Generator.hpp"
 #include "cl_MTK_Interpolation_Mesh.hpp"
 #include "cl_SOL_Matrix_Vector_Factory.hpp"
@@ -20,8 +23,13 @@ namespace moris::gen
     Signed_Distance_Field::Signed_Distance_Field(
             const std::string& aObjectPath,
             Vector< real >     aObjectOffset,
-            real               aSDFShift )
-            : Field_Discrete_Integration( {}, aObjectPath )
+            real               aSDFShift,
+            Vector< std::string > aFaces,
+            real                  aBand,
+            std::string           aName )
+            : Field_Discrete_Integration( {}, aName.empty() ? aObjectPath : aName )
+            , mFaces( std::move( aFaces ) )
+            , mBand( aBand )
     {
         mObjectPath = aObjectPath;
 
@@ -31,6 +39,8 @@ namespace moris::gen
         }
 
         mShift = aSDFShift;
+
+        MORIS_ERROR( mBand >= 0.0, "The parameter sdf_band is %g, but must not be negative.", mBand );
     }
 
     //--------------------------------------------------------------------------------------------------------------
@@ -58,11 +68,46 @@ namespace moris::gen
             return this->get_field_value( aNodeIndex );
         }
 
+        return this->compute_value( aCoordinates );
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    real
+    Signed_Distance_Field::compute_value( const Matrix< DDRMat >& aCoordinates )
+    {
         if ( not mObject )
         {
             mObject = std::make_unique< sdf::Object >( mObjectPath, mObjectOffset );
+
+            // Find the groups
+            const Vector< std::string >& tNames = mObject->get_group_names();
+            mGroups.clear();
+            for ( const std::string& iFace : mFaces )
+            {
+                const auto tFound = std::find( tNames.begin(), tNames.end(), iFace );
+                if ( tFound == tNames.end() )
+                {
+                    std::string tList;
+                    for ( const std::string& iName : tNames )
+                    {
+                        tList += ( tList.empty() ? "" : ", " ) + iName;
+                    }
+                    MORIS_ERROR( false,
+                            "There is no group of facets %s in %s. It has %s.",
+                            iFace.c_str(),
+                            mObjectPath.c_str(),
+                            tList.empty() ? "no named groups" : tList.c_str() );
+                }
+                mGroups.push_back( tFound - tNames.begin() );
+            }
         }
-        return mObject->compute_signed_distance( aCoordinates ) + mShift;
+
+        const real tDistance = mFaces.size() > 0
+                                     ? mObject->compute_distance_to_groups( aCoordinates, mGroups )
+                                     : mObject->compute_signed_distance( aCoordinates );
+        const real tValue = tDistance + mShift;
+        return mBand > 0.0 ? std::min( std::max( tValue, -mBand ), mBand ) : tValue;
     }
 
     //--------------------------------------------------------------------------------------------------------------
@@ -79,6 +124,17 @@ namespace moris::gen
     Signed_Distance_Field::evaluate_nodal_values()
     {
         mtk::Mesh* tMesh = mMeshPair.get_interpolation_mesh();
+
+        // The generator only knows the signed distance to the whole object. These values are the same on all processors.
+        if ( mFaces.size() > 0 or mBand > 0.0 )
+        {
+            mValues.set_size( tMesh->get_num_nodes(), 1 );
+            for ( uint iNode = 0; iNode < tMesh->get_num_nodes(); iNode++ )
+            {
+                mValues( iNode ) = this->compute_value( tMesh->get_node_coordinate( iNode ) );
+            }
+            return;
+        }
 
         sdf::SDF_Generator tSDFGenerator( mObjectPath, mObjectOffset, true );
 

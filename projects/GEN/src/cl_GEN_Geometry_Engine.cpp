@@ -313,8 +313,15 @@ namespace moris::gen
     Vector< real >
     Geometry_Engine::apply_adv_filter( const Vector< real >& aADVs ) const
     {
+        // the coefficients inside of a fixed part of the design have their own value, whatever the optimizer sets
+        Vector< real > tADVs = aADVs;
+        for ( const auto& [ iPosition, iValue ] : mFixedADVs )
+        {
+            tADVs( iPosition ) = iValue;
+        }
+
         // start from the identity
-        Vector< real > tFiltered = aADVs;
+        Vector< real > tFiltered = tADVs;
 
         // replace each filtered entry by the weighted average of its columns
         for ( const ADV_Filter_Row& iRow : mADVFilterRows )
@@ -322,7 +329,7 @@ namespace moris::gen
             real tValue = 0.0;
             for ( uint iColumn = 0; iColumn < iRow.mColumns.size(); iColumn++ )
             {
-                tValue += iRow.mWeights( iColumn ) * aADVs( iRow.mColumns( iColumn ) );
+                tValue += iRow.mWeights( iColumn ) * tADVs( iRow.mColumns( iColumn ) );
             }
             tFiltered( iRow.mPosition ) = tValue;
         }
@@ -350,6 +357,12 @@ namespace moris::gen
                 tResult( iRow.mColumns( iColumn ) ) += iRow.mWeights( iColumn ) * aValues( iRow.mPosition );
             }
         }
+
+        // the optimizer cannot change the fixed coefficients
+        for ( const auto& iFixed : mFixedADVs )
+        {
+            tResult( iFixed.first ) = 0.0;
+        }
         return tResult;
     }
 
@@ -362,6 +375,7 @@ namespace moris::gen
     {
         mHasADVFilter = false;
         mADVFilterRows.clear();
+        mFixedADVs.clear();
         mUnfilteredADVs.clear();
 
         // global ADV ID -> position in the full ADV vector (processor 0 holds the full vector)
@@ -376,7 +390,7 @@ namespace moris::gen
             // skip unfiltered geometries
             real tRadius = iGeometry->get_adv_filter_radius();
             MORIS_ERROR( tRadius >= 0.0, "Geometry_Engine: adv_filter_radius of %s must be >= 0 (0 = off).", iGeometry->get_name().c_str() );
-            if ( tRadius == 0.0 )
+            if ( tRadius == 0.0 and iGeometry->get_fixed_inside().empty() )
             {
                 continue;
             }
@@ -392,8 +406,17 @@ namespace moris::gen
             }
             std::shared_ptr< BSpline_Field > tBSplineField = std::dynamic_pointer_cast< BSpline_Field >( tField );
             MORIS_ERROR( tBSplineField != nullptr,
-                    "Geometry_Engine: adv_filter_radius needs a B-spline discretized level set (discretization_mesh_index >= 0): %s",
+                    "Geometry_Engine: adv_filter_radius and fixed_inside need a B-spline discretized level set (discretization_mesh_index >= 0): %s",
                     iGeometry->get_name().c_str() );
+
+            if ( not iGeometry->get_fixed_inside().empty() )
+            {
+                this->fix_advs( *iGeometry, *tBSplineField, tPositionOfId );
+            }
+            if ( tRadius == 0.0 )
+            {
+                continue;
+            }
 
             // Greville coordinates and ADV IDs of the coefficients of all processors
             Matrix< DDRMat > tCoordinates;
@@ -426,6 +449,64 @@ namespace moris::gen
                     tNumCoefficients,
                     tNumCoefficients > 0 ? (real)tNumEntries / tNumCoefficients : 0.0 );
         }
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    void
+    Geometry_Engine::fix_advs(
+            Geometry&               aGeometry,
+            BSpline_Field&          aField,
+            const ADV_Position_Map& aPositionOfId )
+    {
+        const std::string tName  = aGeometry.get_fixed_inside();
+        const real        tValue = aGeometry.get_fixed_value();
+        MORIS_ERROR( tValue >= aGeometry.get_discretization_lower_bound() and tValue <= aGeometry.get_discretization_upper_bound(),
+                "The fixed_value %g of %s is outside of the bounds of its design variables.",
+                tValue,
+                aGeometry.get_name().c_str() );
+
+        // Field of the design with this name
+        std::shared_ptr< Field > tFixingField;
+        for ( const std::shared_ptr< Geometry >& iGeometry : mGeometries )
+        {
+            if ( iGeometry->get_name() == tName and iGeometry.get() != &aGeometry )
+            {
+                tFixingField = iGeometry->get_field();
+            }
+        }
+        for ( const std::shared_ptr< Property >& iProperty : mProperties )
+        {
+            if ( iProperty->get_name() == tName )
+            {
+                tFixingField = iProperty->get_field();
+            }
+        }
+        MORIS_ERROR( tFixingField,
+                "%s needs another geometry or a property with the name %s for its parameter fixed_inside.",
+                aGeometry.get_name().c_str(),
+                tName.c_str() );
+
+        // The field of that design as coefficients, from all processors
+        Matrix< DDRMat > tCoefficients;
+        Vector< sint >   tADVIds;
+        aField.map_other_field( tFixingField, tCoefficients, tADVIds );
+        if ( par_size() > 1 )
+        {
+            Geometry_Engine::gather_coefficient_coordinates( tCoefficients, tADVIds );
+        }
+
+        uint tNumFixed = 0;
+        for ( uint iCoefficient = 0; iCoefficient < tADVIds.size(); iCoefficient++ )
+        {
+            ADV_Position_Map::const_iterator tPosition = aPositionOfId.find( tADVIds( iCoefficient ) );
+            if ( tCoefficients( iCoefficient ) < 0.0 and tPosition != aPositionOfId.end() )
+            {
+                mFixedADVs[ tPosition->second ] = tValue;
+                tNumFixed++;
+            }
+        }
+        MORIS_LOG_INFO( "%u of %zu coefficients of %s are fixed inside of %s", tNumFixed, tADVIds.size(), aGeometry.get_name().c_str(), tName.c_str() );
     }
 
     //--------------------------------------------------------------------------------------------------------------

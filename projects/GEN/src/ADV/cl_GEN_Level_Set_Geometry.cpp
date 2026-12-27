@@ -1203,6 +1203,22 @@ namespace moris::gen
 
     //--------------------------------------------------------------------------------------------------------------
 
+    std::string
+    Level_Set_Geometry::get_fixed_inside()
+    {
+        return mParameters.mFixedInside;
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    real
+    Level_Set_Geometry::get_fixed_value()
+    {
+        return mParameters.mFixedValue;
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
     real
     Level_Set_Geometry::get_discretization_upper_bound()
     {

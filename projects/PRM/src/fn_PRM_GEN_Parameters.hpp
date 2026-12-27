@@ -226,7 +226,9 @@ namespace moris::prm
                 {
                     aParameterList.insert( "sdf_object_path", "" );
                     aParameterList.insert( "sdf_object_offset", Vector< real >() );
-                    aParameterList.insert( "sdf_shift", 0.0 );
+                    aParameterList.insert( "sdf_shift", 0.0 );                      // added to the distance, which is negative inside the object
+                    aParameterList.insert( "sdf_faces", Vector< std::string >() );    // only measure the distance to these named groups of facets; it is positive on both sides of them, so a negative shift gives a layer around the faces
+                    aParameterList.insert( "sdf_band", 0.0 );                       // values stay between minus and plus this distance (0 = no limit)
                     break;
                 }
                 case gen::Field_Type::SIGNED_DISTANCE_IMAGE:
@@ -338,6 +340,8 @@ namespace moris::prm
         tLevelSetParameterList.insert( "isocontour_tolerance", 1e-12 );            // Interface tolerance based on geometry value
         tLevelSetParameterList.insert( "intersection_tolerance", 1e-12 );          // Interface tolerance based on intersection distance
         tLevelSetParameterList.insert( "adv_filter_radius", 0.0 );                 // Kreissl-Maute linear filter (SMO 46:311-326, Eq. 12) of the B-spline coefficients (ADVs), with discretization_mode "additive" those of the correction: radius in physical units, 0 = off
+        tLevelSetParameterList.insert( "fixed_inside", "" );                       // Name of another geometry or property: the B-spline coefficients where its field is negative are no design variables. The optimizer still has them, but without a gradient or an effect
+        tLevelSetParameterList.insert( "fixed_value", 0.0 );                       // Value of these coefficients, before the filter
 
         return tLevelSetParameterList;
     }

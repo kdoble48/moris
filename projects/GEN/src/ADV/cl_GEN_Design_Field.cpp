@@ -29,6 +29,8 @@ namespace moris::gen
             , mUseMultilinearInterpolation( aParameterList.get< bool >( "use_multilinear_interpolation" ) )
             , mUseCellOrderIntersection( aParameterList.exists( "use_cell_order_intersection" ) and aParameterList.get< bool >( "use_cell_order_intersection" ) )
             , mADVFilterRadius( aParameterList.exists( "adv_filter_radius" ) ? aParameterList.get< real >( "adv_filter_radius" ) : 0.0 )
+            , mFixedInside( aParameterList.exists( "fixed_inside" ) ? aParameterList.get< std::string >( "fixed_inside" ) : "" )
+            , mFixedValue( aParameterList.exists( "fixed_value" ) ? aParameterList.get< real >( "fixed_value" ) : 0.0 )
             , mDiscretizationMode( aParameterList.exists( "discretization_mode" ) ? aParameterList.get< std::string >( "discretization_mode" ) : "replace" )
     {
         // (the keys are read only if present, so that decks compiled against older PRM headers keep working)

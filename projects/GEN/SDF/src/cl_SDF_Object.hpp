@@ -218,6 +218,18 @@ namespace moris::sdf
         real
         compute_signed_distance( const Matrix< DDRMat >& aPoint );
 
+        /**
+         * Computes the distance between a point and the closest facet of some groups, without a sign. Only for 3D objects.
+         *
+         * @param aPoint Point with 3 coordinates
+         * @param aGroups Positions of the groups in get_group_names()
+         * @return Distance
+         */
+        real
+        compute_distance_to_groups(
+                const Matrix< DDRMat >& aPoint,
+                const Vector< uint >&   aGroups ) const;
+
         //-------------------------------------------------------------------------------
 
         real
@@ -335,6 +347,19 @@ namespace moris::sdf
         check_surface(
                 const std::string&              aFilePath,
                 const Vector< Vector< uint > >& aConnectivity );
+
+        //-------------------------------------------------------------------------------
+
+        /**
+         * Computes the distance between a point and a facet if it can be below a given distance.
+         *
+         * @return Distance, or MORIS_REAL_MAX if the bounding box of the facet is already further away
+         */
+        real
+        compute_closer_distance(
+                Facet&                  aFacet,
+                const Matrix< DDRMat >& aPoint,
+                real                    aDistance ) const;
 
         //-------------------------------------------------------------------------------
     };

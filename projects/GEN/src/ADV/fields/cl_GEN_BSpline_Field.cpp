@@ -130,6 +130,31 @@ namespace moris::gen
 
     //--------------------------------------------------------------------------------------------------------------
 
+    void
+    BSpline_Field::map_other_field(
+            const std::shared_ptr< Field >& aField,
+            Matrix< DDRMat >&               aValues,
+            Vector< sint >&                 aADVIds )
+    {
+        const Matrix< DDRMat >   tCoefficients = this->map_to_bsplines( aField );
+        mtk::Interpolation_Mesh* tMesh         = mMeshPair.get_interpolation_mesh();
+
+        aValues.set_size( tCoefficients.numel(), 1 );
+        aADVIds.clear();
+        for ( uint iCoefficient = 0; iCoefficient < tCoefficients.numel(); iCoefficient++ )
+        {
+            if ( (uint)par_rank() == tMesh->get_entity_owner( iCoefficient, mtk::EntityRank::BSPLINE, mDiscretizationIndex ) )
+            {
+                aValues( aADVIds.size() ) = tCoefficients( iCoefficient );
+                aADVIds.push_back( mADVOffsetID
+                                   + tMesh->get_glb_entity_id_from_entity_loc_index( iCoefficient, mtk::EntityRank::BSPLINE, mDiscretizationIndex ) );
+            }
+        }
+        aValues.resize( aADVIds.size(), 1 );
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
     BSpline_Field::~BSpline_Field()
     {
         delete mOwnedNodalValues;

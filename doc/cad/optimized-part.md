@@ -70,6 +70,40 @@ Two complete input decks to start from are
 {doc}`LevelSet_CAD_Design </examples/exa/optimization/LevelSet_CAD_Design>` and
 {doc}`Crisp_Pocket_Free_Boundary </examples/exa/optimization/Crisp_Pocket_Free_Boundary>`.
 
+## Start from a whole CAD part
+
+A part that is already drawn can be the starting shape itself, with a layer of material kept around its bolt holes and
+loaded faces. This needs no compiled functions:
+
+```cpp
+// distance to two faces of the part, minus 5 mm: negative in the layer that has to stay
+aParameterLists( GEN::PROPERTIES ).add_parameter_list( gen::Field_Type::SIGNED_DISTANCE_OBJECT );
+aParameterLists.set( "name", "pads" );
+aParameterLists.set( "sdf_object_path", "bracket.obj" );
+aParameterLists.set( "sdf_faces", "bolt_1", "load_face" );
+aParameterLists.set( "sdf_shift", -5.0 );
+
+// the design starts as the part, and its variables inside of the pads never change
+aParameterLists( GEN::GEOMETRIES ).add_parameter_list(
+        prm::create_level_set_geometry_parameter_list( gen::Field_Type::SIGNED_DISTANCE_OBJECT ) );
+aParameterLists.set( "name", "shape" );
+aParameterLists.set( "sdf_object_path", "bracket.obj" );
+aParameterLists.set( "sdf_band", 3.0 );
+aParameterLists.set( "discretization_mesh_index", 0 );
+aParameterLists.set( "discretization_lower_bound", -3.0 );
+aParameterLists.set( "discretization_upper_bound", 3.0 );
+aParameterLists.set( "fixed_inside", "pads" );
+aParameterLists.set( "fixed_value", -3.0 );
+```
+
+- `sdf_faces` takes the names of the CAD faces, which are the groups of the OBJ file. The distance to them is positive on
+  both sides, so that a negative `sdf_shift` makes a layer of this thickness.
+- `sdf_band` limits the values of the starting field, so that surfaces can appear anywhere in the part within a few steps.
+- `fixed_inside` names the geometry or property whose negative side keeps `fixed_value`. The sign of a distance is
+  negative inside the part, so a negative value is material here.
+
+Layers of different thickness are one property each, joined by a `COMBINED_FIELDS` property.
+
 ## Bolted bracket
 
 The same setup on a more practical part: a wall bracket for four M12 bolts and a 25 mm pin that carries

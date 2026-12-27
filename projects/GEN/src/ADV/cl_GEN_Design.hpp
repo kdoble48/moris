@@ -155,6 +155,28 @@ namespace moris::gen
         }
 
         /**
+         * Gets the name of the design that fixes B-spline coefficients of this design (parameter fixed_inside).
+         *
+         * @return Name of a geometry or property. The coefficients where its field is negative are fixed. Empty if none are.
+         */
+        virtual std::string
+        get_fixed_inside()
+        {
+            return "";
+        }
+
+        /**
+         * Gets the value of the fixed B-spline coefficients (parameter fixed_value).
+         *
+         * @return Value before the filter
+         */
+        virtual real
+        get_fixed_value()
+        {
+            return 0.0;
+        }
+
+        /**
          * Sets the ADVs and grabs the field variables needed from the ADV vector
          *
          * @param aADVs ADVs

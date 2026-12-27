@@ -8,6 +8,8 @@
  *
  */
 
+#include <cstdio>
+#include <fstream>
 #include <memory>
 
 #include "catch.hpp"
@@ -16,6 +18,7 @@
 #include "cl_GEN_Circle.hpp"
 #include "cl_GEN_Summed_Fields.hpp"
 #include "cl_GEN_Design_Factory.hpp"
+#include "fn_GEN_create_field.hpp"
 #include "fn_PRM_GEN_Parameters.hpp"
 
 #include "cl_GEN_Geometry_Engine_Test.hpp"
@@ -1770,6 +1773,55 @@ namespace moris::gen
         gen::ADV tSecond = tSharedManager.create_adv( tShared );
         CHECK( tSharedManager.mADVs.size() == 1 );
         CHECK( tFirst.get_id() == tSecond.get_id() );
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    TEST_CASE( "Distance to named faces of an object", "[gen], [field], [distance field], [sdf faces]" )
+    {
+        // Unit cube with names for two of its sides
+        const std::string tPath = "distance_to_faces_" + std::to_string( par_rank() ) + ".obj";
+        {
+            std::ofstream tFile( tPath );
+            tFile << "v 0 0 0\nv 1 0 0\nv 1 1 0\nv 0 1 0\nv 0 0 1\nv 1 0 1\nv 1 1 1\nv 0 1 1\n"
+                     "f 1 4 3 2\nf 5 6 7 8\nf 1 2 6 5\nf 3 4 8 7\n"
+                     "g wall\nf 4 1 5 8\ng end\nf 2 3 7 6\n";
+        }
+
+        const auto tValue = [ & ]( const Vector< std::string >& aFaces, real aShift, real aBand, const Matrix< DDRMat >& aPoint ) {
+            ADV_Manager    tADVManager;
+            Parameter_List tParameters = prm::create_level_set_geometry_parameter_list( gen::Field_Type::SIGNED_DISTANCE_OBJECT );
+            tParameters.set( "sdf_object_path", tPath );
+            tParameters.set( "sdf_faces", aFaces );
+            tParameters.set( "sdf_shift", aShift );
+            tParameters.set( "sdf_band", aBand );
+            return create_field( tParameters, tADVManager )->get_field_value( 0, aPoint );
+        };
+
+        const Matrix< DDRMat > tInside  = { { 0.3, 0.4, 0.45 } };
+        const Matrix< DDRMat > tOutside = { { -0.3, 0.4, 1.4 } };
+
+        // the whole object, negative inside
+        CHECK( tValue( {}, 0.0, 0.0, tInside ) == Approx( -0.3 ) );
+        CHECK( tValue( {}, 0.1, 0.0, tOutside ) == Approx( 0.6 ) );
+
+        // some faces, positive on both sides. The closest point to the second one is on the edge of the wall.
+        CHECK( tValue( { "wall" }, 0.0, 0.0, tInside ) == Approx( 0.3 ) );
+        CHECK( tValue( { "end" }, 0.0, 0.0, tInside ) == Approx( 0.7 ) );
+        CHECK( tValue( { "end", "wall" }, -0.4, 0.0, tInside ) == Approx( -0.1 ) );
+        CHECK( tValue( { "wall" }, 0.0, 0.0, tOutside ) == Approx( 0.5 ) );
+
+        // limited values
+        CHECK( tValue( {}, 0.1, 0.25, tOutside ) == Approx( 0.25 ) );
+        CHECK( tValue( {}, 0.1, 0.25, tInside ) == Approx( -0.2 ) );
+        CHECK( tValue( {}, 0.0, 0.25, tInside ) == Approx( -0.25 ) );
+
+        CHECK_THROWS( tValue( { "door" }, 0.0, 0.0, tInside ) );
+        CHECK_THROWS( tValue( {}, 0.0, -1.0, tInside ) );
+
+        std::remove( tPath.c_str() );
     }
 
     //--------------------------------------------------------------------------------------------------------------
