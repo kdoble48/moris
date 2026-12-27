@@ -90,11 +90,12 @@ that start. The start `"shape"` has settings of its own:
 | `volume_step` | 0.01 | The volume limit comes down by 1% per design. At 2 to 4%, thin places broke before they could grow back |
 | `filter_radius` | 5 cells | Smooth, thick members. 2 cells left dents, and 3 cells let grooves grow with lips thinner than a cell |
 | `stress_weight` | 1 | Adds the 8-norm of the von Mises stress to the objective. The strain energy hardly feels a short thin neck |
-| `perimeter_penalty` | 1 | Smaller free surface. At 0.2, a groove kept growing along a plate of 4 cells, and the run never settled |
+| `perimeter_penalty` | 0.5 | Smaller free surface. At 0.2, a groove kept growing along a plate of 4 cells, and the run never settled. At 1, shapes were 2% to 16% softer |
 | `max_iterations` | 200 | MMA stops by itself when the objective changes by less than 0.1% over ten designs |
 
 `skin` solves a design that is thinner by that many cells at every free face than the part to be made. The volume limit counts the
-part to be made: volume + skin x free surface. Whoever sets it has to grow the result by the same amount.
+part to be made: volume + skin x free surface. Whoever sets it has to grow the result by the same amount. It costs stiffness: with 0.3
+cells, a bracket had about 7% more strain energy than without.
 
 The design variables inside the pads start at their upper bound, and a small slope in the objective keeps them there. They do not
 change the pads, but low values cut a notch right beside a pad. That saves a little volume and left a joint of 0.7 mm² in one run.

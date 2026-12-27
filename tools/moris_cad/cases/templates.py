@@ -32,7 +32,7 @@ class Options:
     crisp_edges: bool = True
     # Compliance minimization
     volume_fraction: float = 0.5
-    # Weight of the interface length or area. None picks 0 in 2D, where it brings nothing, 0.05 in 3D, and 1 with the start
+    # Weight of the interface length or area. None picks 0 in 2D, where it brings nothing, 0.05 in 3D, and 0.5 with the start
     # "shape".
     perimeter_penalty: float | None = None
     # None picks 60 in 2D and 50 in 3D, or 200 with the start "shape", which stops by itself when the design has settled.
@@ -732,7 +732,7 @@ def _optimizer(build: _Builder) -> None:
                options.max_iterations or (60 if build.dimension == 2 else 200 if shape else 50), **mma)
     penalty, cut = options.perimeter_penalty, options.volume_step
     if penalty is None:
-        penalty = 0.0 if build.dimension == 2 else 1.0 if shape else 0.05
+        penalty = 0.0 if build.dimension == 2 else 0.5 if shape else 0.05
     if cut is None:
         cut = 0.01 if shape else 0.0
     build.case.functions.append(_OBJECTIVE.replace("@PENALTY@", repr(penalty)).replace("@KEPT@", repr(1.0 - cut if cut else 0.0))
