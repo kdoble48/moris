@@ -144,6 +144,8 @@ to the opposite surface. Walls that are too thin for the cells are findings, and
 - `thinnest_cells` and `thinnest` are the thickness in cells and as a length. They and `position` are only there if a wall is too
   thin.
 - Two surfaces at more than 30 degrees to each other are a wedge and not a wall.
+- A symmetry plane counts as a surface. In a model of one half, a wall that lies across the plane is measured with half of its
+  thickness, so 2 cells are reported as 1. Ignore the warning if twice the thickness is enough.
 - With `minimum_wall_cells` above 0, a run measures every design too. The log has the thin walls of each design, and `run.json` those of
   the last one.
 
