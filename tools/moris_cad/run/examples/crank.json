@@ -1,0 +1,9 @@
+{
+  "units": "mm",
+  "material": "aluminum",
+  "cell_size": 2.5,
+  "regions": [
+    {"id": "spindle", "kind": "fixed", "faces": {"surface": "cylinder", "radius": 12}},
+    {"id": "pedal", "kind": "force", "value": [0, 1300, 0], "faces": {"normal": [0, 0, 1], "near": [170, 0, 17]}}
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "units": "mm",
+  "material": "aluminum",
+  "cell_size": 2.5,
+  "regions": [
+    {"id": "wall", "kind": "fixed", "faces": {"normal": [-1, 0, 0]}},
+    {"id": "end", "kind": "force", "value": [0, 0, -1000], "faces": {"normal": [1, 0, 0], "near": [80, 20, 5]}}
+  ]
+}
