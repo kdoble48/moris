@@ -816,6 +816,17 @@ namespace moris::wrk
         // mPerformerManager->mMTKPerformer( 1 )->get_mesh_pair(0).get_integration_mesh()->save_MPC_to_hdf5();
         // mPerformerManager->mMTKPerformer( 1 )->get_mesh_pair(0).get_integration_mesh()->save_IG_global_T_matrix_to_file();
 
+        // stop here if only the geometry is checked
+        if ( mPerformerManager->mGeometryCheck )
+        {
+            mPerformerManager->mGeometryCheck( *mPerformerManager->mMTKPerformer( 1 )->get_mesh_pair( 0 ).get_integration_mesh() );
+            if ( tDeleteXTK )
+            {
+                mPerformerManager->mDataBasePerformer( 0 )->free_memory();
+            }
+            return {};
+        }
+
         // get the MIG parameter list
         Module_Parameter_Lists tMIGParameterList = mPerformerManager->mLibrary->get_parameters_for_module( Module_Type::MIG );
 

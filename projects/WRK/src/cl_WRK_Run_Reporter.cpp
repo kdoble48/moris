@@ -257,6 +257,40 @@ namespace moris::wrk
 
     //--------------------------------------------------------------------------------------------------------------
 
+    void Run_Reporter::set_geometry( const Geometry_Summary& aGeometry )
+    {
+        mHasGeometry = true;
+        mGeometry    = aGeometry;
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    static void write_geometry( Json_Writer& aWriter, const Geometry_Summary& aGeometry )
+    {
+        aWriter.key( "geometry" ).begin_object();
+        aWriter.entry( "dimensions", aGeometry.mNumberOfDimensions );
+        aWriter.key( "phases" ).begin_list();
+        for ( const auto& [ iPhase, iMeasure ] : aGeometry.mPhases )
+        {
+            aWriter.begin_object().entry( "phase", iPhase ).entry( "measure", iMeasure ).end_object();
+        }
+        aWriter.end_list();
+        aWriter.key( "sets" ).begin_list();
+        for ( const Geometry_Summary::Set& iSet : aGeometry.mSets )
+        {
+            aWriter.begin_object()
+                    .entry( "name", iSet.mName )
+                    .entry( "kind", iSet.mIsBulk ? "bulk" : "surface" )
+                    .entry( "measure", iSet.mMeasure )
+                    .end_object();
+        }
+        aWriter.end_list();
+        aWriter.entry( "findings", aGeometry.mFindings );
+        aWriter.end_object();
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
     /**
      * Gets the output files in a directory, together with their state.
      */
@@ -398,6 +432,10 @@ namespace moris::wrk
                 {
                     tWriter.entry( "design_variables", mDesignVariables );
                     tWriter.entry( "design_variable_names", mDesignVariableNames );
+                }
+                if ( mHasGeometry )
+                {
+                    write_geometry( tWriter, mGeometry );
                 }
                 tWriter.end_object();
                 tStream << '\n';

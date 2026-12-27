@@ -11,6 +11,9 @@
 #ifndef PROJECTS_FEM_MDL_SRC_CL_WRK_PERFORMER_MANAGER_HPP_
 #define PROJECTS_FEM_MDL_SRC_CL_WRK_PERFORMER_MANAGER_HPP_
 
+#include <functional>
+#include <utility>
+
 #include "moris_typedefs.hpp"                       //MRS/COR/src
 #include "cl_Vector.hpp"                            //MRS/CNT/src
 
@@ -30,6 +33,7 @@ namespace moris
     namespace mtk
     {
         class Mesh_Manager;
+        class Integration_Mesh;
     }
     namespace gen
     {
@@ -75,6 +79,9 @@ namespace moris
                 Vector< std::shared_ptr< wrk::Reinitialize_Performer > >   mReinitializePerformer;
                 Vector< std::shared_ptr< wrk::DataBase_Performer > >       mDataBasePerformer;
 
+                // if set, a workflow calls this with the cut mesh of the first design instead of solving
+                std::function< void( const mtk::Integration_Mesh& ) > mGeometryCheck;
+
                 friend class wrk::Workflow;
                 friend class wrk::Workflow_HMR_XTK;
                 friend class wrk::Workflow_STK_XTK;
@@ -94,6 +101,18 @@ namespace moris
                  * destructor
                  */
                 ~Performer_Manager();
+
+                //------------------------------------------------------------------------------
+                /**
+                 * Makes the workflow stop once the mesh is cut, before it builds a finite element model.
+                 *
+                 * @param aGeometryCheck Function that gets the cut mesh
+                 */
+                void set_geometry_check( std::function< void( const mtk::Integration_Mesh& ) > aGeometryCheck )
+                {
+                    mGeometryCheck = std::move( aGeometryCheck );
+                }
+
                 //------------------------------------------------------------------------------
         };
     } /* namespace mdl */

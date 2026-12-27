@@ -19,6 +19,7 @@
 #include "cl_Logger.hpp"
 #include "cl_Vector.hpp"
 #include "cl_WRK_Command_Line.hpp"
+#include "fn_WRK_Geometry_Check.hpp"
 #include "moris_typedefs.hpp"
 
 namespace moris::wrk
@@ -70,6 +71,8 @@ namespace moris::wrk
         Vector< real >        mCriteria;
         Vector< std::string > mDesignVariableNames;
         Vector< real >        mDesignVariables;
+        bool                  mHasGeometry = false;
+        Geometry_Summary      mGeometry;
 
         // Directories searched for output files, and what they contained before the run
         Vector< std::string >               mOutputDirectories;
@@ -100,7 +103,7 @@ namespace moris::wrk
         /**
          * Reports the start of the run.
          *
-         * @param aMode "run", "meshgen", or "check"
+         * @param aMode "run", "meshgen", "check", or "check-geometry"
          * @param aInputFiles Input files
          * @param aNumberOfProcessors Number of processors
          */
@@ -159,6 +162,13 @@ namespace moris::wrk
         void set_design_variables(
                 const Vector< std::string >& aNames,
                 const Vector< real >&        aValues );
+
+        /**
+         * Sets the measures of the cut mesh, to be written to the run file.
+         *
+         * @param aGeometry Measures and findings
+         */
+        void set_geometry( const Geometry_Summary& aGeometry );
 
         /**
          * Adds directories to search for output files. This has to be done before the output files are written.

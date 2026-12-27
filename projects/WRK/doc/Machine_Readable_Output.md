@@ -6,7 +6,8 @@ These options let other programs, such as the CAD tools, drive MORIS without rea
 | --- | --- |
 | `--schema <file>` | Writes every input parameter with its type, default, and allowed values. Takes no input file and runs nothing. |
 | `--check` | Loads and validates the input without running it. |
-| `--status <file>` | Appends the progress as JSON lines. Works with a run, `--meshgen`, and `--check`. |
+| `--check-geometry` | Builds and cuts the mesh of the first design, measures it, and stops. |
+| `--status <file>` | Appends the progress as JSON lines. Works with a run, `--meshgen`, `--check`, and `--check-geometry`. |
 | `--help` | Prints all options and exits with 0. |
 
 Every run, including `--meshgen`, writes `run.json` to the working directory. In parallel, only rank 0 writes files.
@@ -59,7 +60,7 @@ one file can hold several runs, and each of them begins with a `start` line.
 
 | `event` | Other entries |
 | --- | --- |
-| `start` | `schema`, `time` (UTC), `mode` (`run`, `meshgen`, `check`), `inputs`, `processors`, `pid` |
+| `start` | `schema`, `time` (UTC), `mode` (`run`, `meshgen`, `check`, `check-geometry`), `inputs`, `processors`, `pid` |
 | `warning` | `message`: a likely mistake in the input that does not prevent the run |
 | `stage` | `stage`, `type`, `action`: the part of MORIS that has started working, such as `HMR`. Steps inside the time solver are left out |
 | `iteration` | `iteration`: a new optimization iteration |
@@ -102,3 +103,28 @@ the OPT module is missing. In an XML input, it also fails for modules, submodule
 except with `--meshgen`. It warns about names that do not match between modules.
 
 It does not run anything, so it cannot find errors that only show up when the mesh or the solver is built.
+
+## What `--check-geometry` finds
+
+It builds and cuts the mesh of the first design, as a run does, and stops before the finite element model. Only the workflow
+`HMR_XTK` can do this; with another workflow, the option is an error with exit code 3. It prints the
+measures below and adds them to `run.json`:
+
+```json
+"geometry": {
+  "dimensions": 3,
+  "phases": [{"phase": 0, "measure": 0.4}, {"phase": 1, "measure": 2.6}],
+  "sets": [
+    {"name": "HMR_dummy_n_p1", "kind": "bulk", "measure": 1.9},
+    {"name": "iside_b0_1_b1_0_bore", "kind": "surface", "measure": 0.31}
+  ],
+  "findings": ["IWG IWGLoad acts on nothing: SideSet_7_n_p1 is empty. The mesh does not have SideSet_7_n_p1."]
+}
+```
+
+- `measure` is a volume or an area in 3D, and an area or a length in 2D. In parallel, it is the sum over all processors.
+- `phases` are the bulk phases, each the sum of its cut and uncut cells. `sets` are all sets except the ghost sets.
+- `findings` are likely mistakes: a term of the weak form or an IQI with only empty or missing sets, such as a load that would act
+  on nothing, and a phase without any material. They are also `warning` status lines. The exit code is still 0.
+
+Compare the areas of loaded faces and the volumes with the CAD part. A mesh that is too coarse for the geometry shows up there.

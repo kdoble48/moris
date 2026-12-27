@@ -48,6 +48,7 @@
 #include "cl_WRK_Workflow.hpp"
 #include "cl_WRK_Command_Line.hpp"
 #include "cl_WRK_Run_Reporter.hpp"
+#include "fn_WRK_Geometry_Check.hpp"
 #include "fn_WRK_Parameter_Schema.hpp"
 #include "cl_OPT_Manager.hpp"
 
@@ -160,7 +161,7 @@ int fn_WRK_Workflow_Main_Interface( int argc, char *argv[] )
             tInputFiles.push_back( iFile );
         }
     }
-    tReporter.start( tOptions.mCheck ? "check" : tOptions.mMeshgen ? "meshgen" : "run", tInputFiles, par_size() );
+    tReporter.start( tOptions.mCheck ? "check" : tOptions.mCheckGeometry ? "check-geometry" : tOptions.mMeshgen ? "meshgen" : "run", tInputFiles, par_size() );
 
     // --------------------------------------------- //
     // create library according to inputs
@@ -236,6 +237,12 @@ int fn_WRK_Workflow_Main_Interface( int argc, char *argv[] )
         return static_cast< int >( wrk::Exit_Code::SUCCESS );
     }
 
+    // only one workflow can stop before it solves
+    const std::string tWorkflowName = tOPTParameterList( 0 )( 0 ).get< std::string >( "workflow" );
+    MORIS_ERROR( !tOptions.mCheckGeometry || tWorkflowName == "HMR_XTK",
+            "Option --check-geometry cannot be used with the workflow %s, only with HMR_XTK.",
+            tWorkflowName.c_str() );
+
     // --------------------------------------------- //
     // start workflow
 
@@ -298,12 +305,34 @@ int fn_WRK_Workflow_Main_Interface( int argc, char *argv[] )
         // get which workflow is to be used
         std::string tWRKFlowStr = tOPTParameterList( 0 )( 0 ).get< std::string >( "workflow" );
 
+        // measure the cut mesh and stop
+        bool tIsGeometryChecked = false;
+        if ( tOptions.mCheckGeometry )
+        {
+            tPerformerManager.set_geometry_check( [ &tReporter, &tLibrary, &tIsGeometryChecked ]( const mtk::Integration_Mesh& aMesh ) {
+                Module_Parameter_Lists tFEMParameterList = tLibrary->get_parameters_for_module( Module_Type::FEM );
+
+                wrk::Geometry_Summary tSummary = wrk::summarize_geometry( aMesh );
+                tSummary.mFindings             = wrk::find_empty_regions( tSummary, tFEMParameterList );
+                for ( const std::string& iFinding : tSummary.mFindings )
+                {
+                    tReporter.warning( iFinding );
+                }
+                tReporter.set_geometry( tSummary );
+                if ( par_rank() == 0 )
+                {
+                    std::cout << wrk::print_geometry_summary( tSummary ) << std::flush;
+                }
+                tIsGeometryChecked = true;
+            } );
+        }
+
         // create and initialize (this includes running HMR) an instance of this workflow
         Vector< std::shared_ptr< moris::opt::Criteria_Interface > > tWorkflows = { wrk::create_workflow( tWRKFlowStr, &tPerformerManager ) };
 
         // report criteria after every evaluation, where mesh generation has none
         const bool tIsOptimization = tOPTParameterList( 0 )( 0 ).get< bool >( "is_optimization_problem" );
-        if ( !tOptions.mMeshgen )
+        if ( !tOptions.mMeshgen && !tOptions.mCheckGeometry )
         {
             Module_Parameter_Lists tGENParameterList = tLibrary->get_parameters_for_module( Module_Type::GEN );
             if ( tGENParameterList.size() > 0 && tGENParameterList( 0 ).size() > 0 )
@@ -317,7 +346,7 @@ int fn_WRK_Workflow_Main_Interface( int argc, char *argv[] )
             } );
         }
 
-        if ( tIsOptimization )
+        if ( tIsOptimization && !tOptions.mCheckGeometry )
         {
             // hand the already-loaded library to OPT so user-defined problems resolve
             // their callbacks from it instead of re-opening the deck .so
@@ -331,6 +360,9 @@ int fn_WRK_Workflow_Main_Interface( int argc, char *argv[] )
             Matrix< IdMat > tDummy1( 1, 1, 0.0 );
             tWorkflows( 0 )->initialize( tADVs, tDummyBounds, tDummyBounds, tDummy1 );
             Vector< real > tIQIVal = tWorkflows( 0 )->get_criteria( tADVs );
+
+            MORIS_ERROR( tIsGeometryChecked == tOptions.mCheckGeometry,
+                    "Option --check-geometry has not measured anything, because this input stops before the mesh is complete." );
 
             // print out matrix of IQI values
             MORIS_LOG_SPEC( "IQI values", ios::stringify_log( tIQIVal ) );

@@ -76,7 +76,13 @@ describes the format.
 
 ## Run it
 
-The optimization takes about 13 s on one process:
+Check the input and the geometry of the first design before the run. This takes about 2 s and lists the area of the hole and of the plate:
+
+```bash
+moris --check-geometry Cantilever_From_XML.xml
+```
+
+Then run the optimization, which takes about 13 s on one process:
 
 ```bash
 moris Cantilever_From_XML.xml

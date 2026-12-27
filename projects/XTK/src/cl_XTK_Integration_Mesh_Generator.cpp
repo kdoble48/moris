@@ -2271,9 +2271,12 @@ namespace moris::xtk
                             }
 
                             // check subphase's validity
-                            MORIS_ASSERT( tNeighborSubphaseIndex != MORIS_INDEX_MAX,
+                            MORIS_ERROR( tNeighborSubphaseIndex != MORIS_INDEX_MAX,
                                     "Integration_Mesh_Generator::construct_subphase_neighborhood() - "
-                                    "Adjacent IG Cell not found." );
+                                    "The cut background cells %d and %d do not match on their shared side. "
+                                    "This can happen where two geometries share a surface: move one of them, or combine them into one geometry.",
+                                    (int)tCurrentCell->get_id(),
+                                    (int)tOtherCell->get_id() );
 
                             //// MORIS_ASSERT( aCutIntegrationMesh->get_subphase_bulk_phase( tNeighborSubphaseIndex ) == aCutIntegrationMesh->get_subphase_bulk_phase( tMySubphaseIndex ), "Subphase bulk phase mismatch" );
 

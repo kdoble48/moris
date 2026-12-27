@@ -37,6 +37,7 @@ namespace moris::wrk
         bool mHelp    = false;
         bool mMeshgen = false;
         bool mCheck   = false;
+        bool mCheckGeometry = false;
 
         // Files, empty if not given
         std::string mSoFile;

@@ -43,7 +43,8 @@ writes every module, list and parameter with its type, default and valid values.
 - A parameter that is not in the file has its default value.
 - A module that is not in the file is disabled, except `OPT`, which has its default values.
 - A misspelled module, list or parameter is an error, and so is a value that cannot be read. `moris --check Cantilever.xml`
-  only checks the input.
+  only checks the input. `moris --check-geometry Cantilever.xml` also builds the mesh of the first design and lists the volume of
+  each phase, the area of each surface, and loads that act on nothing.
 - A name that cannot be an XML element, for example because it has spaces, goes in an attribute:
   `<Parameter name="fact: level-of-fill">2</Parameter>`.
 

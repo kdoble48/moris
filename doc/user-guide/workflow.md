@@ -11,13 +11,21 @@ example decks, so they are known to load and run; the {doc}`catalog <../examples
 
 ## 2. Forward analysis
 
-Run the deck as an analysis (`is_optimization_problem = false`) and inspect the output in
+Check the geometry first. This builds the mesh of the first design and stops, so it takes seconds:
+
+```bash
+moris --check-geometry MyDeck.so
+```
+
+It lists the volume of each phase and the area of each surface, and warns about terms that act on nothing: a condition on a
+set that does not exist does nothing in a run.
+
+Then run the deck as an analysis (`is_optimization_problem = false`) and inspect the output in
 ParaView:
 
 - Do the cuts and the phase assignment look right? Write `xtk_temp.exo`
   (`exodus_output_XTK_ig_mesh`) and color by phase.
-- Are the boundary conditions on the intended sets? A Dirichlet condition on a set that does not
-  exist does nothing.
+- Are the boundary conditions on the intended sets?
 - Is the solution qualitatively right — load path, deflection direction, magnitudes?
 
 ## 3. A few optimization iterations
