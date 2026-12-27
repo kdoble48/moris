@@ -147,7 +147,6 @@ namespace moris
         Vector< std::string > tFindings;
 
         const Module_Parameter_Lists& tFem = aParameterLists( (uint)Module_Type::FEM );
-        const Module_Parameter_Lists& tGen = aParameterLists( (uint)Module_Type::GEN );
         const Module_Parameter_Lists& tVis = aParameterLists( (uint)Module_Type::VIS );
         const Module_Parameter_Lists& tXtk = aParameterLists( (uint)Module_Type::XTK );
 
@@ -220,16 +219,7 @@ namespace moris
         }
 
         // ---- C1 (producer side): GEN IQI_types name defined FEM IQIs -------------
-        if ( tGen.size() > 0 && tGen( 0 ).size() > 0 && tGen( 0 )( 0 ).exists( "IQI_types" ) )
-        {
-            for ( const std::string& iIqi : tGen( 0 )( 0 ).get< Vector< std::string > >( "IQI_types" ) )
-            {
-                if ( tIqis.count( iIqi ) == 0 )
-                {
-                    tFindings.push_back( "GEN: IQI_types references unknown FEM IQI '" + iIqi + "'" + suggest( iIqi, tIqis ) );
-                }
-            }
-        }
+        tFindings.append( find_unknown_criteria( aParameterLists ) );
 
         // ---- C8: VIS references and list-length agreement ------------------------
         if ( tVis.size() > 0 && tVis( 0 ).size() > 0 )
@@ -276,6 +266,29 @@ namespace moris
             }
         }
 
+        return tFindings;
+    }
+
+    //------------------------------------------------------------------------------------------------------------------
+
+    Vector< std::string >
+    find_unknown_criteria( const Vector< Module_Parameter_Lists >& aParameterLists )
+    {
+        const Module_Parameter_Lists& tFem = aParameterLists( (uint)Module_Type::FEM );
+        const Module_Parameter_Lists& tGen = aParameterLists( (uint)Module_Type::GEN );
+
+        Vector< std::string > tFindings;
+        if ( tFem.size() > 0 && tGen.size() > 0 && tGen( 0 ).size() > 0 && tGen( 0 )( 0 ).exists( "IQI_types" ) )
+        {
+            const std::set< std::string > tIqis = collect_names( tFem, (uint)FEM_Submodule::IQI, "IQI_name" );
+            for ( const std::string& iIqi : tGen( 0 )( 0 ).get< Vector< std::string > >( "IQI_types" ) )
+            {
+                if ( tIqis.count( iIqi ) == 0 )
+                {
+                    tFindings.push_back( "GEN: IQI_types references unknown FEM IQI '" + iIqi + "'" + suggest( iIqi, tIqis ) );
+                }
+            }
+        }
         return tFindings;
     }
 

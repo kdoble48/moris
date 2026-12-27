@@ -175,6 +175,18 @@ namespace moris
         // -----------------------------------------------------------------------------
 
         /**
+         * Adds a parameter to the buffer: <name>value</name>, or <Parameter name="name">value</Parameter> if the name cannot be
+         * the name of an XML element, for example because it has spaces.
+         *
+         * @param aName Name of the parameter
+         * @param aValue Value as text
+         */
+        void
+        add_parameter_to_buffer( const std::string& aName, const std::string& aValue );
+
+        // -----------------------------------------------------------------------------
+
+        /**
          * @brief Get an attribute within the buffer tree
          *
          * @param aAttributeName attribute name
@@ -275,7 +287,8 @@ namespace moris
         // -----------------------------------------------------------------------------
 
         /**
-         * returns entries from a subtree, assuming that the subtree is flat
+         * Returns the entries of a subtree with their values. Entries with further elements in them are left out. An entry
+         * <Parameter name="name">value</Parameter> has the name from its attribute.
          */
         void
         get_keys_from_subtree(

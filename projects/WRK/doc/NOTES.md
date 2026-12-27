@@ -16,12 +16,10 @@ The formats are described in [Machine_Readable_Output.md](Machine_Readable_Outpu
 - Crashes by a signal leave no `run.json`.
 - From reading the code, the check of a value against other parameters has no effect: copying a `Parameter` does not
   copy `mNeedsLinking`, so `Library_IO::check_parameters()` finds nothing to check.
-- The XML reader cannot create everything. The schema marks these lists with `"xml_supported": false`. They include all
-  linear algorithms and preconditioners, the HMR Lagrange and B-spline meshes, and the SQP, MMA, and ROL algorithms.
-- If an XML file has no geometries, the reader adds a constant level set, as it compares the name `GEOMETRIES` with
-  `Geometries`.
+- An XML input has no functions of the user, apart from formulas for the objective and constraints. The reader itself creates
+  every parameter list in the schema.
 
 ## Worth continuing?
 
-Yes. The CAD tools can use the schema and `run.json` as they are. The most useful next step is to complete the XML
-reader, since an analysis with a solver still needs an `.so` input.
+Yes. The CAD tools can use the schema and `run.json` as they are. The most useful next step is a formula in x, y, z and t for
+properties and fields, which is what most decks still need a compiled function for.

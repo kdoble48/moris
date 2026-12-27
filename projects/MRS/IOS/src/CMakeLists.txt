@@ -27,6 +27,7 @@ set(HEADERS
         cl_Input_Deck_Expressions.hpp
         cl_Input_Deck_Vocabulary.hpp
         fn_Library_Interlink_Checks.hpp
+        fn_Parameter_List_From_Text.hpp
         cl_Library_IO.hpp
         cl_Library_IO_Meshgen.hpp
         cl_Library_IO_Standard.hpp
@@ -50,6 +51,7 @@ set(LIB_SOURCES
         cl_Submodule_Parameter_Lists.cpp
         fn_Library_Builtin_Functions.cpp
         fn_Library_Interlink_Checks.cpp
+        fn_Parameter_List_From_Text.cpp
         cl_Input_Deck_Expressions.cpp
         cl_Library_IO.cpp
         cl_Library_IO_Meshgen.cpp

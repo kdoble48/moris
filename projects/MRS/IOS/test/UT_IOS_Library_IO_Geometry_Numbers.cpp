@@ -13,6 +13,7 @@
 #include <string>
 
 #include "cl_Library_IO.hpp"
+#include "fn_Parameter_List_From_Text.hpp"
 #include "parameters.hpp"
 
 namespace moris
@@ -25,8 +26,10 @@ namespace moris
     {
         Vector< std::string > tKeys   = { "field_type" };
         Vector< std::string > tValues = { std::to_string( aNumber ) };
-        uint                  tIndex  = get_subchild_index_from_xml_list( "Geometry", tKeys, tValues );
-        return create_and_set_parameter_list( Module_Type::GEN, static_cast< uint >( GEN::GEOMETRIES ), tIndex, tKeys, tValues );
+        Parameter_List        tDefaults  = create_default_parameter_list( Module_Type::GEN, static_cast< uint >( GEN::GEOMETRIES ), tKeys, tValues );
+        Parameter_List        tGeometry  = tDefaults;
+        set_parameters_from_text( tGeometry, tDefaults, tKeys, tValues );
+        return tGeometry;
     }
 
     //------------------------------------------------------------------------------------------------------------------

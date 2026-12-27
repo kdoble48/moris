@@ -18,6 +18,7 @@
 #include <boost/property_tree/xml_parser.hpp>
 
 #include "cl_Library_IO.hpp"
+#include "fn_Parameter_List_From_Text.hpp"
 #include "cl_WRK_Json_Writer.hpp"
 #include "parameters.hpp"
 
@@ -253,26 +254,26 @@ namespace moris::wrk
     /**
      * Checks if reading this variant from an XML file results in a parameter list with the same parameters.
      */
-    static bool is_xml_supported( Module_Type aModule, uint aSubmodule, const std::string& aXmlElement, const Schema_Variant& aVariant )
+    static bool is_xml_supported( Module_Type aModule, uint aSubmodule, const Schema_Variant& aVariant )
     {
-        // Use the same functions as the XML reader to determine what would be created
-        uint tSubmoduleVariant = 0;
-        if ( !aVariant.mXmlSelector.empty() )
+        // Write all parameters as text, as the parameter receipt does, and read them back
+        Vector< std::string > tNames;
+        Vector< std::string > tValues;
+        for ( const auto& iParameter : aVariant.mParameters )
         {
-            Vector< std::string > tKeys   = { aVariant.mXmlSelector };
-            Vector< std::string > tValues = { aVariant.mXmlSelectorValue };
-            tSubmoduleVariant             = get_subchild_index_from_xml_list( aXmlElement, tKeys, tValues );
+            tNames.push_back( iParameter.get_name() );
+            tValues.push_back( iParameter.get_parameter().get_string() );
         }
-        Parameter_List tXmlParameters = create_parameter_list( aModule, aSubmodule, tSubmoduleVariant );
+        Parameter_List tXmlParameters = create_default_parameter_list( aModule, aSubmodule, tNames, tValues );
+        set_parameters_from_text( tXmlParameters, tXmlParameters, tNames, tValues );
 
-        // The same parameters are not sufficient, as variants may only differ in the value of their selector
-        if ( !aVariant.mXmlSelector.empty()
-                and tXmlParameters.exists( aVariant.mXmlSelector )
-                and aVariant.mParameters.exists( aVariant.mXmlSelector )
-                and convert_variant_to_string( tXmlParameters.get_variant( aVariant.mXmlSelector ) )
-                            != convert_variant_to_string( aVariant.mParameters.get_variant( aVariant.mXmlSelector ) ) )
+        for ( const auto& iParameter : aVariant.mParameters )
         {
-            return false;
+            if ( !tXmlParameters.exists( iParameter.get_name() )
+                    or convert_variant_to_string( tXmlParameters.get_variant( iParameter.get_name() ) ) != iParameter.get_parameter().get_string() )
+            {
+                return false;
+            }
         }
 
         return get_parameter_names( tXmlParameters ) == get_parameter_names( aVariant.mParameters );
@@ -437,7 +438,7 @@ namespace moris::wrk
                 tWriter.key( "variants" ).begin_list();
                 for ( const Schema_Variant& iVariant : get_variants( iModule, iSubmodule ) )
                 {
-                    const bool tIsXmlSupported = is_xml_supported( iModule, iSubmodule, tXmlElement, iVariant );
+                    const bool tIsXmlSupported = is_xml_supported( iModule, iSubmodule, iVariant );
 
                     tWriter.begin_object();
                     tWriter.entry( "name", iVariant.mName );
@@ -496,11 +497,12 @@ namespace moris::wrk
                 return;
             }
             const Parameter_List& tParameters = aLists( aListIndex );
-            for ( const auto& [ iName, iValue ] : aElement )
+            for ( const auto& [ iElementName, iValue ] : aElement )
             {
-                if ( is_xml_element( iName ) and !tParameters.exists( iName ) )
+                const std::string tName = iValue.get< std::string >( "<xmlattr>.name", iElementName );
+                if ( is_xml_element( iElementName ) and !tParameters.exists( tName ) )
                 {
-                    tFindings.push_back( aPath + ": unknown parameter " + iName );
+                    tFindings.push_back( aPath + ": unknown parameter " + tName );
                 }
             }
         };
@@ -536,7 +538,7 @@ namespace moris::wrk
             const Module_Parameter_Lists& tModuleLists    = aParameterLists( static_cast< uint >( tModule ) );
             const Vector< std::string >   tSubmoduleNames = get_submodule_names( tModule );
             std::set< std::string >       tReadSubmodules;
-            if ( static_cast< uint >( tModuleLists.size() ) != tSubmoduleNames.size() )
+            if ( tModuleLists.size() == 0 )
             {
                 tFindings.push_back( iModuleName + ": module is disabled" );
                 continue;
@@ -554,6 +556,11 @@ namespace moris::wrk
                     continue;
                 }
                 const std::string tSubmodulePath = iModuleName + "." + iSubmoduleName;
+                if ( tSubmodule >= tModuleLists.size() )
+                {
+                    tFindings.push_back( tSubmodulePath + ": not used" );
+                    continue;
+                }
                 if ( !tReadSubmodules.insert( iSubmoduleName ).second )
                 {
                     tFindings.push_back( iModuleName + ": submodule " + iSubmoduleName + " is given more than once" );

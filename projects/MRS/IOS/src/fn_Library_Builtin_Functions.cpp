@@ -40,6 +40,26 @@ namespace moris
         //------------------------------------------------------------------------------------------------------------------
 
         /**
+         * Built-in property with a diagonal matrix: the first parameter group has the entries on the diagonal. It serves to select
+         * the components of a boundary condition, such as "1.0;0.0" for x only. Same signature as Func_Const.
+         */
+        static void
+        Func_Diagonal(
+                Matrix< DDRMat >&           aPropMatrix,
+                Vector< Matrix< DDRMat > >& aParameters,
+                void* /* aFIManager */ )
+        {
+            const uint tSize = aParameters( 0 ).numel();
+            aPropMatrix.set_size( tSize, tSize, 0.0 );
+            for ( uint iEntry = 0; iEntry < tSize; iEntry++ )
+            {
+                aPropMatrix( iEntry, iEntry ) = aParameters( 0 )( iEntry );
+            }
+        }
+
+        //------------------------------------------------------------------------------------------------------------------
+
+        /**
          * Built-in time-solver output criterion: always write output. ABI-compatible
          * with the SOL warehouse Pointer_Function bool( tsa::Time_Solver* ); the
          * time-solver argument is opaque here (and unused).
@@ -62,6 +82,10 @@ namespace moris
         if ( aName == "Func_Const" )
         {
             return reinterpret_cast< void* >( &builtin::Func_Const );
+        }
+        if ( aName == "Func_Diagonal" )
+        {
+            return reinterpret_cast< void* >( &builtin::Func_Diagonal );
         }
         if ( aName == "Output_Criterion" )
         {
