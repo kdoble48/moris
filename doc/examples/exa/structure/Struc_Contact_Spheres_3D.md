@@ -44,7 +44,8 @@ a = (3 F R / (8 E\*))^(1/3) with E\* = E / (2 (1 − ν²)), and the largest pre
 - the contact area agrees with a, within 5% of the radius,
 - the mean pressure in the inner half of the contact agrees with Hertz, within 6%.
 
-The theory assumes bodies that are much larger than the contact. Here the contact is almost half as wide as the bodies, which is one reason for the remaining difference.
+The theory assumes bodies that are much larger than the contact. Here the contact is nearly half as wide as the
+bodies, which is one reason for the remaining difference.
 
 ## Run it
 
