@@ -1,0 +1,9 @@
+{
+ "plate": {"mean_sag": 0.39954242139941065},
+ "plate_10": {"mean_sag": 0.36512945643891115},
+ "plate_3.5": {"mean_sag": 0.4060001947319104, "cell": 3.5},
+ "plate_refined": {"mean_sag": 0.4481024638906634},
+ "plate_solid": {"mean_sag": 0.34656746387017495},
+ "plate_refined_solid": {"mean_sag": 0.4096310541024335},
+ "reference": {"mean_sag_4_mm": 0.45615, "mean_sag_3_mm": 0.45953}
+}

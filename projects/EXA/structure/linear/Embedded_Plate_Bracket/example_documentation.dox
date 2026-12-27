@@ -43,7 +43,7 @@ field, and the joint carries force and moment.
 
 # Results
 Average downward movement of the plate. The reference is the same part, with the full 6 mm plate, meshed with body-fitted
-quadratic tetrahedra outside Moris: 0.457, 0.460 mm on its two finest meshes.
+quadratic tetrahedra outside Moris (reference.py): 0.456 and 0.460 mm with elements of 4 and 3 mm.
 
 <table>
 <tr><th>Cell size along x (14 across, 10 through)</th> <th>Plate as a surface</th> <th>Plate as a solid</th></tr>

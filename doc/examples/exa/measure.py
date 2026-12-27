@@ -38,6 +38,20 @@ def cad_cylinder_hole_radius(runs):
     return results
 
 
+def embedded_plate_bracket(runs):
+    """plate: as it is. The others set these environment variables: plate_10 BRACKET_CELL=10, plate_3.5 BRACKET_CELL=3.5,
+    plate_refined BRACKET_REFINE=1, plate_solid BRACKET_SOLID=1, plate_refined_solid both of the last two.
+    reference: the lines that the example's reference.py prints for element sizes of 4 and 3 mm, in the file "log"."""
+    results = {}
+    for run in ("plate", "plate_10", "plate_3.5", "plate_refined", "plate_solid", "plate_refined_solid"):
+        area, sag = list(global_values(runs / run / "Embedded_Plate_Bracket.exo").values())[:2]
+        results[run] = {"mean_sag": sag / area}
+    lines = re.findall(r"^h (\S+) .* mean sag (\S+)$", (runs / "reference" / "log").read_text(), re.M)
+    results["reference"] = {f"mean_sag_{size}_mm": float(sag) for size, sag in lines}
+    results["plate_3.5"]["cell"] = 3.5
+    return results
+
+
 def laplace_2d_cell_agglomeration(runs):
     """laplace: as it is. laplace_plain: tUseCellAgglomeration = false."""
     results = {}
@@ -153,6 +167,7 @@ def struc_hertz_contact(runs):
 
 MEASURE = {
     "CAD_Cylinder_Hole_Radius": cad_cylinder_hole_radius,
+    "Embedded_Plate_Bracket": embedded_plate_bracket,
     "Laplace_2D_Cell_Agglomeration": laplace_2d_cell_agglomeration,
     "LevelSet_ADV_Filter": levelset_adv_filter,
     "LevelSet_CAD_Design": levelset_cad_design,
