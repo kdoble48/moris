@@ -3,5 +3,7 @@ jsonschema>=4.20
 matplotlib>=3.9
 netCDF4>=1.7
 numpy>=2.0
+# Makes the optimized solid. Without its ray tracer, embreex, that takes 20 times the memory.
+-r ../reconstruct/requirements.txt
 # Only needed for the tests.
 pytest>=8
