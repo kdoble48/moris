@@ -1,0 +1,9 @@
+{
+  "units": "mm",
+  "material": "aluminum",
+  "cell_size": 2.5,
+  "regions": [
+    {"id": "bolts", "kind": "fixed", "faces": {"surface": "cylinder", "radius": 5}},
+    {"id": "pull", "kind": "force", "value": [12000, 0, 0], "faces": {"normal": [1, 0, 0]}}
+  ]
+}

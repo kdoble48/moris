@@ -1,0 +1,6 @@
+cadquery-ocp>=8.0,<9
+matplotlib>=3.9
+netCDF4>=1.7
+numpy>=2.0
+# Only needed for the tests.
+pytest>=8

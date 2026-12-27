@@ -21,6 +21,7 @@ extra packages in `moris_cad/<area>/requirements.txt`. To run without installing
 ```sh
 python -m moris_cad.core design.json   # check a design file
 python -m moris_cad.demo work          # model, mesh and show a bracket
+python -m moris_cad.run part.step job.json --out result   # STEP part to stress report
 cd tools && python -m pytest           # run the tests
 ```
 
