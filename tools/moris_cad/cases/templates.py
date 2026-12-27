@@ -32,7 +32,7 @@ class Options:
     crisp_edges: bool = True
     # Compliance minimization
     volume_fraction: float = 0.5
-    # Weight of the interface length or area. None picks 0 in 2D, where it brings nothing, 0.05 in 3D, and 0.2 with the start
+    # Weight of the interface length or area. None picks 0 in 2D, where it brings nothing, 0.05 in 3D, and 1 with the start
     # "shape".
     perimeter_penalty: float | None = None
     # None picks 60 in 2D and 50 in 3D, or 200 with the start "shape", which stops by itself when the design has settled.
@@ -553,7 +553,7 @@ def _filter_radius(build: _Builder) -> float:
         return build.options.filter_radius
     if build.dimension == 2:
         return min(max(min(build.design.domain.elements) / 10.0, 1.5), 4.0)
-    return 3.0 if _starts_as_shape(build) else 2.0
+    return 5.0 if _starts_as_shape(build) else 2.0
 
 
 def _add_design_level_sets(build: _Builder, protected: list[Region]) -> None:
@@ -661,13 +661,13 @@ Field_Material(
 {{
     const real tDepth = {depth(build.design.csg)} - {max(0.2, build.options.skin) * min(build.design.domain.cell)!r};
 
-    // In the pads, the design variables start at their upper bound. The objective holds them there, see tHeldValue. The others stay
-    // within their bounds, and a little below the upper one.
+    // In the pads, the design variables start at their upper bound. The objective holds them there, see tHeldValue. The others start
+    // a little below it, and as far from zero outside the part as inside, so the smoothing leaves flat faces where they are.
     if ( Field_Pads( aCoordinates, aGeometryParameters ) < 0.0 )
     {{
         return {_HELD * limit!r};
     }}
-    return Nonzero( std::min( std::max( tDepth, {-limit!r} ), {0.999 * _HELD * limit!r} ) );
+    return Nonzero( std::min( std::max( tDepth, {-0.999 * _HELD * limit!r} ), {0.999 * _HELD * limit!r} ) );
 }}"""])
 
 
@@ -724,14 +724,15 @@ def _optimizer(build: _Builder) -> None:
     mma: dict[str, object] = {}
     if shape:
         # Step limits of their own for the design variables damp the oscillation, and the run ends when the design has settled.
-        mma = {"move_adapt": True, "move_adapt_gate": False, "settled_window": 10}
+        # The energy is counted against that of the first design, which is soft, so the objective hides part of its change.
+        mma = {"move_adapt": True, "move_adapt_gate": False, "settled_window": 10, "settled_objective_change": 1.0e-3}
         if build.schema and not all(_has_parameter(build.schema, "create_mma_parameter_list", name) for name in mma):
             mma = {}
     _algorithm(build, options.step_size or (0.05 if build.dimension == 2 else 0.03),
                options.max_iterations or (60 if build.dimension == 2 else 200 if shape else 50), **mma)
     penalty, cut = options.perimeter_penalty, options.volume_step
     if penalty is None:
-        penalty = 0.0 if build.dimension == 2 else 0.2 if shape else 0.05
+        penalty = 0.0 if build.dimension == 2 else 1.0 if shape else 0.05
     if cut is None:
         cut = 0.01 if shape else 0.0
     build.case.functions.append(_OBJECTIVE.replace("@PENALTY@", repr(penalty)).replace("@KEPT@", repr(1.0 - cut if cut else 0.0))

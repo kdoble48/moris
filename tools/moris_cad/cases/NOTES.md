@@ -51,10 +51,10 @@ without design variables, so their corners and bores stay as designed.
 
 | Option | 2D | 3D |
 |---|---|---|
-| `filter_radius`, in cells (0 is off) | a tenth of the cells across the smaller side, from 1.5 to 4 | 2 (3 with the start `"shape"`) |
+| `filter_radius`, in cells (0 is off) | a tenth of the cells across the smaller side, from 1.5 to 4 | 2 (5 with the start `"shape"`) |
 | `design_order` | 2, curved | 1, because 2 takes several times longer |
 | `step_size` | 0.05 | 0.03 |
-| `perimeter_penalty` | 0 | 0.05 (0.2 with the start `"shape"`) |
+| `perimeter_penalty` | 0 | 0.05 (1 with the start `"shape"`) |
 | First design | 5 x 2 round holes on 80 x 40 cells, every second column shifted | balls on a plain grid, 4 cells apart, that almost touch |
 
 Members must be wider than the radius of the filter. The settings come from the thread "Make
@@ -80,17 +80,18 @@ last. The surface is still made of flat facets one cell wide; a finer grid makes
 
 ## Starting from the part itself
 
-A 3D part made of meshes starts as the part itself, a fifth of a cell thinner at every face. A grid of holes needs many steps to
-grow together, and its traces stay in the shape as ribs and lumps. `start: "holes"` still gives that start. The start `"shape"` has settings
-of its own:
+A 3D part made of meshes starts as the part itself, a fifth of a cell thinner at every face. The filter takes more off corners and
+thin parts, which grow back within a few designs. The start must not reach beyond a CAD face: it has no gradient there and stays.
+A grid of holes needs many steps to grow together, and its traces stay in the shape as ribs and lumps. `start: "holes"` still gives
+that start. The start `"shape"` has settings of its own:
 
 | Option | Value | Why |
 |---|---|---|
 | `volume_step` | 0.01 | The volume limit comes down by 1% per design. At 2 to 4%, thin places broke before they could grow back |
-| `filter_radius` | 3 cells | Smoother than 2 cells, which left dents |
+| `filter_radius` | 5 cells | Smooth, thick members. 2 cells left dents, and 3 cells let grooves grow with lips thinner than a cell |
 | `stress_weight` | 1 | Adds the 8-norm of the von Mises stress to the objective. The strain energy hardly feels a short thin neck |
-| `perimeter_penalty` | 0.2 | Smaller free surface |
-| `max_iterations` | 200 | MMA stops by itself when the design has settled |
+| `perimeter_penalty` | 1 | Smaller free surface. At 0.2, a groove kept growing along a plate of 4 cells, and the run never settled |
+| `max_iterations` | 200 | MMA stops by itself when the objective changes by less than 0.1% over ten designs |
 
 `skin` solves a design that is thinner by that many cells at every free face than the part to be made. The volume limit counts the
 part to be made: volume + skin x free surface. Whoever sets it has to grow the result by the same amount.
