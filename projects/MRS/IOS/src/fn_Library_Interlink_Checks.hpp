@@ -40,4 +40,13 @@ namespace moris
     Vector< std::string >
     collect_deck_interlink_findings( const Vector< Module_Parameter_Lists >& aParameterLists );
 
+    /**
+     * Finds criteria of the objective and constraints (GEN IQI_types) that are not an IQI of FEM. A run would crash with them.
+     *
+     * @param aParameterLists All module parameter lists, indexed by Module_Type
+     * @return One sentence for each unknown name, with the closest IQI if there is one
+     */
+    Vector< std::string >
+    find_unknown_criteria( const Vector< Module_Parameter_Lists >& aParameterLists );
+
 }    // namespace moris

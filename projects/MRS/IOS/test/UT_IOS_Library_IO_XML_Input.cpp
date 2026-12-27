@@ -204,6 +204,8 @@ namespace moris
         };
 
         CHECK_NOTHROW( tLoad( "<HMR/>" ) );
+        CHECK_NOTHROW( tLoad( "<GEN><GENERAL><General><IQI_types>IQIEnergy</IQI_types></General></GENERAL></GEN>"
+                              "<FEM><IQI><IQI><IQI_name>IQIEnergy</IQI_name></IQI></IQI></FEM>" ) );
         for ( const std::string iModules : {
                       "<HMR/><HMR/>",
                       "<HMR><GENERAL/><GENERAL/></HMR>",
@@ -212,6 +214,10 @@ namespace moris
                       "<GEN><GEOMETRIES><Geometry><radius>1</radius></Geometry></GEOMETRIES></GEN>",
                       "<GEN><GEOMETRIES><Geometry><field_type>BALL</field_type></Geometry></GEOMETRIES></GEN>",
                       "<GEN><GEOMETRIES><Geometry><field_type>SPHERE</field_type><radius>-1</radius></Geometry></GEOMETRIES></GEN>",
+                      "<GEN><GEOMETRIES><Geometry><field_type>SPHERE</field_type><radius>0.3, 0.2, 0.4</radius></Geometry></GEOMETRIES></GEN>",
+                      "<GEN><GEOMETRIES><Geometry><field_type>SPHERE</field_type><radius>0.1, 0.5, 0.4</radius></Geometry></GEOMETRIES></GEN>",
+                      "<GEN><GENERAL><General><IQI_types>IQIEnergi</IQI_types></General></GENERAL></GEN>"
+                      "<FEM><IQI><IQI><IQI_name>IQIEnergy</IQI_name></IQI></IQI></FEM>",
                       "<FEM><IWG><IWG><IWG_type>NO_SUCH_TYPE</IWG_type></IWG></IWG></FEM>",
                       "<OPT><ALGORITHMS><Algorithms><algorithm>newton</algorithm></Algorithms></ALGORITHMS></OPT>",
                       "<SOL><LINEAR_ALGORITHMS><LinearAlgorithm/></LINEAR_ALGORITHMS></SOL>" } )

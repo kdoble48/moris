@@ -66,6 +66,13 @@ namespace moris
         Variant tValue = mValue;
         if ( convert_string_to_variant( aText, tValue ) )
         {
+            if ( const Design_Variable* tVariable = std::get_if< Design_Variable >( &tValue ) )
+            {
+                MORIS_ERROR( tVariable->get_lower_bound() <= tVariable->get_value() and tVariable->get_value() <= tVariable->get_upper_bound(),
+                        "Parameter %s cannot be \"%s\". The order is lower bound, initial value, upper bound, and the initial value has to be within the bounds.",
+                        aParameterName.c_str(),
+                        aText.c_str() );
+            }
             this->set_value( aParameterName, tValue, aLockValue );
             return;
         }
