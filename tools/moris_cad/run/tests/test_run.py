@@ -170,6 +170,13 @@ def test_material_that_has_to_stay_can_be_too_much(tmp_path, moris):
         optimized(tmp_path, moris, volume_fraction=0.3)
 
 
+def test_walls_that_are_too_thin_to_optimize_are_refused_before_the_first_run(tmp_path, moris):
+    job = json.loads((EXAMPLES / "crank.json").read_text()) | {"optimize": {"volume_fraction": 0.6}}
+    with pytest.raises(JobError, match="too thin to optimize, such as one of 2.8. mm .* 1.1 cells of 2.5 mm"):
+        run_part(EXAMPLES / "crank.step", job, tmp_path / "out", command=moris, compiler=COMPILER)
+    assert not (tmp_path / "out/case").exists()
+
+
 def test_a_mesh_that_differs_from_the_part_is_reported(tmp_path, moris, monkeypatch):
     monkeypatch.setenv("SCALE", "0.9")
     report = run_part(EXAMPLES / "bracket.step", bracket(), tmp_path / "out", command=moris)

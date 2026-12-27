@@ -20,7 +20,7 @@ from moris_cad.step.errors import StepError
 from moris_cad.step.importer import import_step, select_faces
 
 from .job import FACE_FILTERS, Job, JobError, load_job
-from .optimize import optimize
+from .optimize import optimize, plan
 from .report import write_report
 from .results import Result, read_result
 
@@ -68,6 +68,8 @@ def run_part(step: str | Path, job: str | Path | Mapping | Job, out: str | Path,
     seconds = {"import": time.monotonic() - started}
     # Bodies that touch or overlap share volume, so only a single one can be compared.
     volume = model["bodies"][0]["exact_volume"] if len(model["bodies"]) == 1 else None
+    # What cannot be optimized is refused before the first run.
+    planned = None if job.optimize is None else plan(out / "model" / "design.json", job.optimize)
     numbers, result = _analyse(out / "model" / "design.json", out / "case", job, volume, moris, say)
     report = {
         "schema": SCHEMA,
@@ -86,7 +88,7 @@ def run_part(step: str | Path, job: str | Path | Mapping | Job, out: str | Path,
     }
     better = None
     if job.optimize is not None:
-        report["optimized"], better = _optimize(out, job, compiler, numbers["strain_energy_J"], moris, say)
+        report["optimized"], better = _optimize(out, job, planned, compiler, numbers["strain_energy_J"], moris, say)
     say("Writing the report")
     write_report(report, result, out, better)
     (out / REPORT_NAME).write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
@@ -129,13 +131,13 @@ def _analyse(design: Path, folder: Path, job: Job, volume: float | None, moris: 
     }, result
 
 
-def _optimize(out: Path, job: Job, compiler: list[str], full_energy: float, moris: Callable[..., dict],
+def _optimize(out: Path, job: Job, planned: dict, compiler: list[str], full_energy: float, moris: Callable[..., dict],
               say: Callable[[str], None]) -> tuple[dict, Result | None]:
     """The optimized part: its numbers, as for the part itself, and its result, or None if there is no shape. ``unfinished`` has the
     reasons why the shape must not be used."""
     say("Optimizing, which takes many times longer than one analysis")
     metres = UNITS[job.units]
-    found = optimize(out / "model" / "design.json", out, dict(job.optimize), compiler, full_energy / metres, moris)
+    found = optimize(out / "model" / "design.json", out, planned, compiler, full_energy / metres, moris)
     entry = {
         "history": [{"strain_energy_J": step["strain_energy"] * metres, "volume": step["volume"]} for step in found["history"]],
         "seconds": {name: round(value, 2) for name, value in found["seconds"].items()},

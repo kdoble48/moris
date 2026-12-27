@@ -64,6 +64,10 @@ How it gets a shape that can be made:
   diameters has the usual edge distance of a bolt, 1.5 diameters from the middle, and room for a washer. Holes on one axis, such as a
   counterbore, get the ring of the narrowest one. If the rings and the pads at loads and supports are more than `volume_fraction`,
   the command stops before the run and says so.
+- **Walls** (`walls.py`): the design is smoothed over 5 cells (`filter_radius`), so walls of less than 3.5 cells are gone from the first
+  design on. A part needs walls of at least 4 cells. The command refuses it before the first run if more than 10% of its free surface
+  has thinner walls, and names a wall and the cell size it needs. The 3 mm walls of `crank` need cells of 0.7 mm. Above 1%, the report
+  has a warning. Walls inside the rings and pads do not count, because they stay anyway.
 - **Symmetry** (`symmetry.py`): two equal arms of a design compete, and the stiffer one gets more material until the other breaks. So
   the command looks for mirror planes of the part, its loads and its supports, and solves one half.
 - **Finishing** (`finish.py`): the free faces of the last design are smoothed over a third of a cell, run on through the CAD faces, and

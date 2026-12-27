@@ -16,7 +16,9 @@ from moris_cad.results.exodus import find_steps, read_step
 from .finish import finish
 from .job import JobError
 from .keep import RING, hole_regions, kept_share
+from .solids import cell_edges
 from .symmetry import grid, mirror_axes, whole
+from .walls import too_thin
 
 TEMPLATE = "compliance_minimization"
 STATUS_NAME = "status.jsonl"
@@ -29,18 +31,10 @@ BROKEN = 1000.0
 WINDOW, SETTLED, VOLUME_ERROR, NARROWEST, THIN = 10, 0.005, 0.01, 1.5, 0.01
 
 
-def optimize(design: Path, out: Path, options: Mapping[str, object], compiler: list[str], full_energy: float,
-             moris: Callable[[Path, list[str]], dict]) -> dict:
-    """Optimize the part of ``design`` in ``out/shape`` and make a solid of the result in ``out/clean``.
-
-    ``full_energy`` is the strain energy of the whole part, in newton times length unit. ``moris`` runs an input with options and
-    returns its report. The result has ``history`` with the strain energy in the same unit and the volume of every design, ``skin``,
-    ``kept``, the share of the part that had to stay, ``ring``, the width of the rings around holes in hole diameters, ``mirrors``,
-    ``warnings``, ``seconds``, ``unfinished``, the reasons why the shape must not be used, and ``design``, or None if there is no shape.
-    """
-    seconds: dict[str, float] = {}
-    started = time.monotonic()
-    folder, options = out / "shape", {"volume_fraction": 0.5} | dict(options)
+def plan(design: Path, options: Mapping[str, object]) -> dict:
+    """What an optimization of the part of ``design`` with ``options`` has to leave. Raises :class:`JobError` if that cannot work, so it
+    is worth calling before anything else runs."""
+    options = {"volume_fraction": 0.5} | dict(options)
     whole_design = json.loads(design.read_text(encoding="utf-8"))
     ring = options.pop("keep_holes", RING)
     holes = hole_regions(whole_design, design.parent, ring)
@@ -49,6 +43,27 @@ def optimize(design: Path, out: Path, options: Mapping[str, object], compiler: l
     if kept >= options["volume_fraction"]:
         raise JobError(f"the material that has to stay at loads, supports and holes is already {kept:.0%} of the part, so "
                        f"volume_fraction {options['volume_fraction']:g} is too small; keep_holes sets how much stays around holes")
+    warnings = []
+    if options.get("start") != "holes":
+        refused, text = too_thin(whole_design, design.parent, options.get("keep_thickness"), options.get("filter_radius"))
+        if refused:
+            raise JobError(text)
+        warnings = [text] if text else []
+    return {"design": whole_design, "options": options, "kept": kept, "ring": ring if holes else 0, "warnings": warnings}
+
+
+def optimize(design: Path, out: Path, planned: dict, compiler: list[str], full_energy: float,
+             moris: Callable[[Path, list[str]], dict]) -> dict:
+    """Optimize the part of ``design`` in ``out/shape`` as ``planned``, and make a solid of the result in ``out/clean``.
+
+    ``full_energy`` is the strain energy of the whole part, in newton times length unit. ``moris`` runs an input with options and
+    returns its report. The result has ``history`` with the strain energy in the same unit and the volume of every design, ``skin``,
+    ``kept``, the share of the part that had to stay, ``ring``, the width of the rings around holes in hole diameters, ``mirrors``,
+    ``warnings``, ``seconds``, ``unfinished``, the reasons why the shape must not be used, and ``design``, or None if there is no shape.
+    """
+    seconds: dict[str, float] = {}
+    started = time.monotonic()
+    folder, whole_design, options = out / "shape", planned["design"], dict(planned["options"])
     # With mirror planes, everything below is solved for one half or quarter.
     mirrors = mirror_axes(whole_design, design.parent) if options.pop("symmetry", True) else []
     copies = 2 ** len(mirrors)
@@ -61,14 +76,14 @@ def optimize(design: Path, out: Path, options: Mapping[str, object], compiler: l
     except (CaseError, OSError) as error:
         raise JobError(f"the optimization cannot be compiled: {error}") from error
     seconds["compile"] = time.monotonic() - started
-    warnings = list(case["warnings"])
+    warnings = [*planned["warnings"], *case["warnings"]]
 
     (folder / STATUS_NAME).unlink(missing_ok=True)
     seconds["optimization"] = moris(library, ["--status", STATUS_NAME])["seconds"]
     skin = options.get("skin", 0.0) * min(cell_edges(solved_design))
     history = read_history(folder / STATUS_NAME, skin, copies)
     unfinished = _unsettled(history, options["volume_fraction"] * history[0]["whole"])
-    found = {"history": history, "skin": skin, "kept": kept, "ring": ring if holes else 0, "warnings": warnings,
+    found = {"history": history, "skin": skin, "kept": planned["kept"], "ring": planned["ring"], "warnings": warnings,
              "mirrors": ["xyz"[axis] for axis in mirrors], "seconds": seconds, "unfinished": unfinished, "design": None}
     if history[-1]["strain_energy"] > BROKEN * full_energy:
         unfinished.insert(0, "the part came apart during the optimization; use smaller cells or a larger volume_fraction")
@@ -97,11 +112,6 @@ def optimize(design: Path, out: Path, options: Mapping[str, object], compiler: l
     # The name of the file says it too, because it travels without the report.
     name = "unfinished" if unfinished else "optimized"
     return found | shape | {"files": {path.suffix[1:]: path.rename(path.with_stem(name)) for path in shape["files"]}}
-
-
-def cell_edges(design: dict) -> list[float]:
-    """The edges of a grid cell."""
-    return [size / count for size, count in zip(design["domain"]["size"], design["domain"]["elements"])]
 
 
 def _unsettled(history: list[dict], limit: float) -> list[str]:

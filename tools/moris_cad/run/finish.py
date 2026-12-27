@@ -15,6 +15,7 @@ from moris_cad.reconstruct.export import write_3mf, write_obj, write_stl
 from moris_cad.reconstruct.surface import Surface
 
 from .solids import cad_part
+from .walls import wall_thickness
 
 SHAPE_ID = "optimized_shape"
 # Grid points per cell, for the distances that the shape is built from.
@@ -28,8 +29,6 @@ _DENSE, _REACH = 0.15, 2.5
 _APART, _BELOW = 0.15, 0.2
 # Loose bits smaller than this many cells are dropped. Larger ones are reported.
 _SPECK = 1.0
-# Points on the surface where the thickness of the wall is measured.
-_SAMPLES = 20000
 
 
 def finish(raw: Surface, design_file: Path, out: Path, skin: float) -> dict:
@@ -108,15 +107,9 @@ def _neck(depth: np.ndarray, cell: float, step: float) -> float:
 
 
 def _thin(surface: Surface, cell: float) -> float:
-    """The share of the surface where the material behind it is thinner than a cell, such as at the lip of a groove. Only walls between
-    two opposite faces count, not the material beside a sharp edge."""
-    mesh = trimesh.Trimesh(surface.vertices, surface.faces, process=False)
-    points, faces = trimesh.sample.sample_surface(mesh, _SAMPLES, seed=1)
-    normals = mesh.face_normals[faces]
-    ends, rays, hit = mesh.ray.intersects_location(points - 1e-3 * cell * normals, -normals, multiple_hits=False)
-    near = np.linalg.norm(ends - points[rays], axis=1) < cell
-    opposite = np.einsum("ij,ij->i", mesh.face_normals[hit], normals[rays]) < -0.7
-    return float((near & opposite).sum() / len(points))
+    """The share of the surface with a wall behind it that is thinner than a cell, such as at the lip of a groove."""
+    _, thickness = wall_thickness(trimesh.Trimesh(surface.vertices, surface.faces, process=False))
+    return float((thickness < cell).mean())
 
 
 def _distance(tree: cKDTree, points: np.ndarray, cell: float) -> np.ndarray:
