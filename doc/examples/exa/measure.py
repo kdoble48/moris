@@ -15,9 +15,18 @@ from pathlib import Path
 
 import netCDF4
 import numpy as np
+from level_set_boundary import distance_to, roughness
+from level_set_filter import reach, ripple
 from scipy.optimize import least_squares
 
 ROOT = Path(__file__).resolve().parents[3]
+
+
+def global_values(file):
+    """The global variables at the end of an Exodus file, by name."""
+    data = netCDF4.Dataset(file)
+    names = [b"".join(name.compressed()).decode() for name in data["name_glo_var"][:]]
+    return dict(zip(names, data["vals_glo_var"][-1].tolist(), strict=True))
 
 
 def cad_cylinder_hole_radius(runs):
@@ -42,6 +51,52 @@ def laplace_2d_cell_agglomeration(runs):
                 "negative_eigenvalues": int((np.linalg.eigvalsh((matrix + matrix.T) / 2) < 0).sum()),
                 "condition_number": float(np.linalg.cond(matrix)),
             }
+    return results
+
+
+def sweep(file):
+    """The initial criteria, and the largest difference between analytic and central-difference gradients, divided by the largest entry."""
+    data, results = netCDF4.Dataset(file), {}
+    for name in ("objective", "constraint"):
+        analytic, difference = (np.ravel(data[f"{name}_gradients eval_1-1 {kind}"][:]) for kind in ("analytical", "epsilon_1-1 fd_central"))
+        results[name] = float(np.ravel(data[f"{name}s eval_1-1"][:])[0])
+        results[f"{name}_gradient_error"] = float(abs(analytic - difference).max() / abs(analytic).max())
+        results[f"{name}_gradient_nonzero"] = int((abs(analytic) > 1e-9 * abs(analytic).max()).sum())
+    return results
+
+
+def design(folder, stem, cell):
+    """Criteria and boundary of the last design."""
+    files = sorted(folder.glob(f"{stem}.exo.e-s.*"))
+    file = files[-1]
+    values = global_values(file)
+    return {"iterations": len(files) - 1, "strain_energy": values["StrainEnergy"], "volume": values["Volume"], **roughness(file, cell)}
+
+
+def levelset_adv_filter(runs):
+    """filter0 to filter3: the cases 0 to 3 as they are. part_3d/coarse and part_3d/fine: the two runs of the 3D part."""
+    results = {f"case_{case}": sweep(runs / f"filter{case}/levelset_adv_filter_{case}.hdf5") for case in (0, 1)}
+    results |= {f"case_{case}": design(runs / f"filter{case}", f"levelset_adv_filter_{case}", 1 / 20) for case in (2, 3)}
+    results["reach"] = {f"radius_{radius}": reach(radius) for radius in (0, 1.5, 2)}
+    for angle in (0, 15, 30, 45):
+        results[f"ripple_{angle}_degrees"] = {f"radius_{radius}": ripple(angle, radius) for radius in (0, 1.5, 2.5)}
+    for name, step in (("start", 1), ("end", 17)):
+        values = global_values(runs / f"part_3d/fine/part3d.exo.e-s.{step:04}")
+        results[f"part_3d_{name}"] = {"strain_energy": values["STRAIN_ENERGY"], "volume": values["VOLUME"]}
+    return results
+
+
+def levelset_cad_design(runs):
+    """caddesign0, caddesign2: the cases 0 and 2 as they are. caddesign_nofilter: gCaseIndex = 1 in the deck, run as case 2.
+    caddesign_r2: case 2 with a filter radius of 2 cells instead of 4."""
+    corners = [(1.8287, 0.5 - 0.2613), (1.8287, 0.5 + 0.2613)]
+    results = {"case_0": sweep(runs / "caddesign0/levelset_cad_design_0.hdf5")}
+    for name, case, folder in (("case_1", 1, "caddesign_nofilter"), ("radius_2_cells", 2, "caddesign_r2"), ("case_2", 2, "caddesign2")):
+        results[name] = design(runs / folder, f"levelset_cad_design_{case}", 1 / 40)
+        last = sorted((runs / folder).glob("levelset_cad_design_*.exo.e-s.*"))[-1]
+        results[name]["corner_distance"] = max(distance_to(last, corners))
+    start = global_values(runs / "caddesign2/levelset_cad_design_2.exo.e-s.0001")
+    results["start"] = {"strain_energy": start["StrainEnergy"], "volume": start["Volume"]}
     return results
 
 
@@ -99,6 +154,8 @@ def struc_hertz_contact(runs):
 MEASURE = {
     "CAD_Cylinder_Hole_Radius": cad_cylinder_hole_radius,
     "Laplace_2D_Cell_Agglomeration": laplace_2d_cell_agglomeration,
+    "LevelSet_ADV_Filter": levelset_adv_filter,
+    "LevelSet_CAD_Design": levelset_cad_design,
     "STK_XTK_HeatConduction": stk_xtk_heatconduction,
     "Struc_Hertz_Contact": struc_hertz_contact,
 }

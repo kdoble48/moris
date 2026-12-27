@@ -71,28 +71,27 @@ rejected.
 ## Results
 
 **Sensitivities (case 0).** Analytic and central-difference sensitivities agree for all 180 design
-variables, within 3 × 10⁻⁶ of the largest entry for the strain energy and 4 × 10⁻⁹ for the volume.
+variables, within 5 × 10⁻⁶ of the largest entry for the strain energy and 4 × 10⁻⁹ for the volume.
 
 **Optimization.**
 
-| | Case 1, no filter | Case 2, filter 4 h |
-|---|---|---|
-| Iterations | 53 (stopped, see below) | 60 |
-| Final volume (limit 0.9729) | 0.9732 | 0.9728 |
-| Final strain energy | 37.29 | 40.67 |
-| Ripple of the boundary (cells) | 0.121 | 0.093 |
-| Turning of the boundary (degrees per cell of length) | 17.1 | 6.2 |
-| Closest mesh vertex to the corners of the load block | below 10⁻¹⁵ | below 10⁻¹⁵ |
+| | Case 1, no filter | Case 2 with filter 2 h | Case 2, filter 4 h |
+|---|---|---|---|
+| Iterations | 54 (stopped, see below) | 60 | 60 |
+| Final volume (limit 0.9729) | 0.9728 | 0.9727 | 0.9729 |
+| Final strain energy | 37.26 | 40.73 | 40.66 |
+| Ripple of the boundary (cells) | 0.126 | 0.112 | 0.099 |
+| Turning of the boundary (degrees per cell of length) | 19.0 | 9.2 | 6.6 |
+| Closest mesh vertex to the corners of the load block | 1 × 10⁻¹⁶ | 1 × 10⁻¹⁶ | 1 × 10⁻¹⁶ |
 
 Ripple is the RMS distance of the boundary from its Gaussian-smoothed self (standard deviation one
-cell). Turning is the total change of direction along the boundary; it counts real corners too.
-Neither run is converged.
+cell). Turning is the total change of direction along the boundary, measured between points half a cell
+apart; it counts real corners too. None of the runs is converged.
 
-The filtered design is 9 % more compliant than the unfiltered one, because the thin members that the
-unfiltered run grows between the ring and the outline are narrower than the filter allows. A smaller
-radius trades smoothness for such members.
+Both filtered designs are 9 % more compliant than the unfiltered one, because the thin members that the unfiltered run grows between
+the ring and the outline are narrower than the filter allows. The radius of 4 h gives the smoother boundary at the same stiffness as 2 h.
 
-Case 1 stopped in iteration 54, because its ragged boundary left slivers that the mesh cut cannot handle.
+Case 1 stopped in iteration 55, because its ragged boundary left slivers that the mesh cut cannot handle.
 It is included for comparison and is not part of the test suite.
 
 ## Using it for another part
