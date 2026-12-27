@@ -318,6 +318,14 @@ namespace moris
                     (unsigned int)tFindings.size() );
         }
 
+        // a criterion that does not exist cannot be computed, so the run would crash
+        std::string tUnknownCriteria;
+        for ( const std::string& iFinding : find_unknown_criteria( mParameterLists ) )
+        {
+            tUnknownCriteria += "\n  " + iFinding;
+        }
+        MORIS_ERROR( tUnknownCriteria.empty(), "The objective and constraints need IQIs that do not exist:%s", tUnknownCriteria.c_str() );
+
         // mark this library as finalized and lock it from modification
         mLibraryIsFinalized = true;
     }

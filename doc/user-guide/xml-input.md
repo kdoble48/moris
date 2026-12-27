@@ -60,7 +60,7 @@ writes every module, list and parameter with its type, default and valid values.
 | Dimension that stays the same | `0.25` |
 | Dimension that the optimizer changes | `0.1, 0.25, 0.4` for the lower bound, initial value and upper bound, with a name as an optional fourth entry |
 
-Dimensions with the same name are one design variable.
+The initial value has to be within the bounds. Dimensions with the same name are one design variable.
 
 Some submodules hold different kinds of lists. One parameter selects the kind, and it must be in the file: `field_type` for
 geometries, properties and fields, `algorithm` for optimization algorithms, `Solver_Implementation` for linear algorithms and
@@ -83,6 +83,7 @@ The objective and the constraints are formulas of IQI names in the optimization 
 - `initial( … )` is the value in the first design of the run. It does not change afterwards.
 - Constraints are separated by semicolons and compare with `<=`, `>=` or `==`. XML needs `&lt;` for the character `<`.
 - MORIS fills in `IQI_types` with the names from the formulas. If the file has `IQI_types`, it must include all of them.
+  A name that is not an IQI of `FEM` is an error.
 - A C++ deck can use the same two parameters instead of the functions for the objective and constraints.
 
 ## Functions
@@ -109,4 +110,8 @@ in the deck.
 ## From a deck to an XML file
 
 Every run writes `Parameter_Receipt.xml` with all parameters it was given, including the default values. It is a valid input file:
-a run with it gives the same results, if the deck has no functions of its own.
+a run with it gives the same results, if the deck has no functions of its own. If it has some, give the deck beside the receipt.
+
+There is one exception. A geometry with the `field_type` `USER_DEFINED` passes its variables to the function of the deck in the
+order they are listed. An XML file can only name them `variable_1`, `variable_2` and so on, so that a misspelled parameter is not
+taken for a variable. Rename them in the receipt if the deck has other names, such as `radius`.

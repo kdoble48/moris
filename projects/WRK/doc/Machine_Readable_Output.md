@@ -106,7 +106,8 @@ It does not run anything, so it cannot find errors that only show up when the me
 
 ## What `--check-geometry` finds
 
-It builds and cuts the mesh of the first design, as a run does, and stops before the finite element model. It prints the
+It builds and cuts the mesh of the first design, as a run does, and stops before the finite element model. Only the workflow
+`HMR_XTK` can do this; with another workflow, the option is an error with exit code 3. It prints the
 measures below and adds them to `run.json`:
 
 ```json
@@ -143,6 +144,8 @@ to the opposite surface. Walls that are too thin for the cells are findings, and
 - `thinnest_cells` and `thinnest` are the thickness in cells and as a length. They and `position` are only there if a wall is too
   thin.
 - Two surfaces at more than 60 degrees to each other are a corner and not a wall.
+- A symmetry plane counts as a surface. In a model of one half, a wall that lies across the plane is measured with half of its
+  thickness, so 2 cells are reported as 1. Ignore the warning if twice the thickness is enough.
 - With `minimum_wall_cells` above 0, a run measures every design too. The log has the thin walls of each design, and `run.json` those of
   the last one.
 - Only walls in the mesh can be measured. A level set that is thinner than a cell can lose a wall in the cut, partly or completely. For
