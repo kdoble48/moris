@@ -12,6 +12,7 @@ import subprocess
 import time
 import uuid
 import xml.etree.ElementTree as ElementTree
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
@@ -36,6 +37,7 @@ def run_moris(
     docker_image: str | None = None,
     meshgen: bool | None = None,
     timeout: float | None = None,
+    options: Sequence[str] = (),
 ) -> dict[str, Any]:
     """Run Moris on ``xml`` inside ``workdir`` and return what was written to ``run.json``.
 
@@ -46,6 +48,9 @@ def run_moris(
     ``command`` is the executable with any leading arguments, by default ``MORIS_BIN`` or
     ``moris``. ``docker_image``, by default ``MORIS_DOCKER_IMAGE``, runs ``command`` in a
     container instead, with only ``workdir`` mounted. ``meshgen`` is detected from the file.
+    ``options`` go before the input file, such as ``--check-geometry``.
+
+    What Moris itself reports in ``run.json``, such as its criteria and design variables, is kept.
     """
     xml, workdir = Path(xml).resolve(), Path(workdir).resolve()
     root = ElementTree.parse(xml).getroot()
@@ -59,7 +64,7 @@ def run_moris(
         command = shlex.split(os.environ.get("MORIS_BIN", "")) or ["moris"]
     if docker_image is None:
         docker_image = os.environ.get("MORIS_DOCKER_IMAGE") or None
-    command = [*command, *(["--meshgen"] if meshgen else []), xml.name]
+    command = [*command, *(["--meshgen"] if meshgen else []), *options, xml.name]
     container = None
     if docker_image:
         container = f"moris-cad-{uuid.uuid4().hex[:12]}"
@@ -68,15 +73,19 @@ def run_moris(
     before = _snapshot(workdir)
     started = time.monotonic()
     exit_code, message = _execute(command, workdir, timeout, container)
+    reported = _report_of_moris(workdir)
     outputs = collect_outputs(workdir, before)
     if exit_code == 0 and meshgen and not any(o["kind"] == "exodus" for o in outputs):
         message = "Moris reported success but wrote no Exodus mesh"
 
+    if message and reported.get("error"):
+        message = f"{message}: {reported['error']}"
     run = {
+        "criteria": [],
+        **reported,
         "status": "failed" if message else "ok",
         "exit_code": exit_code,
         "outputs": outputs,
-        "criteria": [],
         "command": command,
         "log": LOG_NAME,
         "seconds": round(time.monotonic() - started, 3),
@@ -85,6 +94,15 @@ def run_moris(
         run["message"] = message
     write_text_atomic(workdir / RUN_NAME, json.dumps(run, indent=2) + "\n")
     return run
+
+
+def _report_of_moris(workdir: Path) -> dict[str, Any]:
+    """What Moris wrote to ``run.json``. Older versions, and runs that crash, write nothing."""
+    try:
+        report = json.loads((workdir / RUN_NAME).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return report if isinstance(report, dict) else {}
 
 
 def collect_outputs(

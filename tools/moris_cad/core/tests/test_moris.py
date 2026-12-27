@@ -73,6 +73,31 @@ def test_moris_is_told_the_work_folder(case):
     assert (work / "moris.log").read_text().strip() == str(work)
 
 
+def test_what_moris_reports_is_kept(case):
+    xml, work, fake = case
+    xml.write_text("<ParameterLists/>")
+    report = '{"status": "ok", "exit_code": 0, "outputs": [], "criteria": [0.25], "criteria_names": ["IQIVolume"]}'
+    run = run_moris(xml, work, command=fake(f"echo '{report}' > run.json; touch a.exo"))
+    assert (run["criteria"], run["criteria_names"]) == ([0.25], ["IQIVolume"])
+    assert [output["path"] for output in run["outputs"]] == ["a.exo"] and run["seconds"] >= 0
+    # A run that writes no report must not show the numbers of the one before it.
+    assert run_moris(xml, work, command=fake("exit 0"))["criteria"] == []
+
+
+def test_the_error_of_moris_is_in_the_message(case):
+    xml, work, fake = case
+    xml.write_text("<ParameterLists/>")
+    run = run_moris(xml, work, command=fake("""echo '{"status": "failed", "error": "no IWG"}' > run.json; exit 3"""))
+    assert run["status"] == "failed" and run["message"].endswith("see moris.log: no IWG")
+
+
+def test_options_go_before_the_input(case):
+    xml, work, fake = case
+    xml.write_text("<ParameterLists/>")
+    run_moris(xml, work, command=fake('echo "$*"'), options=["--check-geometry"])
+    assert (work / "moris.log").read_text() == "--check-geometry mesh.xml\n"
+
+
 def test_missing_executable(case):
     xml, work, _ = case
     run = run_moris(xml, work, command=["/nonexistent/moris"])

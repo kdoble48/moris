@@ -36,13 +36,15 @@ def step_select_faces(
     surface: str | None = None,
     radius: float | None = None,
     normal: list[float] | None = None,
+    near: list[float] | None = None,
 ) -> dict:
     """Turn original CAD faces into a `face_ids` selector for a region of the design file.
 
     `faces_path` is a `.faces.json` file from step_import. Filters combine, for example
     surface="cylinder" with radius=0.004 selects the walls of every hole or shaft of that radius.
+    near is a point and keeps only the closest of the faces that match.
     """
-    return importer.select_faces(faces_path, face_ids, surface, radius, normal)
+    return importer.select_faces(faces_path, face_ids, surface, radius, normal, near)
 
 
 def step_export(design_path: str, step_path: str) -> dict:
