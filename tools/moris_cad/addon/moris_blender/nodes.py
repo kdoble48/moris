@@ -27,6 +27,12 @@ CONTRACT = {
     "moris_material": ("FLOAT_VECTOR", "Young's modulus in GPa, Poisson's ratio, density in kg/m³"),
     "moris_cell_size": ("FLOAT", "edge of a grid cell, in scene units"),
     "moris_order": ("INT", "1 for linear and 2 for quadratic elements"),
+    "moris_keep": ("FLOAT", "depth of the material behind this face that an optimization has to leave, in scene units"),
+    "moris_keep_number": ("INT", "number of the Keep node of this face, from 1"),
+    "moris_keep_count": ("INT", "how many Keep nodes there are, on every face"),
+    "moris_share": ("FLOAT", "share of the material that an optimization may leave. 0 is no optimization"),
+    "moris_designs": ("INT", "the most designs that an optimization may try"),
+    "moris_perimeter_penalty": ("FLOAT", "price of free surface in an optimization, against thin lips and grooves. 0 is the default, 0.5"),
 }
 FORCE, PRESSURE = 1, 2
 
@@ -43,7 +49,7 @@ SUPPORT_COLOR, LOAD_COLOR, GRID_COLOR = (0.80, 0.03, 0.03, 1), (1.0, 0.33, 0.0, 
 
 _SOCKETS = {
     "geometry": "NodeSocketGeometry", "bool": "NodeSocketBool", "int": "NodeSocketInt", "float": "NodeSocketFloat",
-    "vector": "NodeSocketVector", "object": "NodeSocketObject", "string": "NodeSocketString", "menu": "NodeSocketMenu",
+    "vector": "NodeSocketVector", "object": "NodeSocketObject", "collection": "NodeSocketCollection", "string": "NodeSocketString", "menu": "NodeSocketMenu",
 }
 
 
@@ -173,10 +179,12 @@ def _support(g: Group) -> None:
     g.output("Geometry", "geometry", g.store(geometry, "moris_support", g.math("ADD", g.math("ADD", x, y), z), selection))
 
 
-def _count(g: Group, geometry, selection, number: str, count: str):
-    """Give the picked faces the next number. The count is on every face, so it is known even if this node picks none."""
-    taken = g.both(selection, g.math("GREATER_THAN", g.attribute(number, "INT"), 0.5))
-    geometry = g.store(geometry, "moris_overlap", 1, taken)
+def _count(g: Group, geometry, selection, number: str, count: str, once: bool = True):
+    """Give the picked faces the next number. The count is on every face, so it is known even if this node picks none.
+    ``once`` marks faces that already have a number."""
+    if once:
+        taken = g.both(selection, g.math("GREATER_THAN", g.attribute(number, "INT"), 0.5))
+        geometry = g.store(geometry, "moris_overlap", 1, taken)
     highest = g.node("GeometryNodeAttributeStatistic", {"Geometry": geometry, "Attribute": g.attribute(count, "INT")}, domain="FACE")
     following = g.math("ADD", highest.outputs["Max"], 1.0)
     # The new number is read before it is written, so the picked faces come first.
@@ -230,6 +238,27 @@ def _grid(g: Group) -> None:
     size = g.switch("FLOAT", given, g.math("DIVIDE", longest, 30.0), size)
     geometry = g.store(geometry, "moris_cell_size", size)
     g.output("Geometry", "geometry", g.store(geometry, "moris_order", g.math("ADD", quadratic, 1.0)))
+
+
+def _keep(g: Group) -> None:
+    geometry = g.input("Geometry", "geometry")
+    selection = g.input("Selection", "bool", True, field=True, hide_value=True, description="Faces that keep the material behind them")
+    depth = g.input("Depth", "float", 0.007, min_value=0.0, subtype="DISTANCE",
+                    description="How much material stays. Twice the radius of a bolt hole gives a ring of three hole diameters")
+    geometry = _count(g, geometry, selection, "moris_keep_number", "moris_keep_count", once=False)
+    g.output("Geometry", "geometry", g.store(geometry, "moris_keep", depth, selection))
+
+
+def _optimize(g: Group) -> None:
+    geometry = g.input("Geometry", "geometry")
+    share = g.input("Material to Keep", "float", 0.6, min_value=0.05, max_value=0.99, subtype="FACTOR",
+                    description="Share of the material that may stay. Moris looks for the stiffest shape with it")
+    designs = g.input("Most Designs", "int", 200, min_value=1, description="It stops earlier when the shape has settled")
+    penalty = g.input("Perimeter Penalty", "float", 0.5, min_value=0.0,
+                      description="Price of free surface. Raise it if the shape has thin lips, grooves or necks. It costs some stiffness. 0 is the default, 0.5")
+    for name, value in (("moris_share", share), ("moris_designs", designs), ("moris_perimeter_penalty", penalty)):
+        geometry = g.store(geometry, name, value)
+    g.output("Geometry", "geometry", geometry)
 
 
 # --- picking faces -----------------------------------------------------------------------------------------------
@@ -581,6 +610,16 @@ def _result(g: Group) -> None:
         g.link(part, note.inputs["Strings"])  # the last link is the first string
     write(g.switch("STRING", g.math("GREATER_THAN", warp, 0.0), "", note.outputs[0]), 0.09, (-0.045, -0.64, 0.0))
     write(title, 0.09, (-0.045, 0.75, 0.0), "Bottom Baseline")
+    # A design of an optimization has its number, its compliance and its share of the material on it.
+    design = g.node("GeometryNodeAttributeStatistic", {"Geometry": geometry, "Attribute": g.attribute("moris_design", "FLOAT_VECTOR")},
+                    data_type="FLOAT_VECTOR").outputs["Max"]
+    design = g.node("ShaderNodeSeparateXYZ", {0: design}).outputs
+    words = g.node("GeometryNodeStringJoin", {"Delimiter": ""})
+    for part in reversed(("Design ", (design[0], 0), ", compliance ", (design[1], 3), " J, ", (design[2], 0), "% of the material")):
+        text = (g.node("FunctionNodeInputString", string=part) if isinstance(part, str) else
+                g.node("FunctionNodeValueToString", {"Value": part[0], "Decimals": part[1]})).outputs[0]
+        g.link(text, words.inputs["Strings"])
+    write(g.switch("STRING", g.math("GREATER_THAN", design[0], 0.5), "", words.outputs[0]), 0.09, (-0.045, -0.77, 0.0))
 
     # A white card behind the text keeps it readable on any background.
     card = g.node("GeometryNodeBoundBox", {"Geometry": legend.outputs[0]})
@@ -606,6 +645,24 @@ def _result(g: Group) -> None:
     g.output("Geometry", "geometry", whole.outputs[0])
 
 
+def _designs(g: Group) -> None:
+    """The designs are objects of a collection that is not in the scene, sorted by name."""
+    g.input("Geometry", "geometry")
+    collection = g.input("Designs", "collection", description="The designs of an optimization, one object each")
+    chosen = g.input("Design", "int", 0, min_value=0, description="Number of the design to show. 0 shows the last one")
+    play = g.input("Play", "bool", False, description="Show one design per frame of the timeline")
+    every = g.node("GeometryNodeCollectionInfo", {"Collection": collection, "Separate Children": True, "Reset Children": True}).outputs[0]
+    count = g.node("GeometryNodeAttributeDomainSize", {"Geometry": every}, component="INSTANCES").outputs["Instance Count"]
+    frame = g.math("MAXIMUM", g.node("GeometryNodeInputSceneTime").outputs["Frame"], 1.0)
+    number = g.switch("FLOAT", play, chosen, frame)
+    last = g.math("LESS_THAN", number, 0.5)
+    number = g.switch("FLOAT", last, g.math("MINIMUM", number, count), count)
+    index = g.node("GeometryNodeInputIndex").outputs[0]
+    picked = g.math("LESS_THAN", g.math("ABSOLUTE", g.math("SUBTRACT", index, g.math("SUBTRACT", number, 1.0))), 0.5)
+    one = g.node("GeometryNodeSeparateGeometry", {"Geometry": every, "Selection": picked}, domain="INSTANCE").outputs[0]
+    g.output("Geometry", "geometry", g.node("GeometryNodeRealizeInstances", {0: one}).outputs[0])
+
+
 # Name, what it does (the tooltip in Blender), and the function that builds it.
 GROUPS: dict[str, tuple[str, Callable[[Group], None]]] = {
     "Support": ("Holds faces of the part", _support),
@@ -613,12 +670,15 @@ GROUPS: dict[str, tuple[str, Callable[[Group], None]]] = {
     "Pressure": ("Presses on faces with a pressure in MPa", _pressure),
     "Material": ("Material of the part", _material),
     "Grid": ("Cells of the Moris grid", _grid),
+    "Keep": ("Leaves the material behind faces, such as bolt holes, in an optimization", _keep),
+    "Optimize": ("Looks for the stiffest shape with a part of the material", _optimize),
     "Pick Side": ("Faces on one side of the part", _pick_side),
     "Pick Hole": ("The wall of a round hole", _pick_hole),
     "Pick Box": ("Faces inside an empty that you can move", _pick_box),
     "Pick Marked": ("Faces marked by hand in edit mode", _pick_marked),
     "Preview": ("Draws supports, loads and cells. Put it last", _preview),
     "Result": ("Colors and moves a result of Moris", _result),
+    "Designs": ("Shows one of the designs of an optimization", _designs),
 }
 
 

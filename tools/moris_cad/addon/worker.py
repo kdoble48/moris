@@ -1,7 +1,8 @@
 """Runs Moris for the Blender add-on: ``python -m moris_cad.addon.worker <folder>``.
 
 The folder has the ``design.json`` and the ``part.obj`` that the add-on wrote. Every line this prints is one JSON
-object: ``{"stage": ...}`` before a step, ``{"warning": ...}``, and at the end ``{"done": ...}`` or ``{"error": ...}``.
+object: ``{"stage": ...}`` before a step, ``{"warning": ...}``, ``{"part": ...}`` with the numbers of the whole part and
+``{"design": ...}`` for each design of an optimization, and at the end ``{"done": ...}`` or ``{"error": ...}``.
 The result goes to ``result.npz``, which Blender reads with numpy alone.
 """
 
@@ -106,22 +107,25 @@ def say(**line: object) -> None:
 
 
 def analyse(folder: Path, place: Place) -> dict:
-    """Check the part, write the Moris input, run it, and write the result."""
+    """Check the part of ``folder``, write the Moris input, run it, and write the result."""
     say(stage="Checking the part")
-    design = json.loads((folder / "design.json").read_text(encoding="utf-8"))
     report = check_mesh(*read_obj(folder / "part.obj"))
     if not report.ok:
         raise WorkerError("Moris needs a closed surface. The part has " + "; ".join(report.messages()))
+    return _solve(folder, folder / "design.json", "case", report.volume, place, RESULT)
+
+
+def _solve(folder: Path, design_file: Path, case_name: str, volume: float, place: Place, result: str) -> dict:
+    """Analyse one design in ``folder/case_name``, and return its numbers. ``volume`` is what the mesh should have."""
+    design = json.loads(design_file.read_text(encoding="utf-8"))
     try:
-        case = build_case("linear_elasticity", folder / "design.json", folder / "case", design["options"], xml=True)
+        case = build_case("linear_elasticity", design_file, folder / case_name, design["options"], xml=True)
     except CaseError as error:
         raise WorkerError(str(error)) from error
-    for warning in case["warnings"]:
-        if "which the cut only approximates" not in warning:  # _compare measures those areas.
-            say(warning=warning)
+    _warn(case["warnings"])
 
     say(stage="Checking the mesh")
-    source = folder / "case" / case["source"]
+    source = folder / case_name / case["source"]
     try:
         measured = _moris(source, place, ["--check-geometry"])
     except MorisError as error:
@@ -133,7 +137,7 @@ def analyse(folder: Path, place: Place) -> dict:
         measured = _moris(source, place, ["--check-geometry"])
     if "geometry" not in measured:
         raise WorkerError("This Moris is too old for the add-on. It needs a build of the develop branch.")
-    for warning in _compare(measured["geometry"], report.volume, case):
+    for warning in _compare(measured["geometry"], volume, case):
         say(warning=warning)
 
     say(stage="Running Moris")
@@ -141,10 +145,10 @@ def analyse(folder: Path, place: Place) -> dict:
 
     say(stage="Reading the result")
     surface = part_surface(source.parent / case["outputs"][0]["path"], design["domain"])
-    np.savez(folder / RESULT, **surface.arrays)
+    np.savez(folder / result, **surface.arrays)
     criteria = dict(zip(case["criteria"], run["criteria"]))
     return {
-        "result": RESULT,
+        "result": result,
         "name": design["title"],
         # N mm to J. The compliance is the work of the loads, twice the strain energy.
         "compliance_J": 2 * criteria["IQIStrainEnergy"] / 1000,
@@ -155,6 +159,47 @@ def analyse(folder: Path, place: Place) -> dict:
         "seconds": run["seconds"],
         "regions": [{key: region.get(key) for key in ("id", "kind", "value")} for region in design["regions"]],
     }
+
+
+def optimize(folder: Path, place: Place) -> dict:
+    """Analyse the part, look for a stiffer shape with less material, and analyse that too.
+
+    The report is that of the part, with ``optimized`` for the new shape.
+    """
+    try:
+        from .shape import ShapeError, compiler, find_shape, prepare
+    except ImportError as error:
+        raise WorkerError(f"An optimization needs the packages of tools/moris_cad/run/requirements.txt: {error}") from error
+    try:
+        # Without these the full part would be solved for nothing.
+        compiler(place, folder)
+        planned = prepare(folder)
+    except ShapeError as error:
+        raise WorkerError(str(error)) from error
+    full = analyse(folder, place)
+    say(part=full)
+    say(stage="Preparing the optimization")
+    try:
+        found = find_shape(folder, place, planned, full, lambda source, options: _moris(source, place, options), say)
+    except ShapeError as error:
+        raise WorkerError(str(error)) from error
+    _warn(found["warnings"])
+    if found["design"] is None:
+        raise WorkerError("The optimization gave no shape: " + "; ".join(found["unfinished"]))
+    say(stage="Analysing the new shape")
+    try:
+        shape = _solve(folder, found["design"], "optimized", found["volume"], place, "optimized.npz")
+    except WorkerError as error:
+        raise WorkerError(f"The new shape is in {found['design'].parent}, but its analysis failed. {error}") from error
+    shape |= {"designs": len(found["history"]), "seconds_optimization": round(found["seconds"]["optimization"], 1),
+              "unfinished": found["unfinished"], "files": {kind: str(path) for kind, path in found["files"].items()}}
+    return full | {"optimized": shape}
+
+
+def _warn(warnings: Sequence[str]) -> None:
+    for warning in warnings:
+        if "which the cut only approximates" not in warning:  # _compare measures those areas.
+            say(warning=warning)
 
 
 def _moris(source: Path, place: Place, options: Sequence[str] = ()) -> dict:
@@ -206,21 +251,28 @@ def main(arguments: list[str] | None = None) -> int:
     parser.add_argument("--image", default="")
     parser.add_argument("--distribution", default="")
     parser.add_argument("--processes", type=int, default=1)
+    parser.add_argument("--optimize", action="store_true", help="also look for a stiffer shape, as the design file says")
     parser.add_argument("--with-parent", action="store_true", help="end Moris and this program when the standard input closes")
     args = parser.parse_args(arguments)
     folder = args.folder.resolve()
     place = Place(args.where, args.program, args.image, args.distribution, args.processes)
+
+    def clear() -> None:
+        for name in ("case", "shape", "optimized"):
+            place.clear(folder / name)
+
     if args.with_parent:
-        _end_with_parent(lambda: place.clear(folder / "case"))
-    place.clear(folder / "case")
-    shutil.rmtree(folder / "case", ignore_errors=True)  # files of an earlier run would pass for those of this one
+        _end_with_parent(clear)
+    clear()
+    for name in ("case", "shape", "clean", "optimized"):
+        shutil.rmtree(folder / name, ignore_errors=True)  # files of an earlier run would pass for those of this one
     try:
-        say(done=analyse(folder, place))
+        say(done=(optimize if args.optimize else analyse)(folder, place))
     except WorkerError as error:
         say(error=str(error))
         return 1
     except SystemExit:
-        place.clear(folder / "case")
+        clear()
         raise
     return 0
 

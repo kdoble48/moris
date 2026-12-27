@@ -88,6 +88,7 @@ class MORIS_PT_panel(bpy.types.Panel):
         if part.mode == "EDIT":
             self._marks(layout)
         self._run(layout, context, part)
+        self._shown(layout, active, part)
         self._result(layout, context, part)
 
     def _start(self, layout, context, part) -> None:
@@ -116,6 +117,8 @@ class MORIS_PT_panel(bpy.types.Panel):
             layout.label(text=f"{current.stage}, {current.seconds:.0f} s", icon="SORTTIME")
             return
         row.operator("moris.run", icon="PLAY")
+        if read.has_node(part, "Optimize"):
+            row.operator("moris.run", text="Optimize", icon="MOD_REMESH").optimize = True
         layout.operator("moris.write", icon="FILE_TICK")
         if current is not None and current.error:
             _lines(layout, current.error, "ERROR")
@@ -123,26 +126,43 @@ class MORIS_PT_panel(bpy.types.Panel):
             for warning in current.warnings:
                 _lines(layout, warning, "ERROR")
 
+    def _shown(self, layout, active, part) -> None:
+        """One button for the part and each of its results."""
+        roles = [("part", "Part"), *((role, text) for role, text in (
+            (result.RESULT, "Result"), (result.DESIGNS, "Designs"), (result.OPTIMIZED, "Optimized")) if result.find(part, role))]
+        if len(roles) < 2:
+            return
+        row = layout.row(align=True)
+        for role, text in roles:
+            row.operator("moris.show", text=text, depress=active == (part if role == "part" else result.find(part, role))).role = role
+        if active is not None and active.get(result.ROLE) == result.DESIGNS:
+            _lines(layout, "The modifier Moris Designs has the number of the design. Play shows one per frame.", "INFO")
+
     def _result(self, layout, context, part) -> None:
-        shown = next((o for o in bpy.data.objects if o.get(result.PART) == part), None)
-        report = result.report_of(shown)
+        report = result.report_of(part)
         if report is None:
             return
+        reports = [report, *([report["optimized"]] if "optimized" in report else [])]
         box = layout.box()
-        if ops.is_outdated(context, part, shown):
+        if ops.is_outdated(context, part, result.find(part, result.RESULT)):
             _lines(box, "The part has changed since this result.", "ERROR")
         box.label(text=result.describe_loads(report["regions"]))
         column = box.column(align=True)
-        for name, value in (("Largest stress", f"{result.number(report['largest_stress_MPa'])} MPa"),
-                            ("Largest movement", f"{result.number(report['largest_displacement_mm'])} mm"),
-                            ("Compliance", f"{result.number(report['compliance_J'])} J"),
-                            ("Volume", f"{result.number(report['volume_mm3'])} mm³"),
-                            ("Cell size", f"{result.number(report['cell_size_mm'])} mm"),
-                            ("Run time", f"{result.number(report['seconds'])} s")):
-            row = column.split(factor=0.55)
+        rows = [] if len(reports) == 1 else [("", ["Part", "Optimized"])]
+        rows += [(name, [f"{result.number(entry[key])} {unit}" for entry in reports]) for name, key, unit in (
+            ("Stress", "largest_stress_MPa", "MPa"), ("Movement", "largest_displacement_mm", "mm"),
+            ("Compliance", "compliance_J", "J"), ("Volume", "volume_mm3", "mm³"), ("Cell size", "cell_size_mm", "mm"),
+            ("Run time", "seconds", "s"))]
+        for name, values in rows:
+            row = column.split(factor=0.36)
             row.label(text=name)
-            row.label(text=value)
-        box.operator("moris.swap", text="Show Part" if context.active_object == shown else "Show Result", icon="FILE_REFRESH")
+            for value in values:
+                row.label(text=value)
+        if len(reports) == 2:
+            shape = reports[1]
+            _lines(box, f"{shape['designs']} designs in {result.number(shape['seconds_optimization'])} s")
+            for reason in shape["unfinished"]:
+                _lines(box, f"Do not use this shape: {reason}", "ERROR")
 
 
 class MORIS_MT_nodes(bpy.types.Menu):

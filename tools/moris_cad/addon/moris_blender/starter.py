@@ -135,17 +135,23 @@ def bracket_tree(scene_to_mm: float) -> bpy.types.NodeTree:
 
     shape = sheet.group("Example Bracket", (0, 0), {name: given[name] for name in _BRACKET})
     chain = []
+    ring = sheet.tree.nodes.new("ShaderNodeMath")
+    ring.operation, ring.label, ring.location = "MULTIPLY", "Twice the radius", (240, -520)
+    ring.inputs[1].default_value = 2.0
+    sheet.tree.links.new(given["Hole Radius"], ring.inputs[0])
     for row in (0, 1):
         hole = sheet.group("Pick Hole", (240, -80 - 220 * row), {
             "Center": shape.outputs[f"Hole {row + 1}"], "Axis": (1.0, 0.0, 0.0), "Radius": given["Hole Radius"]},
             f"Pick Hole: bolt {row + 1}")
-        chain.append(sheet.group("Support", (480 + 240 * row, 0), {"Selection": hole.outputs[0]}, f"Support: bolt {row + 1}"))
-    end = sheet.group("Pick Side", (720, -220), {"Geometry": shape.outputs[0], "Side": "+X", "Depth": 0.1 / scene_to_mm},
+        chain.append(sheet.group("Support", (480 + 480 * row, 0), {"Selection": hole.outputs[0]}, f"Support: bolt {row + 1}"))
+        # Rings of three hole diameters.
+        chain.append(sheet.group("Keep", (720 + 480 * row, 0), {"Selection": hole.outputs[0], "Depth": ring.outputs[0]}, f"Keep: ring {row + 1}"))
+    end = sheet.group("Pick Side", (1200, -220), {"Geometry": shape.outputs[0], "Side": "+X", "Depth": 0.1 / scene_to_mm},
                       "Pick Side: end")
-    chain += [sheet.group("Force", (960, 0), {"Selection": end.outputs[0], "Force": given["Force"]}),
-              sheet.group("Material", (1200, 0)),
-              sheet.group("Grid", (1440, 0), {"Cell Size": 2.5 / scene_to_mm}), sheet.group("Preview", (1680, 0))]
-    sheet.source.location, sheet.target.location = (-240, 0), (1920, 0)
+    chain += [sheet.group("Force", (1440, 0), {"Selection": end.outputs[0], "Force": given["Force"]}),
+              sheet.group("Material", (1680, 0)), sheet.group("Grid", (1920, 0), {"Cell Size": 2.5 / scene_to_mm}),
+              sheet.group("Optimize", (2160, 0)), sheet.group("Preview", (2400, 0))]
+    sheet.source.location, sheet.target.location = (-240, 0), (2640, 0)
     sheet.chain(shape.outputs[0], *chain)
     return sheet.tree
 

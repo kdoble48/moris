@@ -72,3 +72,13 @@ def test_an_open_or_flipped_surface_is_refused():
     kept = {name: getattr(whole, name)[:-1] for name in ("triangles", "support", "load", "load_kind", "load_value", "material", "cell_size", "order")}
     with pytest.raises(SetupError, match="not closed at 3 edges"):
         Setup("Open", CORNERS, **kept).design()
+
+
+def test_optimization(tmp_path):
+    part = block(share=np.full(12, 0.6), designs=np.full(12, 100), keep=np.repeat([5.0, 0, 0, 0, 0, 3.0], 2))
+    design = load_design(part.write(tmp_path)).data
+    assert design["optimize"] == {"volume_fraction": 0.6, "max_iterations": 100}
+    assert [(region["value"], region["selector"]["ids"]) for region in design["keep"]] == [(3.0, [10, 11]), (5.0, [0, 1])]
+    assert "optimize" not in block().design()
+    with pytest.raises(SetupError, match="between 5% and 99%"):
+        block(share=np.full(12, 1.0)).design()

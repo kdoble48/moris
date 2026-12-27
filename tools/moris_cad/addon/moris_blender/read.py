@@ -18,17 +18,21 @@ def scene_to_mm(scene) -> float:
     return MM * (settings.scale_length if settings.system != "NONE" else 1.0)
 
 
-def is_set_up(obj) -> bool:
-    """Whether a Moris node is anywhere in the modifiers of ``obj``."""
+def has_node(obj, name: str = "") -> bool:
+    """Whether the Moris node ``name``, or any without a name, is anywhere in the modifiers of ``obj``."""
     def used(tree, seen) -> bool:
         if tree is None or tree in seen:
             return False
         seen.add(tree)
-        return tree.name.startswith(nodes.PREFIX) and "moris_version" in tree or any(
+        return tree.name.startswith(nodes.PREFIX + name) and "moris_version" in tree or any(
             used(node.node_tree, seen) for node in tree.nodes if node.type == "GROUP")
 
     return obj is not None and obj.type == "MESH" and any(
         used(modifier.node_group, set()) for modifier in obj.modifiers if modifier.type == "NODES")
+
+
+def is_set_up(obj) -> bool:
+    return has_node(obj)
 
 
 def placement(obj) -> Matrix:
@@ -88,7 +92,13 @@ def read(obj, scene, depsgraph) -> Setup:
         support_number=values("moris_support_number"),
         support_count=values("moris_support_count"),
         load_count=values("moris_load_count"),
+        keep_number=values("moris_keep_number"),
+        keep_count=values("moris_keep_count"),
         overlap=values("moris_overlap"),
+        keep=values("moris_keep") * factor,
+        share=values("moris_share"),
+        designs=values("moris_designs"),
+        perimeter_penalty=values("moris_perimeter_penalty"),
     )
 
 

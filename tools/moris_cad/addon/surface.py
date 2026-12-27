@@ -8,7 +8,7 @@ from pathlib import Path
 
 import numpy as np
 
-from moris_cad.results.exodus import Mesh, find_steps, read_step
+from moris_cad.results.exodus import Mesh, Step, find_steps, read_step
 from moris_cad.results.surface import block_surface
 
 DISPLACEMENT, STRESS = ("UX", "UY", "UZ"), "VON_MISES"
@@ -23,9 +23,13 @@ class PartSurface:
     largest_displacement: float  # mm
 
 
-def part_surface(path: str | Path, domain: Mapping) -> PartSurface:
-    """Read the last step of the Exodus file ``path``. The design is in mm and N, so the stress is in MPa."""
-    mesh = read_step(find_steps(path)[-1])
+def part_surface(result: str | Path | Step, domain: Mapping) -> PartSurface:
+    """Read one step, or the last step of an Exodus file. The design is in mm and N, so the stress is in MPa.
+
+    The designs of an optimization have no stress. It is 0 then.
+    """
+    mesh = read_step(result if isinstance(result, Step) else find_steps(result)[-1])
+    elemental = mesh.elemental.get(STRESS) or [np.zeros(len(block.conn)) for block in mesh.blocks]
     points, loops, sizes, stress = [], [], [], []
     offset = 0
     for index in range(len(mesh.blocks)):
@@ -35,7 +39,7 @@ def part_surface(path: str | Path, domain: Mapping) -> PartSurface:
         points.append(surface.nodes)
         loops.append(surface.loops + offset)
         sizes.append(surface.sizes)
-        stress.append(mesh.elemental[STRESS][index][surface.elem])
+        stress.append(elemental[index][surface.elem])
         offset += len(surface.nodes)
     nodes, loops, sizes, stress = map(np.concatenate, (points, loops, sizes, stress))
     loops, sizes, stress = _drop_inner(mesh, nodes, loops, sizes, stress, domain)
@@ -53,8 +57,28 @@ def part_surface(path: str | Path, domain: Mapping) -> PartSurface:
         "points": mesh.coords[keep].astype(np.float32), "loops": loops.astype(np.int32), "sizes": sizes.astype(np.int32),
         "displacement": moved.astype(np.float32), "stress": np.nan_to_num(stress).astype(np.float32),
     }
-    largest = max(float(np.nanmax(values)) for values in mesh.elemental[STRESS] if len(values))
+    largest = max(float(np.nanmax(values)) for values in elemental if len(values))
     return PartSurface(arrays, largest, float(everywhere.max()))
+
+
+def mirrored(arrays: Mapping[str, np.ndarray], axis: int, plane: float) -> dict[str, np.ndarray]:
+    """The surface of the whole part from that of its half below ``plane``, without the cut faces on the plane."""
+    points, loops, sizes = arrays["points"], arrays["loops"], arrays["sizes"]
+    on = np.abs(points[:, axis] - plane) < 1e-5 * np.ptp(points, axis=0).max()
+    starts = np.cumsum(sizes) - sizes
+    keep = ~np.logical_and.reduceat(on[loops], starts)
+    loops, sizes = loops[np.repeat(keep, sizes)], sizes[keep]
+    other, moved = points.copy(), arrays["displacement"].copy()
+    other[:, axis] = 2 * plane - other[:, axis]
+    moved[:, axis] *= -1
+    number = np.where(on, np.arange(len(points)), np.arange(len(points)) + len(points)).astype(np.int32)
+    # Every polygon backwards, so that its normal points outwards again.
+    starts = np.cumsum(sizes) - sizes
+    turn = np.repeat(2 * starts + sizes - 1, sizes) - np.arange(len(loops))
+    loops = np.concatenate([loops, number[loops][turn]])
+    used, loops = np.unique(loops, return_inverse=True)
+    return {"points": np.concatenate([points, other])[used], "loops": loops.astype(np.int32), "sizes": np.concatenate([sizes, sizes]),
+            "displacement": np.concatenate([arrays["displacement"], moved])[used], "stress": np.tile(arrays["stress"][keep], 2)}
 
 
 def _without_slivers(loops, sizes, stress):

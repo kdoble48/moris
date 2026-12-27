@@ -137,11 +137,18 @@ class MORIS_OT_write(bpy.types.Operator):
 class MORIS_OT_run(bpy.types.Operator):
     bl_idname = "moris.run"
     bl_label = "Run Moris"
-    bl_description = "Solve the part with what its nodes say, and show stress and movement"
+
+    optimize: bpy.props.BoolProperty(name="Optimize", default=False, options={"SKIP_SAVE"})
 
     @classmethod
     def poll(cls, context):
         return (CURRENT is None or not CURRENT.busy) and read.is_set_up(part_of(context.active_object))
+
+    @classmethod
+    def description(cls, context, properties):
+        if properties.optimize:
+            return "Look for the stiffest shape with the material that the node Moris Optimize leaves, and show every design"
+        return "Solve the part with what its nodes say, and show stress and movement"
 
     def execute(self, context):
         global CURRENT
@@ -154,34 +161,53 @@ class MORIS_OT_run(bpy.types.Operator):
         folder = run_folder(part)
         try:
             setup = read_part(context, part)
+            if self.optimize and not setup.optimizes:
+                raise SetupError("Add a Moris Optimize node, which says how much material may stay.")
             setup.write(folder)
         except SetupError as error:
             self.report({"ERROR"}, str(error))
             return {"CANCELLED"}
         CURRENT = run.Run(folder)
-        CURRENT.start(bpy.path.abspath(settings.python), tools, settings.worker_options())
+        CURRENT.start(bpy.path.abspath(settings.python), tools, settings.worker_options() + ["--optimize"] * self.optimize)
         # Names, because an undo during the run invalidates references to objects.
         bpy.app.timers.register(_Follow(CURRENT, part.name, read.placement(part), context.scene.name, setup.fingerprint()), first_interval=0.2)
         return {"FINISHED"}
 
 
 class _Follow:
-    """Listens to a run, and shows its result once it is done."""
+    """Listens to a run, shows the designs of an optimization as they come, and the result once it is done."""
 
     def __init__(self, current: run.Run, part: str, placement, scene: str, setup: str):
         self.current, self.part, self.placement, self.scene, self.setup = current, part, placement, scene, setup
+        self.shown = 0  # designs
+        self.has_part = False
 
     def __call__(self) -> float | None:
         self.current.update()
         redraw(bpy.context)
+        part, scene = bpy.data.objects.get(self.part), bpy.data.scenes.get(self.scene)
+        if part is None or scene is None:
+            return 0.25 if self.current.busy else None
+        mm = 1.0 / read.scene_to_mm(scene)
+        if self.current.part and not self.has_part:
+            self.has_part = True
+            self.show_result(part, self.current.part, mm)
+        for design in self.current.designs[self.shown:]:
+            obj = result.add_design(part, self.placement, self.current.folder, design, self.current.seconds, mm)
+            self.shown += 1
+            if self.shown == 1:
+                show_only(obj, part)
         if self.current.busy:
             return 0.25
-        part, scene = bpy.data.objects.get(self.part), bpy.data.scenes.get(self.scene)
-        if self.current.done and part is not None and scene is not None:
-            obj = result.show(part, self.placement, self.current.folder, self.current.done, 1.0 / read.scene_to_mm(scene))
-            obj[result.SETUP] = self.setup
-            show_only(obj, part)
+        if self.current.done:
+            self.show_result(part, self.current.done, mm)
+            result.end_designs(part, self.current.done, mm)
         return None
+
+    def show_result(self, part, report: dict, mm: float) -> None:
+        shown = result.show(part, self.placement, self.current.folder, report, mm)
+        result.find(part, result.RESULT)[result.SETUP] = self.setup
+        show_only(shown, part)
 
 
 _SEEN: dict[str, str] = {}  # the last fingerprint of each part
@@ -212,17 +238,16 @@ def is_outdated(context, part, shown) -> bool:
     return _SEEN.get(part.name, shown[result.SETUP]) != shown[result.SETUP]
 
 
-def show_only(shown, hidden) -> None:
-    """Show the result in place of the part, or the part in place of the result."""
+def show_only(shown, part) -> None:
+    """Show the part or one of its results, and hide the others."""
     layer = bpy.context.view_layer
     layer.update()  # A result that was just added is not in the list of objects before this.
-    if shown.name not in layer.objects or hidden.name not in layer.objects:
-        return
-    shown.hide_set(False)
-    shown.hide_render = False
-    hidden.hide_set(True)
-    hidden.hide_render = True
-    if layer.objects.active is None or layer.objects.active.mode == "OBJECT":
+    family = [part, *(obj for obj in bpy.data.objects if obj.get(result.PART) == part)]
+    for obj in family:
+        if obj.name in layer.objects:
+            obj.hide_set(obj != shown)
+            obj.hide_render = obj != shown
+    if shown.name in layer.objects and (layer.objects.active is None or layer.objects.active.mode == "OBJECT"):
         for obj in layer.objects:
             obj.select_set(obj == shown)
         layer.objects.active = shown
@@ -239,20 +264,21 @@ class MORIS_OT_stop(bpy.types.Operator):
         return {"FINISHED"}
 
 
-class MORIS_OT_swap(bpy.types.Operator):
-    bl_idname = "moris.swap"
-    bl_label = "Show Part or Result"
-    bl_description = "Switch between the part with its nodes and its result"
+class MORIS_OT_show(bpy.types.Operator):
+    bl_idname = "moris.show"
+    bl_label = "Show"
+    bl_description = "Show this and hide the others"
     bl_options = {"REGISTER", "UNDO"}
 
+    role: bpy.props.StringProperty(description="part, result, designs or optimized")
+
     def execute(self, context):
-        active = context.active_object
-        part = part_of(active)
-        other = part if part != active else next((o for o in bpy.data.objects if o.get(result.PART) == part), None)
-        if other is None:
-            self.report({"INFO"}, "This part has no result yet")
+        part = part_of(context.active_object)
+        shown = part if self.role == "part" else result.find(part, self.role)
+        if shown is None:
+            self.report({"INFO"}, "Run Moris first")
             return {"CANCELLED"}
-        show_only(other, active)
+        show_only(shown, part)
         return {"FINISHED"}
 
 
@@ -276,4 +302,4 @@ class MORIS_OT_add_group(bpy.types.Operator):
 
 
 CLASSES = (MORIS_OT_add_nodes, MORIS_OT_add_example, MORIS_OT_use_mm, MORIS_OT_mark_faces, MORIS_OT_write, MORIS_OT_run, MORIS_OT_stop,
-           MORIS_OT_swap, MORIS_OT_add_group)
+           MORIS_OT_show, MORIS_OT_add_group)

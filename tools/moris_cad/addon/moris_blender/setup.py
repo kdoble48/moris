@@ -38,13 +38,24 @@ class Setup:
     support_number: np.ndarray = field(default_factory=lambda: np.zeros(0, int))
     support_count: np.ndarray = field(default_factory=lambda: np.zeros(0, int))
     load_count: np.ndarray = field(default_factory=lambda: np.zeros(0, int))
+    keep_number: np.ndarray = field(default_factory=lambda: np.zeros(0, int))
+    keep_count: np.ndarray = field(default_factory=lambda: np.zeros(0, int))
     overlap: np.ndarray = field(default_factory=lambda: np.zeros(0, int))
+    keep: np.ndarray = field(default_factory=lambda: np.zeros(0))  # mm of material that stays behind the face
+    share: np.ndarray = field(default_factory=lambda: np.zeros(0))  # of the material that may stay, 0 without an optimization
+    designs: np.ndarray = field(default_factory=lambda: np.zeros(0, int))
+    perimeter_penalty: np.ndarray = field(default_factory=lambda: np.zeros(0))
 
     @property
     def cell(self) -> float:
         """Edge of a grid cell. Without the node Grid, a 30th of the longest side of the part."""
         given = float(self.cell_size.max(initial=0.0))
         return given or float(np.ptp(self.vertices, axis=0).max()) / 30.0
+
+    @property
+    def optimizes(self) -> bool:
+        """Whether there is a node Optimize."""
+        return bool(self.share.max(initial=0.0) > 0)
 
     @property
     def elements(self) -> list[int]:
@@ -82,7 +93,8 @@ class Setup:
         found = []
         if self.open_edges():
             found.append(f"The surface is not closed at {self.open_edges():,} edges. Fill its holes, and merge double points by distance.")
-        for name, numbers, count in (("Support", self.support_number, self.support_count), ("Load", self.load, self.load_count)):
+        for name, numbers, count in (("Support", self.support_number, self.support_count), ("Load", self.load, self.load_count),
+                                     ("Keep", self.keep_number, self.keep_count)):
             for number in sorted(set(range(1, int(count.max(initial=0)) + 1)) - set(numbers.tolist())):
                 found.append(f"{name} {number}, in the order of the nodes, has no faces. Its Selection picks none, or a later node took them.")
         if self.overlap.any():
@@ -109,6 +121,8 @@ class Setup:
             found.append("The part has more than one material. Moris gets one material per part from this add-on.")
         if len(self.cell_size) and np.ptp(self.cell_size) > 1e-6 * self.cell:
             found.append("The cell size is not the same on all faces.")
+        if self.optimizes and not 0.05 <= self.share.max() < 1:
+            found.append("Moris Optimize has to keep between 5% and 99% of the material.")
         if math.prod(self.elements) > MAX_CELLS:
             found.append(f"The grid would have {math.prod(self.elements):,} cells. Use a larger Cell Size.")
         return found
@@ -131,6 +145,16 @@ class Setup:
             total = self.load_kind[first] == FORCE
             regions.append(({"id": f"load_{number}", "kind": "force" if total else "pressure", "solid": "part",
                              "value": value.tolist() if total else float(value[0])}, on))
+        optimize = {}
+        if self.optimizes:
+            optimize["optimize"] = {"volume_fraction": round(float(self.share.max()), 6),
+                                    "max_iterations": int(self.designs.max(initial=0)) or 200}
+            if self.perimeter_penalty.max(initial=0.0) > 0:  # otherwise that of moris_cad.cases
+                optimize["optimize"]["perimeter_penalty"] = round(float(self.perimeter_penalty.max()), 6)
+            # Only the optimization knows this kind of region, so it is not one of those above.
+            optimize["keep"] = [{"id": f"keep_{number}", "kind": "keep", "solid": "part", "value": round(float(width), 6),
+                                 "selector": {"type": "face_ids", "ids": np.flatnonzero(self.keep == width).tolist()}}
+                                for number, width in enumerate(np.unique(self.keep[self.keep > 0]), 1)]
         modulus, ratio, density = self.material[0].astype(float)
         low = self.vertices.min(axis=0) - MARGIN_CELLS * self.cell
         return {
@@ -147,6 +171,7 @@ class Setup:
             "domain": {"origin": low.tolist(), "size": [count * self.cell for count in self.elements],
                        "elements": self.elements, "initial_refinement": 0, "interface_refinement": 0},
             "options": {"order": int(self.order.max(initial=0)) or 2},
+            **optimize,
         }
 
     def write(self, folder: Path) -> Path:

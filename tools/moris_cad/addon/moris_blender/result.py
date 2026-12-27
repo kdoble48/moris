@@ -12,7 +12,9 @@ from mathutils import Matrix
 from . import nodes
 
 MODIFIER = "Moris Result"
-PART, REPORT, SETUP = "moris_part", "moris_report", "moris_setup"
+PART, ROLE, REPORT, SETUP = "moris_part", "moris_role", "moris_report", "moris_setup"
+# What an object shows: the analysis of the part, the designs of an optimization, or the analysis of the new shape.
+RESULT, DESIGNS, OPTIMIZED = "result", "designs", "optimized"
 
 
 def number(value: float) -> str:
@@ -41,6 +43,23 @@ def title(report: dict) -> str:
         f"{report['name']}, {describe_loads(report['regions'])}",
         f"Compliance {number(report['compliance_J'])} J, largest movement {number(report['largest_displacement_mm'])} mm",
         f"{number(report['cell_size_mm'])} mm cells, solved by Moris in {number(report['seconds'])} s"))
+
+
+def optimized_title(report: dict) -> str:
+    """The same for the new shape, next to the numbers of the whole part."""
+    shape = report["optimized"]
+    lines = [f"{report['name']}, optimized, {describe_loads(report['regions'])}",
+             f"Compliance {number(shape['compliance_J'])} J, whole part {number(report['compliance_J'])} J",
+             f"Volume {number(shape['volume_mm3'])} mm³, whole part {number(report['volume_mm3'])} mm³",
+             f"{shape['designs']} designs by Moris in {number(shape['seconds_optimization'])} s, {number(shape['cell_size_mm'])} mm cells"]
+    return "\n".join((*lines, *(["Unfinished shape, do not use it"] if shape["unfinished"] else [])))
+
+
+def designs_title(report: dict, time: str) -> str:
+    """The same for the designs on the way. Each of them has its own numbers on it. ``report`` is that of the whole part."""
+    return "\n".join((f"{report['name']}, shape optimization, {describe_loads(report['regions'])}",
+                      f"Compliance of the whole part {number(report['compliance_J'])} J",
+                      f"{number(report['cell_size_mm'])} mm cells, {time}"))
 
 
 def _attribute(mesh, name: str, kind: str, domain: str, slot: str, values: np.ndarray) -> None:
@@ -93,31 +112,90 @@ def get_input(modifier, name: str):
     return modifier[_identifier(modifier, name)]
 
 
-def show(part, placement: Matrix, folder: Path, report: dict, mm: float) -> bpy.types.Object:
-    """Add or replace the result of ``part``. The settings of an earlier result stay as they are."""
-    name = f"{part.name} result"
-    with np.load(folder / report["result"]) as data:
-        mesh = _mesh(name, data, mm)
-    obj = next((o for o in bpy.data.objects if o.get(PART) == part and o.type == "MESH"), None)
+def find(part, role: str):
+    """The object that shows ``role`` of ``part``, or None."""
+    return next((obj for obj in bpy.data.objects if obj.get(PART) == part and obj.get(ROLE) == role), None)
+
+
+def _object(part, role: str, placement: Matrix, mesh) -> bpy.types.Object:
+    """The object for ``role`` with ``mesh``. If it exists, only its mesh is replaced, and its settings stay as they are."""
+    obj = find(part, role)
     if obj is None:
-        obj = bpy.data.objects.new(name, mesh)
+        obj = bpy.data.objects.new(f"{part.name} {role}", mesh)
         (part.users_collection or (bpy.context.scene.collection,))[0].objects.link(obj)
+        if role == DESIGNS:
+            obj.modifiers.new("Moris Designs", "NODES").node_group = nodes.ensure("Designs")
         modifier = obj.modifiers.new(MODIFIER, "NODES")
         modifier.node_group = nodes.ensure("Result")
-        obj[PART] = part
+        if role == DESIGNS:  # they have no stress
+            set_input(modifier, "Show", "Movement")
+        obj[PART], obj[ROLE] = part, role
     else:
         old, obj.data = obj.data, mesh
         if not old.users:
             bpy.data.meshes.remove(old)
-        modifier = obj.modifiers.get(MODIFIER)
     obj.matrix_world = placement
-    obj[REPORT] = json.dumps(report)
-    if modifier is not None:
-        set_input(modifier, "Title", title(report))
-        set_input(modifier, "Units per mm", mm)
-    obj.update_tag()
     return obj
 
 
-def report_of(obj) -> dict | None:
+def _describe(obj, text: str, mm: float) -> None:
+    modifier = obj.modifiers.get(MODIFIER)
+    if modifier is not None:  # the user may have removed it
+        set_input(modifier, "Title", text)
+        set_input(modifier, "Units per mm", mm)
+    obj.update_tag()
+
+
+def show(part, placement: Matrix, folder: Path, report: dict, mm: float) -> bpy.types.Object:
+    """Add or replace the result of ``part``, and that of its optimized shape if there is one. Returns the newest."""
+    obj = None
+    for role, entry, text in ((RESULT, report, title), (OPTIMIZED, report.get("optimized"), optimized_title)):
+        if entry is None:
+            continue
+        with np.load(folder / entry["result"]) as data:
+            mesh = _mesh(f"{part.name} {role}", data, mm)
+        obj = _object(part, role, placement, mesh)
+        obj[REPORT] = json.dumps(report)
+        _describe(obj, text(report), mm)
+    return obj
+
+
+def add_design(part, placement: Matrix, folder: Path, design: dict, seconds: float, mm: float) -> bpy.types.Object:
+    """Add one design of a running optimization. The first one replaces the designs of an earlier run.
+
+    The designs are in a collection that is not in the scene. The node group Moris Designs shows one of them.
+    """
+    obj = find(part, DESIGNS)
+    if obj is None:
+        obj = _object(part, DESIGNS, placement, bpy.data.meshes.new(f"{part.name} designs"))
+    group = obj.get("moris_designs")
+    if group is None:
+        group = obj["moris_designs"] = bpy.data.collections.new(f"{part.name} designs")
+        set_input(obj.modifiers["Moris Designs"], "Designs", group)
+    if design["number"] == 1:
+        for old in list(group.objects):
+            mesh = old.data
+            bpy.data.objects.remove(old)
+            bpy.data.meshes.remove(mesh)
+    with np.load(folder / design["file"]) as data:
+        mesh = _mesh(f"{part.name} design {design['number']:04d}", data, mm)
+    facts = np.tile([design["number"], design["compliance_J"], 100 * design["share"]], (len(mesh.vertices), 1))
+    _attribute(mesh, "moris_design", "FLOAT_VECTOR", "POINT", "vector", facts)
+    group.objects.link(bpy.data.objects.new(mesh.name, mesh))
+    obj.matrix_world = placement
+    _describe(obj, designs_title(report_of(part), f"Moris runs for {number(seconds)} s so far"), mm)
+    return obj
+
+
+def end_designs(part, report: dict, mm: float) -> None:
+    """Put the final run time on the designs."""
+    obj = find(part, DESIGNS)
+    if obj is not None and "optimized" in report:
+        shape = report["optimized"]
+        _describe(obj, designs_title(report, f"{shape['designs']} designs by Moris in {number(shape['seconds_optimization'])} s"), mm)
+
+
+def report_of(part) -> dict | None:
+    """The report of the last run of ``part``."""
+    obj = find(part, RESULT)
     return json.loads(obj[REPORT]) if obj is not None and REPORT in obj else None

@@ -12,7 +12,7 @@ import pytest
 
 from moris_cad.addon import worker
 from moris_cad.addon.moris_blender.run import Run, tools_folder
-from moris_cad.addon.surface import _without_slivers, part_surface
+from moris_cad.addon.surface import _without_slivers, mirrored, part_surface
 from moris_cad.addon.tests.test_setup import block
 from moris_cad.results.tests.exodus_files import hex_grid, write
 
@@ -68,6 +68,38 @@ def test_faces_without_an_area_are_left_out():
     assert loops.tolist() == [0, 1, 2, 5, 6, 7] and sizes.tolist() == [3, 3] and stress.tolist() == [1.0, 3.0]
 
 
+def volume(arrays) -> float:
+    """The volume inside a closed surface of quadrilaterals."""
+    a, b, c, d = np.moveaxis(arrays["points"][arrays["loops"].reshape(-1, 4)].astype(float), 1, 0)
+    return float(sum(np.einsum("ij,ij->i", a, np.cross(p, q)).sum() for p, q in ((b, c), (c, d))) / 6)
+
+
+def test_half_a_design_is_mirrored(tmp_path):
+    coords, cells = hex_grid(2, 1, 1, size=(2.0, 1.0, 1.0))
+    movement = {name: coords[None, :, 0] for name in ("UX", "UY", "UZ")}
+    write(tmp_path / "out.exo", coords, [("part", "HEX8", cells)], times=[0.0], nodal=movement)
+    half = part_surface(tmp_path / "out.exo", {"origin": [0, 0, 0], "size": [2.0, 1.0, 1.0], "elements": [2, 1, 1]}).arrays
+    assert volume(half) == pytest.approx(2.0)
+    whole = mirrored(half, 0, 2.0)
+    assert len(whole["sizes"]) == 2 * (10 - 1) and len(whole["points"]) == 5 * 4  # no faces on the plane, and its points once
+    assert volume(whole) == pytest.approx(4.0)
+    end = whole["points"][:, 0] == 4.0
+    assert end.sum() == 4 and not whole["displacement"][end].any()
+
+
+def test_the_compiler_of_moris():
+    pytest.importorskip("manifold3d")
+    pytest.importorskip("OCP")
+    from moris_cad.addon.shape import ShapeError, compile_command
+
+    entries = [{"file": "/m/projects/GEN/a.cpp", "command": "c++ -c a.cpp"}, {"file": "/m/projects/mains/main.cpp", "command": "c++ -c main.cpp"},
+               {"file": "/m/projects/mains/input_file.cpp", "command": "ccache /usr/bin/mpic++ -DA=\"1\" -I/m/x -O3 -MD -MT o.o -MF o.d "
+                                                                       "-o o.o -c /m/projects/mains/input_file.cpp"}]
+    assert compile_command(json.dumps(entries)) == ["/usr/bin/mpic++", "-DA=1", "-I/m/x", "-O3"]
+    with pytest.raises(ShapeError):
+        compile_command(json.dumps(entries[:1]))
+
+
 def follow(run: Run, seconds: float = 60.0) -> Run:
     end = time.monotonic() + seconds
     while run.busy and time.monotonic() < end:
@@ -99,6 +131,14 @@ def test_a_failure_with_several_processes_is_tried_with_one(tmp_path, capsys, mo
     lines = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
     assert tried == [3, 1]
     assert [line["warning"] for line in lines if "warning" in line][-1].startswith("Moris failed with 3 processes, so it runs with one")
+
+
+def test_walls_too_thin_to_optimize_are_refused_before_moris_runs(tmp_path, capsys, monkeypatch):
+    monkeypatch.setattr("moris_cad.addon.shape.compiler", lambda place, folder: ["c++"])
+    monkeypatch.setattr(worker, "_moris", lambda *_: pytest.fail("Moris ran"))
+    block(share=np.full(12, 0.6), cell_size=np.full(12, 5.0)).write(tmp_path)
+    assert worker.main([str(tmp_path), "--optimize"]) == 1
+    assert "too thin to optimize" in json.loads(capsys.readouterr().out.splitlines()[-1])["error"]
 
 
 def test_an_open_part_is_refused(tmp_path, capsys):

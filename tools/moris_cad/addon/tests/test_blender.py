@@ -124,8 +124,10 @@ def test_nodes_without_faces_are_named():
         group("Support", group("Pick Hole", Radius=3.0))
         group("Force", group("Pick Hole", Radius=3.0))
         group("Force", group("Pick Side", Side="+X"))
+        group("Keep", group("Pick Hole", Radius=3.0))
 
     found = problems_of(missed)
+    assert "Keep 1, in the order" in found
     assert "Support 2, in the order" in found and "Load 1, in the order" in found
     assert "Support 1" not in found and "Load 2" not in found
 
@@ -236,7 +238,7 @@ def test_result_is_colored_and_moved(tmp_path):
 
 def test_title_says_what_the_result_is(tmp_path):
     shown = add_result(tmp_path, add_block())
-    text = result.title(result.report_of(shown))
+    text = result.title(result.report_of(shown[result.PART]))
     for expected in ("1,000 N along -Z", "0.5 J", "0.5 mm", "2 mm cells", "12 s"):
         assert expected in text
 
@@ -310,3 +312,70 @@ def test_a_result_older_than_the_part_is_noticed(tmp_path):
     force.inputs["Force"].default_value = (0, 0, -1000)
     ops._CHANGED.add(part.name)
     assert not outdated()
+
+
+def test_an_optimization_from_the_nodes():
+    def build(group):
+        group("Support", group("Pick Side", Side="-X"))
+        group("Force", group("Pick Side", Side="+X"))
+        group("Keep", group("Pick Side", Side="-X"), Depth=3.0)
+        group("Material")
+        group("Optimize", Material_to_Keep=0.4, Most_Designs=50)
+
+    obj = add_block()
+    add_nodes(obj, build)
+    design = setup_of(obj).design()
+    assert design["optimize"] == {"volume_fraction": pytest.approx(0.4), "max_iterations": 50, "perimeter_penalty": 0.5}
+    (kept,) = design["keep"]
+    assert kept["value"] == 3.0 and len(kept["selector"]["ids"]) == 2
+    assert read.has_node(obj, "Optimize") and not read.has_node(add_block(), "Optimize")
+
+
+def add_designs(folder, part, count):
+    points = np.array([[0, 0, 0], [10, 0, 0], [10, 10, 0], [0, 10, 0]], np.float32)
+    for number in range(1, count + 1):
+        np.savez(folder / "design.npz", points=points * number, loops=np.arange(4, dtype=np.int32), sizes=np.array([4], np.int32),
+                 displacement=np.ones((4, 3), np.float32), stress=np.zeros(1, np.float32))
+        design = {"number": number, "file": "design.npz", "compliance_J": 1.0 / number, "share": 0.5}
+        shown = result.add_design(part, read.placement(part), folder, design, 10.0, 1.0)
+    return shown
+
+
+def width_of(obj):
+    bpy.context.view_layer.update()
+    geometry = obj.evaluated_get(bpy.context.evaluated_depsgraph_get()).evaluated_geometry()  # its mesh lives as long as this does
+    return max(vertex.co.x for vertex in geometry.mesh.vertices)
+
+
+def test_designs_of_an_optimization(tmp_path):
+    part = add_block()
+    add_result(tmp_path, part)
+    shown = add_designs(tmp_path, part, 12)
+    result.set_input(shown.modifiers["Moris Result"], "Cell Edges", False)
+    chosen = shown.modifiers["Moris Designs"]
+    assert width_of(shown) == 120  # the last one
+    result.set_input(chosen, "Design", 3)
+    shown.update_tag()
+    assert width_of(shown) == 30
+    words = legend.legend_of(shown, bpy.context.evaluated_depsgraph_get())
+    assert words.quantity == "Movement, mm" and words.notes == ("Design 3, compliance 0.333 J, 50% of the material",)
+    result.set_input(chosen, "Play", True)
+    bpy.context.scene.frame_set(10)
+    assert width_of(shown) == 100
+    # The designs themselves are not in the scene, and a new run replaces them.
+    assert not [obj for obj in bpy.context.scene.objects if " design " in obj.name]
+    assert add_designs(tmp_path, shown[result.PART], 2) is shown
+    assert len(shown["moris_designs"].objects) == 2
+
+
+def test_optimized_shape_next_to_the_part(tmp_path):
+    part = add_block()
+    add_result(tmp_path, part)
+    report = result.report_of(part)
+    shape = {**report, "compliance_J": 0.9, "volume_mm3": 2400.0, "designs": 40, "seconds_optimization": 300.0, "unfinished": [], "files": {}}
+    shown = result.show(part, read.placement(part), tmp_path, report | {"optimized": shape}, 1.0)
+    assert shown == result.find(part, result.OPTIMIZED) and result.find(part, result.RESULT) is not None
+    text = result.optimized_title(result.report_of(part))
+    for expected in ("0.9 J, whole part 0.5 J", "2,400 mm³, whole part 4,000 mm³", "40 designs", "300 s"):
+        assert expected in text
+    assert "Unfinished" not in text

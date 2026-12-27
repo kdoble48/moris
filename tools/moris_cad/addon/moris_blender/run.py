@@ -25,6 +25,8 @@ class Run:
     folder: Path
     stage: str = "Starting"
     warnings: list[str] = field(default_factory=list)
+    part: dict | None = None  # the report of the whole part, before an optimization
+    designs: list[dict] = field(default_factory=list)  # of an optimization, as they come
     error: str = ""
     done: dict | None = None
     started: float = field(default_factory=time.monotonic)
@@ -86,6 +88,9 @@ class Run:
             self.stage = message.get("stage", self.stage)
             self.error = message.get("error", self.error)
             self.done = message.get("done", self.done)
+            self.part = message.get("part", self.part)
+            if "design" in message:
+                self.designs.append(message["design"])
             if "warning" in message:
                 self.warnings.append(message["warning"])
 
