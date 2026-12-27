@@ -37,6 +37,7 @@ def test_the_shape_grows_but_stays_in_the_part(tmp_path):
     assert mesh.is_watertight and found["pieces"] == 1
     assert found["volume"] == pytest.approx(22 * 20 * 10, rel=0.01) and mesh.volume == pytest.approx(found["volume"], rel=1e-3)
     assert mesh.bounds == pytest.approx(np.array([[0, 0, 0], [22, 20, 10]]), abs=0.05)
+    assert found["thin"] == 0
     # The design file has the CAD part cut by the new shape, and both files are where it says.
     design = json.loads(found["design"].read_text())
     assert design["csg"] == {"op": "intersection", "args": ["part", "optimized_shape"]}
@@ -54,6 +55,12 @@ def test_the_narrowest_neck_is_measured(tmp_path, width):
     found = run(tmp_path, *ENDS, ([10, 10 - half, 5 - half], [30, 10 + half, 5 + half]))
     # The neck is 2 mm wider than the solved one, on cells of 2 mm. The measured width is up to a cell too small, never too large.
     assert found["pieces"] == 1 and (width + 2) / 2 - 1 <= found["neck"] <= (width + 2) / 2
+
+
+def test_thin_walls_are_measured(tmp_path):
+    # A plate of 1.4 mm joins the ends, on cells of 2 mm. Its two large faces are 624 of 2,876 mm² of surface.
+    found = run(tmp_path, *ENDS, ([10, 0, 4.5], [30, 20, 5.5]), skin=0.2)
+    assert found["thin"] == pytest.approx(624 / 2876, abs=0.03)
 
 
 def test_loose_pieces_are_counted_and_specks_dropped(tmp_path):
