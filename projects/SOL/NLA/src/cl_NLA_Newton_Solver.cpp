@@ -96,6 +96,9 @@ void Newton_Solver::solver_nonlinear_system( Nonlinear_Problem* aNonlinearProble
     // initialize flags
     bool tRebuildJacobian = true;
 
+    // whether the assembled Jacobian belongs to the final solution
+    bool tIsJacobianCurrent = false;
+
     real tRelaxationParameter = 0.0;
 
     // initialize load control parameter
@@ -149,6 +152,8 @@ void Newton_Solver::solver_nonlinear_system( Nonlinear_Problem* aNonlinearProble
         {
             mNonlinearProblem->build_linearized_problem( tRebuildJacobian, tCombinedResJacAssembly, It );
         }
+
+        tIsJacobianCurrent = tRebuildJacobian || tCombinedResJacAssembly;
 
         // check for convergence
         bool tHardBreak = false;
@@ -215,7 +220,17 @@ void Newton_Solver::solver_nonlinear_system( Nonlinear_Problem* aNonlinearProble
                 -tRelaxationParameter,
                 *mNonlinearProblem->get_linearized_problem()->get_full_solver_LHS(),
                 1.0 );
+
+        // a single iteration is only used for linear problems, whose Jacobian does not depend on the solution
+        tIsJacobianCurrent = tMaxIts == 1;
     }
+
+    // Keep the Jacobian for the adjoint solve. With secondary dofs it may depend on solutions that changed since.
+    mNonlinearProblem->set_jacobian_reusable(
+            mParameterListNonlinearSolver.get< bool >( "NLA_reuse_jacobian_for_adjoint" )
+            && tIsJacobianCurrent
+            && mMyNonLinSolverManager->get_solver_interface()->is_forward_analysis()
+            && mMyNonLinSolverManager->get_sec_dof_type_union().size() == 0 );
 }
 
 //--------------------------------------------------------------------------------------------------------------------------

@@ -56,6 +56,20 @@ Launch the full run and watch the first iterations:
 If a run must stop, restart it from the last good `ADV_Alg_0_Iter_N.hdf5` via `restart_file`
 instead of starting over.
 
+## Making each design step faster
+
+In a design step with a direct solver, setting up the equations and computing the gradients usually
+take longer than solving. The settings below remove work that a linear elastic problem does not
+need. All of them are off by default.
+
+| Setting | Where | What it does | When it applies |
+|---|---|---|---|
+| `is_analytical_sensitivity = true` | `FEM::COMPUTATION` | computes shape derivatives in closed form instead of by finite differences | terms without a closed form keep finite differences |
+| `use_moment_fitting = true` | `FEM::COMPUTATION` | replaces the many integration points of a cut cell by a few with fitted weights | bulk terms in cut cells; most useful in 3D |
+| `NLA_reuse_jacobian_for_adjoint = true` | `SOL::NONLINEAR_ALGORITHMS` | uses the transposed matrix of the forward solve for the adjoint solve | Newton solver, all degrees of freedom in one system; with `NLA_max_iter = 1` the problem has to be linear |
+
+After switching a setting on, repeat the sensitivity sweep of step 4 once.
+
 ## Tuning GCMMA
 
 | Parameter | Effect |
