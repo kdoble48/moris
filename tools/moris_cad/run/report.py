@@ -176,7 +176,8 @@ Both columns come from the same kind of analysis, the second one of the solid in
     ring = f", and a ring of {best['ring']:g} hole diameters around every round hole" if best["ring"] else ""
     text += f"""
 The optimization made {len(history)} designs in {seconds['optimization']:,.0f} s. It had to leave {best['kept']:.0%} of the part: the material
-at the held and loaded faces{ring}.
+at the held and loaded faces{ring}. It minimized the strain energy plus a price on
+peaks of the stress and on free surface, so the shape is stiff and clean, but not the stiffest one possible.
 
 Warnings:
 

@@ -23,6 +23,9 @@ _FINE = 4
 _SMOOTHING = 0.35
 # Distances are measured to points on the surface that are this close to each other, up to this far away, in cells.
 _DENSE, _REACH = 0.15, 2.5
+# A face of the shape within _APART cells of the CAD surface is that CAD face. Below _BELOW cells, a point is surely under it. The cut
+# cells leave the round faces up to a tenth of a cell off.
+_APART, _BELOW = 0.15, 0.2
 # Loose bits smaller than this many cells are dropped. Larger ones are reported.
 _SPECK = 1.0
 # Points on the surface where the thickness of the wall is measured.
@@ -43,19 +46,22 @@ def finish(raw: Surface, design_file: Path, out: Path, skin: float) -> dict:
     cad = cad_part(design, design_file.parent)
 
     step = cell / _FINE
-    low, high = (np.array(cad.bounding_box()[k : k + 3]) for k in (0, 3))
-    low, count = low - 3 * step, np.ceil((high - low) / step).astype(int) + 7
+    bottom, top = (np.array(cad.bounding_box()[k : k + 3]) for k in (0, 3))
+    low, count = bottom - 3 * step, np.ceil((top - bottom) / step).astype(int) + 7
     points = np.stack(np.meshgrid(*(low[a] + step * np.arange(count[a]) for a in range(3)), indexing="ij"), -1)
     faces = cad.to_mesh64()
-    new, tree, _ = _depth(raw.vertices, raw.faces, points, cell)
-    old, cad_tree, closest = _depth(faces.vert_properties[:, :3], faces.tri_verts.astype(np.int64), points, cell)
-    # Outside the CAD part, the shape goes on as it is at the closest point of the CAD surface. Otherwise the smoothing would round
-    # off the edges of the part.
-    near = (old < 0) & (closest < cad_tree.n)
-    new[near] = -_distance(tree, cad_tree.data[closest[near]], cell)[0]
+    old, cad_points = _depth(faces.vert_properties[:, :3], faces.tri_verts.astype(np.int64), points, cell)
+    # Only the free faces of the shape matter, because the CAD part brings its own. Near and outside the CAD surface, the shape goes on
+    # as it is a little below, so its free faces run straight out through the CAD faces. Otherwise the edges would get ripples.
+    inward = np.stack(np.gradient(ndimage.gaussian_filter(old, 1.0)), -1)
+    inward /= np.maximum(np.linalg.norm(inward, axis=-1, keepdims=True), 1e-12)
+    points += np.maximum(_BELOW * cell - old, 0.0)[..., None] * inward
+    new, _ = _depth(raw.vertices, raw.faces, points, cell, apart=cad_points)
     grown = ndimage.gaussian_filter(new + skin, _SMOOTHING * _FINE)
     shape = manifold3d.Manifold.level_set(_interpolate(grown, low, step), [*low, *(low + step * (count - 1))], 1.5 * step, 0.0)
-    shape = shape.simplify(0.02 * cell)
+    # The grid leaves steps where it ends. Moris cuts at every one of their edges, so flat sides replace them.
+    box = manifold3d.Manifold.cube(top - bottom + 0.8 * cell).translate(bottom - 0.4 * cell)
+    shape = shape.simplify(0.02 * cell) ^ box
     part = cad ^ shape
     pieces = sorted(part.decompose(), key=lambda piece: -piece.volume())
     kept = [piece for piece in pieces if piece.volume() > _SPECK * cell**3]
@@ -113,24 +119,27 @@ def _thin(surface: Surface, cell: float) -> float:
     return float((near & opposite).sum() / len(points))
 
 
-def _distance(tree: cKDTree, points: np.ndarray, cell: float) -> tuple[np.ndarray, np.ndarray]:
-    """The distance to the surface that the points of ``tree`` are on, no more than _REACH cells, and which of them is closest."""
-    found, closest = tree.query(points, distance_upper_bound=_REACH * cell, workers=-1)
+def _distance(tree: cKDTree, points: np.ndarray, cell: float) -> np.ndarray:
+    """The distance to the surface that the points of ``tree`` are on, no more than _REACH cells."""
+    found, _ = tree.query(points, distance_upper_bound=_REACH * cell, workers=-1)
     found = np.minimum(found, _REACH * cell)
     # The closest place on the surface is up to this far beside the closest point.
-    return np.sqrt(np.maximum(found**2 - (_DENSE / 3**0.5 * cell) ** 2, 0.0)), closest
+    return np.sqrt(np.maximum(found**2 - (_DENSE / 3**0.5 * cell) ** 2, 0.0))
 
 
-def _depth(vertices: np.ndarray, faces: np.ndarray, points: np.ndarray, cell: float) -> tuple[np.ndarray, cKDTree, np.ndarray]:
-    """How deep points are inside a closed surface, negative outside, and no more than _REACH cells either way. The other results are
-    many points on the surface, and which of them is the closest one."""
+def _depth(vertices: np.ndarray, faces: np.ndarray, points: np.ndarray, cell: float,
+           apart: cKDTree | None = None) -> tuple[np.ndarray, cKDTree]:
+    """How deep points are inside a closed surface, negative outside, and no more than _REACH cells either way. The second result has
+    many points on the surface. With ``apart``, the depth counts from the places that are not on that other surface."""
     mesh, spacing = trimesh.Trimesh(vertices, faces, process=False), _DENSE * cell
     dense, _ = trimesh.remesh.subdivide_to_size(vertices, faces, spacing, max_iter=30)
+    if apart is not None:
+        dense = dense[_distance(apart, dense, cell) > _APART * cell]
     flat, tree = points.reshape(-1, 3), cKDTree(dense)
-    distance, closest = _distance(tree, flat, cell)
+    distance = _distance(tree, flat, cell)
     # Rays that run along flat CAD faces hit or miss them by chance, so move the points a little.
     inside = mesh.contains(flat + 1e-5 * spacing * np.array([1.0, 0.7, 0.4]))
-    return np.where(inside, distance, -distance).reshape(points.shape[:3]), tree, closest.reshape(points.shape[:3])
+    return np.where(inside, distance, -distance).reshape(points.shape[:3]), tree
 
 
 def _interpolate(values: np.ndarray, low: np.ndarray, step: float):

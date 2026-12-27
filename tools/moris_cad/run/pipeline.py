@@ -36,7 +36,7 @@ def run_part(step: str | Path, job: str | Path | Mapping | Job, out: str | Path,
              say: Callable[[str], None] = lambda text: None) -> dict:
     """Analyse the part in ``step`` as ``job`` says, and return the report that is written to ``out``.
 
-    With ``optimize`` in the job, the stiffest shape with a part of the material is found, made into a solid, and analysed in the same way.
+    With ``optimize`` in the job, a stiff shape with a part of the material is found, made into a solid, and analysed in the same way.
     ``command`` starts Moris, by default ``$MORIS_BIN`` or ``moris``. ``compiler`` is only needed to optimize: the compiler with
     every flag that Moris was built with, by default ``$MORIS_COMPILER``. ``say`` gets a line before each step.
     A fault in the job, the part or the run raises :class:`JobError`.

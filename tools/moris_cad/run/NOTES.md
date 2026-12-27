@@ -36,7 +36,7 @@ numbers for programs. `--processes 4` runs in parallel.
 
 ## Optimization
 
-With `"optimize": {"volume_fraction": 0.6}` in the job, the command goes on after the first analysis. It finds the stiffest shape with
+With `"optimize": {"volume_fraction": 0.6}` in the job, the command goes on after the first analysis. It looks for a stiff shape with
 that part of the material, makes a solid of it, and analyses the solid with the same settings as the full part, so the two columns in
 the report compare like with like. The folders are `shape/` (optimization), `clean/` (STL, OBJ, 3MF) and `optimized/` (analysis).
 
@@ -49,9 +49,11 @@ output. The job is refused at the start without it.
 | `volume_fraction` | 0.5 | How much of the material may stay |
 | `keep_holes` | 3 | Diameter of the ring that stays around every round hole, in hole diameters. 0 keeps none |
 | `keep_thickness` | two cells | Material that stays at loads and supports |
-| `skin` | 0.3 | The solved design is thinner by this many cells at every free face, and grown again afterwards |
 | `symmetry` | true | Solve one half of a part with a mirror plane, or a quarter with two |
 | `max_iterations` | 200 | The run ends earlier when the design has settled |
+
+The objective is the strain energy plus a price on peaks of the stress (`stress_weight`) and on free surface (`perimeter_penalty`).
+So the shape is stiff and clean, but not the stiffest one there is.
 
 All other options of the template `compliance_minimization` work too, see `cases/NOTES.md`.
 
@@ -64,8 +66,8 @@ How it gets a shape that can be made:
   the command stops before the run and says so.
 - **Symmetry** (`symmetry.py`): two equal arms of a design compete, and the stiffer one gets more material until the other breaks. So
   the command looks for mirror planes of the part, its loads and its supports, and solves one half.
-- **Finishing** (`finish.py`): the last design grows by the skin, is smoothed over a third of a cell, and is cut with the CAD part. So
-  all faces and edges that are left of the CAD part are exact.
+- **Finishing** (`finish.py`): the free faces of the last design are smoothed over a third of a cell, run on through the CAD faces, and
+  are cut with the CAD part. So all faces and edges that are left of the CAD part are exact.
 
 A shape is called unfinished, in the report and in its file names, if its energy still moved by more than 0.5% over the last ten
 designs, if it has more material than asked for, if a neck is narrower than 1.5 cells, if more than 1% of its surface has walls
@@ -75,14 +77,25 @@ Two of the reference parts below with `"volume_fraction": 0.6`, on 2.5 mm cells 
 
 | | `bracket`, full | `bracket`, optimized | `plate`, full | `plate`, optimized |
 |---|---|---|---|---|
-| Volume | 43,536 mm³ | 26,141 mm³ | 103,316 mm³ | 61,926 mm³ |
-| Compliance | 0.575 J | 0.996 J | 0.627 J | 1.77 J |
-| Largest movement | 0.585 mm | 1.02 mm | 0.0524 mm | 0.187 mm |
-| Largest stress | 105 MPa | 188 MPa | 67.8 MPa | 127 MPa |
-| Designs and time | | 66 in 928 s | | 58 in 903 s |
+| Volume | 43,536 mm³ | 26,173 mm³ | 103,316 mm³ | 62,192 mm³ |
+| Compliance | 0.575 J | 0.912 J | 0.627 J | 1.41 J |
+| Largest movement | 0.585 mm | 0.934 mm | 0.0524 mm | 0.130 mm |
+| Largest stress | 105 MPa | 171 MPa | 67.8 MPa | 109 MPa |
+| Designs and time | | 73 in 1,136 s | | 66 in 1,089 s |
 
-The template gives free surface a price, `perimeter_penalty`. That is what stops grooves with thin lips, but it costs stiffness. With 0.2
-instead of 1 and a filter of 3 cells instead of 5, the plate reached 1.35 J. The bracket did not settle with those values.
+The template gives free surface a price, `perimeter_penalty`. That is what stops grooves with thin lips, but it costs stiffness: with 1
+instead of 0.5, the compliance is 0.934 J and 1.64 J. With 0.2, the bracket did not settle. As a yardstick, simple shapes drawn by hand
+with the same volume, rings and pads have 0.965 J and 1.65 J. Such a comparison is worth its time after a change of the defaults.
+
+The same parts on cells of 1.65 mm:
+
+| | `bracket`, full | `bracket`, optimized | `plate`, full | `plate`, optimized |
+|---|---|---|---|---|
+| Compliance | 0.591 J | 0.934 J | 0.629 J | 1.41 J |
+| Largest stress | 134 MPa | 202 MPa | 69.0 MPa | 109 MPa |
+
+In the bracket, the largest stress still grows: at the sharp inner corner of the full part, and at the edge of a bolt hole in the
+optimized one, where 2.5 mm cells are half as wide as the hole.
 
 ## What it checks
 

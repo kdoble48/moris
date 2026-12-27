@@ -1,4 +1,4 @@
-"""The optimization step: the stiffest shape with a part of the material, made into a solid that can be analysed again."""
+"""The optimization step: a stiff shape with a part of the material, made into a solid that can be analysed again."""
 
 from __future__ import annotations
 
@@ -23,9 +23,6 @@ STATUS_NAME = "status.jsonl"
 # A part that has come apart hangs on weak springs, with millions of times the energy of the full part.
 # Real designs stay far below this.
 BROKEN = 1000.0
-# What Moris solves is thinner than the part to be made by this many cells at every free face, so walls of the part have at least
-# twice that, plus what the thinner one needs to hold together.
-SKIN = 0.3
 # A shape is finished when the energy moved by no more than SETTLED over the last WINDOW designs, the volume is within VOLUME_ERROR of
 # the limit, no place that holds the part together is narrower than NARROWEST cells, and no more than THIN of its surface has a wall
 # of less than a cell behind it.
@@ -43,7 +40,7 @@ def optimize(design: Path, out: Path, options: Mapping[str, object], compiler: l
     """
     seconds: dict[str, float] = {}
     started = time.monotonic()
-    folder, options = out / "shape", {"skin": SKIN, "volume_fraction": 0.5} | dict(options)
+    folder, options = out / "shape", {"volume_fraction": 0.5} | dict(options)
     whole_design = json.loads(design.read_text(encoding="utf-8"))
     ring = options.pop("keep_holes", RING)
     holes = hole_regions(whole_design, design.parent, ring)
@@ -68,7 +65,7 @@ def optimize(design: Path, out: Path, options: Mapping[str, object], compiler: l
 
     (folder / STATUS_NAME).unlink(missing_ok=True)
     seconds["optimization"] = moris(library, ["--status", STATUS_NAME])["seconds"]
-    skin = options["skin"] * min(cell_edges(solved_design))
+    skin = options.get("skin", 0.0) * min(cell_edges(solved_design))
     history = read_history(folder / STATUS_NAME, skin, copies)
     unfinished = _unsettled(history, options["volume_fraction"] * history[0]["whole"])
     found = {"history": history, "skin": skin, "kept": kept, "ring": ring if holes else 0, "warnings": warnings,

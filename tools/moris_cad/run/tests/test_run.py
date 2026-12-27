@@ -110,7 +110,7 @@ def optimized(tmp_path, moris, **options):
 
 def test_a_settled_optimization_becomes_a_part(tmp_path, moris, monkeypatch):
     monkeypatch.setenv("ENERGIES", SETTLED)
-    best, text = optimized(tmp_path, moris)
+    best, text = optimized(tmp_path, moris, skin=0.3)
     assert best["unfinished"] == [] and best["skin"] == 0.75
     assert [step["strain_energy_J"] for step in best["history"]][:3] == pytest.approx([0.9, 0.7, 0.501])
     # The volume of the part to be made, which is thicker than what was solved.
@@ -129,7 +129,7 @@ def test_a_settled_optimization_becomes_a_part(tmp_path, moris, monkeypatch):
 @pytest.mark.parametrize("energies, options, reason", [
     ("[900, 700, 500]", {}, "still moved by 80.0% over the last 3 designs"),
     ("[900, 599, 590, 580, 570, 560, 550, 540, 530, 520, 510, 500]", {}, "still moved by 18.0% over the last 10 designs"),
-    (SETTLED, {"volume_fraction": 0.5}, "36% more material than asked for"),
+    (SETTLED, {"volume_fraction": 0.5}, "30% more material than asked for"),
 ], ids=["short", "moving", "volume"])
 def test_an_unfinished_shape_is_never_called_optimized(tmp_path, moris, monkeypatch, energies, options, reason):
     monkeypatch.setenv("ENERGIES", energies)
@@ -143,7 +143,7 @@ def test_an_unfinished_shape_is_never_called_optimized(tmp_path, moris, monkeypa
 @pytest.mark.parametrize("energies", ["[600, 700, 4e9]", "[3e9, 4.6e9, 2.9e9]"], ids=["later", "from the start"])
 def test_a_part_that_comes_apart_is_reported(tmp_path, moris, monkeypatch, energies):
     monkeypatch.setenv("ENERGIES", energies)
-    best, text = optimized(tmp_path, moris)
+    best, text = optimized(tmp_path, moris, skin=0.3)
     assert "came apart" in best["unfinished"][0] and "geometry" not in best and "came apart" in text
 
 
