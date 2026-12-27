@@ -1,0 +1,429 @@
+"""The geometry node groups of the add-on.
+
+A node group writes what it says as attributes on the faces of the part, and `setup.read` takes them from there.
+So every value can be linked, driven, animated, or made by the user's own nodes instead of ours. The attributes
+are listed in ``CONTRACT``. A value that belongs to the whole part is the same on every face.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+
+import bpy
+
+PREFIX = "Moris "
+VERSION = 1  # raise it when a group changes, so that files with older groups get the new ones
+
+# Attribute, type, meaning. All of them are on faces.
+CONTRACT = {
+    "moris_support": ("INT", "directions that are held: 1 for x, 2 for y, 4 for z, added up. 0 is free"),
+    "moris_support_number": ("INT", "number of the support node that holds this face, from 1"),
+    "moris_support_count": ("INT", "how many support nodes there are, on every face. It shows if one of them picks no face"),
+    "moris_load": ("INT", "number of the load on this face, from 1. 0 is no load"),
+    "moris_load_count": ("INT", "how many load nodes there are, on every face"),
+    "moris_overlap": ("INT", "1 where a load took the face of another load, or a support that of another support"),
+    "moris_load_kind": ("INT", "1 for a total force in N, 2 for a pressure in MPa"),
+    "moris_load_value": ("FLOAT_VECTOR", "the force of the whole load, or (pressure, 0, 0)"),
+    "moris_material": ("FLOAT_VECTOR", "Young's modulus in GPa, Poisson's ratio, density in kg/m³"),
+    "moris_cell_size": ("FLOAT", "edge of a grid cell, in scene units"),
+    "moris_order": ("INT", "1 for linear and 2 for quadratic elements"),
+}
+FORCE, PRESSURE = 1, 2
+
+# Young's modulus in GPa, Poisson's ratio, density in kg/m³. The values of moris_cad.cases.
+MATERIALS = {
+    "Aluminum": (69.0, 0.33, 2700.0),
+    "Steel": (210.0, 0.30, 7850.0),
+    "Titanium": (114.0, 0.34, 4430.0),
+    "PLA": (3.5, 0.36, 1240.0),
+}
+SIDES = {"-X": (-1, 0, 0), "+X": (1, 0, 0), "-Y": (0, -1, 0), "+Y": (0, 1, 0), "-Z": (0, 0, -1), "+Z": (0, 0, 1)}
+
+SUPPORT_COLOR, LOAD_COLOR, GRID_COLOR = (0.80, 0.03, 0.03, 1), (1.0, 0.33, 0.0, 1), (0.35, 0.35, 0.35, 1)
+
+_SOCKETS = {
+    "geometry": "NodeSocketGeometry", "bool": "NodeSocketBool", "int": "NodeSocketInt", "float": "NodeSocketFloat",
+    "vector": "NodeSocketVector", "object": "NodeSocketObject", "string": "NodeSocketString", "menu": "NodeSocketMenu",
+}
+
+
+class Group:
+    """Builds one node group. Every method that adds a node returns its first output."""
+
+    def __init__(self, name: str, description: str):
+        self.tree = bpy.data.node_groups.new(PREFIX + name, "GeometryNodeTree")
+        self.tree.description = description
+        self.tree["moris_version"] = VERSION
+        self.tree.use_fake_user = True
+        self._in = self.tree.nodes.new("NodeGroupInput")
+        self._out = self.tree.nodes.new("NodeGroupOutput")
+
+    # --- the outside of the group
+
+    def input(self, name: str, kind: str, default=None, *, description: str = "", field: bool = False, **settings):
+        """Add an input. Without ``field``, it takes one value and not a different one for every face."""
+        socket = self.tree.interface.new_socket(name, in_out="INPUT", socket_type=_SOCKETS[kind])
+        socket.description = description
+        if default is not None:
+            socket.default_value = default
+        if kind in ("bool", "int", "float", "vector") and not field:
+            socket.structure_type = "SINGLE"
+        for key, value in settings.items():
+            setattr(socket, key, value)
+        return self._in.outputs[name]
+
+    def output(self, name: str, kind: str, link) -> None:
+        self.tree.interface.new_socket(name, in_out="OUTPUT", socket_type=_SOCKETS[kind])
+        self.link(link, self._out.inputs[name])
+
+    def menu(self, name: str, choices: dict[str, object], default: str, kind: str = "VECTOR", description: str = ""):
+        """Add a menu input, and return the value that belongs to the chosen entry."""
+        switch = self.tree.nodes.new("GeometryNodeMenuSwitch")
+        switch.data_type = kind
+        switch.enum_items.clear()
+        for choice in choices:
+            switch.enum_items.new(choice)
+        for choice, value in choices.items():
+            self._set(switch.inputs[choice], value)
+        socket = self.tree.interface.new_socket(name, in_out="INPUT", socket_type=_SOCKETS["menu"])
+        socket.description = description
+        self.link(self._in.outputs[name], switch.inputs["Menu"])
+        socket.default_value = default  # the entries are only known once the socket is linked
+        return switch.outputs["Output"]
+
+    # --- the inside
+
+    def link(self, source, target) -> None:
+        self.tree.links.new(source, target)
+
+    def _set(self, socket, value) -> None:
+        if isinstance(value, bpy.types.NodeSocket):
+            self.link(value, socket)
+        else:
+            socket.default_value = value
+
+    def node(self, kind: str, inputs: dict | None = None, **settings):
+        """Add a node. ``inputs`` are values or links by socket name or number."""
+        node = self.tree.nodes.new(kind)
+        for key, value in settings.items():
+            setattr(node, key, value)
+        for key, value in (inputs or {}).items():
+            # Sockets of other data types have the same name and are switched off.
+            socket = node.inputs[key] if isinstance(key, int) else next(
+                s for s in node.inputs if s.name == key and s.enabled)
+            self._set(socket, value)
+        return node
+
+    def math(self, operation: str, *values):
+        return self.node("ShaderNodeMath", dict(enumerate(values)), operation=operation).outputs[0]
+
+    def vector(self, operation: str, *values):
+        node = self.node("ShaderNodeVectorMath", dict(enumerate(values)), operation=operation)
+        return node.outputs["Value" if operation in ("DOT_PRODUCT", "LENGTH", "DISTANCE") else "Vector"]
+
+    def scale(self, vector, factor):
+        return self.node("ShaderNodeVectorMath", {0: vector, "Scale": factor}, operation="SCALE").outputs["Vector"]
+
+    def both(self, *values):
+        result = values[0]
+        for value in values[1:]:
+            result = self.node("FunctionNodeBooleanMath", {0: result, 1: value}, operation="AND").outputs[0]
+        return result
+
+    def switch(self, kind: str, condition, false, true):
+        inputs = {"Switch": condition}
+        inputs |= {name: value for name, value in (("False", false), ("True", true)) if value is not None}
+        return self.node("GeometryNodeSwitch", inputs, input_type=kind).outputs[0]
+
+    def attribute(self, name: str, kind: str):
+        return self.node("GeometryNodeInputNamedAttribute", {"Name": name}, data_type=kind).outputs["Attribute"]
+
+    def store(self, geometry, name: str, value, selection=True):
+        kind = CONTRACT[name][0]
+        inputs = {"Geometry": geometry, "Selection": selection, "Name": name, "Value": value}
+        return self.node("GeometryNodeStoreNamedAttribute", inputs, data_type=kind, domain="FACE").outputs["Geometry"]
+
+    def arrange(self) -> None:
+        """Place the nodes in columns, each one to the right of what it reads."""
+        depth: dict = {}
+
+        def column(node) -> int:
+            if node not in depth:
+                depth[node] = 0
+                depth[node] = max((column(link.from_node) + 1 for socket in node.inputs for link in socket.links), default=0)
+            return depth[node]
+
+        columns: dict[int, list] = {}
+        for node in self.tree.nodes:
+            columns.setdefault(column(node), []).append(node)
+        for index, nodes in columns.items():
+            for row, node in enumerate(nodes):
+                node.location = (260 * index, -230 * row)
+
+
+# --- what the user puts on a part --------------------------------------------------------------------------------
+
+
+def _support(g: Group) -> None:
+    geometry = g.input("Geometry", "geometry")
+    selection = g.input("Selection", "bool", True, field=True, hide_value=True, description="Faces that are held")
+    held = [g.input(f"Hold {axis}", "bool", True, description=f"Stops movement along {axis}") for axis in "XYZ"]
+    geometry = _count(g, geometry, selection, "moris_support_number", "moris_support_count")
+    x, y, z = (g.math("MULTIPLY", axis, factor) for axis, factor in zip(held, (1.0, 2.0, 4.0)))
+    g.output("Geometry", "geometry", g.store(geometry, "moris_support", g.math("ADD", g.math("ADD", x, y), z), selection))
+
+
+def _count(g: Group, geometry, selection, number: str, count: str):
+    """Give the picked faces the next number. The count is on every face, so it is known even if this node picks none."""
+    taken = g.both(selection, g.math("GREATER_THAN", g.attribute(number, "INT"), 0.5))
+    geometry = g.store(geometry, "moris_overlap", 1, taken)
+    highest = g.node("GeometryNodeAttributeStatistic", {"Geometry": geometry, "Attribute": g.attribute(count, "INT")}, domain="FACE")
+    following = g.math("ADD", highest.outputs["Max"], 1.0)
+    # The new number is read before it is written, so the picked faces come first.
+    return g.store(g.store(geometry, number, following, selection), count, following)
+
+
+def _add_load(g: Group, geometry, selection, kind: int, value):
+    """Write a load with a number of its own, so that two loads with the same value stay two loads."""
+    geometry = _count(g, geometry, selection, "moris_load", "moris_load_count")
+    for name, entry in (("moris_load_kind", kind), ("moris_load_value", value)):
+        geometry = g.store(geometry, name, entry, selection)
+    g.output("Geometry", "geometry", geometry)
+
+
+def _force(g: Group) -> None:
+    geometry = g.input("Geometry", "geometry")
+    selection = g.input("Selection", "bool", True, field=True, hide_value=True, description="Faces that are pushed")
+    force = g.input("Force", "vector", (0.0, 0.0, -1000.0), description="Total force on all these faces together, in N")
+    _add_load(g, geometry, selection, FORCE, force)
+
+
+def _pressure(g: Group) -> None:
+    geometry = g.input("Geometry", "geometry")
+    selection = g.input("Selection", "bool", True, field=True, hide_value=True, description="Faces under pressure")
+    pressure = g.input("Pressure", "float", 1.0, description="Pressure in MPa. A positive one pushes into the part")
+    _add_load(g, geometry, selection, PRESSURE, g.node("ShaderNodeCombineXYZ", {"X": pressure}).outputs[0])
+
+
+def _material(g: Group) -> None:
+    geometry = g.input("Geometry", "geometry")
+    custom = (0.0, 0.0, 0.0)
+    chosen = g.menu("Material", {**MATERIALS, "Custom": custom}, "Aluminum", description="Custom uses the values below")
+    own = g.node("ShaderNodeCombineXYZ", {
+        "X": g.input("Young's Modulus", "float", 69.0, min_value=0.0, description="In GPa, for Custom"),
+        "Y": g.input("Poisson's Ratio", "float", 0.33, min_value=0.0, max_value=0.49, description="For Custom"),
+        "Z": g.input("Density", "float", 2700.0, min_value=0.0, description="In kg/m³, for Custom")}).outputs[0]
+    is_custom = g.node("FunctionNodeCompare", {"A": g.vector("LENGTH", chosen), "B": 0.0, "Epsilon": 0.001},
+                       data_type="FLOAT", operation="EQUAL").outputs[0]
+    g.output("Geometry", "geometry", g.store(geometry, "moris_material", g.switch("VECTOR", is_custom, chosen, own)))
+
+
+def _grid(g: Group) -> None:
+    geometry = g.input("Geometry", "geometry")
+    size = g.input("Cell Size", "float", 0.0, min_value=0.0, subtype="DISTANCE",
+                   description="Edge of a grid cell. 0 takes a 30th of the longest side of the part")
+    quadratic = g.input("Quadratic", "bool", True, description="More accurate stress, about 5 times slower than linear")
+    box = g.node("GeometryNodeBoundBox", {"Geometry": geometry})
+    sides = g.node("ShaderNodeSeparateXYZ", {0: g.vector("SUBTRACT", box.outputs["Max"], box.outputs["Min"])}).outputs
+    longest = g.math("MAXIMUM", g.math("MAXIMUM", sides[0], sides[1]), sides[2])
+    given = g.math("GREATER_THAN", size, 0.0)
+    size = g.switch("FLOAT", given, g.math("DIVIDE", longest, 30.0), size)
+    geometry = g.store(geometry, "moris_cell_size", size)
+    g.output("Geometry", "geometry", g.store(geometry, "moris_order", g.math("ADD", quadratic, 1.0)))
+
+
+# --- picking faces -----------------------------------------------------------------------------------------------
+
+
+def _pick_side(g: Group) -> None:
+    geometry = g.input("Geometry", "geometry")
+    direction = g.menu("Side", SIDES, "-X", description="Side of the part, along its own axes")
+    depth = g.input("Depth", "float", 0.001, min_value=0.0, subtype="DISTANCE",
+                    description="How far behind the outermost point a face may lie")
+    along = g.vector("DOT_PRODUCT", g.node("GeometryNodeInputPosition").outputs[0], direction)
+    outermost = g.node("GeometryNodeAttributeStatistic", {"Geometry": geometry, "Attribute": along}).outputs["Max"]
+    near = g.math("GREATER_THAN", along, g.math("SUBTRACT", outermost, g.math("ADD", depth, 1e-6)))
+    # Read on the corners: a face counts if all of it is near the side.
+    near = g.node("GeometryNodeFieldOnDomain", {0: near}, data_type="FLOAT", domain="FACE").outputs[0]
+    facing = g.math("GREATER_THAN", g.vector("DOT_PRODUCT", g.node("GeometryNodeInputNormal").outputs[0], direction), 0.7)
+    g.output("Selection", "bool", g.both(facing, g.math("GREATER_THAN", near, 0.999)))
+
+
+def _pick_hole(g: Group) -> None:
+    center = g.input("Center", "vector", (0.0, 0.0, 0.0), subtype="TRANSLATION", description="Any point on the axis of the hole")
+    axis = g.vector("NORMALIZE", g.input("Axis", "vector", (0.0, 0.0, 1.0), description="Direction of the hole"))
+    radius = g.input("Radius", "float", 0.004, min_value=0.0, subtype="DISTANCE")
+    offset = g.vector("SUBTRACT", g.node("GeometryNodeInputPosition").outputs[0], center)
+    across = g.vector("LENGTH", g.vector("SUBTRACT", offset, g.vector("PROJECT", offset, axis)))
+    # The middle of a facet lies inside the circle, by less than 10% from 8 facets on.
+    close = g.math("LESS_THAN", g.math("ABSOLUTE", g.math("SUBTRACT", across, radius)), g.math("MULTIPLY", radius, 0.1))
+    normal = g.node("GeometryNodeInputNormal").outputs[0]
+    wall = g.math("LESS_THAN", g.math("ABSOLUTE", g.vector("DOT_PRODUCT", normal, axis)), 0.3)
+    g.output("Selection", "bool", g.both(close, wall))
+
+
+def _pick_box(g: Group) -> None:
+    box = g.input("Box", "object", description="An empty of the kind Cube. Faces with their middle inside it are picked")
+    info = g.node("GeometryNodeObjectInfo", {"Object": box}, transform_space="RELATIVE")
+    inverse = g.node("FunctionNodeInvertMatrix", {0: info.outputs["Transform"]}).outputs[0]
+    position = g.node("GeometryNodeInputPosition").outputs[0]
+    local = g.node("FunctionNodeTransformPoint", {"Vector": position, "Transform": inverse}).outputs[0]
+    sides = g.node("ShaderNodeSeparateXYZ", {0: g.vector("ABSOLUTE", local)}).outputs
+    outermost = g.math("MAXIMUM", g.math("MAXIMUM", sides[0], sides[1]), sides[2])
+    exists = g.node("FunctionNodeCompare", {"A": info.outputs["Scale"], "B": (0.0, 0.0, 0.0), "Epsilon": 1e-9},
+                    data_type="VECTOR", operation="NOT_EQUAL").outputs[0]
+    g.output("Selection", "bool", g.both(g.math("LESS_THAN", outermost, 1.0), exists))
+
+
+def _pick_marked(g: Group) -> None:
+    name = g.input("Name", "string", "support", description="The name given to Mark Faces in the panel")
+    full = g.node("GeometryNodeStringJoin", {"Delimiter": ""})
+    start = g.node("FunctionNodeInputString", string="moris_mark_").outputs[0]
+    g.link(name, full.inputs["Strings"])
+    g.link(start, full.inputs["Strings"])  # the last link is the first string
+    g.output("Selection", "bool", g.attribute(full.outputs[0], "BOOLEAN"))
+
+
+# --- preview -----------------------------------------------------------------------------------------------------
+
+
+def flat_material(name: str, color) -> bpy.types.Material:
+    """A material in one color, the same in the solid view and in a render."""
+    material = bpy.data.materials.get(name)
+    if material is None:
+        material = bpy.data.materials.new(name)
+        material.use_fake_user = True
+        material.diffuse_color = color
+        nodes = material.node_tree.nodes
+        nodes["Principled BSDF"].inputs["Base Color"].default_value = color
+        nodes["Principled BSDF"].inputs["Roughness"].default_value = 0.6
+    return material
+
+
+def _preview(g: Group) -> None:
+    """Everything it draws is an instance, never a part of the mesh, so it can not end up in the analysis."""
+    geometry = g.input("Geometry", "geometry")
+    show = g.input("Show", "bool", True, description="Draw supports, loads and cells")
+    size = g.input("Arrow Size", "float", 1.0, min_value=0.0, description="1 is an eighth of the longest side")
+    cells = g.input("Show Cells", "bool", False, description="Draw the cells of the Moris grid on the back of its box")
+
+    box = g.node("GeometryNodeBoundBox", {"Geometry": geometry})
+    span = g.vector("SUBTRACT", box.outputs["Max"], box.outputs["Min"])
+    sides = g.node("ShaderNodeSeparateXYZ", {0: span}).outputs
+    longest = g.math("MAXIMUM", g.math("MAXIMUM", sides[0], sides[1]), sides[2])
+    length = g.math("MULTIPLY", longest, g.math("MULTIPLY", size, 0.125))
+
+    def points(attribute: str):
+        chosen = g.math("GREATER_THAN", g.attribute(attribute, "INT"), 0.5)
+        return g.node("GeometryNodeDistributePointsOnFaces",
+                      {"Mesh": geometry, "Selection": chosen, "Distance Min": g.math("MULTIPLY", length, 0.8),
+                       "Density Max": g.math("DIVIDE", 30.0, g.math("MULTIPLY", length, length))},
+                      distribute_method="POISSON")
+
+    def faces(attribute: str):
+        """A copy of some faces, a little in front of the part."""
+        chosen = g.math("GREATER_THAN", g.attribute(attribute, "INT"), 0.5)
+        copy = g.node("GeometryNodeSeparateGeometry", {"Geometry": geometry, "Selection": chosen}, domain="FACE").outputs[0]
+        lift = g.scale(g.node("GeometryNodeInputNormal").outputs[0], g.math("MULTIPLY", longest, 0.001))
+        copy = g.node("GeometryNodeSetPosition", {"Geometry": copy, "Offset": lift}).outputs[0]
+        return g.node("GeometryNodeGeometryToInstance", {0: copy}).outputs[0]
+
+    def paint(item, material):
+        return g.node("GeometryNodeSetMaterial", {"Geometry": item, "Material": material}).outputs[0]
+
+    # An arrow of length 1 along z that ends at the origin, so it touches the face it pushes.
+    shaft = g.node("GeometryNodeMeshCylinder", {"Vertices": 12, "Radius": 0.035, "Depth": 0.7}).outputs["Mesh"]
+    shaft = g.node("GeometryNodeTransform", {"Geometry": shaft, "Translation": (0, 0, -0.65)}).outputs[0]
+    head = g.node("GeometryNodeMeshCone", {"Vertices": 16, "Radius Bottom": 0.11, "Depth": 0.3}).outputs["Mesh"]
+    head = g.node("GeometryNodeTransform", {"Geometry": head, "Translation": (0, 0, -0.3)}).outputs[0]
+    arrow = g.node("GeometryNodeJoinGeometry")
+    g.link(shaft, arrow.inputs[0])
+    g.link(head, arrow.inputs[0])
+
+    loaded = points("moris_load")
+    value = g.attribute("moris_load_value", "FLOAT_VECTOR")
+    is_pressure = g.math("GREATER_THAN", g.attribute("moris_load_kind", "INT"), 1.5)
+    value_x = g.node("ShaderNodeSeparateXYZ", {0: value}).outputs[0]
+    # Normals are known on the faces only, so the points carry them.
+    normal = g.scale(loaded.outputs["Normal"], g.math("MULTIPLY", g.math("SIGN", value_x), -1.0))
+    direction = g.switch("VECTOR", is_pressure, value, normal)
+    turn = g.node("FunctionNodeAlignRotationToVector", {"Vector": direction}, axis="Z").outputs[0]
+    arrows = g.node("GeometryNodeInstanceOnPoints", {
+        "Points": loaded.outputs["Points"], "Instance": arrow.outputs[0], "Rotation": turn, "Scale": length}).outputs[0]
+
+    # A support is a small cone that stands on the face.
+    held = points("moris_support")
+    foot = g.node("GeometryNodeMeshCone", {"Vertices": 4, "Radius Bottom": 0.16, "Depth": 0.24}).outputs["Mesh"]
+    foot = g.node("GeometryNodeTransform", {"Geometry": foot, "Translation": (0, 0, -0.24)}).outputs[0]
+    turn = g.node("FunctionNodeAlignRotationToVector", {"Vector": g.scale(held.outputs["Normal"], -1.0)}, axis="Z").outputs[0]
+    feet = g.node("GeometryNodeInstanceOnPoints", {
+        "Points": held.outputs["Points"], "Instance": foot, "Rotation": turn, "Scale": length}).outputs[0]
+
+    # The box and the cells of the grid, by the rule of moris_cad.step: 2.37 cells of margin, and 5 cells more than the part.
+    cell = g.node("GeometryNodeAttributeStatistic", {
+        "Geometry": geometry, "Attribute": g.attribute("moris_cell_size", "FLOAT")}, domain="FACE").outputs["Max"]
+    margin = g.math("MULTIPLY", cell, 2.37)
+    low = g.vector("SUBTRACT", box.outputs["Min"], g.node("ShaderNodeCombineXYZ", {0: margin, 1: margin, 2: margin}).outputs[0])
+    counts = [g.math("ADD", g.math("CEIL", g.math("SUBTRACT", g.math("DIVIDE", side, cell), 1e-4)), 5.0) for side in sides]
+    lengths = [g.math("MULTIPLY", count, cell) for count in counts]
+    walls = g.node("GeometryNodeJoinGeometry")
+    for first, second, rotation in ((0, 1, (0, 0, 0)), (0, 2, (1.5707964, 0, 0)), (2, 1, (0, -1.5707964, 0))):
+        wall = g.node("GeometryNodeMeshGrid", {
+            "Size X": lengths[first], "Size Y": lengths[second],
+            "Vertices X": g.math("ADD", counts[first], 1.0), "Vertices Y": g.math("ADD", counts[second], 1.0)}).outputs["Mesh"]
+        wall = g.node("GeometryNodeDeleteGeometry", {"Geometry": wall}, domain="FACE", mode="ONLY_FACE").outputs[0]
+        middle = [g.math("MULTIPLY", lengths[axis], 0.5) if axis in (first, second) else 0.0 for axis in range(3)]
+        if first == 0 and second == 2:  # the back wall is at the far end of y
+            middle[1] = lengths[1]
+        place = g.vector("ADD", low, g.node("ShaderNodeCombineXYZ", dict(enumerate(middle))).outputs[0])
+        g.link(g.node("GeometryNodeTransform", {"Geometry": wall, "Translation": place, "Rotation": rotation}).outputs[0],
+               walls.inputs[0])
+    lattice = g.node("GeometryNodeGeometryToInstance", {0: walls.outputs[0]}).outputs[0]
+    lattice = g.switch("GEOMETRY", g.both(cells, g.math("GREATER_THAN", cell, 0.0)), None, lattice)
+
+    marks = g.node("GeometryNodeJoinGeometry")
+    load_color, support_color = flat_material("Moris Load", LOAD_COLOR), flat_material("Moris Support", SUPPORT_COLOR)
+    for item in (paint(arrows, load_color), paint(faces("moris_load"), load_color), paint(feet, support_color),
+                 paint(faces("moris_support"), support_color), lattice):
+        g.link(item, marks.inputs[0])
+    result = g.node("GeometryNodeJoinGeometry")
+    g.link(g.switch("GEOMETRY", show, None, marks.outputs[0]), result.inputs[0])
+    g.link(geometry, result.inputs[0])
+    g.output("Geometry", "geometry", result.outputs[0])
+
+
+# Name, what it does (the tooltip in Blender), and the function that builds it.
+GROUPS: dict[str, tuple[str, Callable[[Group], None]]] = {
+    "Support": ("Holds faces of the part", _support),
+    "Force": ("Pushes faces with a total force in N", _force),
+    "Pressure": ("Presses on faces with a pressure in MPa", _pressure),
+    "Material": ("Material of the part", _material),
+    "Grid": ("Cells of the Moris grid", _grid),
+    "Pick Side": ("Faces on one side of the part", _pick_side),
+    "Pick Hole": ("The wall of a round hole", _pick_hole),
+    "Pick Box": ("Faces inside an empty that you can move", _pick_box),
+    "Pick Marked": ("Faces marked by hand in edit mode", _pick_marked),
+    "Preview": ("Draws supports, loads and cells. Put it last", _preview),
+}
+
+
+def ensure(name: str) -> bpy.types.NodeTree:
+    """The node group ``name``. It is built if the file does not have it, or has one of another version."""
+    old = bpy.data.node_groups.get(PREFIX + name)
+    if old is not None and old.get("moris_version") == VERSION:
+        return old
+    if old is not None:
+        old.name += " (old)"
+    description, build = GROUPS[name]
+    group = Group(name, description)
+    build(group)
+    group.arrange()
+    if old is not None:
+        old.user_remap(group.tree)
+        bpy.data.node_groups.remove(old)
+    return group.tree
+
+
+def ensure_all() -> None:
+    for name in GROUPS:
+        ensure(name)
