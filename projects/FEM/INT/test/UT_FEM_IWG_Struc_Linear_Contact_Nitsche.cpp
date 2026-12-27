@@ -31,13 +31,14 @@
 #include "FEM_Test_Proxy/cl_FEM_Inputs_for_Elasticity_UT.cpp"
 // LINALG/src
 #include "op_equal_equal.hpp"
+#include "op_times.hpp"
 #include "fn_norm.hpp"
 
 using namespace moris;
 using namespace fem;
 
 void
-Test_IWG_Struc_Linear_Contact_Nitsche( const IWG_Type aIWGType, const real& aDisplacementScaling )
+Test_IWG_Struc_Linear_Contact_Nitsche( const IWG_Type aIWGType, const real& aDisplacementScaling, const bool aCheckTouching = false )
 {
     // define an epsilon environment
     // FIXME
@@ -376,6 +377,35 @@ Test_IWG_Struc_Linear_Contact_Nitsche( const IWG_Type aIWGType, const real& aDis
 
                 // require check is true
                 REQUIRE( tCheckJacobian );
+
+                // surfaces that touch at zero displacement are closed: moving the leader along the normal is resisted
+                if ( aCheckTouching )
+                {
+                    const Matrix< DDRMat > tZero( tNumCoeff, iSpaceDim, 0.0 );
+                    tLeaderFIs( 0 )->set_coeff( tZero );
+                    tFollowerFIs( 0 )->set_coeff( tZero );
+                    tIWG->reset_eval_flags();
+                    tIWG->mSet->mLeaderFIManager->set_space_time( tParamPoint );
+                    tIWG->mSet->mFollowerFIManager->set_space_time( tParamPoint );
+                    tIWG->mSet->mJacobian.fill( 0.0 );
+                    tIWG->compute_jacobian( 1.0 );
+
+                    Matrix< DDRMat > tTranslation( 2 * tNumDofDisp, 1, 0.0 );
+                    for ( uint iDim = 0; iDim < iSpaceDim; iDim++ )
+                    {
+                        for ( uint iCoeff = 0; iCoeff < tNumCoeff; iCoeff++ )
+                        {
+                            tTranslation( iDim * tNumCoeff + iCoeff ) = tNormal( iDim );
+                        }
+                    }
+
+                    const Matrix< DDRMat > tForce = tIWG->mSet->mJacobian * tTranslation;
+                    CHECK( norm( tForce ) > 1.0 );
+
+                    // back to the displacements of the jacobian check
+                    tLeaderFIs( 0 )->set_coeff( tLeaderDOFHatDisp );
+                    tFollowerFIs( 0 )->set_coeff( tFollowerDOFHatDisp );
+                }
             }
 
             // clean up
@@ -391,7 +421,7 @@ TEST_CASE( "IWG_Struc_Linear_Contact_Nitsche_Symmetric", "[moris],[fem],[IWG_Str
     Test_IWG_Struc_Linear_Contact_Nitsche( fem::IWG_Type::STRUC_LINEAR_CONTACT_SYMMETRIC_NITSCHE, 0.9 );
 
     // check without contact
-    Test_IWG_Struc_Linear_Contact_Nitsche( fem::IWG_Type::STRUC_LINEAR_CONTACT_SYMMETRIC_NITSCHE, 1.1 );
+    Test_IWG_Struc_Linear_Contact_Nitsche( fem::IWG_Type::STRUC_LINEAR_CONTACT_SYMMETRIC_NITSCHE, 1.1, true );
 }
 
 TEST_CASE( "IWG_Struc_Linear_Contact_Nitsche_Unsymmetric", "[moris],[fem],[IWG_Struc_Linear_Contact_Nitsche_Unymmetric]" )
@@ -400,7 +430,7 @@ TEST_CASE( "IWG_Struc_Linear_Contact_Nitsche_Unsymmetric", "[moris],[fem],[IWG_S
     Test_IWG_Struc_Linear_Contact_Nitsche( fem::IWG_Type::STRUC_LINEAR_CONTACT_UNSYMMETRIC_NITSCHE, 0.9 );
 
     // check without contact
-    Test_IWG_Struc_Linear_Contact_Nitsche( fem::IWG_Type::STRUC_LINEAR_CONTACT_UNSYMMETRIC_NITSCHE, 1.1 );
+    Test_IWG_Struc_Linear_Contact_Nitsche( fem::IWG_Type::STRUC_LINEAR_CONTACT_UNSYMMETRIC_NITSCHE, 1.1, true );
 }
 
 TEST_CASE( "IWG_Struc_Linear_Contact_Gap_Nitsche_Symmetric", "[moris],[fem],[IWG_Struc_Linear_Contact_Nitsche_Gap_Symmetric]" )
