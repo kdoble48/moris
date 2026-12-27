@@ -52,8 +52,7 @@ interface (`STRUC_LINEAR_INTERFACE_UNSYMMETRIC_NITSCHE`, penalty 100), the perim
 All set names come from `deck::Phase` handles
 ([coupling C5](../../../user-guide/interlinks.md#c5-mesh-set-names-xtk-produces-fem-consumes)).
 
-**Solver (SOL).** Direct solve with `Amesos_Klu` (set explicitly; the Amesos default, Pardiso,
-is absent from many Trilinos builds), one Newton iteration, one static time step.
+**Solver (SOL).** Direct solve with `Amesos_Klu`, which every Trilinos installation has, one Newton iteration, one static time step.
 
 **Optimization (OPT).** GCMMA on the expressions passed to `aDeck.objective()` and
 `aDeck.constraint()`; their criteria gradients come from reverse-mode differentiation.

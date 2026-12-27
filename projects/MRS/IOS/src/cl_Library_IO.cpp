@@ -290,6 +290,12 @@ namespace moris
             this->load_parameters_from_xml();
         }
 
+        // the receipt has the parameters as they were given
+        this->print_parameter_receipt( aFilePath );
+
+        // turn formulas for the objective and constraints into functions
+        this->load_expressions();
+
         // check the parameters for validity
         this->check_parameters();
 
@@ -312,9 +318,6 @@ namespace moris
 
         // mark this library as finalized and lock it from modification
         mLibraryIsFinalized = true;
-
-        // print receipt of the finalized library
-        this->print_parameter_receipt( aFilePath );
     }
 
     //------------------------------------------------------------------------------------------------------------------
@@ -558,6 +561,35 @@ namespace moris
             // adding the Module_Parameter_Lists to the mParameterLists (which is a vector of Module_Parameter_Listss)
             mParameterLists( iParamListType ) = tParameterList;
         }
+    }
+
+    //------------------------------------------------------------------------------------------------------------------
+
+    void
+    Library_IO::load_expressions()
+    {
+        // the objective and constraints can be formulas in the parameters of the optimization problem
+        Module_Parameter_Lists& tOPTLists = mParameterLists( static_cast< uint >( Module_Type::OPT ) );
+        if ( tOPTLists.size() == 0 or tOPTLists( OPT_Submodule::OPTIMIZATION_PROBLEMS ).size() == 0 )
+        {
+            return;
+        }
+        const Parameter_List& tProblem     = tOPTLists( OPT_Submodule::OPTIMIZATION_PROBLEMS )( 0 );
+        const std::string     tObjective   = tProblem.get< std::string >( "objective" );
+        const std::string     tConstraints = tProblem.get< std::string >( "constraints" );
+        if ( tObjective.empty() and tConstraints.empty() )
+        {
+            return;
+        }
+        MORIS_ERROR( !tObjective.empty(), "The OPT parameter constraints also needs the parameter objective." );
+
+        Input_Deck tInputDeck( mParameterLists, mRegistry );
+        tInputDeck.objective( deck::read_expression( tObjective ) );
+        for ( const deck::Constraint& iConstraint : deck::read_constraints( tConstraints ) )
+        {
+            tInputDeck.constraint( iConstraint );
+        }
+        tInputDeck.finalize_expressions();
     }
 
     //------------------------------------------------------------------------------------------------------------------

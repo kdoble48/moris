@@ -2184,6 +2184,13 @@ namespace moris::fem
                         { tFollowerResStartIndex, tFollowerResStopIndex },
                         { 0, 0 } );
 
+        // no contribution to the Jacobian, for example where two contact surfaces do not touch
+        if ( this->is_residual_inactive() )
+        {
+            mSet->get_residual()( 0 ) = tResidualStore;
+            return;
+        }
+
         // get leader number of dof types
         uint tLeaderNumDofTypes = mRequestedLeaderGlobalDofTypes.size();
 

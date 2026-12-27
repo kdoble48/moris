@@ -45,6 +45,50 @@ namespace moris
 
     //--------------------------------------------------------------------------------------------------------------
 
+    Parameter& Parameter::operator=( Parameter aParameter )
+    {
+        std::swap( mValue, aParameter.mValue );
+        std::swap( mEntryType, aParameter.mEntryType );
+        std::swap( mNumberOfEntries, aParameter.mNumberOfEntries );
+        std::swap( mValidator, aParameter.mValidator );
+        std::swap( mNeedsLinking, aParameter.mNeedsLinking );
+        std::swap( mExternalValidator, aParameter.mExternalValidator );
+        return *this;
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    void Parameter::set_value_from_text(
+            const std::string& aParameterName,
+            const std::string& aText,
+            bool               aLockValue )
+    {
+        Variant tValue = mValue;
+        if ( convert_string_to_variant( aText, tValue ) )
+        {
+            this->set_value( aParameterName, tValue, aLockValue );
+            return;
+        }
+
+        // An enum is stored as a number, but its name also is a valid value
+        const bool tIsEnum = mValidator and mValue.index() == variant_index< uint >() and mValidator->get_selection_names().size() > 0;
+        if ( tIsEnum )
+        {
+            Variant tName = std::string();
+            convert_string_to_variant( aText, tName );
+            this->set_value( aParameterName, tName, aLockValue );
+            return;
+        }
+
+        MORIS_ERROR( false,
+                "Parameter %s cannot be read from \"%s\". Valid values are: %s.",
+                aParameterName.c_str(),
+                aText.c_str(),
+                mValidator ? mValidator->get_validation_message().c_str() : "none, because it is locked" );
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
     Parameter::~Parameter()
     {
         delete mValidator;

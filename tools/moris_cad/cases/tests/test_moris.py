@@ -92,3 +92,26 @@ def test_optimization_gradients_match_finite_differences(tmp_path, load):
             differences = file[f"{name}_gradients eval_1-1 epsilon_1-1 fd_central"][:]
             assert abs(differences).max() > 1e-3
             assert abs(analytical - differences).max() < 1e-4 * abs(differences).max()
+
+
+def test_dimension_gradients_match_finite_differences(tmp_path):
+    h5py = pytest.importorskip("h5py")
+    run("dimension_optimization", EXAMPLES / "beam_with_hole.json", tmp_path, algorithm="sweep")
+    with h5py.File(tmp_path / "beam_with_hole_sweep.hdf5") as file:
+        for name in ("objective", "constraint"):
+            analytical = file[f"{name}_gradients eval_1-1 analytical"][:]
+            differences = file[f"{name}_gradients eval_1-1 epsilon_1-1 fd_central"][:]
+            assert differences.size == 4
+            assert abs(analytical - differences).max() < 1e-4 * abs(differences).max()
+
+
+def test_optimized_dimensions_have_names(tmp_path):
+    h5py = pytest.importorskip("h5py")
+    run("dimension_optimization", EXAMPLES / "beam_with_hole.json", tmp_path, max_iterations=3)
+    result = json.loads((tmp_path / "run.json").read_text())
+    values = dict(zip(result["design_variable_names"], result["design_variables"]))
+    assert list(values) == [entry["name"] for entry in json.loads((tmp_path / "case.json").read_text())["design_variables"]]
+    # A taller, narrower beam is stiffer. A larger hole in the middle of the height pays for more material above and below.
+    assert values["height"] > 0.62 and values["width"] < 0.53 and values["hole_r"] > 0.13
+    with h5py.File(tmp_path / "ADV_Alg_0_Iter_1.hdf5") as file:
+        assert file["ADVNames"][()].ravel()[0].decode() == ",".join(values)

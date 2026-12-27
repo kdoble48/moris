@@ -37,6 +37,7 @@ namespace moris
             , mLowerBound( aLowerBound )
             , mUpperBound( aUpperBound )
             , mIsConstant( false )
+            , mName( aName )
     {
     }
 
@@ -73,6 +74,13 @@ namespace moris
     real Design_Variable::get_upper_bound() const
     {
         return mUpperBound;
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    const std::string& Design_Variable::get_name() const
+    {
+        return mName;
     }
     
     //--------------------------------------------------------------------------------------------------------------

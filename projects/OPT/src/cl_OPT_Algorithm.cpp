@@ -484,6 +484,12 @@ namespace moris::opt
         save_vector_to_hdf5_file( tFileID, "UpperBounds", mProblem->get_upper_bounds().data(), tStatus );
         save_vector_to_hdf5_file( tFileID, "LowerBounds", mProblem->get_lower_bounds().data(), tStatus );
 
+        const std::string tNames = mProblem->get_adv_names();
+        if ( not tNames.empty() )
+        {
+            save_string_to_hdf5_file( tFileID, "ADVNames", tNames, tStatus );
+        }
+
         if ( mProblem->get_ijklIDs().numel() == aADVs.size() )
         {
             save_matrix_to_hdf5_file( tFileID, "IjklIds", mProblem->get_ijklIDs(), tStatus );

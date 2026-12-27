@@ -136,6 +136,18 @@ namespace moris::sol
                     moris::sol::Dist_Vector&       aResult,
                     const bool                     aUseTranspose ) = 0;
 
+            /**
+             * @brief Adds the transpose of another matrix, which must have the same row map and a graph whose transpose
+             * is contained in the graph of this matrix. The caller finishes with matrix_global_assembly().
+             *
+             * @param[in] aOther matrix whose transpose is added
+             */
+            virtual void
+            add_transpose_of( const Dist_Matrix& aOther )
+            {
+                MORIS_ERROR( false, "Dist_Matrix::add_transpose_of - not implemented for this matrix type." );
+            }
+
             virtual void print() const = 0;
 
             virtual void save_matrix_to_matlab_file( const char* aFilename ) = 0;

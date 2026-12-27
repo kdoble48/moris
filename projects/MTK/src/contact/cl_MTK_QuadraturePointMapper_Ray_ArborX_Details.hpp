@@ -77,13 +77,15 @@ namespace moris::mtk::arborx
         Kokkos::View< moris_index *, MemorySpace > mCellIndices;
     };
 
+    /**
+     * @brief Boxes around the part of each ray between the largest negative and the largest positive ray length.
+     * There is one box for each point; it covers both directions.
+     */
     template< typename MemorySpace >
     struct QueryRays
     {
-        explicit QueryRays( Kokkos::View< ArborX::Experimental::Ray *, MemorySpace > aRays,
-                Kokkos::View< moris_index *, MemorySpace >                           aCellIndices )
-                : mRays( std::move( aRays ) )
-                , mCellIndices( std::move( aCellIndices ) )
+        explicit QueryRays( Kokkos::View< ArborX::Box *, MemorySpace > aBoxes )
+                : mBoxes( std::move( aBoxes ) )
         {
         }
 
@@ -91,61 +93,45 @@ namespace moris::mtk::arborx
                 std::size_t
                 size() const
         {
-            return mRays.extent( 0 );
+            return mBoxes.extent( 0 );
         }
 
         KOKKOS_FUNCTION
-        ArborX::Experimental::Ray const &operator()( std::size_t i ) const
+        ArborX::Box const &operator()( std::size_t i ) const
         {
-            return mRays( i );
+            return mBoxes( i );
         }
-        Kokkos::View< ArborX::Experimental::Ray *, MemorySpace > mRays;
-        Kokkos::View< moris_index *, MemorySpace >               mCellIndices;
+
+        Kokkos::View< ArborX::Box *, MemorySpace > mBoxes;
     };
 
     struct QueryResult
     {
         moris_index mPointIndex;
-        //        moris_index mRayIndex;
         moris_index mBoxIndex;
     };
 
-    template< typename MemorySpace >
+    /**
+     * @brief Stores each pair of a point and a cell whose boxes overlap. Whether and where the ray hits the cell is checked later.
+     */
     struct IntersectionCallback
     {
         template< typename Predicate, typename OutputFunctor >
-        KOKKOS_FUNCTION void operator()( Predicate const &predicate, int const primitive_index, OutputFunctor const &out ) const
+        KOKKOS_FUNCTION void operator()( Predicate const &aPredicate, int const aBoxIndex, OutputFunctor const &aOutput ) const
         {
-            int const predicate_index = ArborX::getData( predicate );
-            //            uint const tBocCellIndex   = mQueryBoxes.mCellIndices( primitive_index );
-            //            uint const tBoxMeshIndex   = mQueryBoxes.mMeshIndices( primitive_index );
-            //            uint const tRayCellIndex   = mQueryRays.mCellIndices( predicate_index );
-
-            /**
-             * since ArborX treats Rays as directional objects (i.e. they can only hit on the positive side of the normal), the rays are doubled. The first ray is the original ray and the second ray is the negative ray.
-             * Therefore, the indices 0 and 1 both belong to the first point, 2 and 3 to the second point and so on...
-             * Since the detailed check if and where the ray actually intersects the box does not depend on the direction, we are only interested in the index of the point, not the direction (i.e. which of the two rays hit).
-             *
-             * The index of the ray is the index of the predicate with the direction in either positive (p) or negative (n) direction.
-             *   index:    0   1   2   3   4   5   6   7   8   9
-             *   rays:     0p  0n  1p  1n  2p  2n  3p  3n  4p  4n
-             *   points:   0   0   1   1   2   2   3   3   4   4
-             *
-             *  The point index can therefore be easily calculated from the ray index by dividing by 2 and rounding down (which happens automatically in C++!).
-             */
-            moris_index const tPointIndex = predicate_index / 2;
-            //            std::cout << "Intersection found between ray " << predicate_index << " (" << tRayCellIndex << ") and box " << primitive_index << " (" << tBocCellIndex << " on mesh " << tBoxMeshIndex << ")" << std::endl;
-            out( QueryResult{ tPointIndex, primitive_index } );
+            aOutput( QueryResult{ static_cast< moris_index >( ArborX::getData( aPredicate ) ), aBoxIndex } );
         }
-        QueryBoxes< MemorySpace > mQueryBoxes;    // TODO @ff: Not used. Remove?
-        QueryRays< MemorySpace >  mQueryRays;
     };
 
     template< typename MemorySpace, typename ExecutionSpace >
     QueryBoxes< MemorySpace > construct_query_boxes( ExecutionSpace const &aExecutionSpace, moris::Vector< std::pair< moris_index, moris::mtk::Surface_Mesh > > const &aTargetSurfaceMeshes );
 
     template< typename MemorySpace, typename ExecutionSpace >
-    QueryRays< MemorySpace > construct_query_rays( ExecutionSpace const &iRay, moris::mtk::MappingResult const &aMappingResult );
+    QueryRays< MemorySpace > construct_query_rays(
+            ExecutionSpace const            &aExecutionSpace,
+            moris::mtk::MappingResult const &aMappingResult,
+            real                             aMaxNegativeRayLength,
+            real                             aMaxPositiveRayLength );
 
     //    /**
     //     * @brief To be able to use the tuple as a key in the unordered_map, we need to define a hash function for it.
@@ -168,7 +154,9 @@ namespace moris::mtk::arborx
     cell_locator_map
     map_rays_to_boxes(
             moris::mtk::MappingResult const                                           &aMappingResult,
-            moris::Vector< std::pair< moris_index, moris::mtk::Surface_Mesh > > const &aTargetSurfaceMeshes );
+            moris::Vector< std::pair< moris_index, moris::mtk::Surface_Mesh > > const &aTargetSurfaceMeshes,
+            real                                                                       aMaxNegativeRayLength,
+            real                                                                       aMaxPositiveRayLength );
 
 }    // namespace moris::mtk::arborx
 
