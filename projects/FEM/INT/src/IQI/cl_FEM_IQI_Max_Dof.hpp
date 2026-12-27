@@ -121,6 +121,26 @@ namespace moris::fem
                 Matrix< DDRMat >&        adQIdu ) override;
 
         //------------------------------------------------------------------------------
+        /**
+         * analytical geometric sensitivities are available if the spatial variation of the weight is known
+         * (see classify_property_spatial_variation); otherwise the FD geometry path is used
+         */
+        bool supports_analytical_dQIdp_geometry() override;
+
+        //------------------------------------------------------------------------------
+        /**
+         * derivatives of the QI contribution wrt the evaluation point location, at fixed weight
+         * (see IQI::compute_dQIdx_geometry_integrand)
+         * @param[ in ]  aWStar weight associated to the evaluation point
+         * @param[ out ] adQIdx derivatives wrt the evaluation point location ( space dim x 1 )
+         * @param[ out ] adQIdn derivatives wrt the normal (empty, bulk IQI)
+         */
+        void compute_dQIdx_geometry_integrand(
+                real              aWStar,
+                Matrix< DDRMat >& adQIdx,
+                Matrix< DDRMat >& adQIdn ) override;
+
+        //------------------------------------------------------------------------------
     };
 }    // namespace moris::fem
 

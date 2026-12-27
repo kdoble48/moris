@@ -11,6 +11,7 @@
 #include "cl_FEM_Set.hpp"
 #include "cl_FEM_Field_Interpolator_Manager.hpp"
 #include "cl_FEM_IQI_Max_Dof.hpp"
+#include "fn_FEM_Geometric_Sensitivity.hpp"
 
 namespace moris::fem
 {
@@ -290,4 +291,59 @@ namespace moris::fem
     }
 
     //------------------------------------------------------------------------------
+    bool
+    IQI_Max_Dof::supports_analytical_dQIdp_geometry()
+    {
+        return has_known_spatial_variation( mLeaderProp( static_cast< uint >( IQI_Property_Type::WEIGHT ) ) );
+    }
+
+    //------------------------------------------------------------------------------
+
+    void
+    IQI_Max_Dof::compute_dQIdx_geometry_integrand(
+            real              aWStar,
+            Matrix< DDRMat >& adQIdx,
+            Matrix< DDRMat >& adQIdn )
+    {
+        // initialize if needed
+        this->initialize();
+
+        // get field interpolator for max dof type
+        Field_Interpolator* tFIMaxDof =
+                mLeaderFIManager->get_field_interpolators_for_type( mQuantityDofType( 0 ) );
+
+        // derivatives of the field, layout ( number of space dimensions x number of fields )
+        const Matrix< DDRMat >& tdFielddx = tFIMaxDof->gradx( 1 );
+        const uint              tNumDirs  = tdFielddx.n_rows();
+
+        adQIdx.set_size( tNumDirs, 1, 0.0 );
+        adQIdn.set_size( 0, 0 );
+
+        // argument of the power, no contribution where it is cut off
+        const real tArgument = tFIMaxDof->val()( mIQITypeIndex ) / mRefValue - mShift;
+
+        if ( ( mSign == 1 && tArgument <= 0.0 ) || ( mSign == -1 && tArgument >= 0.0 ) )
+        {
+            return;
+        }
+
+        const std::shared_ptr< Property >& tPropWeight =
+                mLeaderProp( static_cast< uint >( IQI_Property_Type::WEIGHT ) );
+
+        const real tWeight     = tPropWeight != nullptr ? tPropWeight->val()( 0 ) : 1.0;
+        const real tPower      = std::pow( tArgument, mExponent );
+        const real tdPowerdDof = mExponent * std::pow( tArgument, mExponent - 1.0 ) / mRefValue;
+
+        Matrix< DDRMat > tdWeightdx;
+        for ( uint iDir = 0; iDir < tNumDirs; iDir++ )
+        {
+            // d/dx_k ( w g ) = w dg/du du/dx_k + dw/dx_k g
+            eval_property_space_derivative( tPropWeight, iDir, tdWeightdx );
+
+            adQIdx( iDir ) = aWStar * ( tWeight * tdPowerdDof * tdFielddx( iDir, mIQITypeIndex ) + tdWeightdx( 0 ) * tPower );
+        }
+    }
+
+    //------------------------------------------------------------------------------
+
 }    // namespace moris::fem
