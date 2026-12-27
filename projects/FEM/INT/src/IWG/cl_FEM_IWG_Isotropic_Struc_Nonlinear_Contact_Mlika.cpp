@@ -152,6 +152,9 @@ namespace moris::fem
 
         // Compute the contact term C_gamma(sigma, g, n), see Mlika (2018) Eq. (4.2.1). If the contact term is negative, the second term of the residual is not zero.
         const real tContactTerm = tPressure - tNitscheParam * dot( tJump, tNormalCurrent );
+
+        mIsOpen = tContactTerm >= 0;
+
         if ( tContactTerm < 0 )
         {
             mSet->get_residual()( 0 )( tResRange ) += aWStar * 0.5 * (                                                        //

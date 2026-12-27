@@ -57,6 +57,12 @@ namespace moris
             //! Pointer to nonlinear problem
             Nonlinear_Problem* mNonlinearProblem = nullptr;
 
+            //! Last forward problem, kept until the adjoint solve has reused its Jacobian
+            Nonlinear_Problem* mForwardProblem = nullptr;
+
+            //! Time step index of the kept forward problem
+            sint mForwardProblemTimeIter = -1;
+
             //! Pointer to solver interface
             Solver_Interface* mSolverInput = nullptr;
 
@@ -116,6 +122,10 @@ namespace moris
             //--------------------------------------------------------------------------------------------------
 
             void free_memory();
+
+            //--------------------------------------------------------------------------------------------------
+
+            void free_forward_problem();
 
             //--------------------------------------------------------------------------------------------------
 

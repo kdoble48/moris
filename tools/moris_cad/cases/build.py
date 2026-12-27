@@ -56,6 +56,7 @@ def _write(case: Case, out: Path, root: Path | None) -> dict:
         "files": sorted([*case.files, *case.contents]),
         "outputs": case.outputs,
         "criteria": case.criteria,
+        **({"design_variables": case.design_variables} if case.design_variables else {}),
         "phases": {str(phase): name for phase, name in case.phases.items()},
         "regions": case.regions,
         "names_checked_against": str(root) if root else None,

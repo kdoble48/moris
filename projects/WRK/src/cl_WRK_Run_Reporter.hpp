@@ -68,6 +68,8 @@ namespace moris::wrk
         uint                  mNumEvaluations = 0;
         Vector< std::string > mCriteriaNames;
         Vector< real >        mCriteria;
+        Vector< std::string > mDesignVariableNames;
+        Vector< real >        mDesignVariables;
 
         // Directories searched for output files, and what they contained before the run
         Vector< std::string >               mOutputDirectories;
@@ -147,6 +149,16 @@ namespace moris::wrk
          * @param aNames Criteria names
          */
         void set_criteria_names( const Vector< std::string >& aNames );
+
+        /**
+         * Sets the design variables the next criteria are for. Only the ones with a name are reported.
+         *
+         * @param aNames Names, empty for design variables without a name
+         * @param aValues Values, may have more entries than there are names
+         */
+        void set_design_variables(
+                const Vector< std::string >& aNames,
+                const Vector< real >&        aValues );
 
         /**
          * Adds directories to search for output files. This has to be done before the output files are written.

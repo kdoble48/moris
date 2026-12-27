@@ -1,0 +1,63 @@
+{
+  "schema": "moris-cad/1",
+  "name": "beam_with_hole",
+  "units": "m",
+  "dimension": 3,
+  "parameters": {
+    "height": {"value": 0.62, "min": 0.3, "max": 0.9, "design_variable": true},
+    "width": {"value": 0.53, "min": 0.3, "max": 0.9, "design_variable": true},
+    "hole_x": {"value": 1.27, "min": 0.6, "max": 2.0, "design_variable": true},
+    "hole_r": {"value": 0.13, "min": 0.06, "max": 0.2, "design_variable": true}
+  },
+  "solids": [
+    {
+      "id": "bar",
+      "kind": "box",
+      "material": "steel",
+      "params": {
+        "center": [2, 0.5, 0.5],
+        "size": [4, {"$param": "height"}, {"$param": "width"}]
+      }
+    },
+    {
+      "id": "hole",
+      "kind": "cylinder",
+      "params": {
+        "center": [{"$param": "hole_x"}, 0.5, 0.5],
+        "radius": {"$param": "hole_r"},
+        "height": 3,
+        "axis": [0, 0, 1]
+      }
+    }
+  ],
+  "csg": {
+    "op": "difference",
+    "args": ["bar", "hole"]
+  },
+  "regions": [
+    {
+      "id": "wall",
+      "kind": "fixed",
+      "selector": {
+        "type": "plane",
+        "point": [0, 0, 0],
+        "normal": [-1, 0, 0]
+      }
+    },
+    {
+      "id": "tip",
+      "kind": "force",
+      "value": [0, -1000, 0],
+      "selector": {
+        "type": "plane",
+        "point": [4, 0, 0],
+        "normal": [1, 0, 0]
+      }
+    }
+  ],
+  "domain": {
+    "origin": [0, 0, 0],
+    "size": [4, 1, 1],
+    "elements": [24, 6, 6]
+  }
+}

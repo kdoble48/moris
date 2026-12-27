@@ -61,9 +61,12 @@ namespace exa_cad_cylinder_hole_radius
 
         std::vector< real > tADVs;
         hid_t               tADVFile = open_hdf5_file( "ADV_Alg_1_Iter_" + std::to_string( tIteration ) + ".hdf5" );
+        std::string         tNames;
         load_vector_from_hdf5_file( tADVFile, "ADVs", tADVs, tStatus );
+        load_string_from_hdf5_file( tADVFile, "ADVNames", tNames, tStatus );
         close_hdf5_file( tADVFile );
 
+        CHECK( tNames == "hole_radius" );
         REQUIRE( tADVs.size() == 1 );
         CHECK( tADVs[ 0 ] == Approx( 0.301037 ).epsilon( 1E-4 ) );
     }

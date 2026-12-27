@@ -34,5 +34,26 @@ TEST_CASE(
         REQUIRE( list.get< moris::real >( "step_size" ) == 0.05  );
         REQUIRE( list.get< bool        >( "is_true" )   == false );
     }
-}
 
+    SECTION( "A parameter that is inserted again is listed once" )
+    {
+        moris::Parameter_List tList( "List" );
+        tList.insert( "name", "" );
+        tList.insert( "kind", "a", { "a", "b" } );
+        tList.insert( "name", "" );
+
+        std::vector< std::string > tNames;
+        for ( const auto& iParameter : tList )
+        {
+            tNames.push_back( iParameter.get_name() );
+        }
+        CHECK( tNames == std::vector< std::string >{ "name", "kind" } );
+    }
+
+    SECTION( "Lists of values are compared by their entries" )
+    {
+        CHECK( moris::Variant( moris::Vector< moris::uint >{ 1, 2 } ) == moris::Variant( moris::Vector< moris::uint >{ 1, 2 } ) );
+        CHECK_FALSE( moris::Variant( moris::Vector< moris::uint >{ 1, 2 } ) == moris::Variant( moris::Vector< moris::uint >{ 1, 3 } ) );
+        CHECK_FALSE( moris::Variant( moris::Vector< moris::real >{ 1.0 } ) == moris::Variant( moris::Vector< moris::real >{ 1.0, 1.0 } ) );
+    }
+}

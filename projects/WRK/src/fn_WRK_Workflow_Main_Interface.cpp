@@ -305,7 +305,9 @@ int fn_WRK_Workflow_Main_Interface( int argc, char *argv[] )
             {
                 tReporter.set_criteria_names( tGENParameterList( 0 )( 0 ).get< Vector< std::string > >( "IQI_types" ) );
             }
-            tWorkflows( 0 )->set_criteria_observer( [ &tReporter, tIsOptimization ]( const Vector< real > &aCriteria ) {
+            opt::Criteria_Interface* tWorkflow = tWorkflows( 0 ).get();
+            tWorkflow->set_criteria_observer( [ &tReporter, tIsOptimization, tWorkflow ]( const Vector< real >& aCriteria, const Vector< real >& aADVs ) {
+                tReporter.set_design_variables( tWorkflow->get_adv_names(), aADVs );
                 tReporter.criteria( tIsOptimization ? gLogger.get_opt_iteration() : 0, aCriteria );
             } );
         }

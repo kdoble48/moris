@@ -19,6 +19,7 @@ set(TEST_SOURCES
     UT_IOS_Library_IO_Deck_Semantics.cpp
     UT_IOS_Library_IO_Meshgen_Primitives.cpp
     UT_IOS_Library_IO_Geometry_Numbers.cpp
+    UT_IOS_Input_Deck_Formulas.cpp
     UT_IOS_Input_Deck_Typed_Layer.cpp )
 
 # Fixture input-deck shared objects for the Library_IO deck-semantics tests.
@@ -38,7 +39,8 @@ set(IOS_FIXTURE_INCLUDES
 
 foreach(FIXTURE IOS-deck-fixture,deck_semantics_fixture
                 IOS-deck-v2-fixture,deck_entry_point_fixture
-                IOS-deck-mixed-fixture,deck_mixed_fixture)
+                IOS-deck-mixed-fixture,deck_mixed_fixture
+                IOS-deck-formula-fixture,deck_formula_fixture)
     string(REPLACE "," ";" FIXTURE ${FIXTURE})
     list(GET FIXTURE 0 FIXTURE_TARGET)
     list(GET FIXTURE 1 FIXTURE_SOURCE)
@@ -72,8 +74,9 @@ set_target_properties(${IOS_TEST} PROPERTIES OUTPUT_NAME ${IOS_TEST}${EXE_EXT})
 target_compile_definitions(${IOS_TEST} PRIVATE
     "IOS_DECK_FIXTURE_SO=\"$<TARGET_FILE:IOS-deck-fixture>\""
     "IOS_DECK_V2_FIXTURE_SO=\"$<TARGET_FILE:IOS-deck-v2-fixture>\""
-    "IOS_DECK_MIXED_FIXTURE_SO=\"$<TARGET_FILE:IOS-deck-mixed-fixture>\"")
-add_dependencies(${IOS_TEST} IOS-deck-fixture IOS-deck-v2-fixture IOS-deck-mixed-fixture)
+    "IOS_DECK_MIXED_FIXTURE_SO=\"$<TARGET_FILE:IOS-deck-mixed-fixture>\""
+    "IOS_DECK_FORMULA_FIXTURE_SO=\"$<TARGET_FILE:IOS-deck-formula-fixture>\"")
+add_dependencies(${IOS_TEST} IOS-deck-fixture IOS-deck-v2-fixture IOS-deck-mixed-fixture IOS-deck-formula-fixture)
 
 
 # List source files for Query

@@ -17,6 +17,7 @@ set(TEST_SOURCES
     cl_Dist_Map.cpp
     cl_Map.cpp
     ut_Parameter_List.cpp
+    ut_Variant_Text.cpp
     cl_Tuple.cpp )
 
 # List test dependencies

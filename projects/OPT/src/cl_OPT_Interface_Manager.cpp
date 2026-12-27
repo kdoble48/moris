@@ -117,6 +117,33 @@ namespace moris::opt
 
     // -------------------------------------------------------------------------------------------------------------
 
+    Vector< std::string >
+    Interface_Manager::get_adv_names()
+    {
+        // Shared ADVs are the ones of the first interface
+        Vector< std::string > tGlobalNames = mInterfaces( 0 )->get_adv_names();
+        if ( mSharedADVs )
+        {
+            return tGlobalNames;
+        }
+
+        // Otherwise the ADVs of the interfaces follow each other
+        uint tFirstADV = mNumADVsPerInterface( 0 );
+        for ( uint iInterface = 1; iInterface < mNumInterfaces; iInterface++ )
+        {
+            Vector< std::string > tLocalNames = mInterfaces( iInterface )->get_adv_names();
+            if ( not tLocalNames.empty() )
+            {
+                tGlobalNames.resize( tFirstADV );
+                tGlobalNames.append( tLocalNames );
+            }
+            tFirstADV += mNumADVsPerInterface( iInterface );
+        }
+        return tGlobalNames;
+    }
+
+    // -------------------------------------------------------------------------------------------------------------
+
     Vector< real >
     Interface_Manager::perform( Vector< real >& aNewADVs )
     {

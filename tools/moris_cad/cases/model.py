@@ -66,6 +66,8 @@ class Case:
     outputs: list[dict] = field(default_factory=list)
     # Names of the numbers in the "IQI values" line of the Moris log, in order.
     criteria: list[str] = field(default_factory=list)
+    # The dimensions that an optimization changes, in the order of the vector of design variables.
+    design_variables: list[dict] = field(default_factory=list)
     # File name in the output directory -> source path of files the run reads.
     files: dict[str, str] = field(default_factory=dict)
     # File name in the output directory -> content of files that are written for this case.
