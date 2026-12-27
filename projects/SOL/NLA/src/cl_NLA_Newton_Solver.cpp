@@ -107,6 +107,12 @@ void Newton_Solver::solver_nonlinear_system( Nonlinear_Problem* aNonlinearProble
     // initialize convergence monitoring
     Convergence tConvergence( tRefIts );
 
+    // a factorization is worth keeping if the adjoint solve or later iterations use the same Jacobian
+    mNonlinearProblem->get_linearized_problem()->set_matrix_used_again(
+            mMyNonLinSolverManager->get_solver_interface()->is_forward_analysis()
+            && ( mParameterListNonlinearSolver.get< bool >( "NLA_reuse_jacobian_for_adjoint" )
+                    || ( tMaxIts > 1 && !tCombinedResJacAssembly && !mParameterListNonlinearSolver.get< bool >( "NLA_rebuild_jacobian" ) ) ) );
+
     // Newton loop
     for ( sint It = 1; It <= tMaxIts; ++It )
     {

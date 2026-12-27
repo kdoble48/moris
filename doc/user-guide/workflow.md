@@ -67,6 +67,14 @@ need. All of them are off by default.
 | `is_analytical_sensitivity = true` | `FEM::COMPUTATION` | computes shape derivatives in closed form instead of by finite differences | terms without a closed form keep finite differences |
 | `use_moment_fitting = true` | `FEM::COMPUTATION` | replaces the many integration points of a cut cell by a few with fitted weights | bulk terms in cut cells; most useful in 3D |
 | `NLA_reuse_jacobian_for_adjoint = true` | `SOL::NONLINEAR_ALGORITHMS` | uses the transposed matrix of the forward solve for the adjoint solve | Newton solver, all degrees of freedom in one system; with `NLA_max_iter = 1` the problem has to be linear |
+| `MUMPS_IMPL` | `SOL::LINEAR_ALGORITHMS` | direct solver that keeps its factorization for the adjoint solve | together with the setting above |
+| `Symmetry = "positive_definite"` | `MUMPS_IMPL` | factorizes one triangle only, about half the time and memory | symmetric matrix, for example with the symmetric Nitsche method for supports; MORIS checks it |
+| `Precision = "single"` | `MUMPS_IMPL` | factorizes in single precision, then corrects the solution to `Refinement_Tolerance` in double precision | large grids |
+
+```cpp
+aParameterLists( SOL::LINEAR_ALGORITHMS ).add_parameter_list( sol::SolverType::MUMPS_IMPL );
+aParameterLists.set( "Symmetry", "positive_definite" );
+```
 
 After switching a setting on, repeat the sensitivity sweep of step 4 once.
 

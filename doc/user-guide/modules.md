@@ -104,7 +104,7 @@ reference linear solvers, which reference linear algorithms and preconditioners.
 
 | Layer | Types |
 |---|---|
-| Linear (DLA) | `AMESOS_IMPL` (direct), `BELOS_IMPL` (Krylov), `AZTEC_IMPL`, `PETSC`, `EIGEN_SOLVER`, `SLEPC_SOLVER`, `ML` |
+| Linear (DLA) | `AMESOS_IMPL` (direct), `MUMPS_IMPL` (direct, symmetric or single precision), `BELOS_IMPL` (Krylov), `AZTEC_IMPL`, `PETSC`, `EIGEN_SOLVER`, `SLEPC_SOLVER`, `ML` |
 | Preconditioner | `NONE`, `IFPACK`, `ML`, `PETSC` |
 | Nonlinear (NLA) | `NEWTON_SOLVER`, `NLBGS_SOLVER` (staged multiphysics), `ARC_LENGTH_SOLVER` |
 | Time (TSA) | `MONOLITHIC`, `STAGGERED` |

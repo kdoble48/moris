@@ -15,6 +15,7 @@
 #include "cl_DLA_Linear_Solver_Amesos.hpp"
 #include "cl_DLA_Linear_Solver_Belos.hpp"
 #include "cl_DLA_Linear_Solver_ML.hpp"
+#include "cl_DLA_Linear_Solver_MUMPS.hpp"
 
 #include "cl_DLA_Linear_System_Trilinos.hpp"
 
@@ -102,6 +103,9 @@ Solver_Factory::create_solver(
             break;
         case ( sol::SolverType::ML ):
             tLinSol = std::make_shared< Linear_Solver_ML >( aParameterlist );
+            break;
+        case ( sol::SolverType::MUMPS_IMPL ):
+            tLinSol = std::make_shared< Linear_Solver_MUMPS >( aParameterlist );
             break;
         case ( sol::SolverType::SLEPC_SOLVER ):
 #ifdef MORIS_HAVE_SLEPC
