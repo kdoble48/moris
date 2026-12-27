@@ -85,8 +85,8 @@ def test_optimization_gradients_match_finite_differences(tmp_path, load):
     design = json.loads((EXAMPLES / "short_cantilever.json").read_text())
     design["domain"]["elements"] = [12, 6]
     design["regions"][1]["kind"] = load
-    # Without the perimeter term, whose gradient is not exact where the free edge meets a pad. See NOTES.md.
-    run("compliance_minimization", design, tmp_path, algorithm="sweep", perimeter_penalty=0.0)
+    # Every term of the objective and the constraint has a share.
+    run("compliance_minimization", design, tmp_path, algorithm="sweep", perimeter_penalty=1.0, stress_weight=1.0, skin=0.1)
     with h5py.File(tmp_path / "short_cantilever_sweep.hdf5") as file:
         for name in ("objective", "constraint"):
             analytical = file[f"{name}_gradients eval_1-1 analytical"][:]
