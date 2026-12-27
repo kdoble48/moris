@@ -186,4 +186,21 @@ The two numbers come from a strip that is bent by a force at its end, at four an
 | 2 | complete | up to 2% too low | 16 to 36% too low |
 | 4 | complete | up to 0.6% too low | 4 to 10% too low |
 
+### Necks and loose pieces
+
+With the GEN parameter `minimum_neck_cells` above 0, the check and every design of an optimization also measure how each phase hangs
+together. The log has the findings of each design, and `run.json` those of the last one:
+
+```json
+"necks": {
+  "minimum_cells": 2,
+  "phases": [{"phase": 1, "pieces": 1, "narrowest_cells": 1.3, "narrowest": 3.2, "position": [66.2, 25.0, 2.5], "finding": "Phase 1 hangs together by a neck that is only 1.3 cells (3.2) wide, at (66.2, 25, 2.5). It needs 2 cells."}]
+}
+```
+
+- `pieces` is the number of parts of the phase that do not touch each other.
+- `narrowest_cells`, `narrowest` and `position` are only there if the neck is narrower than `minimum_cells`.
+- `finding` is only there if something is wrong. The phases in `walls` have it too. There, `thin_wall_share` is the share of the
+  surface that may be thinner.
+
 Compare the areas of loaded faces and the volumes with the CAD part. A mesh that is too coarse for the geometry shows up there.
