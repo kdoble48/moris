@@ -43,7 +43,35 @@ namespace moris::wrk
         std::map< uint, real > mPhases;    // volume, or area in 2D, of each bulk phase
         Vector< Set >         mSets;       // without ghost sets
         Vector< std::string > mFindings;   // likely mistakes
+        std::string           mNote;       // what the check cannot see
     };
+
+    /**
+     * Parts of a geometry that are smaller than the background cells, so that the cut mesh does not have them.
+     */
+    struct Lost_Features
+    {
+        bool mIsSampled      = false;    // if the exact shape could be compared with the cut
+        uint mEdges          = 0;        // background edges that cross the surface more often than the cut
+        uint mUnseenCells    = 0;        // cells with a part of the shape that the cut does not have at all
+        uint mChangedCells   = 0;        // cells where the cut joins or separates parts of the shape
+    };
+
+    /**
+     * Describes the lost features of all geometries.
+     *
+     * @param aLostFeatures One entry for each geometry
+     * @return One sentence for each geometry with lost features
+     */
+    Vector< std::string > describe_lost_features( const Vector< Lost_Features >& aLostFeatures );
+
+    /**
+     * Says which lost features the check cannot find.
+     *
+     * @param aLostFeatures One entry for each geometry
+     * @return Text for the user
+     */
+    std::string describe_blind_spots( const Vector< Lost_Features >& aLostFeatures );
 
     /**
      * Measures all sets of a cut mesh, over all processors. Has to be called on all of them.

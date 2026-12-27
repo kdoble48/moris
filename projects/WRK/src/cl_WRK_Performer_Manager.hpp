@@ -21,6 +21,7 @@
 #include "linalg_typedefs.hpp"
 #include "cl_MTK_Enums.hpp"
 #include "cl_Communication_Tools.hpp"
+#include "fn_WRK_Geometry_Check.hpp"
 
 namespace moris
 {
@@ -82,6 +83,9 @@ namespace moris
                 // if set, a workflow calls this with the cut mesh of the first design instead of solving
                 std::function< void( const mtk::Integration_Mesh& ) > mGeometryCheck;
 
+                // features of each geometry that the cut of the first design has lost, only for the geometry check
+                Vector< Lost_Features > mLostFeatures;
+
                 // if set, a workflow calls this with the cut mesh of every design
                 std::function< void( const mtk::Integration_Mesh& ) > mCutMeshObserver;
 
@@ -114,6 +118,17 @@ namespace moris
                 void set_geometry_check( std::function< void( const mtk::Integration_Mesh& ) > aGeometryCheck )
                 {
                     mGeometryCheck = std::move( aGeometryCheck );
+                }
+
+                //------------------------------------------------------------------------------
+                /**
+                 * Gets the features that the cut of the first design has lost. Filled before the geometry check gets the mesh.
+                 *
+                 * @return One entry for each geometry
+                 */
+                const Vector< Lost_Features >& get_lost_features() const
+                {
+                    return mLostFeatures;
                 }
 
                 //------------------------------------------------------------------------------

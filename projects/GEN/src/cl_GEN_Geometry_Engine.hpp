@@ -332,6 +332,16 @@ namespace moris::gen
         uint get_feature_refinement_samples( uint aGeometryIndex );
 
         /**
+         * Returns if detect_cell_features() works for a geometry: a level set with a field that has an exact value at every
+         * point. Fields of B-splines or of values at the nodes have no shape between the nodes that a cut could lose, and
+         * imported surfaces are not sampled.
+         *
+         * @param aGeometryIndex Geometry index
+         * @return If the geometry can be sampled inside a cell
+         */
+        bool can_detect_cell_features( uint aGeometryIndex );
+
+        /**
          * Detects sub-cell features of a geometry in one QUAD4 / HEX8 cell (cl_GEN_Cell_Feature_Detector.hpp). Only
          * for geometries that can change region inside a cell; others return an empty report.
          *

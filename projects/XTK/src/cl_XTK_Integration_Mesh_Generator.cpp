@@ -952,7 +952,7 @@ namespace moris::xtk
         bool                  tCheckResolution = false;
         for ( moris::size_t iGeom = 0; iGeom < tNumGeometries and tResolutionSamples > 0; iGeom++ )
         {
-            tCheckGeometry( iGeom ) = mXTKModel->get_geom_engine()->can_change_region_inside_cell( iGeom );
+            tCheckGeometry( iGeom ) = mXTKModel->get_geom_engine()->can_detect_cell_features( iGeom );
             tCheckResolution        = tCheckResolution or tCheckGeometry( iGeom );
         }
         uint tNumDims = aBackgroundMesh->get_spatial_dim();
@@ -1596,7 +1596,8 @@ namespace moris::xtk
                     "Integration_Mesh_Generator::deduce_ig_cell_bulk_phase_from_facets() - every vertex of background cell %d "
                     "(id %d) lies on a geometry interface, so its bulk phase cannot be determined. This happens when a "
                     "geometry boundary coincides with background-mesh grid lines over a whole cell (e.g. a box exactly one "
-                    "cell thick). Shift the geometry off the grid lines (e.g. by half a cell).",
+                    "cell thick), or when an imported signed distance object is so thin that no cell finds it. Shift the "
+                    "geometry off the grid lines (e.g. by half a cell), or use smaller cells.",
                     aCell->get_index(),
                     aCell->get_id() );
         }

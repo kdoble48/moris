@@ -738,6 +738,19 @@ namespace moris::gen
 
     //--------------------------------------------------------------------------------------------------------------
 
+    bool
+    Geometry_Engine::can_detect_cell_features( uint aGeometryIndex )
+    {
+        if ( aGeometryIndex >= mGeometries.size() )
+        {
+            return false;    // a crease
+        }
+        std::shared_ptr< Level_Set_Geometry > tLevelSet = std::dynamic_pointer_cast< Level_Set_Geometry >( mGeometries( aGeometryIndex ) );
+        return tLevelSet and tLevelSet->can_change_region_inside_cell();
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
     Cell_Feature_Report
     Geometry_Engine::detect_cell_features(
             uint                    aGeometryIndex,
@@ -745,12 +758,11 @@ namespace moris::gen
             uint                    aLagrangeOrder,
             uint                    aSamples )
     {
-        std::shared_ptr< Level_Set_Geometry > tLevelSet = std::dynamic_pointer_cast< Level_Set_Geometry >( mGeometries( aGeometryIndex ) );
-        if ( not tLevelSet or not tLevelSet->can_change_region_inside_cell() )
+        if ( not this->can_detect_cell_features( aGeometryIndex ) )
         {
             return {};
         }
-        return tLevelSet->detect_cell_features( aCorners, aLagrangeOrder, aSamples );
+        return std::dynamic_pointer_cast< Level_Set_Geometry >( mGeometries( aGeometryIndex ) )->detect_cell_features( aCorners, aLagrangeOrder, aSamples );
     }
 
     //--------------------------------------------------------------------------------------------------------------
