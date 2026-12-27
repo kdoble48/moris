@@ -38,8 +38,8 @@ namespace moris::wrk
     // width would count as a piece, and the arm as a neck between bumps. It is half the distance of the sample points.
     static constexpr real sDeeper = 0.125;
 
-    // The largest number of sample points, about 1 GB.
-    static constexpr real sMaximumSamples = 2e8;
+    // The largest number of sample points. Every processor needs about 25 bytes for each, so up to 1.3 GB.
+    static constexpr real sMaximumSamples = 5e7;
 
     //--------------------------------------------------------------------------------------------------------------
 
@@ -242,8 +242,10 @@ namespace moris::wrk
 
     /**
      * Puts sample points over the material of all processors.
+     *
+     * @param aSamples Number of points. If it is above the limit, the grid must not be used.
      */
-    static Sample_Grid create_sample_grid( const Vector< const Material_Cell* >& aCells, uint aNumberOfDimensions, real aCellLength )
+    static Sample_Grid create_sample_grid( const Vector< const Material_Cell* >& aCells, uint aNumberOfDimensions, real aCellLength, real& aSamples )
     {
         std::array< real, 6 > tBounds;    // the lowest coordinates, and the highest ones with the other sign
         tBounds.fill( MORIS_REAL_MAX );
@@ -263,19 +265,15 @@ namespace moris::wrk
         Sample_Grid tGrid;
         tGrid.mNumberOfDimensions = aNumberOfDimensions;
         tGrid.mStep               = aCellLength / sSamplesPerCell;
-        real tSize                = 1.0;
+        aSamples                  = 1.0;
         for ( uint iAxis = 0; iAxis < aNumberOfDimensions; iAxis++ )
         {
             // half a step from the sides of the bounding box, which often are surfaces
             const real tCount     = std::max( 1.0, std::ceil( ( -tBounds[ iAxis + 3 ] - tBounds[ iAxis ] ) / tGrid.mStep ) );
             tGrid.mStart[ iAxis ] = 0.5 * ( tBounds[ iAxis ] - tBounds[ iAxis + 3 ] - ( tCount - 1.0 ) * tGrid.mStep );
             tGrid.mCount[ iAxis ] = static_cast< luint >( tCount );
-            tSize *= tCount;
+            aSamples *= tCount;
         }
-        MORIS_ERROR( tSize <= sMaximumSamples,
-                "The narrowest neck of a phase needs %.2g sample points, and the limit is %.2g. Set minimum_neck_cells to 0.",
-                tSize,
-                sMaximumSamples );
         return tGrid;
     }
 
@@ -331,7 +329,7 @@ namespace moris::wrk
      */
     static void connect( const Sample_Grid& aGrid, const std::vector< float >& aDepths, real aLargestDepth, real aCellLength, Narrowest_Neck& aNeck )
     {
-        std::vector< luint > tOrder;
+        std::vector< uint > tOrder;
         for ( luint iPoint = 0; iPoint < aGrid.size(); iPoint++ )
         {
             if ( aDepths[ iPoint ] > 0.0f )
@@ -339,14 +337,14 @@ namespace moris::wrk
                 tOrder.push_back( iPoint );
             }
         }
-        std::stable_sort( tOrder.begin(), tOrder.end(), [ &aDepths ]( luint aA, luint aB ) { return aDepths[ aA ] > aDepths[ aB ]; } );
+        std::stable_sort( tOrder.begin(), tOrder.end(), [ &aDepths ]( uint aA, uint aB ) { return aDepths[ aA ] > aDepths[ aB ]; } );
 
         // each point leads to another point of its piece, and in the end to the one that counts the points
-        std::vector< luint > tNext( aGrid.size() );
+        std::vector< uint > tNext( aGrid.size() );
         std::iota( tNext.begin(), tNext.end(), 0 );
         std::vector< uint >  tCount( aGrid.size(), 0 );
         std::vector< float > tDeepest = aDepths;
-        auto                tFind = [ &tNext ]( luint aPoint ) {
+        auto                 tFind    = [ &tNext ]( luint aPoint ) {
             while ( tNext[ aPoint ] != aPoint )
             {
                 tNext[ aPoint ] = tNext[ tNext[ aPoint ] ];
@@ -429,11 +427,26 @@ namespace moris::wrk
             }
 
             const real                 tLargestDepth = 0.5 * aMaximumCells * tCellLength;
-            const Sample_Grid          tGrid         = create_sample_grid( tCells, aNumberOfDimensions, tCellLength );
-            const std::vector< float > tDepths       = get_depths( tGrid, tFacets, tCells, tLargestDepth + sDeeper * tCellLength );
+            real                       tSamples      = 0.0;
+            const Sample_Grid          tGrid         = create_sample_grid( tCells, aNumberOfDimensions, tCellLength, tSamples );
+            if ( tSamples > sMaximumSamples )
+            {
+                tNecks( iPhase ).mSamples = tSamples;
+                continue;
+            }
+            const std::vector< float > tDepths = get_depths( tGrid, tFacets, tCells, tLargestDepth + sDeeper * tCellLength );
 
             // every processor has all points, so all get the same result
-            connect( tGrid, tDepths, tLargestDepth, tCellLength, tNecks( iPhase ) );
+            Narrowest_Neck& tNeck = tNecks( iPhase );
+            connect( tGrid, tDepths, tLargestDepth, tCellLength, tNeck );
+            if ( tNeck.mWidth == MORIS_REAL_MAX )
+            {
+                continue;
+            }
+            const bool tIsAtSide = std::any_of( tFacets.begin(), tFacets.end(), [ & ]( const Wall_Facet* aFacet ) {
+                return aFacet->mNeighbor == MORIS_UINT_MAX and get_distance( tNeck.mPosition, *aFacet, aNumberOfDimensions ) < 0.5 * tNeck.mWidth + tGrid.mStep;
+            } );
+            tNeck.mIsAtSide = all_lor( tIsAtSide );
         }
         return tNecks;
     }
@@ -448,6 +461,16 @@ namespace moris::wrk
     {
         char        tText[ 512 ];
         std::string tDescription;
+        if ( aNeck.mSamples > 0.0 )
+        {
+            std::snprintf( tText,
+                    sizeof( tText ),
+                    "Phase %u is too large to look for narrow necks. It needs %.2g sample points, and the limit is %.2g.",
+                    aNeck.mPhase,
+                    aNeck.mSamples,
+                    sMaximumSamples );
+            return tText;
+        }
         if ( aNeck.mPieces > 1 )
         {
             std::snprintf( tText, sizeof( tText ), "Phase %u is in %u loose pieces.", aNeck.mPhase, aNeck.mPieces );
@@ -463,13 +486,14 @@ namespace moris::wrk
             }
             std::snprintf( tText,
                     sizeof( tText ),
-                    "%sPhase %u hangs together by a neck that is only %.2g cells (%.3g) wide, at (%s). It needs %.3g cells.",
+                    "%sPhase %u hangs together by a neck that is only %.2g cells (%.3g) wide, at (%s). It needs %.3g cells.%s",
                     tDescription.empty() ? "" : " ",
                     aNeck.mPhase,
                     aNeck.mCells,
                     aNeck.mWidth,
                     tPosition.c_str(),
-                    aMinimumCells );
+                    aMinimumCells,
+                    aNeck.mIsAtSide ? " It is at a side of the domain. If that is a symmetry plane, the whole neck is twice as wide." : "" );
             tDescription += tText;
         }
         return tDescription;

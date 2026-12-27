@@ -121,7 +121,7 @@ namespace moris::wrk
         const uint tNumberOfDimensions = aMesh.get_spatial_dim();
 
         // all surfaces of a phase; other names are for parts of these surfaces
-        const std::regex tSurfaceName( "(?:iside_b0_([0-9]+)_b1_[0-9]+|SideSet_[0-9]+_[nc]_p([0-9]+))" );
+        const std::regex tSurfaceName( "(?:iside_b0_([0-9]+)_b1_([0-9]+)|SideSet_[0-9]+_[nc]_p([0-9]+))" );
 
         Vector< Wall_Facet > tFacets;
         for ( uint iSet = 0; iSet < aMesh.get_num_sets(); iSet++ )
@@ -133,7 +133,8 @@ namespace moris::wrk
             {
                 continue;
             }
-            const uint tPhase = static_cast< uint >( std::stoul( tMatch[ 1 ].matched ? tMatch[ 1 ].str() : tMatch[ 2 ].str() ) );
+            const uint tPhase = static_cast< uint >( std::stoul( tMatch[ 1 ].matched ? tMatch[ 1 ].str() : tMatch[ 3 ].str() ) );
+            const uint tNeighbor = tMatch[ 2 ].matched ? static_cast< uint >( std::stoul( tMatch[ 2 ].str() ) ) : MORIS_UINT_MAX;
             if ( std::find( aPhases.begin(), aPhases.end(), tPhase ) == aPhases.end() )
             {
                 continue;
@@ -167,6 +168,7 @@ namespace moris::wrk
                     {
                         Wall_Facet tFacet;
                         tFacet.mPhase        = tPhase;
+                        tFacet.mNeighbor     = tNeighbor;
                         tFacet.mCorners[ 0 ] = tCorners( 0 );
                         tFacet.mCorners[ 1 ] = tCorners( iPiece + 1 );
                         if ( tNumberOfDimensions == 3 )

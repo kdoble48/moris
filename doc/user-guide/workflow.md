@@ -35,7 +35,10 @@ parameters to have every design measured and the findings written to the log and
 | `minimum_neck_cells` | a phase that is held together by a neck of fewer cells, and a phase in loose pieces |
 
 The neck is found by taking material off the whole surface in thought: half the width of the narrowest neck is the thickness at which the
-phase first falls into two. It is measured on four points per cell, so a width can come out up to a third of a cell too small.
+phase first falls into two. It is measured on four points per cell, so a width can come out up to half a cell too small. Sides of the
+domain count as surface. A neck at a symmetry plane therefore comes out half as wide as in the whole part, and the finding says so. Measure
+the whole part to be sure. Each processor needs up to 1.3 GB for this. A phase of more than about 800,000 cells, counted in the box around it,
+is not measured, and the finding says that too.
 
 Then run the deck as an analysis (`is_optimization_problem = false`) and inspect the output in
 ParaView:

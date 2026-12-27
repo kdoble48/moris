@@ -43,6 +43,8 @@ namespace moris::wrk
         real                  mCells  = MORIS_REAL_MAX;    // width of the narrowest neck, in background cells
         real                  mWidth  = MORIS_REAL_MAX;    // the same width
         std::array< real, 3 > mPosition{};                 // a point in the middle of it
+        bool                  mIsAtSide = false;           // whether a side of the domain bounds the neck. At a symmetry plane, the whole neck is twice as wide.
+        real                  mSamples  = 0.0;             // number of sample points, if they are too many and nothing was measured
     };
 
     /**
@@ -61,7 +63,8 @@ namespace moris::wrk
      * at which the phase first falls into two is half the width of its narrowest neck. In contrast to a thin wall, a neck
      * can be as thick as its surroundings in one direction. An arm or a wall of even width is no neck.
      *
-     * The phase is sampled at four points per cell in each direction, so a width can come out up to about a third of a cell too small.
+     * The phase is sampled at four points per cell in each direction, so a width can come out up to about half a cell too small.
+     * Sides of the domain count as surface. With too many sample points for the memory, nothing is measured.
      * Has to be called on all processors.
      *
      * @param aFacets Surface pieces of this processor, see get_wall_facets()

@@ -32,6 +32,7 @@ namespace moris::wrk
         std::array< std::array< real, 3 >, 3 > mCorners{};           // the first two in 2D
         std::array< real, 3 >                  mNormal{};            // unit vector, out of the phase
         real                                   mCellLength = 0.0;    // length of the background cell along the normal
+        uint                                   mNeighbor   = MORIS_UINT_MAX;    // phase on the other side, MORIS_UINT_MAX at a side of the domain
     };
 
     /**

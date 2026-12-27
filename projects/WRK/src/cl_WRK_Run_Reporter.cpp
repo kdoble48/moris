@@ -328,7 +328,11 @@ namespace moris::wrk
         for ( const Narrowest_Neck& iNeck : aNecks )
         {
             const std::string tFinding = describe_neck( iNeck, aNumberOfDimensions, aMinimumCells );
-            aWriter.begin_object().entry( "phase", iNeck.mPhase ).entry( "pieces", iNeck.mPieces );
+            aWriter.begin_object().entry( "phase", iNeck.mPhase );
+            if ( iNeck.mSamples == 0.0 )
+            {
+                aWriter.entry( "pieces", iNeck.mPieces );
+            }
             if ( iNeck.mCells < aMinimumCells )
             {
                 aWriter.entry( "narrowest_cells", iNeck.mCells )

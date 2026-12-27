@@ -257,7 +257,7 @@ namespace moris::wrk
             {
                 if ( (sint)( tNumFacets++ ) % par_size() == par_rank() )
                 {
-                    tFacets.push_back( { 1, { aCorners( 0 ), aCorners( iPiece + 1 ), tDimensions == 3 ? aCorners( iPiece + 2 ) : Point{} }, aNormal, 1.0 } );
+                    tFacets.push_back( { 1, { aCorners( 0 ), aCorners( iPiece + 1 ), tDimensions == 3 ? aCorners( iPiece + 2 ) : Point{} }, aNormal, 1.0, 0 } );
                 }
             }
         };
@@ -329,8 +329,37 @@ namespace moris::wrk
             CHECK( describe_neck( tNeck, tDimensions, 2.0 ).find( "Phase 1 hangs together by a neck that is only" ) == 0 );
             CHECK( describe_neck( tNeck, tDimensions, 0.4 ).empty() );
 
+            // half of it, if the lower side of the neck is a side of the domain
+            CHECK( not tNeck.mIsAtSide );
+            for ( Wall_Facet& iFacet : tFacets )
+            {
+                if ( iFacet.mCorners[ 0 ][ 1 ] == tLow and iFacet.mCorners[ 1 ][ 1 ] == tLow )
+                {
+                    iFacet.mNeighbor = MORIS_UINT_MAX;
+                }
+            }
+            const Narrowest_Neck tHalf = find_narrowest_necks( tFacets, tCells, { 1 }, tDimensions, 2.0 )( 0 );
+            CHECK( tHalf.mCells == tNeck.mCells );
+            CHECK( tHalf.mIsAtSide );
+            CHECK( describe_neck( tHalf, tDimensions, 2.0 ).find( "symmetry plane" ) != std::string::npos );
+
             // wider necks than asked for are not found
             CHECK( find_narrowest_necks( tFacets, tCells, { 1 }, tDimensions, 0.4 )( 0 ).mCells == MORIS_REAL_MAX );
+        }
+
+        SECTION( "Too large" )
+        {
+            // two small cells far from each other
+            Vector< Wall_Facet >    tFar;
+            Vector< Material_Cell > tFarCells;
+            for ( const real iX : { 0.0, 1.0e8 } )
+            {
+                tFar.push_back( { 1, { { { iX, 0.0, 0.0 }, { iX, 1.0, 0.0 }, { iX, 0.0, 1.0 } } }, { -1.0, 0.0, 0.0 }, 1.0, 0 } );
+                tFarCells.push_back( { 1, { { iX, 0.0, 0.0 }, { iX + 1.0, 0.0, 0.0 }, { iX, 1.0, 0.0 }, { iX, 0.0, 1.0 } } } );
+            }
+            const Narrowest_Neck tNeck = find_narrowest_necks( tFar, tFarCells, { 1 }, tDimensions, 2.0 )( 0 );
+            CHECK( tNeck.mSamples > 1.0e8 );
+            CHECK( describe_neck( tNeck, tDimensions, 2.0 ).find( "Phase 1 is too large" ) == 0 );
         }
 
         SECTION( "Joined almost as wide as they are" )

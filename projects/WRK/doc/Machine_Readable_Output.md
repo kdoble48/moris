@@ -198,7 +198,7 @@ together. The log has the findings of each design, and `run.json` those of the l
 }
 ```
 
-- `pieces` is the number of parts of the phase that do not touch each other.
+- `pieces` is the number of parts of the phase that do not touch each other. It is missing if the phase was too large to be measured.
 - `narrowest_cells`, `narrowest` and `position` are only there if the neck is narrower than `minimum_cells`.
 - `finding` is only there if something is wrong. The phases in `walls` have it too. There, `thin_wall_share` is the share of the
   surface that may be thinner.
