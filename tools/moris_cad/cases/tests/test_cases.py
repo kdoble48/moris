@@ -429,12 +429,13 @@ def _create(folder, design, **options):
 
 
 def test_a_mesh_starts_as_itself(tmp_path):
-    case = _create(tmp_path, _block(tmp_path))
+    case = _create(tmp_path, _block(tmp_path), algorithm="mma")
     code, optimizer = "\n".join(case.functions), case.find("OPT", "ALGORITHMS")[0].parameters
     assert "Depth_In_Surface( aCoordinates, Surface_block, 12 )" in code and "tVolumeKept       = 0.99;" in code
-    assert "tStressWeight     = 1.0;" in code and "tPerimeterPenalty = 0.2;" in code and case.criteria[4] == "IQIStress"
+    assert "tStressWeight     = 1.0;" in code and "tPerimeterPenalty = 1.0;" in code and case.criteria[4] == "IQIStress"
     field = parameters(case, "GEN", "GEOMETRIES")[-1]
-    assert field["adv_filter_radius"] == pytest.approx(3 * 0.125) and optimizer["max_its"] == 200
+    assert field["adv_filter_radius"] == pytest.approx(5 * 0.125) and optimizer["max_its"] == 200
+    assert optimizer["settled_window"] == 10 and optimizer["settled_objective_change"] == 1e-3
     # The start value inside the pads is the upper bound, and the objective holds the variables that have it.
     assert field["discretization_upper_bound"] == pytest.approx(0.75 * 0.125) == -0.5 * field["discretization_lower_bound"]
     assert "tHeldValue        = 0.09375;" in code and "return 0.09375;" in code
