@@ -56,6 +56,13 @@ namespace moris::gen
 
     //--------------------------------------------------------------------------------------------------------------
 
+    bool Scaled_Field::interpolates_derived_node_values() const
+    {
+        return mField->interpolates_derived_node_values();
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
     bool Scaled_Field::has_exact_derived_node_values() const
     {
         return mField->has_exact_derived_node_values();

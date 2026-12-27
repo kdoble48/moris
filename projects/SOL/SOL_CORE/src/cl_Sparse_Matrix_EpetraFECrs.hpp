@@ -106,6 +106,8 @@ public:
                                 moris::sol::Dist_Vector & aResult,
                           const bool                      aUseTranspose ) override;
 
+    void add_transpose_of( const sol::Dist_Matrix& aOther ) override;
+
     void print() const override;
 
     void save_matrix_to_matlab_file( const char* aFilename ) override;

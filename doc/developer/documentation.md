@@ -20,15 +20,17 @@ warnings are errors, a different version can surface warnings CI does not.
 |---|---|
 | `make -C doc html` | Doxygen (XML and HTML), then Sphinx; the Doxygen HTML is copied to `_build/html/doxygen/` |
 | `make -C doc html-nodox` | Sphinx only — fast, for editing prose; API directives render as placeholders |
+| `make -C doc lint` | spelling (codespell) and errors in the Python tools (ruff); a word that is a name goes into `doc/.codespellrc` |
 | `make -C doc clean` | remove `doc/_build` |
 
-The Sphinx step runs with warnings as errors, as CI does. From a configured CMake tree,
+The Sphinx step runs with warnings as errors, as CI does. `make -C doc html` then runs `doc/check_links.py`, which
+stops at a link to a page, file or heading that is not in the built site. From a configured CMake tree,
 `cmake --build build_opt --target docs` runs the same build when Sphinx and Doxygen are found.
 
 ## Publishing
 
 Two workflows share the build script `doc/ci_build.sh`, which installs the pinned Doxygen and the
-Python requirements and runs `make -C doc html`:
+Python requirements and runs `make -C doc lint`, the tests in `doc/tests` and `make -C doc html`:
 
 - `.github/workflows/docs.yml` builds the site as a check on every pull request that touches
   `doc/` or a header. It uses no action besides `actions/checkout`.
@@ -67,7 +69,9 @@ paragraph and the generated facts block,
 which lists the decks, the ctest names, and the features detected in the deck source. It
 continues with **Problem**, **Setup in MORIS** (one paragraph per configured module), **What the test checks**, **Run it** and, where needed, **Notes**; `doc/examples/exa/optimization/LevelSet_Boxbeam_NewIO.md` is the
 reference. Every value on the page comes from the deck, its `example_test_case.cpp`, or its
-`CMakeLists.txt`. Every new example needs such a page.
+`CMakeLists.txt`. `doc/tests/test_example_numbers.py` checks this for every number with a decimal point or a power of ten,
+so a value that changes in the deck has to change on the page too. Write the formula of a calculated number into
+`doc/examples/exa/numbers.yml`; the test calculates it again. Every new example needs such a page.
 
 ### Regenerating the example gallery
 

@@ -67,6 +67,12 @@ namespace moris
             //! Map type. for special Petsc functionalities
             enum sol::MapType mMapType = sol::MapType::Epetra;
 
+            //! Whether the matrix is the Jacobian at the final solution and may be reused by the adjoint solve
+            bool mIsJacobianReusable = false;
+
+            //! Forward problem whose Jacobian the adjoint solve reuses (not owned), nullptr if the Jacobian is assembled
+            Nonlinear_Problem* mForwardProblem = nullptr;
+
             //! Nonlinear solver manager index. only for output purposes
             moris::sint mNonlinearSolverManagerIndex = -1;
 
@@ -119,6 +125,36 @@ namespace moris
             set_nonlinear_solver( Nonlinear_Solver* aNonlinearSolver )
             {
                 mMyNonLinSolver = aNonlinearSolver;
+            }
+
+            //--------------------------------------------------------------------------------------------------
+
+            /**
+             * @brief Tells whether the matrix may be reused, transposed, by the adjoint solve that follows this forward solve
+             */
+            void
+            set_jacobian_reusable( const bool aIsJacobianReusable )
+            {
+                mIsJacobianReusable = aIsJacobianReusable;
+            }
+
+            bool
+            is_jacobian_reusable() const
+            {
+                return mIsJacobianReusable;
+            }
+
+            //--------------------------------------------------------------------------------------------------
+
+            /**
+             * @brief Sets the forward problem whose transposed Jacobian replaces the assembly of the adjoint matrix
+             *
+             * @param[in] aForwardProblem forward problem with a reusable Jacobian, must outlive this problem
+             */
+            void
+            set_forward_problem( Nonlinear_Problem* aForwardProblem )
+            {
+                mForwardProblem = aForwardProblem;
             }
 
             //--------------------------------------------------------------------------------------------------

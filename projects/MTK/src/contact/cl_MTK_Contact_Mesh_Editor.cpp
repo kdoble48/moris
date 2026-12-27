@@ -16,7 +16,6 @@
 #include "cl_Matrix_Arma_Dynamic.hpp"
 #include "cl_Vector.hpp"
 #include "fn_assert.hpp"
-#include "fn_join_horiz.hpp"
 #include "linalg_typedefs.hpp"
 #include "moris_typedefs.hpp"
 #include "cl_Tracer.hpp"
@@ -181,7 +180,7 @@ namespace moris::mtk
 
         Matrix< DDRMat > tQWeights = mIntegrator.get_weights();
         Matrix< DDRMat > tQPoints  = mIntegrator.get_points();
-        MORIS_ASSERT( tQPoints.n_rows() == 2 && sum( tQPoints.get_row( 1 ) ) < MORIS_REAL_EPS, "Currently, only 1D parametric coordinates with a constant time dimension are supported!" );
+        MORIS_ASSERT( std::abs( sum( tQPoints.get_row( tQPoints.n_rows() - 1 ) ) ) < MORIS_REAL_EPS, "Currently, only a constant time dimension is supported!" );
 
         // the leader and follower cell indices are the same for each result in this method!
         moris_index const tLeaderCellIndex   = aMappingResult.mSourceCellIndex( aResultIndices( 0 ) );
@@ -264,6 +263,8 @@ namespace moris::mtk
         size_t      tCellIndex = std::distance( tCells.begin(), tCell );
         auto const &tVertices  = tCells( tCellIndex )->get_vertices_on_side_ordinal( tSideOrdinals( tCellIndex ) );
 
+        Matrix< DDRMat > const tNodalParametricCoords = get_nodal_parametric_coordinates();
+
         // loop over each index in the mapping result for this pair of cells
         for ( uint iIndex = 0; iIndex < tNumResults; ++iIndex )
         {
@@ -278,9 +279,11 @@ namespace moris::mtk
             size_t const tNodeIndex      = get_node_coordinate_index( tMappingResultColumn );
             tLeaderNodeIndices( iIndex ) = tVertices( tNodeIndex )->get_index();
 
-            // TODO: This is a hack for line elements! Generalize for other cell types by retrieving the local parametric coordinate from a given node index.
-            MORIS_ASSERT( tNodeIndex <= 1, "Currently, only Line elements are supported in the nonconformal mapping!" );
-            tLeaderParametricCoords( 0, iIndex ) = tNodeIndex == 0 ? -1.0 : 1.0;
+            // spatial parametric coordinates of the node, the time dimension keeps the -1.0
+            for ( uint iCoord = 0; iCoord < tNodalParametricCoords.n_rows(); ++iCoord )
+            {
+                tLeaderParametricCoords( iCoord, iIndex ) = tNodalParametricCoords( iCoord, tNodeIndex );
+            }
 
             // Since the integration points have a constant time dimension, we can leave a -1.0 to the parametric coordinates.
             auto tCoordinate = aMappingResult.mTargetParametricCoordinate.get_column( tMappingResultColumn );
@@ -423,19 +426,38 @@ namespace moris::mtk
 
     Matrix< DDRMat > Contact_Mesh_Editor::get_nodal_parametric_coordinates() const
     {
-        auto const &tCluster      = dynamic_cast< mtk::Side_Cluster const      *>( mSideSets( 0 )->get_clusters_on_set()( 0 ) );
-        auto const &tCell         = tCluster->get_primary_cells_in_cluster()( 0 );
-        auto const &tSideOrdinals = tCluster->get_cell_side_ordinals();
-        auto const &tVertices     = tCell->get_vertices_on_side_ordinal( tSideOrdinals( 0 ) );
-        MORIS_ASSERT( tVertices.size() == 2, "Currently, only Line elements are supported in the nonconformal mapping!" );
-        return { { -1.0, 1.0 } };    // has to be generalized for different cell types
+        // linear triangles in 3D, see the TRI3 interpolation function
+        if ( mIGMesh->get_spatial_dim() == 3 )
+        {
+            return { { 1.0, 0.0, 0.0 }, { 0.0, 1.0, 0.0 } };
+        }
+
+        // linear lines in 2D
+        return { { -1.0, 1.0 } };
     }
 
     Matrix< DDRMat > Contact_Mesh_Editor::get_points_to_map() const
     {
         Matrix< DDRMat > const tNodalParametricCoordinates = get_nodal_parametric_coordinates();
-        Matrix< DDRMat > const tIntegrationPoints          = mIntegrator.get_points().get_row( 0 );    // only use the spatial parametric coordinates, not the time dimension
-        return join_horiz( tNodalParametricCoordinates, tIntegrationPoints );
+        Matrix< DDRMat > const tIntegrationPoints          = mIntegrator.get_points();
+
+        // only use the spatial parametric coordinates, not the time dimension
+        uint const       tNumSpatial = tNodalParametricCoordinates.n_rows();
+        uint const       tNumNodes   = tNodalParametricCoordinates.n_cols();
+        uint const       tNumPoints  = tIntegrationPoints.n_cols();
+        Matrix< DDRMat > tPointsToMap( tNumSpatial, tNumNodes + tNumPoints );
+        for ( uint iDim = 0; iDim < tNumSpatial; ++iDim )
+        {
+            for ( uint iNode = 0; iNode < tNumNodes; ++iNode )
+            {
+                tPointsToMap( iDim, iNode ) = tNodalParametricCoordinates( iDim, iNode );
+            }
+            for ( uint iPoint = 0; iPoint < tNumPoints; ++iPoint )
+            {
+                tPointsToMap( iDim, tNumNodes + iPoint ) = tIntegrationPoints( iDim, iPoint );
+            }
+        }
+        return tPointsToMap;
     }
 
     bool Contact_Mesh_Editor::is_integration_point_result_index( moris_index aMappingResultColumnIndex ) const

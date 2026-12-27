@@ -98,5 +98,5 @@ ctest -R Two_Material_Bar-1-procs --output-on-failure     # in a build with MORI
 
 ## Notes
 
-- Global variables 0 and 1 are the L2 and H1 errors. With quadratic elements they are close to zero (about 10⁻²⁰),
+- Global variables 0 and 1 are the L2 and H1 errors. With quadratic elements they are close to zero (cases 2 and 3),
   so the absolute tolerance of 10⁻⁶ only checks that they stay small.

@@ -69,5 +69,5 @@ compares `Voxel_Grain_Structure.exo`:
 ctest -R Voxel_Grain_Structure-1-procs --output-on-failure     # in a build with MORIS_USE_EXAMPLES=ON
 ```
 
-The deck locates `Voxel_file` (4.8 MB) through the MORIS source directory, so it runs from any
+The deck locates `Voxel_file` through the MORIS source directory, so it runs from any
 working directory as long as `get_base_moris_dir()` resolves.

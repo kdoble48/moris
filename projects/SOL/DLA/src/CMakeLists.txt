@@ -17,6 +17,7 @@ set(HEADERS
 	cl_DLA_Linear_Solver_Amesos.hpp
     cl_DLA_Linear_Solver_Aztec.hpp
     cl_DLA_Linear_Solver_ML.hpp
+    cl_DLA_Linear_Solver_MUMPS.hpp
     cl_DLA_Linear_Solver_Belos.hpp
     cl_DLA_Linear_Solver.hpp
     cl_DLA_Linear_Problem.hpp
@@ -54,6 +55,7 @@ set(LIB_SOURCES
 	cl_DLA_Linear_Solver_Amesos.cpp
     cl_DLA_Linear_Solver_Aztec.cpp
     cl_DLA_Linear_Solver_ML.cpp
+    cl_DLA_Linear_Solver_MUMPS.cpp
     cl_DLA_Linear_Solver_Belos.cpp
     cl_DLA_Linear_System_Trilinos.cpp
     cl_DLA_Linear_Solver_Algorithm_Trilinos.cpp
@@ -97,6 +99,26 @@ target_include_directories(${DLA}-lib PUBLIC
 	$<INSTALL_INTERFACE:${${DLA}_HEADER_INSTALL_DIR}> )
 target_link_libraries(${DLA}-lib PUBLIC ${LIB_DEPENDENCIES})
 set_target_properties(${DLA}-lib PROPERTIES OUTPUT_NAME ${DLA})
+
+# MUMPS headers and single precision library for cl_DLA_Linear_Solver_MUMPS (the double precision library is linked
+# through Trilinos)
+if(MORIS_USE_MUMPS)
+    find_path(MORIS_MUMPS_INCLUDE_DIR dmumps_c.h HINTS $ENV{MUMPS_DIR}/include $ENV{TRILINOS_DIR}/include)
+    find_library(MORIS_MUMPS_DOUBLE_LIBRARY dmumps HINTS $ENV{MUMPS_DIR}/lib)
+    find_library(MORIS_MUMPS_SINGLE_LIBRARY smumps HINTS $ENV{MUMPS_DIR}/lib)
+    mark_as_advanced(MORIS_MUMPS_INCLUDE_DIR MORIS_MUMPS_DOUBLE_LIBRARY MORIS_MUMPS_SINGLE_LIBRARY)
+
+    if(MORIS_MUMPS_INCLUDE_DIR AND MORIS_MUMPS_DOUBLE_LIBRARY)
+        target_include_directories(${DLA}-lib PRIVATE ${MORIS_MUMPS_INCLUDE_DIR})
+        target_compile_definitions(${DLA}-lib PRIVATE MORIS_HAVE_MUMPS_INTERFACE)
+        target_link_libraries(${DLA}-lib PUBLIC ${MORIS_MUMPS_DOUBLE_LIBRARY})
+
+        if(MORIS_MUMPS_SINGLE_LIBRARY AND EXISTS ${MORIS_MUMPS_INCLUDE_DIR}/smumps_c.h)
+            target_compile_definitions(${DLA}-lib PRIVATE MORIS_HAVE_MUMPS_SINGLE)
+            target_link_libraries(${DLA}-lib PUBLIC ${MORIS_MUMPS_SINGLE_LIBRARY})
+        endif()
+    endif()
+endif()
 
 foreach(TPL ${DLA_TPL_DEPENDENCIES})
 	string(TOLOWER ${TPL} tpl)

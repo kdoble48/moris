@@ -205,6 +205,14 @@ namespace moris::fem
         // set physical and parametric space and time coefficients for IG element
         this->init_ig_geometry_interpolator();
 
+        // IWGs that can contract all integration points of the element together (not for a Jacobian by finite differences)
+        const bool     tAllowBatch = mSet->get_is_analytical_forward_analysis();
+        Vector< bool > tIsBatched( tNumIWGs, false );
+        for ( uint iIWG = 0; iIWG < tNumIWGs && tAllowBatch; iIWG++ )
+        {
+            tIsBatched( iIWG ) = mSet->get_requested_IWGs()( iIWG )->start_batch( mSet->get_number_of_integration_points() );
+        }
+
         // loop over integration points
         uint tNumIntegPoints = mSet->get_number_of_integration_points();
 
@@ -243,8 +251,22 @@ namespace moris::fem
                 tReqIWG->set_nodal_weak_bcs(
                         mCluster->mInterpolationElement->get_weak_bcs() );
 
+                if ( tIsBatched( iIWG ) )
+                {
+                    tReqIWG->add_point_to_batch( tWStar, false );
+                    continue;
+                }
+
                 // compute Jacobian at evaluation point
                 ( this->*m_compute_jacobian )( tReqIWG, tWStar );
+            }
+        }
+
+        for ( uint iIWG = 0; iIWG < tNumIWGs; iIWG++ )
+        {
+            if ( tIsBatched( iIWG ) )
+            {
+                mSet->get_requested_IWGs()( iIWG )->finish_batch( false );
             }
         }
     }
@@ -268,6 +290,15 @@ namespace moris::fem
 
         // set physical and parametric space and time coefficients for IG element
         this->init_ig_geometry_interpolator();
+
+        // IWGs that can contract all integration points of the element together (not for a Jacobian by finite differences)
+        const bool     tAllowBatch = ( mSet->mEquationModel->is_forward_analysis() || mSet->mEquationModel->is_adjoint_sensitivity_analysis() )
+                                 && mSet->get_is_analytical_forward_analysis();
+        Vector< bool > tIsBatched( tNumIWGs, false );
+        for ( uint iIWG = 0; iIWG < tNumIWGs && tAllowBatch; iIWG++ )
+        {
+            tIsBatched( iIWG ) = mSet->get_requested_IWGs()( iIWG )->start_batch( mSet->get_number_of_integration_points() );
+        }
 
         // loop over integration points
         uint tNumIntegPoints = mSet->get_number_of_integration_points();
@@ -305,6 +336,12 @@ namespace moris::fem
                 // FIXME set nodal weak BCs
                 tReqIWG->set_nodal_weak_bcs(
                         mCluster->mInterpolationElement->get_weak_bcs() );
+
+                if ( tIsBatched( iIWG ) )
+                {
+                    tReqIWG->add_point_to_batch( tWStar, mSet->mEquationModel->is_forward_analysis() );
+                    continue;
+                }
 
                 if ( mSet->mEquationModel->is_forward_analysis() )
                 {
@@ -348,6 +385,14 @@ namespace moris::fem
             }
 
             mSet->mFemModel->mBulkGaussPoints++;
+        }
+
+        for ( uint iIWG = 0; iIWG < tNumIWGs; iIWG++ )
+        {
+            if ( tIsBatched( iIWG ) )
+            {
+                mSet->get_requested_IWGs()( iIWG )->finish_batch( mSet->mEquationModel->is_forward_analysis() );
+            }
         }
     }
 

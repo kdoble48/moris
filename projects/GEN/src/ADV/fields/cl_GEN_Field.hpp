@@ -205,6 +205,15 @@ namespace moris::gen
         virtual bool has_exact_derived_node_values() const;
 
         /**
+         * Whether the derived-node values of this field are interpolated from the values at the background nodes. Such a field
+         * cannot change sign inside a background cell while all corner values keep one sign. The minimum of interpolated
+         * fields is neither exact nor interpolated, and can change sign. Default: every field without exact values.
+         *
+         * @return If derived-node values are interpolated from background-node values of this field
+         */
+        virtual bool interpolates_derived_node_values() const;
+
+        /**
          * Evaluates the field at an arbitrary point that is not (yet) a node. Only valid for fields that have exact
          * derived-node values (see has_exact_derived_node_values()); the value is the one a derived node at this point
          * would get.

@@ -1094,6 +1094,85 @@ namespace moris::gen
 
     //--------------------------------------------------------------------------------------------------------------
 
+    TEST_CASE( "Geometries Depending On B-spline Geometry", "[gen], [field], [B-spline geometry], [field dependencies]" )
+    {
+        // Circle which is discretized, and two geometries which use its field
+        Submodule_Parameter_Lists tFieldParameterLists( "FIELDS" );
+        tFieldParameterLists.add_parameter_list( prm::create_level_set_geometry_parameter_list( gen::Field_Type::CIRCLE ) );
+        tFieldParameterLists.set( "name", "base" );
+        tFieldParameterLists.set( "radius", 0.5 );
+        tFieldParameterLists.set( "discretization_mesh_index", 0 );
+        tFieldParameterLists.set( "discretization_lower_bound", -1.0 );
+        tFieldParameterLists.set( "discretization_upper_bound", 1.0 );
+        tFieldParameterLists.add_parameter_list( prm::create_level_set_geometry_parameter_list( gen::Field_Type::SCALED_FIELD ) );
+        tFieldParameterLists.set( "name", "scaled" );
+        tFieldParameterLists.set( "dependencies", "base" );
+        tFieldParameterLists.set( "scaling_factor", 2.0 );
+        tFieldParameterLists.add_parameter_list( prm::create_level_set_geometry_parameter_list( gen::Field_Type::COMBINED_FIELDS ) );
+        tFieldParameterLists.set( "name", "combined" );
+        tFieldParameterLists.set( "dependencies", "base" );
+
+        ADV_Manager    tADVManager;
+        Design_Factory tDesignFactory( tFieldParameterLists, tADVManager );
+
+        // Create mesh and geometry engine, which discretizes the circle
+        mtk::Interpolation_Mesh*   tMesh = create_simple_mesh( 10, 10, 1, 1, 0 );
+        Geometry_Engine_Parameters tGeometryEngineParameters;
+        tGeometryEngineParameters.mADVManager = tADVManager;
+        tGeometryEngineParameters.mGeometries = tDesignFactory.get_geometries();
+        Geometry_Engine_Test tGeometryEngine( tMesh, tGeometryEngineParameters );
+
+        // Get geometries by name, since dependent geometries can be reordered
+        std::shared_ptr< Level_Set_Geometry > tBase;
+        std::shared_ptr< Level_Set_Geometry > tScaled;
+        std::shared_ptr< Level_Set_Geometry > tCombined;
+        for ( uint iGeometryIndex = 0; iGeometryIndex < 3; iGeometryIndex++ )
+        {
+            auto tGeometry = std::dynamic_pointer_cast< Level_Set_Geometry >( tGeometryEngine.get_geometry( iGeometryIndex ) );
+            if ( tGeometry->get_name() == "base" ) tBase = tGeometry;
+            if ( tGeometry->get_name() == "scaled" ) tScaled = tGeometry;
+            if ( tGeometry->get_name() == "combined" ) tCombined = tGeometry;
+        }
+        REQUIRE( ( tBase and tScaled and tCombined ) );
+
+        // The dependent geometries have to depend on the B-spline coefficients
+        CHECK( tScaled->depends_on_advs() );
+        CHECK( tCombined->depends_on_advs() );
+
+        // Shift all coefficients, which adds a constant to a field of linear B-splines
+        real           tShift = 0.1;
+        Vector< real > tADVs  = tGeometryEngine.get_advs();
+        for ( real& iADV : tADVs )
+        {
+            iADV += tShift;
+        }
+        tGeometryEngine.set_advs( tADVs );
+
+        for ( uint iNodeIndex = 0; iNodeIndex < tMesh->get_num_nodes(); iNodeIndex++ )
+        {
+            Matrix< DDRMat > tNodeCoordinates = tMesh->get_node_coordinate( iNodeIndex );
+            real             tExpected        = norm( tNodeCoordinates ) - 0.5 + tShift;
+            CHECK( tBase->get_field_value( iNodeIndex, tNodeCoordinates ) == Approx( tExpected ).margin( 1e-12 ) );
+            CHECK( tScaled->get_field_value( iNodeIndex, tNodeCoordinates ) == Approx( 2.0 * tExpected ).margin( 1e-12 ) );
+            CHECK( tCombined->get_field_value( iNodeIndex, tNodeCoordinates ) == Approx( tExpected ).margin( 1e-12 ) );
+
+            // Sensitivities and ADV IDs follow the B-spline field
+            if ( (uint)par_rank() == tMesh->get_entity_owner( iNodeIndex, mtk::EntityRank::NODE, 0 ) )
+            {
+                Matrix< DDRMat > tBaseSensitivities = tBase->get_dfield_dadvs( iNodeIndex, tNodeCoordinates );
+                Vector< sint >   tBaseADVIDs        = tBase->get_determining_adv_ids( iNodeIndex, tNodeCoordinates );
+                Matrix< DDRMat > tTwice             = 2.0 * tBaseSensitivities;
+                CHECK_EQUAL( tScaled->get_dfield_dadvs( iNodeIndex, tNodeCoordinates ), tTwice, );
+                CHECK_EQUAL( tScaled->get_determining_adv_ids( iNodeIndex, tNodeCoordinates ), tBaseADVIDs, );
+            }
+        }
+
+        // Clean up
+        delete tMesh;
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
     TEST_CASE( "Stored Field", "[gen], [field], [stored field]" )
     {
         // Create mesh

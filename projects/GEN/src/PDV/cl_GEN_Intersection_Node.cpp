@@ -84,7 +84,16 @@ namespace moris::gen
     bool
     Intersection_Node::parent_edge_is_intersected()
     {
-        return std::abs( this->get_local_coordinate() ) <= 1.0 or this->is_first_parent_on_interface() or this->is_second_parent_on_interface();
+        Geometric_Region tFirstRegion  = this->get_interface_geometry().get_geometric_region( this->get_first_parent_node().get_index(), this->get_first_parent_node().get_global_coordinates() );
+        Geometric_Region tSecondRegion = this->get_interface_geometry().get_geometric_region( this->get_second_parent_node().get_index(), this->get_second_parent_node().get_global_coordinates() );
+        if ( tFirstRegion == Geometric_Region::INTERFACE or tSecondRegion == Geometric_Region::INTERFACE )
+        {
+            return true;
+        }
+
+        // Only the regions decide, so that at most two edges of a triangle are cut. The local coordinate is not reliable for a
+        // node that is almost on the interface: with 1 and 1e-17 at the parents it is rounded to 1, although nothing is cut.
+        return tFirstRegion != tSecondRegion;
     }
 
     //--------------------------------------------------------------------------------------------------------------
