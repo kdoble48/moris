@@ -1,0 +1,88 @@
+"""Draw the starting and final designs of the pages LevelSet_ADV_Filter and LevelSet_CAD_Design.
+
+usage: python doc/examples/exa/level_set_designs.py RUNS     RUNS as for measure.py; needs matplotlib too
+"""
+
+import sys
+from pathlib import Path
+
+import matplotlib.pyplot as plt
+import netCDF4
+import numpy as np
+from level_set_boundary import boundary
+from matplotlib.collections import PolyCollection
+from matplotlib.patches import Rectangle
+from measure import design, global_values
+
+FIGURES = {
+    "LevelSet_ADV_Filter": {
+        "title": "Cantilever, 40 × 20 cells: stiffest design at half the volume",
+        "cell": 1 / 20,
+        "start": "filter2/levelset_adv_filter_2",
+        "runs": (("Without the filter", "filter2", "levelset_adv_filter_2"), ("Filter radius 1.5 cells", "filter3", "levelset_adv_filter_3")),
+        "window": (0.7, 0.3, 0.7, 0.55),
+        "time": "Run time: 3.6 min without and 3.1 min with the filter",
+    },
+    "LevelSet_CAD_Design": {
+        "title": "Part with a fixed flange, ring and load block, 80 × 40 cells",
+        "cell": 1 / 40,
+        "start": "caddesign2/levelset_cad_design_2",
+        "runs": (("Without the filter", "caddesign_nofilter", "levelset_cad_design_1"), ("Filter radius 4 cells", "caddesign2", "levelset_cad_design_2")),
+        "window": (1.35, 0.55, 0.65, 0.43),
+        "time": "Run time: 3.7 min without and 7.7 min with the filter",
+    },
+}
+RED = "#c0392b"
+
+
+def draw(panel, file, cell, title):
+    data = netCDF4.Dataset(file)
+    points = np.c_[data["coordx"][:], data["coordy"][:]]
+    for block in range(1, len(data.dimensions["num_el_blk"]) + 1):
+        elements = np.asarray(data[f"connect{block}"][:]) - 1
+        corners = 3 if elements.shape[1] in (3, 6) else 4
+        panel.add_collection(PolyCollection(points[elements[:, :corners]], facecolor="#9db8cf", edgecolor="#9db8cf", lw=0.4))
+    for line in boundary(file, cell):
+        panel.plot(*(line * cell).T, color="#1d3345", lw=1.3)
+    panel.set_title(title, loc="left", fontsize=13, fontweight="bold")
+    panel.set_aspect("equal")
+    panel.tick_params(labelsize=11)
+    panel.set_ylabel("y (input units)", fontsize=11)
+
+
+def figure(runs, name, setup):
+    cell, window = setup["cell"], setup["window"]
+    sheet = plt.figure(figsize=(7.2, 14.6), layout="constrained")
+    grid = sheet.add_gridspec(4, 2, height_ratios=[1, 1, 1, 0.95])
+    start = runs / f"{setup['start']}.exo.e-s.0001"
+    values = global_values(start)
+    wide = [sheet.add_subplot(grid[row, :]) for row in range(3)]
+    draw(wide[0], start, cell, f"Start: strain energy {values['StrainEnergy']:.1f}, volume {values['Volume']:.2f}")
+    for column, (label, folder, stem) in enumerate(setup["runs"]):
+        file = sorted((runs / folder).glob(f"{stem}.exo.e-s.*"))[-1]
+        result = design(runs / folder, stem, cell)
+        title = f"{label}, {result['iterations']} iterations: strain energy {result['strain_energy']:.1f}"
+        draw(wide[column + 1], file, cell, f"{title}, volume {result['volume']:.2f}")
+        wide[column + 1].add_patch(Rectangle(window[:2], *window[2:], fill=False, ec=RED, lw=1.8))
+        zoom = sheet.add_subplot(grid[3, column])
+        draw(zoom, file, cell, f"Red window:\n{label.lower()}")
+        zoom.set_xticks(np.arange(0, 2 + cell, cell), minor=True)
+        zoom.set_yticks(np.arange(0, 1 + cell, cell), minor=True)
+        zoom.set(xlim=(window[0], window[0] + window[2]), ylim=(window[1], window[1] + window[3]), xlabel="x (input units)")
+        zoom.grid(which="minor", color="white", lw=0.5)
+        zoom.tick_params(which="minor", length=0)
+        zoom.xaxis.label.set_size(11)
+    for panel in wide:
+        panel.set(xlim=(-0.06, 2.12), ylim=(-0.03, 1.03))
+        panel.set_xlabel("x (input units)", fontsize=11)
+        panel.plot([0, 0], [0, 1], color=RED, lw=5, solid_capstyle="butt")
+        panel.annotate("", (2.05, 0.36), (2.05, 0.64), arrowprops={"arrowstyle": "-|>", "color": RED, "lw": 2.5})
+        panel.spines[["top", "right"]].set_visible(False)
+    sheet.suptitle(f"{setup['title']}\nRed: held on the left edge, total force 1 down on the right edge", fontsize=13)
+    sheet.supxlabel(f"{setup['time']}, one process each.\nSquares in the red windows: cells.", fontsize=11, color="#555555")
+    sheet.savefig(Path(__file__).parent / "optimization/img" / f"{name}_designs.png", dpi=110)
+
+
+if __name__ == "__main__":
+    for name, setup in FIGURES.items():
+        figure(Path(sys.argv[1]), name, setup)
