@@ -237,6 +237,12 @@ int fn_WRK_Workflow_Main_Interface( int argc, char *argv[] )
         return static_cast< int >( wrk::Exit_Code::SUCCESS );
     }
 
+    // only one workflow can stop before it solves
+    const std::string tWorkflowName = tOPTParameterList( 0 )( 0 ).get< std::string >( "workflow" );
+    MORIS_ERROR( !tOptions.mCheckGeometry || tWorkflowName == "HMR_XTK",
+            "Option --check-geometry cannot be used with the workflow %s, only with HMR_XTK.",
+            tWorkflowName.c_str() );
+
     // --------------------------------------------- //
     // start workflow
 
@@ -356,8 +362,7 @@ int fn_WRK_Workflow_Main_Interface( int argc, char *argv[] )
             Vector< real > tIQIVal = tWorkflows( 0 )->get_criteria( tADVs );
 
             MORIS_ERROR( tIsGeometryChecked == tOptions.mCheckGeometry,
-                    "Option --check-geometry cannot be used with the workflow %s.",
-                    tWRKFlowStr.c_str() );
+                    "Option --check-geometry has not measured anything, because this input stops before the mesh is complete." );
 
             // print out matrix of IQI values
             MORIS_LOG_SPEC( "IQI values", ios::stringify_log( tIQIVal ) );

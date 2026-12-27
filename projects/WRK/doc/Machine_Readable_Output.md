@@ -106,7 +106,8 @@ It does not run anything, so it cannot find errors that only show up when the me
 
 ## What `--check-geometry` finds
 
-It builds and cuts the mesh of the first design, as a run does, and stops before the finite element model. It prints the
+It builds and cuts the mesh of the first design, as a run does, and stops before the finite element model. Only the workflow
+`HMR_XTK` can do this; with another workflow, the option is an error with exit code 3. It prints the
 measures below and adds them to `run.json`:
 
 ```json
