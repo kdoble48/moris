@@ -70,6 +70,7 @@ namespace moris::wrk
     /**
      * Measures the walls of each phase, from the middle of each surface piece straight through the material to the opposite
      * surface. Two surfaces at more than 60 degrees to each other are a corner and no wall. Has to be called on all processors.
+     * Slivers of surface that the cut leaves, together less than 5% of one side of a cell, do not count as a wall.
      * Only the material that is in the mesh can be measured, so a wall that the cut has lost completely is not found.
      *
      * @param aFacets Surface pieces of this processor
