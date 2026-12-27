@@ -36,6 +36,12 @@ namespace moris
         // a total load, which needs the area that it acts on
         aParameterLists( FEM::IWG ).add_parameter_list();
         aParameterLists.set( "load_area_IQI", "IQILoadedArea" );
+
+        for ( const std::string iName : { "IQIEnergy", "IQIVolume", "IQILoadedArea" } )
+        {
+            aParameterLists( FEM::IQI ).add_parameter_list();
+            aParameterLists.set( "IQI_name", iName );
+        }
     }
 }    // namespace moris
 }    // extern "C"
