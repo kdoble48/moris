@@ -41,7 +41,7 @@ def cad_cylinder_hole_radius(runs):
 def embedded_plate_bracket(runs):
     """plate: as it is. The others set these environment variables: plate_10 BRACKET_CELL=10, plate_3.5 BRACKET_CELL=3.5,
     plate_refined BRACKET_REFINE=1, plate_solid BRACKET_SOLID=1, plate_refined_solid both of the last two.
-    reference: the lines that embedded_plate_reference.py prints for element sizes of 4 and 3 mm, in the file "log"."""
+    reference: the lines that the example's reference.py prints for element sizes of 4 and 3 mm, in the file "log"."""
     results = {}
     for run in ("plate", "plate_10", "plate_3.5", "plate_refined", "plate_solid", "plate_refined_solid"):
         area, sag = list(global_values(runs / run / "Embedded_Plate_Bracket.exo").values())[:2]
