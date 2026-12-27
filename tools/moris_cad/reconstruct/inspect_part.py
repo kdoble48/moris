@@ -7,6 +7,8 @@ import trimesh
 
 from .surface import Surface, face_components
 
+RAYS = 2000  # traced at a time
+
 
 def as_trimesh(surface: Surface) -> trimesh.Trimesh:
     return trimesh.Trimesh(surface.vertices, surface.faces, process=False)
@@ -55,6 +57,17 @@ def deviation(before: Surface, after: Surface, samples: int = 15000) -> dict:
     }
 
 
+def _shoot(mesh: trimesh.Trimesh, start: np.ndarray, direction: np.ndarray, multiple_hits: bool
+           ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Points, rays and triangles of all hits. All rays at once need several GB for a part with 10,000 triangles."""
+    parts = [mesh.ray.intersects_location(start[first : first + RAYS], direction[first : first + RAYS], multiple_hits=multiple_hits)
+             for first in range(0, max(len(start), 1), RAYS)]
+    hits, rays, triangles = zip(*parts)
+    return (np.concatenate([np.reshape(entry, (-1, 3)) for entry in hits]),
+            np.concatenate([entry + i * RAYS for i, entry in enumerate(rays)]).astype(int),
+            np.concatenate(triangles).astype(int))
+
+
 def wall_thickness(surface: Surface, samples: int = 20000) -> dict:
     """Thickness along the inward normal, counting only walls that face each other."""
     points, face = sample(surface, samples)
@@ -69,7 +82,7 @@ def wall_thickness(surface: Surface, samples: int = 20000) -> dict:
     mesh.vertices = (mesh.vertices - middle) / scale
     skip = 1e-5
     start = (points - middle) / scale - skip * normal[face]
-    hits, ray, triangle = mesh.ray.intersects_location(start, -normal[face], multiple_hits=False)
+    hits, ray, triangle = _shoot(mesh, start, -normal[face], multiple_hits=False)
     if not len(ray):
         return {"min": None, "samples": 0}
     length = (np.linalg.norm(hits - start[ray], axis=1) + skip) * scale
@@ -103,7 +116,7 @@ def self_intersections(surface: Surface) -> int:
     start, length, edges = start[real], length[real], edges[real]
     direction = (end[real] - start) / length[:, None]
     mesh = trimesh.Trimesh(points, surface.faces, process=False)
-    hits, ray, face = mesh.ray.intersects_location(start, direction, multiple_hits=True)
+    hits, ray, face = _shoot(mesh, start, direction, multiple_hits=True)
     if not len(ray):
         return 0
     along = np.linalg.norm(hits - start[ray], axis=1)

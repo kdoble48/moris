@@ -280,6 +280,18 @@ def test_crossing_parts_are_noticed():
     assert inspect_part.self_intersections(crossed) > 0
 
 
+def test_rays_in_groups(monkeypatch):
+    """Tracing the rays in small groups saves memory and must not change a result."""
+    crossed = joined(box([0, 0, 0], [1, 1, 1]), box([0.5, 0.3, 0.2], [1.5, 0.8, 0.7]))
+    results = []
+    for rays in (10**9, 5):
+        monkeypatch.setattr(inspect_part, "RAYS", rays)
+        thickness = inspect_part.wall_thickness(crossed, 2000)
+        results.append((inspect_part.self_intersections(crossed), thickness["samples"], thickness["median"], thickness["min"]))
+    assert results[0][0] > 0
+    assert results[1] == pytest.approx(results[0])
+
+
 def test_deviation_of_a_shifted_box():
     result = inspect_part.deviation(box([0, 0, 0], [1, 1, 1]), box([0, 0, 0], [1, 1, 1.1]), 2000)
     assert result["max"] == pytest.approx(0.1, rel=1e-6)
