@@ -32,7 +32,7 @@ The deck computes the Reynolds number as Re = L U / ν = 0.1 · 0.01 / 4.0·10�
 
 **Mesh (HMR).** Background domain 15.0214 × 12.0214 (scaled units) offset by
 (−2.0214, −1.0214), with `ceil(dim / 5.0) + 1` = 5 × 4 coarse elements. B-spline mesh 0 is
-linear on pattern 0, refined three levels (element edge 0.625); B-spline mesh 1 is quadratic
+linear on pattern 0, refined three levels (element edge ≈ 0.376); B-spline mesh 1 is quadratic
 on pattern 1 with no refinement. The Lagrange mesh is linear on pattern 0.
 `use_advanced_T_matrix_scheme = 1`. MSI places all DOFs (THETA, PHID, VX, VY, P, VISCOSITY, L2)
 on mesh 0.
@@ -121,7 +121,7 @@ write `uBend_2D_Optimization.exo.e-s.0001` and `uBend_2D_Optimization.hdf5`.
 The test requires the counts above, the reference-node coordinates (6.99144, 3.486625) to a
 relative error of 10⁻⁸, the time value 11.0, and VX/VY, P and VISCOSITY at that node to a
 relative error of 10⁻⁴. It requires the three constraints in `constraints eval_1-1` to match
-references (≈ 11.586, 21.208, 102.33) to 10⁻⁴, and checks the analytic constraint
+references (≈ 11.812, 21.208, 102.33) to 10⁻⁴, and checks the analytic constraint
 gradients against the forward, backward and central finite-difference gradients to a relative
 error of 10⁻³.
 

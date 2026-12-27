@@ -11,6 +11,8 @@
 #include "cl_MTK_MappingResult.hpp"
 #include "cl_MTK_Surface_Mesh.hpp"
 #include "cl_Tracer.hpp"
+#include "fn_isfinite.hpp"
+#include "fn_norm.hpp"
 #include <unordered_map>
 #include <functional>
 
@@ -39,6 +41,7 @@ namespace moris::mtk::arborx
                 {
                     tBox += coordinate_to_arborx_point< ArborX::Point >( tVertices.get_column( iVertexIndex ) );
                 }
+
                 tBoxes( tBoxIndex )       = tBox;
                 tMeshIndices( tBoxIndex ) = aTargetSurfaceMeshes( iMeshIndex ).first;
                 tCellIndices( tBoxIndex ) = iCellIndex;
@@ -50,39 +53,52 @@ namespace moris::mtk::arborx
     }
 
     template< typename MemorySpace, typename ExecutionSpace >
-    QueryRays< MemorySpace > construct_query_rays( ExecutionSpace const &aExecutionSpace, moris::mtk::MappingResult const &aMappingResult )
+    QueryRays< MemorySpace > construct_query_rays(
+            ExecutionSpace const            &aExecutionSpace,
+            moris::mtk::MappingResult const &aMappingResult,
+            real                             aMaxNegativeRayLength,
+            real                             aMaxPositiveRayLength )
     {
         uint const tNumPoints = aMappingResult.mSourcePhysicalCoordinate.n_cols();
-        // since rays are directional, we need to double the number of rays to store rays pointing in both directions (positive and negative)
-        uint const                                               tNumRays = 2 * tNumPoints;
-        Kokkos::View< ArborX::Experimental::Ray *, MemorySpace > tRays( Kokkos::view_alloc( aExecutionSpace, Kokkos::WithoutInitializing, "view:rays" ), tNumRays );
-        Kokkos::View< moris_index *, MemorySpace >               tCellIndices( Kokkos::view_alloc( aExecutionSpace, Kokkos::WithoutInitializing, "view:cell_indices" ), tNumRays );
 
-        {    // Initialize the rays from the mapping result struct (preinitialized points and normals)
-            Kokkos::parallel_for(
-                    "initialize_rays",
-                    Kokkos::RangePolicy< ExecutionSpace >( aExecutionSpace, 0, tNumPoints ),
-                    KOKKOS_LAMBDA( size_t const iRay ) {
-                        size_t const tIndex = 2 * iRay;    // store the two rays of the first point pointing in positive, then negative direction. The second ray will be at index 2*iRay and so on...
+        Kokkos::View< ArborX::Box *, MemorySpace > tBoxes( Kokkos::view_alloc( aExecutionSpace, Kokkos::WithoutInitializing, "view:rays" ), tNumPoints );
 
-                        auto const &tCoord  = aMappingResult.mSourcePhysicalCoordinate.get_column( iRay );
-                        auto const &tNormal = aMappingResult.mNormals.get_column( iRay );
+        for ( uint iPoint = 0; iPoint < tNumPoints; ++iPoint )
+        {
+            Matrix< DDRMat > const tOrigin = aMappingResult.mSourcePhysicalCoordinate.get_column( iPoint );
+            Matrix< DDRMat > const tNormal = aMappingResult.mNormals.get_column( iPoint );
 
-                        ArborX::Point const tOrigin = coordinate_to_arborx_point< ArborX::Point >( tCoord );
+            MORIS_ERROR( isfinite( tOrigin ) && isfinite( tNormal ),
+                    "Contact detection: point %u on the surface has no valid %s. Did the displacements diverge?",
+                    iPoint,
+                    isfinite( tOrigin ) ? "normal" : "position" );
 
-                        tRays( tIndex )     = ArborX::Experimental::Ray{ tOrigin, coordinate_to_arborx_point< ArborX::Experimental::Vector >( tNormal ) };
-                        tRays( tIndex + 1 ) = ArborX::Experimental::Ray{ tOrigin, coordinate_to_arborx_point< ArborX::Experimental::Vector >( -1.0 * tNormal ) };
+            ArborX::Box tBox;
+            for ( real const tLength : { aMaxNegativeRayLength, aMaxPositiveRayLength } )
+            {
+                tBox += coordinate_to_arborx_point< ArborX::Point >( Matrix< DDRMat >( tOrigin + tLength * tNormal ) );
+            }
 
-                        tCellIndices( tIndex )     = aMappingResult.mSourceCellIndex( iRay );    // ray in the positive direction
-                        tCellIndices( tIndex + 1 ) = aMappingResult.mSourceCellIndex( iRay );    // ray in the negative direction
-                    } );
+            // Cells that lie in a coordinate plane have boxes without thickness, and ArborX works in single precision. Slightly larger boxes make sure
+            // that no hit is lost; they do no harm, because the exact check of the cell follows later.
+            float const tPadding = 1.0e-6F * static_cast< float >( norm( tOrigin ) + aMaxPositiveRayLength - aMaxNegativeRayLength );
+            for ( int iDim = 0; iDim < 3; ++iDim )
+            {
+                tBox.minCorner()[ iDim ] -= tPadding;
+                tBox.maxCorner()[ iDim ] += tPadding;
+            }
+            tBoxes( iPoint ) = tBox;
         }
 
-        return QueryRays< MemorySpace >{ tRays, tCellIndices };
+        return QueryRays< MemorySpace >{ tBoxes };
     }
 
     cell_locator_map
-    map_rays_to_boxes( moris::mtk::MappingResult const &aMappingResult, moris::Vector< std::pair< moris_index, moris::mtk::Surface_Mesh > > const &aTargetSurfaceMeshes )
+    map_rays_to_boxes(
+            moris::mtk::MappingResult const                                           &aMappingResult,
+            moris::Vector< std::pair< moris_index, moris::mtk::Surface_Mesh > > const &aTargetSurfaceMeshes,
+            real                                                                       aMaxNegativeRayLength,
+            real                                                                       aMaxPositiveRayLength )
     {
         Tracer tTracer( "Quadrature Point Mapper", "Map", "Perform Raytracing with ArborX" );
         using ExecutionSpace = Kokkos::DefaultExecutionSpace;
@@ -93,14 +109,14 @@ namespace moris::mtk::arborx
         QueryBoxes< MemorySpace > tQueryBoxes = construct_query_boxes< MemorySpace >( tExecutionSpace, aTargetSurfaceMeshes );
 
         // Construct the query rays from all the points that have been initialized in the mapping result (source side points)
-        QueryRays< MemorySpace > tQueryRays = construct_query_rays< MemorySpace >( tExecutionSpace, aMappingResult );
+        QueryRays< MemorySpace > tQueryRays = construct_query_rays< MemorySpace >( tExecutionSpace, aMappingResult, aMaxNegativeRayLength, aMaxPositiveRayLength );
 
         ArborX::BVH< MemorySpace > tBoundingVolumeHierarchy( tExecutionSpace, tQueryBoxes );
         //        ArborX::BruteForce< MemorySpace >                 tBoundingVolumeHierarchy( tExecutionSpace, tQueryBoxes ); // The brute force algorithm for comparison... much slower!
         Kokkos::View< QueryResult *, MemorySpace > tResults( "values", 0 );
         Kokkos::View< int *, MemorySpace >         tOffsets( "offsets", 0 );
 
-        tBoundingVolumeHierarchy.query( tExecutionSpace, tQueryRays, IntersectionCallback< MemorySpace >{ tQueryBoxes, tQueryRays }, tResults, tOffsets );
+        tBoundingVolumeHierarchy.query( tExecutionSpace, tQueryRays, IntersectionCallback{}, tResults, tOffsets );
 
         // return the results as unordered map
         // the key determines the cell < mesh index, cluster index, cell index >
@@ -109,7 +125,7 @@ namespace moris::mtk::arborx
         for ( size_t i = 0; i < tResults.extent( 0 ); ++i )
         {
             moris_index const tBoxIndex   = tResults( i ).mBoxIndex;
-            moris_index const tPointIndex = tResults( i ).mPointIndex;    // index of the point from which a hitting ray originates (might be either the positive or negative ray)
+            moris_index const tPointIndex = tResults( i ).mPointIndex;    // index of the point from which a ray originates
             moris_index const tMeshIndex  = tQueryBoxes.mMeshIndices( tBoxIndex );
             moris_index const tCellIndex  = tQueryBoxes.mCellIndices( tBoxIndex );    // TODO @ff: This is trivial at the moment since box and cell indices are the same.
             tBoxRayMap[ tMeshIndex ][ tCellIndex ].push_back( tPointIndex );

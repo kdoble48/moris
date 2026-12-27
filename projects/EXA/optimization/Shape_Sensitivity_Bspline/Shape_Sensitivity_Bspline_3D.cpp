@@ -347,7 +347,7 @@ namespace moris
         aParameterLists.set( "dof_residual", "UX,UY,UZ" );
         aParameterLists.set( "leader_dof_dependencies", "UX,UY,UZ" );
         aParameterLists.set( "leader_properties", "PropTraction,Traction" );
-        aParameterLists.set( "mesh_set_names", "" );
+        aParameterLists.set( "mesh_set_names", "SideSet_1_n_p0,SideSet_1_c_p0" );
 
         //------------------------------------------------------------------------------
         // create parameter list for IQI 4

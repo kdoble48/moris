@@ -24,6 +24,8 @@
 
 #include "cl_DLA_Solver_Factory.hpp"
 #include "cl_DLA_Linear_Problem.hpp"
+#include "cl_SOL_Dist_Matrix.hpp"
+#include "cl_SOL_Dist_Vector.hpp"
 #include "cl_DLA_Linear_Solver.hpp"
 #include "cl_DLA_Linear_Solver_Algorithm.hpp"
 #include "cl_DLA_Preconditioner_Trilinos.hpp"
@@ -341,6 +343,109 @@ namespace moris::dla
             delete tSolverInterface;
         }
     }
+
+    //------------------------------------------------------------------------------------------------------------------
+
+#ifdef MORIS_USE_MUMPS
+    TEST_CASE( "MUMPS solver gives the Amesos solution and reuses its factorization", "[DLA_MUMPS],[Linear Solver],[DistLinAlg]" )
+    {
+        if ( par_size() == 1 || par_size() == 4 )
+        {
+            for ( const bool tIsSymmetric : { true, false } )
+            {
+                // problem 1 is serial, the default problem is distributed over four processes
+                Solver_Interface* tSolverInterface = par_size() == 1 ? new Solver_Interface_Proxy( 1 ) : new Solver_Interface_Proxy();
+
+                Solver_Factory tSolFactory;
+
+                Linear_Problem* tLinProblem = tSolFactory.create_linear_system( tSolverInterface, sol::MapType::Epetra );
+                Linear_Problem* tTransposed = tSolFactory.create_linear_system( tSolverInterface, sol::MapType::Epetra );
+
+                tLinProblem->assemble_jacobian();
+                tLinProblem->assemble_residual();
+
+                // the matrix of the test problem is symmetric and positive definite; different factors for its rows
+                // make it unsymmetric
+                if ( !tIsSymmetric )
+                {
+                    tTransposed->get_free_solver_LHS()->vec_put_scalar( 1.0 );
+                    tLinProblem->get_free_solver_LHS()->random();
+                    tLinProblem->get_free_solver_LHS()->vec_plus_vec( 1.0, *tTransposed->get_free_solver_LHS(), 0.5 );
+                    tLinProblem->get_matrix()->sparse_mat_left_scale( *tLinProblem->get_free_solver_LHS() );
+                }
+
+                tTransposed->assemble_residual();
+                tTransposed->copy_transposed_jacobian( *tLinProblem );
+
+                // solutions with the existing direct solver
+                Matrix< DDRMat > tExpected;
+                Matrix< DDRMat > tExpectedTransposed;
+
+                std::shared_ptr< Linear_Solver_Algorithm > tAmesos = tSolFactory.create_solver( prm::create_linear_algorithm_parameter_list_amesos() );
+                tAmesos->solve_linear_system( tLinProblem );
+                tLinProblem->get_solution( tExpected );
+                tAmesos->solve_linear_system( tTransposed );
+                tTransposed->get_solution( tExpectedTransposed );
+
+                const Vector< std::string > tSymmetries =
+                        tIsSymmetric ? Vector< std::string >( { "unsymmetric", "symmetric", "positive_definite" } )
+                                     : Vector< std::string >( { "unsymmetric" } );
+
+                for ( const std::string& tSymmetry : tSymmetries )
+                {
+                    for ( const std::string tPrecision : { "double", "single" } )
+                    {
+                        for ( const real tLowRankTolerance : { 0.0, 1e-6 } )
+                        {
+                            Parameter_List tParameterList = prm::create_linear_algorithm_parameter_list_mumps();
+                            tParameterList.set( "Symmetry", tSymmetry );
+                            tParameterList.set( "Precision", tPrecision );
+                            tParameterList.set( "Low_Rank_Tolerance", tLowRankTolerance );
+                            tParameterList.set( "Refinement_Tolerance", 1e-12 );
+
+                            std::shared_ptr< Linear_Solver_Algorithm > tMumps = tSolFactory.create_solver( tParameterList );
+
+                            // the first solve factorizes, the second one uses the factorization for the transposed matrix
+                            for ( const bool tKeepFactorization : { true, false } )
+                            {
+                                Matrix< DDRMat > tSolution;
+
+                                tLinProblem->set_matrix_used_again( tKeepFactorization );
+                                CHECK( tMumps->solve_linear_system( tLinProblem ) == 0 );
+                                tLinProblem->get_solution( tSolution );
+                                REQUIRE( tSolution.numel() == tExpected.numel() );
+                                for ( uint iDof = 0; iDof < tSolution.numel(); iDof++ )
+                                {
+                                    CHECK( tSolution( iDof ) == Approx( tExpected( iDof ) ).epsilon( 1e-8 ).margin( 1e-10 ) );
+                                }
+
+                                CHECK( tMumps->solve_linear_system( tTransposed ) == 0 );
+                                tTransposed->get_solution( tSolution );
+                                for ( uint iDof = 0; iDof < tSolution.numel(); iDof++ )
+                                {
+                                    CHECK( tSolution( iDof ) == Approx( tExpectedTransposed( iDof ) ).epsilon( 1e-8 ).margin( 1e-10 ) );
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // MUMPS would silently solve another system
+                if ( !tIsSymmetric && par_size() == 1 )
+                {
+                    Parameter_List tParameterList = prm::create_linear_algorithm_parameter_list_mumps();
+                    tParameterList.set( "Symmetry", "symmetric" );
+
+                    CHECK_THROWS( tSolFactory.create_solver( tParameterList )->solve_linear_system( tLinProblem ) );
+                }
+
+                delete tLinProblem;
+                delete tTransposed;
+                delete tSolverInterface;
+            }
+        }
+    }
+#endif
 
     //------------------------------------------------------------------------------------------------------------------
 

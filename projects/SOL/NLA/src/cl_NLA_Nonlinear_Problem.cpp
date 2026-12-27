@@ -209,7 +209,13 @@ void Nonlinear_Problem::build_linearized_problem(
 {
     Tracer tTracer( "NonLinearProblem", "Build" );
 
-    if ( aCombinedResJacAssembly )
+    if ( mForwardProblem != nullptr )
+    {
+        // adjoint solve: the matrix is the transpose of the forward Jacobian, only the right hand side is new
+        mLinearProblem->copy_transposed_jacobian( *mForwardProblem->mLinearProblem );
+        mLinearProblem->assemble_residual();
+    }
+    else if ( aCombinedResJacAssembly )
     {
         // build residual and jacobian
         mLinearProblem->assemble_residual_and_jacobian();
