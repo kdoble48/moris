@@ -137,52 +137,30 @@ p_H(x) = p_{0,H}\sqrt{1 - \left(\frac{x - x_c}{a_H}\right)^2}.
 $$
 
 The pressure is read as $p = -\sigma_{yy}$ on the flat bottom body, whose contact normal is
-vertical, so $\sigma_{nn} = \sigma_{yy}$ with no projection. The measured regime is
-$a/R = 0.055$–$0.115$ over all cases, inside the small-patch validity bound $a/R \lesssim 0.15$ of
-the Hertz solution.
+vertical, so $\sigma_{nn} = \sigma_{yy}$ with no projection. In all cases, $a/R$ is at most 0.112, small enough for the Hertz solution.
 
-**Profile at the finest mesh** (160 × 160, δ = 0.005): $a_\mathrm{fit}/a_H = 0.98$,
-$p_0/p_{0,H} = 1.00$, relative $L_2$ error 0.031 and $R^2 = 0.986$ over the Hertz support.
+**Pressure on three meshes** (δ = 0.005). The relative $L_2$ error over the Hertz contact width falls from 27 % to 7 % and 3 %, on average
+as $O(h^{1.6})$.
 
 ```{figure} ../../../../projects/EXA/structure/contact/Struc_Hertz_Contact/doc/hertz_profile.png
-:alt: Hertz pressure at the finest mesh against the analytic semi-ellipse
+:alt: Contact pressure on meshes of 40, 80 and 160 cells per side against the Hertz half-ellipse for the same force.
 :width: 80%
 
-Recovered contact pressure on the 160 × 160 mesh at δ = 0.005 against the Hertz semi-ellipse.
+Contact pressure on the flat body, against the Hertz solution for the same line load.
 ```
 
-**Mesh convergence** (40 × 40 → 80 × 80 → 160 × 160, δ = 0.005): the profile $L_2$ error
-decreases as $O(h^{1.6})$ and the peak-pressure error as $O(h^{3.1})$. The first is slower and the second faster than
-the $h^2$ reference.
+**All cases.** $a_\mathrm{fit}$ and $p_{0,\mathrm{fit}}$ belong to the half-ellipse that is closest to the computed pressure.
 
-```{figure} ../../../../projects/EXA/structure/contact/Struc_Hertz_Contact/doc/hertz_convergence.png
-:alt: Mesh convergence of the profile and peak errors
-:width: 80%
+| case | mesh | δ | $a_\mathrm{fit}/a_H$ | $p_{0,\mathrm{fit}}/p_{0,H}$ | $a_\mathrm{fit}/R$ | rel. $L_2$ error |
+|---|---|---|--:|--:|--:|--:|
+| 1 | 80 × 80 | 0.0025 | 1.004 | 0.906 | 0.052 | 0.112 |
+| 3 | 40 × 40 | 0.005 | 1.168 | 0.712 | 0.092 | 0.267 |
+| 4 | 80 × 80 | 0.005 | 0.994 | 0.957 | 0.077 | 0.072 |
+| 5 | 160 × 160 | 0.005 | 0.990 | 0.998 | 0.076 | 0.028 |
+| 7 | 80 × 80 | 0.01 | 0.963 | 0.995 | 0.112 | 0.042 |
 
-Profile and peak-pressure errors against the mesh size, with an $h^2$ reference line.
-```
-
-**Load scaling** (80 × 80, δ = 0.0025, 0.005, 0.01): the measured $a_\mathrm{fit}/a_H$ and
-$p_0/p_{0,H}$ approach 1 with increasing load, following the Hertz $\sqrt{P}$ laws. The lightest
-load, with $a$ about two cells wide, is resolution-limited, consistent with the convergence panel.
-
-```{figure} ../../../../projects/EXA/structure/contact/Struc_Hertz_Contact/doc/hertz_load_scaling.png
-:alt: Measured half-width and peak pressure against the Hertz square-root-of-load laws
-:width: 80%
-
-Measured contact half-width and peak pressure against the Hertz $\sqrt{P}$ laws at three loads.
-```
-
-| case | mesh | δ | $a_\mathrm{fit}/a_H$ | $p_0/p_{0,H}$ | $a/R$ | rel. $L_2$ | $R^2$ |
-|---|---|---|--:|--:|--:|--:|--:|
-| 1 | 80 × 80 | 0.0025 | 1.057 | 0.874 | 0.055 | 0.124 | 0.766 |
-| 3 | 40 × 40 | 0.005 | 1.399 | 0.671 | 0.108 | 0.263 | −2.03 |
-| 4 | 80 × 80 | 0.005 | 1.012 | 0.942 | 0.078 | 0.088 | 0.913 |
-| 5 | 160 × 160 | 0.005 | 0.981 | 0.996 | 0.075 | 0.031 | 0.986 |
-| 7 | 80 × 80 | 0.01 | 0.993 | 0.979 | 0.115 | 0.048 | 0.971 |
-
-The 40 × 40 case resolves the contact patch with about two cells across $a$ and serves only as the
-coarsest point of the convergence study.
+On the same mesh, the error falls with the load, because the contact gets wider: from about two cells for $a$ in case 1 to four and
+a half in case 7. The 40 × 40 mesh is too coarse, with less than two cells for $a$.
 
 ## Run it
 
