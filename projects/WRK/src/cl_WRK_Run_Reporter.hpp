@@ -20,6 +20,7 @@
 #include "cl_Vector.hpp"
 #include "cl_WRK_Command_Line.hpp"
 #include "fn_WRK_Geometry_Check.hpp"
+#include "fn_WRK_Narrowest_Neck.hpp"
 #include "fn_WRK_Wall_Thickness.hpp"
 #include "moris_typedefs.hpp"
 
@@ -77,6 +78,10 @@ namespace moris::wrk
         Vector< Thin_Walls >  mWalls;
         uint                  mNumberOfDimensions = 0;
         real                  mMinimumWallCells   = 0.0;
+        real                  mThinWallShare      = 0.0;
+
+        Vector< Narrowest_Neck > mNecks;
+        real                     mMinimumNeckCells = 0.0;
 
         // Directories searched for output files, and what they contained before the run
         Vector< std::string >               mOutputDirectories;
@@ -180,8 +185,18 @@ namespace moris::wrk
          * @param aWalls Thin walls of each phase with material
          * @param aNumberOfDimensions 2 or 3
          * @param aMinimumCells Number of cells that a wall needs
+         * @param aThinWallShare Share of the surface that may have thinner walls
          */
-        void set_walls( const Vector< Thin_Walls >& aWalls, uint aNumberOfDimensions, real aMinimumCells );
+        void set_walls( const Vector< Thin_Walls >& aWalls, uint aNumberOfDimensions, real aMinimumCells, real aThinWallShare );
+
+        /**
+         * Sets the narrowest necks of the current design.
+         *
+         * @param aNecks Narrowest neck of each phase with material
+         * @param aNumberOfDimensions 2 or 3
+         * @param aMinimumCells Number of cells that a neck needs
+         */
+        void set_necks( const Vector< Narrowest_Neck >& aNecks, uint aNumberOfDimensions, real aMinimumCells );
 
         /**
          * Adds directories to search for output files. This has to be done before the output files are written.

@@ -91,10 +91,12 @@ namespace moris::wrk
      * @param aWalls Thin walls of a phase
      * @param aNumberOfDimensions 2 or 3
      * @param aMinimumCells Number of cells that a wall needs
-     * @return One sentence, empty if there are no thin walls
+     * @param aShare Share of the surface that may have thinner walls
+     * @return Two sentences, empty if no more than this share has thin walls
      */
     std::string describe_thin_walls(
             const Thin_Walls& aWalls,
             uint              aNumberOfDimensions,
-            real              aMinimumCells );
+            real              aMinimumCells,
+            real              aShare = 0.0 );
 }    // namespace moris::wrk

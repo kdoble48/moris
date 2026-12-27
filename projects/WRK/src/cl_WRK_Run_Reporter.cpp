@@ -292,8 +292,9 @@ namespace moris::wrk
 
     //--------------------------------------------------------------------------------------------------------------
 
-    void Run_Reporter::set_walls( const Vector< Thin_Walls >& aWalls, uint aNumberOfDimensions, real aMinimumCells )
+    void Run_Reporter::set_walls( const Vector< Thin_Walls >& aWalls, uint aNumberOfDimensions, real aMinimumCells, real aThinWallShare )
     {
+        mThinWallShare      = aThinWallShare;
         mWalls              = aWalls;
         mNumberOfDimensions = aNumberOfDimensions;
         mMinimumWallCells   = aMinimumCells;
@@ -301,7 +302,52 @@ namespace moris::wrk
 
     //--------------------------------------------------------------------------------------------------------------
 
-    static void write_walls( Json_Writer& aWriter, const Vector< Thin_Walls >& aWalls, uint aNumberOfDimensions, real aMinimumCells )
+    void Run_Reporter::set_necks( const Vector< Narrowest_Neck >& aNecks, uint aNumberOfDimensions, real aMinimumCells )
+    {
+        mNecks              = aNecks;
+        mNumberOfDimensions = aNumberOfDimensions;
+        mMinimumNeckCells   = aMinimumCells;
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    static Vector< real > get_position( const std::array< real, 3 >& aPosition, uint aNumberOfDimensions )
+    {
+        Vector< real > tPosition( aNumberOfDimensions );
+        std::copy_n( aPosition.begin(), aNumberOfDimensions, tPosition.begin() );
+        return tPosition;
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    static void write_necks( Json_Writer& aWriter, const Vector< Narrowest_Neck >& aNecks, uint aNumberOfDimensions, real aMinimumCells )
+    {
+        aWriter.key( "necks" ).begin_object();
+        aWriter.entry( "minimum_cells", aMinimumCells );
+        aWriter.key( "phases" ).begin_list();
+        for ( const Narrowest_Neck& iNeck : aNecks )
+        {
+            const std::string tFinding = describe_neck( iNeck, aNumberOfDimensions, aMinimumCells );
+            aWriter.begin_object().entry( "phase", iNeck.mPhase ).entry( "pieces", iNeck.mPieces );
+            if ( iNeck.mCells < aMinimumCells )
+            {
+                aWriter.entry( "narrowest_cells", iNeck.mCells )
+                        .entry( "narrowest", iNeck.mWidth )
+                        .entry( "position", get_position( iNeck.mPosition, aNumberOfDimensions ) );
+            }
+            if ( !tFinding.empty() )
+            {
+                aWriter.entry( "finding", tFinding );
+            }
+            aWriter.end_object();
+        }
+        aWriter.end_list();
+        aWriter.end_object();
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    static void write_walls( Json_Writer& aWriter, const Vector< Thin_Walls >& aWalls, uint aNumberOfDimensions, real aMinimumCells, real aThinWallShare )
     {
         aWriter.key( "walls" ).begin_object();
         aWriter.entry( "minimum_cells", aMinimumCells );
@@ -314,11 +360,14 @@ namespace moris::wrk
                     .entry( "thin_surface", iWalls.mThinSurface );
             if ( iWalls.mThinSurface > 0.0 )
             {
-                Vector< real > tPosition( aNumberOfDimensions );
-                std::copy_n( iWalls.mPosition.begin(), aNumberOfDimensions, tPosition.begin() );
                 aWriter.entry( "thinnest_cells", iWalls.mCells )
                         .entry( "thinnest", iWalls.mThickness )
-                        .entry( "position", tPosition );
+                        .entry( "position", get_position( iWalls.mPosition, aNumberOfDimensions ) );
+            }
+            const std::string tFinding = describe_thin_walls( iWalls, aNumberOfDimensions, aMinimumCells, aThinWallShare );
+            if ( !tFinding.empty() )
+            {
+                aWriter.entry( "finding", tFinding );
             }
             aWriter.end_object();
         }
@@ -476,7 +525,11 @@ namespace moris::wrk
                 }
                 if ( !mWalls.empty() )
                 {
-                    write_walls( tWriter, mWalls, mNumberOfDimensions, mMinimumWallCells );
+                    write_walls( tWriter, mWalls, mNumberOfDimensions, mMinimumWallCells, mThinWallShare );
+                }
+                if ( !mNecks.empty() )
+                {
+                    write_necks( tWriter, mNecks, mNumberOfDimensions, mMinimumNeckCells );
                 }
                 tWriter.end_object();
                 tStream << '\n';

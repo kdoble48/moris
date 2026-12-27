@@ -329,6 +329,20 @@
          "maximum": 100.0
         },
         {
+         "name": "thin_wall_share",
+         "type": "real",
+         "default": 0.0,
+         "minimum": 0.0,
+         "maximum": 1.0
+        },
+        {
+         "name": "minimum_neck_cells",
+         "type": "real",
+         "default": 0.0,
+         "minimum": 0.0,
+         "maximum": 100.0
+        },
+        {
          "name": "diagnostics",
          "type": "bool",
          "default": false

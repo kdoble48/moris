@@ -23,8 +23,19 @@ set that does not exist does nothing in a run.
 It also warns about walls that are too thin for the cells. A wall needs 2 cells across its thickness, or 4 with linear B-splines: below
 2 cells a level set loses parts of the wall, and with linear elements a wall with fewer than 4 cells is much too stiff in bending. An
 optimization can make walls thinner than in the first design. A wall across a symmetry plane is measured
-with half of its thickness. Set `minimum_wall_cells` in the general GEN parameters to get the thin
-walls of every design in the log.
+with half of its thickness.
+
+An optimization needs a second check, because a part can hang together by a short neck that is no thin wall. Set these general GEN
+parameters to have every design measured and the findings written to the log and to `run.json`:
+
+| Parameter | Reports |
+|---|---|
+| `minimum_wall_cells` | walls with fewer cells across their thickness |
+| `thin_wall_share` | walls only if they are more than this share of the surface, for example 0.01 |
+| `minimum_neck_cells` | a phase that is held together by a neck of fewer cells, and a phase in loose pieces |
+
+The neck is found by taking material off the whole surface in thought: half the width of the narrowest neck is the thickness at which the
+phase first falls into two. It is measured on four points per cell, so a width can come out up to a third of a cell too small.
 
 Then run the deck as an analysis (`is_optimization_problem = false`) and inspect the output in
 ParaView:

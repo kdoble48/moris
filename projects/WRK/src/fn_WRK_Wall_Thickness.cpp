@@ -453,9 +453,10 @@ namespace moris::wrk
     describe_thin_walls(
             const Thin_Walls& aWalls,
             uint              aNumberOfDimensions,
-            real              aMinimumCells )
+            real              aMinimumCells,
+            real              aShare )
     {
-        if ( aWalls.mThinSurface == 0.0 )
+        if ( aWalls.mThinSurface <= aShare * aWalls.mSurface )
         {
             return "";
         }
