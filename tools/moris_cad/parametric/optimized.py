@@ -10,8 +10,8 @@ def read_values(path, model, names=None, tolerance=1e-6):
     """Return `{dimension: value}` from a JSON file or a Moris ADV file.
 
     JSON may be `{"hole_r": 0.21}` or a design file. A Moris `ADV_Alg_*_Iter_*.hdf5`
-    file holds an unnamed vector, so `names` gives the dimension of each entry.
-    Without `names`, the entries are taken to follow the links in `solids`, with one
+    file has the names if the input gave them. Otherwise `names` gives the dimension
+    of each entry. Without both, the entries are taken to follow the links in `solids`, with one
     entry per dimension if the Moris input shares one `Design_Variable` between its
     uses, or one per use if it does not. The stored bounds must agree with the design.
     """
@@ -43,6 +43,9 @@ def _read_advs(path, model, names, tolerance):
                                  for key in ("ADVs", "LowerBounds", "UpperBounds"))
         except KeyError:
             raise ParametricError(f"{path.name} is not a Moris ADV file") from None
+        if not names and "ADVNames" in file:
+            stored = file["ADVNames"][()].ravel()[0]
+            names = (stored.decode() if isinstance(stored, bytes) else str(stored)).split(",")
 
     if not names:
         uses = model.link_order()

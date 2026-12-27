@@ -1,4 +1,4 @@
-"""The three analysis templates. Each one turns a design into a :class:`Case`."""
+"""The analysis templates. Each one turns a design into a :class:`Case`."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ from pathlib import Path
 from .design import Design, load_design
 from .errors import CaseError
 from .geometry import (REMOVED, SOLID, VOID, LevelSet, add_geometries, build_geometry, identifier, name_faces,
-                       phase_table)
+                       phase_table, used_variables)
 from .geometry import plane as plane_level_set
 from .materials import Material, get_material, require
 from .model import Case, Enum, Pair, Vec
@@ -49,6 +49,9 @@ class Options:
     holes: tuple[int, ...] | None = None
     # Material kept around supports and loads. None picks two cells.
     keep_thickness: float | None = None
+    # Dimension optimization: the largest volume of the part, in the units of the design. None keeps the volume of the
+    # first design, so the part gets stiffer without getting heavier.
+    volume_limit: float | None = None
     # auto: mma where this checkout has it, else gcmma. sweep checks the gradients once and changes nothing.
     algorithm: str = "auto"
 
@@ -72,6 +75,8 @@ def make_options(values: Mapping[str, object] | None) -> Options:
         raise CaseError("filter_radius must not be negative and design_order must be 1 or 2")
     if options.step_size is not None and not 0 < options.step_size <= 1:
         raise CaseError("step_size must be above 0 and at most 1")
+    if options.volume_limit is not None and options.volume_limit <= 0:
+        raise CaseError("volume_limit must be positive")
     if options.algorithm not in ("auto", "mma", "gcmma", "sweep"):
         raise CaseError("algorithm must be auto, mma, gcmma or sweep")
     return options
@@ -91,7 +96,7 @@ def create_case(template: str, design: str | Path | Mapping | Design, options: M
     if template not in TEMPLATES:
         raise CaseError(f"unknown template {template!r}; known: {', '.join(TEMPLATES)}")
     if not isinstance(design, Design):
-        design = load_design(design)
+        design = load_design(design, variables=template == DIMENSIONS)
     return TEMPLATES[template](_Builder(template, design, make_options(options), material, schema))
 
 
@@ -282,7 +287,7 @@ class _Builder:
                       Field_Type=",".join(f[1] for f in output_fields),
                       IQI_Names=",".join(f[2] for f in output_fields), Save_Frequency=1, **parameters)
         entry = {"kind": "exodus", "path": file, "fields": [f[0] for f in output_fields]}
-        if self.case.template == "compliance_minimization":
+        if self.case.template in ("compliance_minimization", DIMENSIONS):
             # An optimization writes one file per design, numbered from 1.
             entry.update(path=f"{file}.e-s.0001", pattern=f"{file}.e-s.*")
         self.case.outputs.append(entry)
@@ -609,6 +614,18 @@ Field_Material(
 
 
 def _optimizer(build: _Builder) -> None:
+    options = build.options
+    _algorithm(build, options.step_size or (0.05 if build.dimension == 2 else 0.03),
+               options.max_iterations or (60 if build.dimension == 2 else 50))
+    penalty = options.perimeter_penalty
+    if penalty is None:
+        penalty = 0.0 if build.dimension == 2 else 0.05
+    build.case.functions.append(_OBJECTIVE.replace("@PENALTY@", repr(penalty))
+                                .replace("@FRACTION@", repr(options.volume_fraction)))
+
+
+def _algorithm(build: _Builder, step_size: float, max_iterations: int, epsilon: float = 1e-6, **mma: object) -> None:
+    """The optimizer. ``mma`` holds more parameters of the built-in MMA, ``epsilon`` is the step of a gradient check."""
     options, case = build.options, build.case
     case.add("OPT", is_optimization_problem=True, problem="user_defined", library=f"./{case.name}.so")
     algorithm = options.algorithm
@@ -619,31 +636,81 @@ def _optimizer(build: _Builder) -> None:
         case.warnings.append("this checkout has no built-in MMA, so the case uses GCMMA, a private library that public "
                              "builds lack. The develop branch has MMA.")
     if algorithm != "sweep":
-        step_size = options.step_size or (0.05 if build.dimension == 2 else 0.03)
         case.add("OPT", "ALGORITHMS", type=Enum("opt::Optimization_Algorithm_Type", algorithm.upper()),
-                 max_its=options.max_iterations or (60 if build.dimension == 2 else 50), step_size=step_size, penalty=100.0)
+                 max_its=max_iterations, step_size=step_size, penalty=100.0, **(mma if algorithm == "mma" else {}))
     else:
         case.add("OPT", "ALGORITHMS", type=Enum("opt::Optimization_Algorithm_Type", "SWEEP"),
                  num_evaluations_per_adv="1", include_bounds=False, finite_difference_type="all",
-                 finite_difference_epsilons="1e-6", hdf5_path=f"{case.name}_sweep.hdf5")
+                 finite_difference_epsilons=repr(epsilon), hdf5_path=f"{case.name}_sweep.hdf5")
         case.outputs.append({"kind": "hdf5", "path": f"{case.name}_sweep.hdf5"})
-    penalty = options.perimeter_penalty
-    if penalty is None:
-        penalty = 0.0 if build.dimension == 2 else 0.05
-    case.functions.append(_OBJECTIVE.replace("@PENALTY@", repr(penalty))
-                          .replace("@FRACTION@", repr(options.volume_fraction)))
 
+
+# ----------------------------------------------------------------------------------------------------------------
+# Dimension optimization
+
+
+def _dimension_optimization(build: _Builder) -> Case:
+    """The stiffest part for a given volume, by changing the dimensions that the design marks as design variables.
+
+    Every solid with such a dimension becomes one Moris shape. The dimensions stay numbers of the CAD model, so the
+    result is the same model with other values.
+    """
+    variables, used = build.design.variables, used_variables(build.geometry)
+    if not variables:
+        raise CaseError("mark at least one parameter with \"design_variable\": true, a min and a max")
+    unused = sorted(set(variables) - {variable.name for variable in used})
+    if unused:
+        raise CaseError(f"design variable {unused[0]!r} does not change any solid of the csg tree. Only dimensions of solids "
+                        "can be design variables.")
+    fixed = [variable.name for variable in used if variable.low == variable.high]
+    if fixed:
+        raise CaseError(f"design variable {fixed[0]!r}: min and max are equal")
+    build.case.design_variables = [{"name": variable.name, "value": float(variable), "min": variable.low,
+                                    "max": variable.high} for variable in used]
+
+    build.grid(build.options.order or 1)
+    build.cut()
+    dofs = _elastic_model(build, None)
+    for region in build.regions:
+        if region.mask is not None and region.id in build.used:
+            build.case.warnings.append(f"region {region.id!r} keeps its place while the dimensions change, so check that its "
+                                       "surface stays there")
+    build.ghost(dofs, "PropYoungs")
+    build.constant("PropUnit", 1.0)
+    output = _displacement_fields(build, dofs, build.bulk)
+    output += [("STRAIN_ENERGY", "GLOBAL", _strain_energy(build, dofs)),
+               ("VOLUME", "GLOBAL", _volume(build, "IQIVolume", build.bulk, dofs))]
+    # The order that the objective and constraint functions below read them in.
+    build.criteria += ["IQIStrainEnergy", "IQIVolume"]
+    build.areas(dofs, all_masked=False)
+    build.case.add("FEM", "COMPUTATION")
+    build.solve(dofs)
+    build.case.add("MSI")
+    build.output(build.bulk, output, Time_Offset=10.0)
+    adapt = {"move_adapt": True, "move_adapt_gate": False}
+    if build.schema and not all(_has_parameter(build.schema, "create_mma_parameter_list", name) for name in adapt):
+        adapt = {}
+    _algorithm(build, build.options.step_size or 0.08, build.options.max_iterations or 40,
+               1e-5 * min(variable.high - variable.low for variable in used), **adapt)
+    build.case.functions.append(_STIFFNESS_FOR_VOLUME.replace("@LIMIT@", repr(float(build.options.volume_limit or 0.0))))
+    return build.finish()
+
+
+DIMENSIONS = "dimension_optimization"
 
 TEMPLATES: dict[str, Callable[[_Builder], Case]] = {
     "linear_elasticity": _linear_elasticity,
     "heat_conduction": _heat_conduction,
     "compliance_minimization": _compliance_minimization,
+    DIMENSIONS: _dimension_optimization,
 }
 
 DESCRIPTIONS = {
     "linear_elasticity": "Static stress analysis. Regions: fixed, force, traction, pressure.",
     "heat_conduction": "Steady temperature. Regions: temperature, heat_flux, convection.",
     "compliance_minimization": "Stiffest shape for a given volume, inside the design. Regions: fixed, force, traction, pressure.",
+    DIMENSIONS: "Stiffest values of the dimensions marked as design variables, for a given volume. Regions: fixed, force, "
+                "traction, pressure.",
 }
 
 # ----------------------------------------------------------------------------------------------------------------
@@ -753,6 +820,79 @@ compute_dconstraint_dcriteria( const Vector< real >& aADVs, const Vector< real >
     Matrix< DDRMat > tGradient( 1, aCriteria.size(), 0.0 );
     tGradient( 1 ) = tScale * aCriteria( 2 );
     tGradient( 2 ) = -tScale * aCriteria( 1 );
+
+    return tGradient;
+}"""
+
+
+_STIFFNESS_FOR_VOLUME = """// Criteria: strain energy and volume. The objective is scaled by the strain energy of the first design.
+real tEnergyScale = 0.0;
+
+// Largest volume, or 0 for the volume of the first design.
+real tVolumeLimit = @LIMIT@;
+
+void
+Set_Scales( const Vector< real >& aCriteria )
+{
+    if ( tEnergyScale == 0.0 )
+    {
+        tEnergyScale = 1.0 / aCriteria( 0 );
+        tVolumeLimit = tVolumeLimit > 0.0 ? tVolumeLimit : aCriteria( 1 );
+    }
+}
+
+Matrix< DDSMat >
+get_constraint_types()
+{
+    return Matrix< DDSMat >( 1, 1, 1 );
+}
+
+Matrix< DDRMat >
+compute_objectives( const Vector< real >& aADVs, const Vector< real >& aCriteria )
+{
+    Set_Scales( aCriteria );
+
+    return { { tEnergyScale * aCriteria( 0 ) } };
+}
+
+Matrix< DDRMat >
+compute_constraints( const Vector< real >& aADVs, const Vector< real >& aCriteria )
+{
+    Set_Scales( aCriteria );
+
+    return { { aCriteria( 1 ) / tVolumeLimit - 1.0 } };
+}
+
+Matrix< DDRMat >
+compute_dobjective_dadv( const Vector< real >& aADVs, const Vector< real >& aCriteria )
+{
+    return Matrix< DDRMat >( 1, aADVs.size(), 0.0 );
+}
+
+Matrix< DDRMat >
+compute_dobjective_dcriteria( const Vector< real >& aADVs, const Vector< real >& aCriteria )
+{
+    Set_Scales( aCriteria );
+
+    Matrix< DDRMat > tGradient( 1, aCriteria.size(), 0.0 );
+    tGradient( 0 ) = tEnergyScale;
+
+    return tGradient;
+}
+
+Matrix< DDRMat >
+compute_dconstraint_dadv( const Vector< real >& aADVs, const Vector< real >& aCriteria )
+{
+    return Matrix< DDRMat >( 1, aADVs.size(), 0.0 );
+}
+
+Matrix< DDRMat >
+compute_dconstraint_dcriteria( const Vector< real >& aADVs, const Vector< real >& aCriteria )
+{
+    Set_Scales( aCriteria );
+
+    Matrix< DDRMat > tGradient( 1, aCriteria.size(), 0.0 );
+    tGradient( 1 ) = 1.0 / tVolumeLimit;
 
     return tGradient;
 }"""
