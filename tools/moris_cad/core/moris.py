@@ -41,6 +41,9 @@ def run_moris(
 ) -> dict[str, Any]:
     """Run Moris on ``xml`` inside ``workdir`` and return what was written to ``run.json``.
 
+    ``xml`` can also be a compiled input, a shared object (``.so``). It has to be in ``workdir`` already, with
+    everything it reads.
+
     Failures of the run itself, including a missing executable and a timeout, are reported in
     the result and do not raise. A bad input file does raise. The console output goes to
     ``moris.log``.
@@ -53,18 +56,24 @@ def run_moris(
     What Moris itself reports in ``run.json``, such as its criteria and design variables, is kept.
     """
     xml, workdir = Path(xml).resolve(), Path(workdir).resolve()
-    root = ElementTree.parse(xml).getroot()
-    if meshgen is None:
+    compiled = xml.suffix == ".so"
+    if compiled and not (xml.is_file() and xml.parent == workdir):
+        raise FileNotFoundError(f"the compiled input {xml.name} is not in {workdir}")
+    root = None if compiled else ElementTree.parse(xml).getroot()
+    if root is None:
+        meshgen = False
+    elif meshgen is None:
         meshgen = root.tag == MESHGEN_ROOT
     workdir.mkdir(parents=True, exist_ok=True)
     (workdir / RUN_NAME).unlink(missing_ok=True)  # an old result must not pass for this run's
-    _stage_inputs(xml, root, workdir)
+    if root is not None:
+        _stage_inputs(xml, root, workdir)
 
     if command is None:
         command = shlex.split(os.environ.get("MORIS_BIN", "")) or ["moris"]
     if docker_image is None:
         docker_image = os.environ.get("MORIS_DOCKER_IMAGE") or None
-    command = [*command, *(["--meshgen"] if meshgen else []), *options, xml.name]
+    command = [*command, *(["--meshgen"] if meshgen else []), *options, f"./{xml.name}" if compiled else xml.name]
     container = None
     if docker_image:
         container = f"moris-cad-{uuid.uuid4().hex[:12]}"

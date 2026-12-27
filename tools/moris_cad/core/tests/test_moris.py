@@ -31,6 +31,16 @@ def case(tmp_path):
     return xml, tmp_path / "work", fake
 
 
+def test_a_compiled_input(case, tmp_path):
+    _, work, fake = case
+    with pytest.raises(FileNotFoundError, match="case.so is not in"):
+        run_moris(tmp_path / "case.so", work, command=fake("true"))
+    work.mkdir(exist_ok=True)
+    (work / "case.so").touch()
+    run = run_moris(work / "case.so", work, command=fake('echo "args: $*"'), options=["--status", "status.jsonl"])
+    assert run["status"] == "ok" and (work / "moris.log").read_text() == "args: --status status.jsonl ./case.so\n"
+
+
 def test_success(case):
     xml, work, fake = case
     script = 'echo "args: $*"; test -f parts/body.obj && touch foreground_mesh.exo ops.hdf5 notes.txt'

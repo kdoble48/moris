@@ -26,23 +26,36 @@ sets = [{"name": region["mesh_set_names"][0], "measure": scale * region["expecte
 report = {"criteria": [294.0, 1.0, 1.0]}
 if "--check-geometry" in sys.argv:
     report = {"geometry": {"phases": [{"phase": 1, "measure": scale * float(os.environ["VOLUME"])}], "sets": sets, "findings": []}}
+elif "--status" in sys.argv:
+    energies = json.loads(os.environ.get("ENERGIES", "[600, 700, 500]"))
+    with open(sys.argv[sys.argv.index("--status") + 1], "w") as status:
+        for i, energy in enumerate(energies):
+            values = {"names": ["IQIStrainEnergy", "IQIVolume"], "values": [energy, 32000]}
+            status.write(json.dumps({"event": "criteria", "iteration": i, **values}) + "\\n")
+            # Only the last design has the shape that is right.
+            shutil.copy(os.environ["RESULT" if i == len(energies) - 1 else "EARLY"], f"{case['name']}.exo.e-s.{i + 1:04}")
 else:
     shutil.copy(os.environ["RESULT"], case["outputs"][0]["path"])
 json.dump(report, open("run.json", "w"))
 sys.exit(int(os.environ.get("CODE", 0)))
 """
 
+# Writes an empty library, the last argument of the command.
+COMPILER = [sys.executable, "-c", "import sys; open(sys.argv[-1], 'w')"]
+
 
 @pytest.fixture
 def moris(tmp_path, monkeypatch):
     """The command of the stand-in. Its result is a block with a stress of 50 MPa in one element and 10 MPa in the others."""
-    coords, conn = exodus_files.hex_grid(8, 4, 1, (80.0, 40.0, 10.0))
+    coords, conn = exodus_files.hex_grid(32, 16, 4, (80.0, 40.0, 10.0))
     stress = np.full((1, len(conn)), 10.0)
     stress[0, 3] = 50.0
     down = -0.6 * (coords[:, 0] / 80)[None]
-    exodus_files.write(tmp_path / "result.exo", coords, [("part", "HEX8", conn)], times=[0.0], elemental={"VON_MISES": [stress]},
+    exodus_files.write(tmp_path / "result.exo", coords, [("HMR_dummy_n_p1", "HEX8", conn)], times=[0.0], elemental={"VON_MISES": [stress]},
                        nodal={"UX": 0 * down, "UY": 0 * down, "UZ": down})
+    exodus_files.write(tmp_path / "early.exo", 0.5 * coords, [("HMR_dummy_n_p1", "HEX8", conn)])
     (tmp_path / "fake.py").write_text(FAKE)
+    monkeypatch.setenv("EARLY", str(tmp_path / "early.exo"))
     monkeypatch.setenv("RESULT", str(tmp_path / "result.exo"))
     monkeypatch.setenv("VOLUME", "42994")
     return [sys.executable, str(tmp_path / "fake.py")]
@@ -82,6 +95,38 @@ def test_from_the_step_file_to_the_report(tmp_path, moris):
     assert json.loads((tmp_path / "out/report.json").read_text()) == report
     assert "total force, 1,000 N" in (tmp_path / "out/report.md").read_text()
     assert (tmp_path / "out/result.png").read_bytes().startswith(b"\x89PNG") and len(steps) == 5
+
+
+def test_an_optimization_is_cleaned_up_and_analysed_again(tmp_path, moris):
+    report = run_part(EXAMPLES / "bracket.step", bracket(optimize={"volume_fraction": 0.7}), tmp_path / "out", command=moris,
+                      compiler=COMPILER)
+    best = report["optimized"]
+    assert [step["strain_energy_J"] for step in best["history"]] == pytest.approx([0.6, 0.7, 0.5])
+    # The clean-up took the last design, a block of 80 x 40 x 10 mm.
+    assert best["geometry"]["volume"]["cad"] == pytest.approx(32000, rel=0.03)
+    assert best["largest_stress_MPa"] == pytest.approx(50) and best["geometry"]["areas"]["end"]["cad"] == pytest.approx(400, rel=0.03)
+    text = (tmp_path / "out/report.md").read_text()
+    assert "| Result | Full part | Optimized |" in text and "changed by -28.6% in the last" in text
+    for name in ("result.png", "optimized.png", "history.png", best["files"]["stl"]):
+        assert (tmp_path / "out" / name).stat().st_size > 1000
+
+
+def test_a_part_that_comes_apart_is_reported(tmp_path, moris, monkeypatch):
+    monkeypatch.setenv("ENERGIES", "[600, 700, 4e9]")
+    report = run_part(EXAMPLES / "bracket.step", bracket(optimize={}), tmp_path / "out", command=moris, compiler=COMPILER)
+    assert "came apart" in report["optimized"]["warnings"][-1] and "geometry" not in report["optimized"]
+    assert "came apart" in (tmp_path / "out/report.md").read_text()
+
+
+def test_an_optimization_needs_a_compiler(tmp_path, moris, monkeypatch):
+    monkeypatch.delenv("MORIS_COMPILER", raising=False)
+    with pytest.raises(JobError, match="set MORIS_COMPILER"):
+        run_part(EXAMPLES / "bracket.step", bracket(optimize={}), tmp_path / "out", command=moris)
+    assert not (tmp_path / "out").exists()
+    with pytest.raises(JobError, match="does not compile"):
+        run_part(EXAMPLES / "bracket.step", bracket(optimize={}), tmp_path / "out", command=moris, compiler=["false"])
+    with pytest.raises(JobError, match="optimize must be an object"):
+        load_job(bracket(optimize=True))
 
 
 def test_a_mesh_that_differs_from_the_part_is_reported(tmp_path, moris, monkeypatch):

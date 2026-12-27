@@ -153,6 +153,40 @@ def draw(skin: Skin, path: str | Path, title: str, subtitle: str, caption: str, 
     plt.close(figure)
 
 
+def draw_history(history: list[dict], path: str | Path, title: str, subtitle: str, units: str,
+                 full: dict) -> None:
+    """Save a chart of the strain energy and the volume of every design. ``full`` has the values of the part as it was."""
+    import matplotlib
+
+    matplotlib.use("Agg")
+    from matplotlib import pyplot as plt
+
+    figure, (top, bottom) = plt.subplots(2, 1, figsize=(6.4, 7.4), dpi=170, sharex=True, layout="constrained")
+    # The line under the title belongs to the figure, so that it starts at its left border too.
+    figure.suptitle(" ", fontsize=17 + 15 * (subtitle.count("\n") + 1))
+    figure.text(0.03, 0.985, title, fontsize=17, weight="bold", va="top")
+    figure.text(0.03, 0.94, subtitle, fontsize=12.5, va="top")
+    steps = range(1, len(history) + 1)
+    for axes, key, unit, color, name in ((top, "strain_energy_J", "J", "#c8102e", "Strain energy, J"),
+                                         (bottom, "volume", f"{units}³", "#0b5cad", f"Volume of material, {units}³")):
+        values = [entry[key] for entry in history]
+        axes.plot(steps, values, color=color, lw=2.4, marker="o", ms=4)
+        axes.annotate(f"{values[-1]:,.3g} {unit}" if values[-1] < 1000 else f"{values[-1]:,.0f} {unit}", (steps[-1], values[-1]),
+                      xytext=(0, 12), textcoords="offset points", ha="right", color=color, fontsize=13, weight="bold")
+        axes.axhline(full[key], color="#444444", lw=1.6, ls="--")
+        axes.annotate(f"full part: {full[key]:,.3g} {unit}" if full[key] < 1000 else f"full part: {full[key]:,.0f} {unit}",
+                      (1, full[key]), xytext=(0, -6), textcoords="offset points", ha="left", va="top", color="#444444", fontsize=12)
+        axes.set_ylabel(name, fontsize=13)
+        axes.set_ylim(0, 1.12 * max(*values, full[key]) if max(values) < 50 * sorted(values)[len(values) // 2] else 5 * values[0])
+        axes.tick_params(labelsize=12)
+        axes.yaxis.set_major_formatter(lambda value, _: f"{value:,.0f}" if value >= 1000 else f"{value:g}")
+        axes.grid(alpha=0.3)
+        axes.spines[["top", "right"]].set_visible(False)
+    bottom.set_xlabel("Design number", fontsize=13)
+    figure.savefig(path)
+    plt.close(figure)
+
+
 def _draw_marks(part, marks: list[Mark], axes: np.ndarray, low: np.ndarray, scale: float, seen: np.ndarray) -> None:
     """Loads as red arrows and supports as black dots, with their text beside the part. ``seen`` is where the part is."""
     height, width = seen.shape

@@ -6,7 +6,7 @@ from pathlib import Path
 
 import numpy as np
 
-from .picture import Mark, Skin, draw
+from .picture import Mark, Skin, draw, draw_history
 from .results import Result
 
 _WHAT = {"fixed": "held", "force": "total force", "traction": "force per area", "pressure": "pressure"}
@@ -40,24 +40,46 @@ def _mark(region: dict, units: str) -> Mark:
                 [np.array(place["center"]) for place in others] if direction is None else [])
 
 
-def write_report(report: dict, result: Result, out: Path) -> None:
-    """Write both files, and add them to ``report['files']``."""
-    units, seconds = report["units"], report["seconds"]
+def write_report(report: dict, result: Result, out: Path, better: Result | None = None) -> None:
+    """Write the text and the pictures, and add them to ``report['files']``. ``better`` is the result of the optimized shape."""
+    units, processes = report["units"], report["processes"]
     loads = ", ".join(f"{load_text(region, units)} on {region['id']}" for region in report["regions"] if region["kind"] != "fixed")
     held = ", ".join(region["id"] for region in report["regions"] if region["kind"] == "fixed")
-    # A few elements at sharp corners would use up the whole color range.
-    top = float(np.nanpercentile(result.stress, 99.5))
-    skin = Skin(result.corners, result.stress, result.drawn, [_mark(region, units) for region in report["regions"]])
+    marks = [_mark(region, units) for region in report["regions"]]
     cells = " x ".join(map(str, report["elements"]))
-    draw(skin, out / "result.png", f"Stress in {report['name']}",
-         _wrap(f"{report['material'].capitalize()} part from {report['part']}. Load: {loads or 'none'}. Held at: {held}."),
-         _wrap(f"Largest stress {number(result.largest_stress)} MPa, largest movement {number(result.largest_displacement)} mm, "
-               f"strain energy {number(report['strain_energy_J'])} J. Grid of {cells} cells of {number(report['cell_size'])} {units}, "
-               f"thin lines are elements. Run time {number(seconds['analysis'])} s on {report['processes']} "
-               f"process{'es' if report['processes'] > 1 else ''}."),
-         "Von Mises stress, MPa", (0.0, top if top > 0 else 1.0))
-    (out / "report.md").write_text(_markdown(report, result, loads, held, cells), encoding="utf-8")
-    report["files"].update(picture="result.png", report="report.md")
+    case = f"{report['material'].capitalize()} part from {report['part']}. Load: {loads or 'none'}. Held at: {held}."
+    grid = f"Grid of {cells} cells of {number(report['cell_size'])} {units}, thin lines are elements."
+    on = f"on {processes} process{'es' if processes > 1 else ''}"
+    # A few elements at sharp corners would use up the whole color range. Both pictures have the same colors.
+    top = max(float(np.nanpercentile(entry.stress, 99.5)) for entry in (result, better) if entry) or 1.0
+
+    def picture(name: str, title: str, text: str, shown: Result, caption: str) -> None:
+        draw(Skin(shown.corners, shown.stress, shown.drawn, marks), out / name, title, _wrap(text), _wrap(caption),
+             "Von Mises stress, MPa", (0.0, top))
+        report["files"][name.split(".")[0].replace("result", "picture")] = name
+
+    picture("result.png", f"Stress in {report['name']}", case, result,
+            f"{_summary(report)} {grid} Run time {number(report['seconds']['analysis'])} s {on}.")
+    optimized = report.get("optimized")
+    if better:
+        volume, before = optimized["geometry"]["volume"]["mesh"], report["geometry"]["volume"]["mesh"]
+        picture("optimized.png", f"Stress in {report['name']}, optimized", f"{case} Shape number {len(optimized['history'])} of the "
+                f"optimization, with {volume / before:.0%} of the material: {number(volume)} of {number(before)} {units}³. Its energy "
+                f"still changed by {_last_change(optimized['history']):+.1%} in the last step.", better,
+                f"{_summary(optimized)} The full part has {number(report['strain_energy_J'])} J. {grid} Run time: optimization "
+                f"{number(optimized['seconds']['optimization'])} s, this analysis {number(optimized['seconds']['analysis'])} s, {on}.")
+    if optimized:
+        draw_history(optimized["history"], out / "history.png", f"Optimization of {report['name']}",
+                     _wrap(f"{case} Run time {number(optimized['seconds']['optimization'])} s {on}."), units,
+                     {"strain_energy_J": report["strain_energy_J"], "volume": report["geometry"]["volume"]["mesh"]})
+        report["files"]["history"] = "history.png"
+    (out / "report.md").write_text(_markdown(report, loads, held, cells), encoding="utf-8")
+    report["files"]["report"] = "report.md"
+
+
+def _summary(numbers: dict) -> str:
+    return (f"Largest stress {number(numbers['largest_stress_MPa'])} MPa, largest movement "
+            f"{number(numbers['largest_displacement_mm'])} mm, strain energy {number(numbers['strain_energy_J'])} J.")
 
 
 def _wrap(text: str, width: int = 62) -> str:
@@ -69,31 +91,28 @@ def _wrap(text: str, width: int = 62) -> str:
     return "\n".join(lines)
 
 
-def _markdown(report: dict, result: Result, loads: str, held: str, cells: str) -> str:
+def _markdown(report: dict, loads: str, held: str, cells: str) -> str:
     units, seconds, volume = report["units"], report["seconds"], report["geometry"]["volume"]
     rows = "\n".join(
         f"| {region['id']} | {_WHAT[region['kind']]}{'' if region['kind'] == 'fixed' else ', ' + load_text(region, units)} | "
         f"{', '.join(map(str, region['faces']))} | {_areas(report['geometry']['areas'][region['id']])} |"
         for region in report["regions"])
-    warnings = "".join(f"- {warning}\n" for warning in report["warnings"]) or "None.\n"
+    compared = f" and {number(volume['cad'])} {units}³ in CAD ({volume['mesh'] / volume['cad'] - 1:+.2%})" if volume["cad"] else ""
     return f"""# {report['name']}
 
 ![Stress in the part](result.png)
 
 | Result | Value |
 | --- | --- |
-| Largest von Mises stress | {number(result.largest_stress)} MPa |
-| Largest movement | {number(result.largest_displacement)} mm |
-| Strain energy | {number(report['strain_energy_J'])} J |
-| Compliance (force times movement) | {number(2 * report['strain_energy_J'])} J |
+{_rows([report])}
 
 The largest stress is an average over one element. At a sharp inner corner and at the edge of a support it grows with every
 smaller cell, so compare two cell sizes before you use it.
-
+{_optimized(report) if "optimized" in report else ""}
 ## Part and mesh
 
 {report['material'].capitalize()} part from `{report['part']}`, in a grid of {cells} cells of {number(report['cell_size'])} {units}.
-Its volume is {number(volume['mesh'])} {units}³ in the mesh and {number(volume['cad'])} {units}³ in CAD ({volume['mesh'] / volume['cad'] - 1:+.2%}).
+Its volume is {number(volume['mesh'])} {units}³ in the mesh{compared}.
 
 | Region | Condition | CAD faces | Area in the mesh and in CAD, {units}² |
 | --- | --- | --- | --- |
@@ -101,7 +120,7 @@ Its volume is {number(volume['mesh'])} {units}³ in the mesh and {number(volume[
 
 ## Warnings
 
-{warnings}
+{_list(report['warnings'])}
 ## Run time
 
 | Step | Seconds |
@@ -113,6 +132,55 @@ Its volume is {number(volume['mesh'])} {units}³ in the mesh and {number(volume[
 
 Files: `{report['files']['design']}`, `{report['files']['input']}`, `{report['files']['result']}`.
 """
+
+
+def _last_change(history: list[dict]) -> float:
+    """How much the strain energy changed from the design before the last one, as a share."""
+    return history[-1]["strain_energy_J"] / history[-2]["strain_energy_J"] - 1 if len(history) > 1 else 0.0
+
+
+def _rows(columns: list[dict]) -> str:
+    """The main numbers of the part, and of the optimized shape in a second column."""
+    lines = (("Largest von Mises stress", "MPa", lambda c: c["largest_stress_MPa"]),
+             ("Largest movement", "mm", lambda c: c["largest_displacement_mm"]),
+             ("Strain energy", "J", lambda c: c["strain_energy_J"]),
+             ("Compliance (force times movement)", "J", lambda c: 2 * c["strain_energy_J"]))
+    return "\n".join(f"| {name} | " + " | ".join(f"{number(value(column))} {unit}" for column in columns) + " |"
+                     for name, unit, value in lines)
+
+
+def _optimized(report: dict) -> str:
+    best, units = report["optimized"], report["units"]
+    text = """
+## Optimized shape
+
+![Strain energy and volume of every design](history.png)
+
+"""
+    if "geometry" in best:
+        before, after = (entry["geometry"]["volume"]["mesh"] for entry in (report, best))
+        text += f"""![Stress in the optimized shape](optimized.png)
+
+| Result | Full part | Optimized |
+| --- | --- | --- |
+| Volume | {number(before)} {units}³ | {number(after)} {units}³ ({after / before:.0%}) |
+{_rows([report, best])}
+
+Both columns come from the same kind of analysis, on the cleaned shape in `{best['files']['stl']}`.
+"""
+    history, seconds = best["history"], best["seconds"]
+    text += f"""
+The optimization made {len(history)} designs in {seconds['optimization']:,.0f} s. The strain energy changed by {_last_change(history):+.1%} in the last
+step. It is not converged while that is more than about 0.1%.
+
+Warnings:
+
+{_list(best['warnings'])}"""
+    return text
+
+
+def _list(warnings: list[str]) -> str:
+    return "".join(f"- {warning}\n" for warning in warnings) or "None.\n"
 
 
 def _areas(areas: dict) -> str:
