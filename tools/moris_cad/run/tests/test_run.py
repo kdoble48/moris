@@ -112,7 +112,12 @@ def test_only_an_earlier_run_is_replaced(tmp_path, moris):
     for overwrite in (False, True):
         with pytest.raises(JobError, match="has other files in it"):
             run_part(EXAMPLES / "bracket.step", bracket(), out, command=moris, overwrite=overwrite)
-    assert (out / "model/mine.txt").read_text() == "keep"
+    # A person's own job file does not make it the folder of an earlier run.
+    for name in ("job.json", "report.md", "moris-cad-run.json"):
+        (out / name).write_text("{}")
+        with pytest.raises(JobError, match="has other files in it"):
+            run_part(EXAMPLES / "bracket.step", bracket(), out, command=moris, overwrite=True)
+    assert (out / "model/mine.txt").read_text() == "keep" and (out / "report.md").read_text() == "{}"
     second = tmp_path / "second"
     run_part(EXAMPLES / "bracket.step", bracket(), second, command=moris)
     (second / "notes.txt").write_text("keep")
@@ -120,6 +125,10 @@ def test_only_an_earlier_run_is_replaced(tmp_path, moris):
         run_part(EXAMPLES / "bracket.step", bracket(), second, command=moris)
     run_part(EXAMPLES / "bracket.step", bracket(), second, command=moris, overwrite=True)
     assert (second / "notes.txt").read_text() == "keep"
+    # A run that failed can be replaced too.
+    with pytest.raises(JobError, match="unobtainium"):
+        run_part(EXAMPLES / "bracket.step", bracket(material="unobtainium"), second, command=moris, overwrite=True)
+    run_part(EXAMPLES / "bracket.step", bracket(), second, command=moris, overwrite=True)
 
 
 def test_the_nearer_triangle_is_drawn():

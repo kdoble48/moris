@@ -24,7 +24,8 @@ from .report import write_report
 from .results import read_result
 
 TEMPLATE = "linear_elasticity"
-JOB_NAME, REPORT_NAME = "job.json", "report.json"
+# The marker is written first and has the job in it. It is what tells a folder of this command from a person's own.
+SCHEMA, MARKER_NAME, REPORT_NAME = "moris-cad-run/1", "moris-cad-run.json", "report.json"
 # Larger differences between the mesh and the CAD part get a warning.
 VOLUME_LIMIT, AREA_LIMIT = 0.02, 0.01
 
@@ -45,7 +46,8 @@ def run_part(step: str | Path, job: str | Path | Mapping | Job, out: str | Path,
         command = ["mpirun", "-np", str(processes), *command]
     out = Path(out).resolve()
     _prepare(out, overwrite)
-    (out / JOB_NAME).write_text(json.dumps(vars(job), indent=2) + "\n", encoding="utf-8")
+    (out / MARKER_NAME).write_text(json.dumps({"schema": SCHEMA, "part": Path(step).name, "job": vars(job)}, indent=2) + "\n",
+                                   encoding="utf-8")
     seconds: dict[str, float] = {}
 
     try:
@@ -80,7 +82,7 @@ def run_part(step: str | Path, job: str | Path | Mapping | Job, out: str | Path,
     result = read_result(source.parent / case["outputs"][0]["path"], UNITS[job.units])
     criteria = dict(zip(case["criteria"], run["criteria"]))
     report = {
-        "schema": "moris-cad-run/1",
+        "schema": SCHEMA,
         "part": Path(step).name,
         "name": design["name"],
         "material": job.material,
@@ -104,9 +106,9 @@ def run_part(step: str | Path, job: str | Path | Mapping | Job, out: str | Path,
 
 
 def _prepare(out: Path, overwrite: bool) -> None:
-    """Make ``out`` ready. Only folders of an earlier run, which left its job there, are ever deleted."""
+    """Make ``out`` ready. Only the files of an earlier run, which left its marker there, are ever deleted."""
     if out.exists() and any(out.iterdir()):
-        if not (out / JOB_NAME).is_file():
+        if not _is_marker(out / MARKER_NAME):
             raise JobError(f"{out} has other files in it; choose a new folder")
         if not overwrite:
             raise JobError(f"{out} has the results of an earlier run; choose a new folder or allow overwriting")
@@ -115,6 +117,13 @@ def _prepare(out: Path, overwrite: bool) -> None:
         for name in (REPORT_NAME, "report.md", "result.png"):
             (out / name).unlink(missing_ok=True)
     out.mkdir(parents=True, exist_ok=True)
+
+
+def _is_marker(path: Path) -> bool:
+    try:
+        return json.loads(path.read_text(encoding="utf-8")).get("schema") == SCHEMA
+    except (OSError, ValueError, AttributeError):
+        return False
 
 
 def _add_job(folder: Path, model: dict, job: Job) -> tuple[dict, list[dict]]:

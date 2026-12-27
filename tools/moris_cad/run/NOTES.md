@@ -39,7 +39,8 @@ numbers for programs. `--processes 4` runs in parallel.
 - The volume of the part and the area of every loaded or held face in the mesh against the CAD part. More than 2% or 1% off is a
   warning in the report. A face that is not in the mesh at all stops the run.
 - Walls that are too thin for the cells, which Moris reports itself.
-- `--overwrite` only replaces the files of an earlier run. A folder with anything else in it is refused.
+- `--overwrite` replaces the files of an earlier run: `model/`, `case/` and the reports. It knows an earlier run by the file
+  `moris-cad-run.json`, which every run writes first. A folder with files but without it is refused.
 
 ## Reference parts
 
