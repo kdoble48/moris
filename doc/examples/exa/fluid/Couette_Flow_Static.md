@@ -52,7 +52,14 @@ Constitutive model `FLUID_INCOMPRESSIBLE`. Stabilization parameters: `INCOMPRESS
 - `INCOMPRESSIBLE_NS_VELOCITY_DIRICHLET_SYMMETRIC_NITSCHE` and
   `INCOMPRESSIBLE_NS_PRESSURE_DIRICHLET_SYMMETRIC_NITSCHE` on each circle, with the
   properties `PropDirichletInU` and `PropDirichletOutU` (both `ImposedVelocityFunc`);
+- the property `PropPressureSpring` (10⁻⁴) in the pressure bulk IWG, as `PressureSpring`;
 - three `GHOST_NORMAL_FIELD` IWGs (viscous, convective, pressure) on `ghost_p2`.
+
+The velocity is prescribed on the whole boundary, so the equations determine the pressure only
+up to a constant, and without further input the matrix is singular. The pressure spring adds
+the small term 10⁻⁴ p to the continuity equation, which sets the constant. It
+changes the velocity error by less than 1%. Only pressure differences have a physical meaning
+in this example.
 
 IQIs: `DOF` for VX, VY, P; `L2_ERROR_ANALYTIC` on VX, VY against `PropDirichletInU`
 (`L2Check`); `H1_ERROR_ANALYTIC` against `PropdUdx` (`H1Check`).
@@ -63,12 +70,14 @@ relaxation 1.0, at most 20 iterations, on `VX,VY;P`
 preconditioner.
 
 **Output (VIS).** `Couette_Flow_Static.exo` on the fluid sets and both interface sets, with
-nodal `VX, VY, P, L2_ERROR_ANALYTIC, H1_ERROR_ANALYTIC`.
+nodal `VX, VY, P, L2_ERROR_ANALYTIC, H1_ERROR_ANALYTIC` and two integrals over the fluid:
+`PressureIntegral` and `VelocityErrorIntegral`, the squared difference to the analytic velocity.
 
 ## What the test checks
 
-The test runs the deck on 1 and on 2 processors and passes if the run completes. The L2 and H1 errors are written to
-the Exodus file; the test does not compare them with a limit.
+The test runs the deck on 1 and on 2 processors and compares two integrals over the fluid with
+stored values, both within 1%: the squared velocity error (0.12662) and the pressure (−45.862),
+which the pressure spring sets. The H1 error is written to the Exodus file and not checked.
 
 ## Run it
 
