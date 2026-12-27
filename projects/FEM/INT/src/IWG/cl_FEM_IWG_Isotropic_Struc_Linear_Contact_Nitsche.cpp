@@ -112,8 +112,8 @@ namespace moris::fem
             // compute contact pressure
             const real tIfcPressure = dot( tTraction, mNormal );
 
-            // check for contact
-            if ( tIfcPressure - tNitsche * tNormalJump < 0 )
+            // check for contact; surfaces that just touch are closed, so that a solve can start from zero displacement
+            if ( tIfcPressure - tNitsche * tNormalJump <= 0 )
             {
                 // compute leader residual
                 mSet->get_residual()( 0 )(
@@ -241,7 +241,7 @@ namespace moris::fem
                 if ( tDofType( 0 ) == mResidualDofType( 0 )( 0 ) )
                 {
                     // check for contact
-                    if ( tIfcPressure - tNitsche * tNormalJump < 0 )
+                    if ( tIfcPressure - tNitsche * tNormalJump <= 0 )
                     {
                         tJacMM += aWStar * (                                                                                                                                        //
                                           +mBeta * tLeaderWeight * tCMLeaderElasticity->testTraction_trans( mNormal, mResidualDofType( 0 ) ) * tNormalProjector * tFILeader->N()    //
@@ -256,7 +256,7 @@ namespace moris::fem
                 // if dependency on the dof type
                 if ( tCMLeaderElasticity->check_dof_dependency( tDofType ) )
                 {
-                    if ( tIfcPressure - tNitsche * tNormalJump < 0 )
+                    if ( tIfcPressure - tNitsche * tNormalJump <= 0 )
                     {
                         // add contribution to Jacobian
                         tJacMM += aWStar * (                                                                                                                    //
@@ -288,7 +288,7 @@ namespace moris::fem
                     const Matrix< DDRMat > tTractionDer =
                             tCMLeaderElasticity->traction( mNormal ) * tLeaderWeightDer + tCMFollowerElasticity->traction( mNormal ) * tFollowerWeightDer;
 
-                    if ( tIfcPressure - tNitsche * tNormalJump < 0 )
+                    if ( tIfcPressure - tNitsche * tNormalJump <= 0 )
                     {
                         // add contribution to Jacobian
                         tJacMM += aWStar * (                                                                                                                                   //
@@ -332,7 +332,7 @@ namespace moris::fem
                 // if dof type is residual dof type
                 if ( tDofType( 0 ) == mResidualDofType( 0 )( 0 ) )
                 {
-                    if ( tIfcPressure - tNitsche * tNormalJump < 0 )
+                    if ( tIfcPressure - tNitsche * tNormalJump <= 0 )
                     {
                         tJacMS += aWStar * (                                                                                                                                       //
                                           -mBeta * tLeaderWeight * tCMLeaderElasticity->testTraction_trans( mNormal, mResidualDofType( 0 ) ) * tNormalProjector * tFIFollower->N()    //
@@ -347,7 +347,7 @@ namespace moris::fem
                 // if dependency on the dof type
                 if ( tCMFollowerElasticity->check_dof_dependency( tDofType ) )
                 {
-                    if ( tIfcPressure - tNitsche * tNormalJump < 0 )
+                    if ( tIfcPressure - tNitsche * tNormalJump <= 0 )
                     {
                         // add contribution to Jacobian
                         tJacMS += aWStar * ( -tFollowerWeight * tFILeader->N_trans() * tNormalProjector * tCMFollowerElasticity->dTractiondDOF( tDofType, mNormal ) );
@@ -379,7 +379,7 @@ namespace moris::fem
                     const Matrix< DDRMat > tTractionDer =
                             tCMLeaderElasticity->traction( mNormal ) * tLeaderWeightDer + tCMFollowerElasticity->traction( mNormal ) * tFollowerWeightDer;
 
-                    if ( tIfcPressure - tNitsche * tNormalJump < 0 )
+                    if ( tIfcPressure - tNitsche * tNormalJump <= 0 )
                     {
                         // add contribution to Jacobian
                         tJacMS += aWStar * (                                                                                                                                   //
