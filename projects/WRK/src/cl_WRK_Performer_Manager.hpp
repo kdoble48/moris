@@ -82,6 +82,9 @@ namespace moris
                 // if set, a workflow calls this with the cut mesh of the first design instead of solving
                 std::function< void( const mtk::Integration_Mesh& ) > mGeometryCheck;
 
+                // if set, a workflow calls this with the cut mesh of every design
+                std::function< void( const mtk::Integration_Mesh& ) > mCutMeshObserver;
+
                 friend class wrk::Workflow;
                 friend class wrk::Workflow_HMR_XTK;
                 friend class wrk::Workflow_STK_XTK;
@@ -111,6 +114,17 @@ namespace moris
                 void set_geometry_check( std::function< void( const mtk::Integration_Mesh& ) > aGeometryCheck )
                 {
                     mGeometryCheck = std::move( aGeometryCheck );
+                }
+
+                //------------------------------------------------------------------------------
+                /**
+                 * Sets a function that looks at the cut mesh of every design.
+                 *
+                 * @param aObserver Function that gets the cut mesh
+                 */
+                void set_cut_mesh_observer( std::function< void( const mtk::Integration_Mesh& ) > aObserver )
+                {
+                    mCutMeshObserver = std::move( aObserver );
                 }
 
                 //------------------------------------------------------------------------------

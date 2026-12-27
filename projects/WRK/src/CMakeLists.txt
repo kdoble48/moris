@@ -30,6 +30,7 @@ set(HEADERS
     cl_WRK_Run_Reporter.hpp
     fn_WRK_Parameter_Schema.hpp
     fn_WRK_Geometry_Check.hpp
+    fn_WRK_Wall_Thickness.hpp
     )
  
 set(GEN_INCLUDES
@@ -65,6 +66,7 @@ set(LIB_SOURCES
     cl_WRK_Run_Reporter.cpp
     fn_WRK_Parameter_Schema.cpp
     fn_WRK_Geometry_Check.cpp
+    fn_WRK_Wall_Thickness.cpp
     )
 
 # List library dependencies

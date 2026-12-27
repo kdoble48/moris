@@ -125,6 +125,37 @@ measures below and adds them to `run.json`:
 - `measure` is a volume or an area in 3D, and an area or a length in 2D. In parallel, it is the sum over all processors.
 - `phases` are the bulk phases, each the sum of its cut and uncut cells. `sets` are all sets except the ghost sets.
 - `findings` are likely mistakes: a term of the weak form or an IQI with only empty or missing sets, such as a load that would act
-  on nothing, and a phase without any material. They are also `warning` status lines. The exit code is still 0.
+  on nothing, a phase without any material, and walls that are too thin. They are also `warning` status lines. The exit code is still 0.
+
+### Thin walls
+
+The check also measures the walls of each phase that the model has material in, from the middle of each surface piece straight through
+to the opposite surface. Walls that are too thin for the cells are findings, and `run.json` has the measures:
+
+```json
+"walls": {
+  "minimum_cells": 2,
+  "phases": [{"phase": 1, "surface": 6.2, "thin_surface": 0.9, "thinnest_cells": 1.2, "thinnest": 0.06, "position": [1.31, 0.42]}]
+}
+```
+
+- A wall needs 2 background cells across its thickness, or 4 with linear B-splines. The GEN parameter `minimum_wall_cells` sets
+  another number.
+- `thinnest_cells` and `thinnest` are the thickness in cells and as a length. They and `position` are only there if a wall is too
+  thin.
+- Two surfaces at more than 30 degrees to each other are a wedge and not a wall.
+- A symmetry plane counts as a surface. In a model of one half, a wall that lies across the plane is measured with half of its
+  thickness, so 2 cells are reported as 1. Ignore the warning if twice the thickness is enough.
+- With `minimum_wall_cells` above 0, a run measures every design too. The log has the thin walls of each design, and `run.json` those of
+  the last one.
+
+The two numbers come from a strip that is bent by a force at its end, at four angles to the grid from 6 to 45 degrees:
+
+| Cells across | Shape as one level set | Bending energy, quadratic | Bending energy, linear |
+| --- | --- | --- | --- |
+| 0.75 | breaks into pieces | | |
+| 1 | loses up to 4% of the material | up to 11% off | 45 to 72% too low |
+| 2 | complete | up to 2% too low | 16 to 36% too low |
+| 4 | complete | up to 0.6% too low | 4 to 10% too low |
 
 Compare the areas of loaded faces and the volumes with the CAD part. A mesh that is too coarse for the geometry shows up there.

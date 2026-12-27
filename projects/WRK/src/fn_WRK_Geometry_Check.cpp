@@ -12,6 +12,7 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <set>
 #include <sstream>
 #include <tuple>
 #include <vector>
@@ -163,6 +164,39 @@ namespace moris::wrk
         }
 
         return tFindings;
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    Vector< uint >
+    get_material_phases(
+            const Geometry_Summary& aSummary,
+            Module_Parameter_Lists& aFEMParameterLists )
+    {
+        std::set< uint > tUsedPhases;
+        if ( aFEMParameterLists.size() > 0 )
+        {
+            for ( const Parameter_List& iTerm : aFEMParameterLists( static_cast< uint >( FEM_Submodule::IWG ) ) )
+            {
+                Vector< std::string > tSetNames;
+                string_to_vector( iTerm.get< std::string >( "mesh_set_names" ), tSetNames );
+                for ( const std::string& iSetName : tSetNames )
+                {
+                    tUsedPhases.insert( get_bulk_phase( iSetName ) );
+                }
+            }
+        }
+        tUsedPhases.erase( MORIS_UINT_MAX );
+
+        Vector< uint > tPhases;
+        for ( const auto& [ iPhase, iVolume ] : aSummary.mPhases )
+        {
+            if ( iVolume > 0.0 and ( tUsedPhases.empty() or tUsedPhases.count( iPhase ) > 0 ) )
+            {
+                tPhases.push_back( iPhase );
+            }
+        }
+        return tPhases;
     }
 
     //--------------------------------------------------------------------------------------------------------------

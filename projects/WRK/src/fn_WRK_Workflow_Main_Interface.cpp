@@ -50,6 +50,7 @@
 #include "cl_WRK_Run_Reporter.hpp"
 #include "fn_WRK_Geometry_Check.hpp"
 #include "fn_WRK_Parameter_Schema.hpp"
+#include "fn_WRK_Wall_Thickness.hpp"
 #include "cl_OPT_Manager.hpp"
 
 #include "cl_Library_Factory.hpp"
@@ -107,6 +108,28 @@ static Vector< std::string > get_output_directories( const Library_IO &aLibrary 
     }
 
     return tDirectories;
+}
+
+//--------------------------------------------------------------------------------------------------------------
+
+/**
+ * Gets the highest order of all B-spline meshes.
+ */
+static uint get_highest_spline_order( const Library_IO &aLibrary )
+{
+    uint                   tHighestOrder = 1;
+    Module_Parameter_Lists tHMR          = aLibrary.get_parameters_for_module( Module_Type::HMR );
+    if ( tHMR.size() > 0 )
+    {
+        for ( const Parameter_List &iMesh : tHMR( HMR_Submodule::BSPLINE_MESHES ) )
+        {
+            for ( uint iOrder : iMesh.get< Vector< uint > >( "orders" ) )
+            {
+                tHighestOrder = std::max( tHighestOrder, iOrder );
+            }
+        }
+    }
+    return tHighestOrder;
 }
 
 //--------------------------------------------------------------------------------------------------------------
@@ -305,15 +328,47 @@ int fn_WRK_Workflow_Main_Interface( int argc, char *argv[] )
         // get which workflow is to be used
         std::string tWRKFlowStr = tOPTParameterList( 0 )( 0 ).get< std::string >( "workflow" );
 
+        // number of cells that a wall needs, 0 if it is not set
+        Module_Parameter_Lists tWallGENParameterList = tLibrary->get_parameters_for_module( Module_Type::GEN );
+        real                   tMinimumWallCells     = 0.0;
+        if ( tWallGENParameterList.size() > 0 && tWallGENParameterList( 0 ).size() > 0 )
+        {
+            tMinimumWallCells = tWallGENParameterList( 0 )( 0 ).get< real >( "minimum_wall_cells" );
+        }
+
+        // measure the thin walls of a design, and give one sentence for each phase that has some
+        auto tFindThinWalls = [ &tReporter, &tLibrary ]( const mtk::Integration_Mesh& aMesh, const wrk::Geometry_Summary& aSummary, real aMinimumCells ) {
+            Module_Parameter_Lists tFEMParameterList = tLibrary->get_parameters_for_module( Module_Type::FEM );
+            const Vector< uint >   tPhases           = wrk::get_material_phases( aSummary, tFEMParameterList );
+            const uint             tDimensions       = aSummary.mNumberOfDimensions;
+
+            const Vector< wrk::Thin_Walls > tWalls = wrk::find_thin_walls( wrk::get_wall_facets( aMesh, tPhases ), tPhases, tDimensions, aMinimumCells );
+            tReporter.set_walls( tWalls, tDimensions, aMinimumCells );
+
+            Vector< std::string > tDescriptions;
+            for ( const wrk::Thin_Walls& iWalls : tWalls )
+            {
+                if ( iWalls.mThinSurface > 0.0 )
+                {
+                    tDescriptions.push_back( wrk::describe_thin_walls( iWalls, tDimensions, aMinimumCells ) );
+                }
+            }
+            return tDescriptions;
+        };
+
         // measure the cut mesh and stop
         bool tIsGeometryChecked = false;
         if ( tOptions.mCheckGeometry )
         {
-            tPerformerManager.set_geometry_check( [ &tReporter, &tLibrary, &tIsGeometryChecked ]( const mtk::Integration_Mesh& aMesh ) {
+            tPerformerManager.set_geometry_check( [ &tReporter, &tLibrary, &tIsGeometryChecked, &tFindThinWalls, tMinimumWallCells ]( const mtk::Integration_Mesh& aMesh ) {
                 Module_Parameter_Lists tFEMParameterList = tLibrary->get_parameters_for_module( Module_Type::FEM );
 
                 wrk::Geometry_Summary tSummary = wrk::summarize_geometry( aMesh );
                 tSummary.mFindings             = wrk::find_empty_regions( tSummary, tFEMParameterList );
+                tSummary.mFindings.append( tFindThinWalls(
+                        aMesh,
+                        tSummary,
+                        tMinimumWallCells > 0.0 ? tMinimumWallCells : wrk::get_default_minimum_wall_cells( get_highest_spline_order( *tLibrary ) ) ) );
                 for ( const std::string& iFinding : tSummary.mFindings )
                 {
                     tReporter.warning( iFinding );
@@ -324,6 +379,15 @@ int fn_WRK_Workflow_Main_Interface( int argc, char *argv[] )
                     std::cout << wrk::print_geometry_summary( tSummary ) << std::flush;
                 }
                 tIsGeometryChecked = true;
+            } );
+        }
+        else if ( tMinimumWallCells > 0.0 )
+        {
+            tPerformerManager.set_cut_mesh_observer( [ &tFindThinWalls, tMinimumWallCells ]( const mtk::Integration_Mesh& aMesh ) {
+                for ( const std::string& iDescription : tFindThinWalls( aMesh, wrk::summarize_geometry( aMesh ), tMinimumWallCells ) )
+                {
+                    MORIS_LOG_INFO( "%s", iDescription.c_str() );
+                }
             } );
         }
 

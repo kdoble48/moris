@@ -20,6 +20,12 @@ moris --check-geometry MyDeck.so
 It lists the volume of each phase and the area of each surface, and warns about terms that act on nothing: a condition on a
 set that does not exist does nothing in a run.
 
+It also warns about walls that are too thin for the cells. A wall needs 2 cells across its thickness, or 4 with linear B-splines: below
+2 cells a level set loses parts of the wall, and with linear elements a wall with fewer than 4 cells is much too stiff in bending. An
+optimization can make walls thinner than in the first design. A wall across a symmetry plane is measured
+with half of its thickness. Set `minimum_wall_cells` in the general GEN parameters to get the thin
+walls of every design in the log.
+
 Then run the deck as an analysis (`is_optimization_problem = false`) and inspect the output in
 ParaView:
 

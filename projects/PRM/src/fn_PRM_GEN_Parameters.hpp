@@ -44,6 +44,10 @@ namespace moris::prm
         tGENParameterList.insert( "number_of_phases", 0 );         // Number of phases for a user-defined phase function
         tGENParameterList.insert( "print_phase_table", false );    // Whether to print the phase table
 
+        // Number of background cells that a wall needs across its thickness. If it is set, thin walls of every design are reported.
+        // By default, only --check-geometry reports them, with 2 cells, or with 4 cells for linear elements.
+        tGENParameterList.insert( "minimum_wall_cells", 0.0, 0.0, 100.0 );
+
         // diagnostics
         tGENParameterList.insert( "diagnostics", false );
         tGENParameterList.insert( "diagnostics_id", "" );
