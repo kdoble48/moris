@@ -26,10 +26,10 @@ The deck gives the two kinds of boundary level sets of their own:
   optimizer can neither fill the pipe nor remove material from the flange, block or ring.
 
 ```{figure} img/LevelSet_CAD_Design_designs.png
-:alt: Starting design, and the last designs without and with the filter, with zooms on a corner of the load block and on the ring around the pipe.
+:alt: Starting design, and the last designs without and with the filter, with zooms on a corner of the load block.
 
-Top: the starting design, and the last designs without (case 1) and with (case 2) the filter. Bottom: the marked windows on the cell grid. In the filtered design the corner of the load block is
-still square, and the free boundary is smooth instead of ragged.
+Top: the starting design. Middle: the last designs without (case 1) and with (case 2) the filter. Bottom: the marked window at the load block, on the cell grid. In both designs the corner of the load block is
+square. The filter makes the free boundary smooth instead of ragged.
 ```
 
 ## Problem

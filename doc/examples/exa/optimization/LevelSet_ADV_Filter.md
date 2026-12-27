@@ -134,7 +134,7 @@ field, so its criteria differ from case 0.
 ```{figure} img/LevelSet_ADV_Filter_designs.png
 :alt: Cantilever starting design with 13 holes, and the final designs after 100 iterations without and with the filter, with zooms on the cell grid.
 
-Top: the starting design and the final designs after 100 iterations without (case 2) and with
+Top: the starting design. Middle: the final designs after 100 iterations without (case 2) and with
 (case 3) the filter. Bottom: the marked window of both final designs on the cell grid. Without
 the filter the members have kinked, ragged edges and small stray holes. With the filter the
 members are smooth and the layout is simpler.
@@ -153,8 +153,8 @@ distance of the boundary from its Gaussian-smoothed self (standard deviation one
 
 At the same volume the filtered design is about 7 % more compliant: the unfiltered run keeps thin
 members and small holes that the filter removes. The filtered result is the same to six digits on
-two builds of MORIS. The unfiltered one is not: its strain energy was 29.91 and 30.18, because its
-path amplifies rounding. Neither run is a proven optimum; the example shows the trend.
+two builds of MORIS. The unfiltered one is not, because its path amplifies rounding: its strain energy, turning and
+ripple change by up to a fifth from build to build. Neither run is a proven optimum; the example shows the trend.
 
 ## Using the filter in a deck
 

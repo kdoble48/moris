@@ -66,11 +66,11 @@ def sweep(file):
 
 
 def design(folder, stem, cell):
-    """Criteria and boundary of the last design."""
+    """Criteria and boundary of the last design. The file numbers start with 1 for the starting design."""
     files = sorted(folder.glob(f"{stem}.exo.e-s.*"))
     file = files[-1]
     values = global_values(file)
-    return {"iterations": len(files) - 1, "strain_energy": values["StrainEnergy"], "volume": values["Volume"], **roughness(file, cell)}
+    return {"iterations": int(file.name[-4:]) - 1, "strain_energy": values["StrainEnergy"], "volume": values["Volume"], **roughness(file, cell)}
 
 
 def levelset_adv_filter(runs):
