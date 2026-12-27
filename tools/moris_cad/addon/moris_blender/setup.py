@@ -33,6 +33,11 @@ class Setup:
     material: np.ndarray = field(default_factory=lambda: np.zeros((0, 3)))  # GPa, -, kg/m³
     cell_size: np.ndarray = field(default_factory=lambda: np.zeros(0))
     order: np.ndarray = field(default_factory=lambda: np.zeros(0, int))
+    # What the nodes counted, to find out if one of them has no faces. Empty or 0 if other nodes wrote the attributes.
+    support_number: np.ndarray = field(default_factory=lambda: np.zeros(0, int))
+    support_count: np.ndarray = field(default_factory=lambda: np.zeros(0, int))
+    load_count: np.ndarray = field(default_factory=lambda: np.zeros(0, int))
+    overlap: np.ndarray = field(default_factory=lambda: np.zeros(0, int))
 
     @property
     def cell(self) -> float:
@@ -56,11 +61,26 @@ class Setup:
         a, b, c = np.moveaxis(self.vertices[self.triangles[chosen]], 1, 0)
         return float(np.linalg.norm(np.cross(b - a, c - a), axis=1).sum() / 2)
 
+    def open_edges(self) -> int:
+        """How many edges are not between two faces that agree on what is outside."""
+        first, second = self.triangles.astype(np.int64), np.roll(self.triangles, -1, axis=1).astype(np.int64)
+        size = len(self.vertices)
+        there, count = np.unique((first * size + second).ravel(), return_counts=True)
+        back = (second * size + first).ravel()
+        return int((count > 1).sum() + (~np.isin(back, there)).sum())
+
     def problems(self) -> list[str]:
         """Everything that keeps this from being an analysis."""
         if not len(self.triangles):
             return ["The part has no faces."]
         found = []
+        if self.open_edges():
+            found.append(f"The surface is not closed at {self.open_edges():,} edges. Fill its holes, and merge double points by distance.")
+        for name, numbers, count in (("Support", self.support_number, self.support_count), ("Load", self.load, self.load_count)):
+            for number in sorted(set(range(1, int(count.max(initial=0)) + 1)) - set(numbers.tolist())):
+                found.append(f"{name} {number}, in the order of the nodes, has no faces. Its Selection picks none, or a later node took them.")
+        if self.overlap.any():
+            found.append("Some faces are picked by two loads or by two supports, and only the later one counts there. Pick each face once.")
         if not self.holds():
             found.append("Nothing is held. Add a Moris Support node, or check what its Selection picks.")
         elif np.bitwise_or.reduce(self.support) != 7:

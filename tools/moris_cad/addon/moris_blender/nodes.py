@@ -17,7 +17,11 @@ VERSION = 1  # raise it when a group changes, so that files with older groups ge
 # Attribute, type, meaning. All of them are on faces.
 CONTRACT = {
     "moris_support": ("INT", "directions that are held: 1 for x, 2 for y, 4 for z, added up. 0 is free"),
+    "moris_support_number": ("INT", "number of the support node that holds this face, from 1"),
+    "moris_support_count": ("INT", "how many support nodes there are, on every face. It shows if one of them picks no face"),
     "moris_load": ("INT", "number of the load on this face, from 1. 0 is no load"),
+    "moris_load_count": ("INT", "how many load nodes there are, on every face"),
+    "moris_overlap": ("INT", "1 where a load took the face of another load, or a support that of another support"),
     "moris_load_kind": ("INT", "1 for a total force in N, 2 for a pressure in MPa"),
     "moris_load_value": ("FLOAT_VECTOR", "the force of the whole load, or (pressure, 0, 0)"),
     "moris_material": ("FLOAT_VECTOR", "Young's modulus in GPa, Poisson's ratio, density in kg/m³"),
@@ -164,16 +168,25 @@ def _support(g: Group) -> None:
     geometry = g.input("Geometry", "geometry")
     selection = g.input("Selection", "bool", True, field=True, hide_value=True, description="Faces that are held")
     held = [g.input(f"Hold {axis}", "bool", True, description=f"Stops movement along {axis}") for axis in "XYZ"]
+    geometry = _count(g, geometry, selection, "moris_support_number", "moris_support_count")
     x, y, z = (g.math("MULTIPLY", axis, factor) for axis, factor in zip(held, (1.0, 2.0, 4.0)))
     g.output("Geometry", "geometry", g.store(geometry, "moris_support", g.math("ADD", g.math("ADD", x, y), z), selection))
 
 
-def _add_load(g: Group, geometry, selection, kind: int, value):
-    """Write a load with the next free number, so that two loads with the same value stay two loads."""
-    number = g.attribute("moris_load", "INT")
-    highest = g.node("GeometryNodeAttributeStatistic", {"Geometry": geometry, "Attribute": number}, domain="FACE")
+def _count(g: Group, geometry, selection, number: str, count: str):
+    """Give the picked faces the next number. The count is on every face, so it is known even if this node picks none."""
+    taken = g.both(selection, g.math("GREATER_THAN", g.attribute(number, "INT"), 0.5))
+    geometry = g.store(geometry, "moris_overlap", 1, taken)
+    highest = g.node("GeometryNodeAttributeStatistic", {"Geometry": geometry, "Attribute": g.attribute(count, "INT")}, domain="FACE")
     following = g.math("ADD", highest.outputs["Max"], 1.0)
-    for name, entry in (("moris_load", following), ("moris_load_kind", kind), ("moris_load_value", value)):
+    # The new number is read before it is written, so the picked faces come first.
+    return g.store(g.store(geometry, number, following, selection), count, following)
+
+
+def _add_load(g: Group, geometry, selection, kind: int, value):
+    """Write a load with a number of its own, so that two loads with the same value stay two loads."""
+    geometry = _count(g, geometry, selection, "moris_load", "moris_load_count")
+    for name, entry in (("moris_load_kind", kind), ("moris_load_value", value)):
         geometry = g.store(geometry, name, entry, selection)
     g.output("Geometry", "geometry", geometry)
 

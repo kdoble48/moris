@@ -53,7 +53,22 @@ def test_cell_size_without_a_grid_node():
     ({"material": np.repeat([[69.0, 0.33, 2700], [200, 0.3, 7850]], 6, axis=0)}, "more than one material"),
     ({"cell_size": np.linspace(1, 2, 12)}, "cell size is not the same"),
     ({"cell_size": np.full(12, 0.05)}, "larger Cell Size"),
+    ({"load_count": np.full(12, 2)}, "Load 2, in the order of the nodes, has no faces"),
+    ({"support_count": np.full(12, 1)}, "Support 1, in the order of the nodes, has no faces"),
+    ({"overlap": np.eye(1, 12, 3, int)[0]}, "picked by two loads"),
 ])
 def test_faults_are_named(changes, message):
     with pytest.raises(SetupError, match=message):
         block(**changes).design()
+
+
+def test_an_open_or_flipped_surface_is_refused():
+    part = block()
+    assert part.open_edges() == 0
+    part.triangles[5] = part.triangles[5][::-1]
+    with pytest.raises(SetupError, match="not closed"):
+        part.design()
+    whole = block()
+    kept = {name: getattr(whole, name)[:-1] for name in ("triangles", "support", "load", "load_kind", "load_value", "material", "cell_size", "order")}
+    with pytest.raises(SetupError, match="not closed at 3 edges"):
+        Setup("Open", CORNERS, **kept).design()

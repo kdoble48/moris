@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 
 bpy = pytest.importorskip("bpy")
-
+import bmesh  # noqa: E402
 from mathutils import Matrix  # noqa: E402
 
 from moris_cad.addon.moris_blender import nodes, read, starter  # noqa: E402
@@ -110,6 +110,46 @@ def test_loads_of_two_nodes_stay_apart():
     assert setup.area(setup.load == 2) == pytest.approx(400)
     assert setup.material[0] == pytest.approx(nodes.MATERIALS["Steel"])
     assert setup.cell == pytest.approx(2.0) and setup.order.max() == 1
+
+
+def problems_of(build) -> str:
+    obj = add_block()
+    add_nodes(obj, lambda group: (build(group), group("Material")))
+    return "\n".join(setup_of(obj).problems())
+
+
+def test_nodes_without_faces_are_named():
+    def missed(group):
+        group("Support", group("Pick Side", Side="-X"))
+        group("Support", group("Pick Hole", Radius=3.0))
+        group("Force", group("Pick Hole", Radius=3.0))
+        group("Force", group("Pick Side", Side="+X"))
+
+    found = problems_of(missed)
+    assert "Support 2, in the order" in found and "Load 1, in the order" in found
+    assert "Support 1" not in found and "Load 2" not in found
+
+
+def test_faces_that_two_nodes_pick_are_refused():
+    def twice(group):
+        group("Support", group("Pick Side", Side="-X"))
+        group("Force", group("Pick Side", Side="+X"))
+        group("Pressure", group("Pick Side", Side="+X"))
+
+    found = problems_of(twice)
+    assert "Load 1, in the order" in found and "picked by two loads" in found
+
+
+def test_an_open_mesh_is_refused():
+    obj = add_block()
+    mesh = bmesh.new()
+    mesh.from_mesh(obj.data)
+    mesh.faces.ensure_lookup_table()
+    mesh.faces.remove(mesh.faces[0])
+    mesh.to_mesh(obj.data)
+    mesh.free()
+    starter.add_setup(obj, 1.0)
+    assert "not closed at 4 edges" in "\n".join(setup_of(obj).problems())
 
 
 def test_grid_preview_matches_the_design():

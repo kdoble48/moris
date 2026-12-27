@@ -34,7 +34,7 @@ This links the add-on from the checkout into Blender, so that a `git pull` updat
 | Preview | Draws supports in red, loads in orange, and the cells of the grid |
 
 Any other node that gives a selection of faces works in place of a Pick node. Each Force and Pressure node is a load of its own, and
-all loads act together. If two of them pick the same face, the later one counts.
+all loads act together. A node that picks no face, and a face that two loads or two supports pick, are refused with a message.
 
 ## How it works
 
@@ -50,8 +50,12 @@ The nodes write named attributes on the faces, so a tree without our groups can 
 | `moris_cell_size` | float | Edge of a grid cell, in the unit of the scene |
 | `moris_order` | integer | 1 for linear, 2 for quadratic |
 
+`moris_support_number`, `moris_support_count`, `moris_load_count` and `moris_overlap` are only for the checks. Other trees can leave them out.
+
 - `moris_blender/` is the add-on. It uses only what Blender brings along. `read.py` takes the attributes from the evaluated mesh, and
   `setup.py` checks them and writes `design.json` and `part.obj`, like the other areas of `moris_cad`.
+- The order of the elements is under `options` in the design file. `moris_cad.cases` does not read it there, so pass it on as an option of
+  `build_case`.
 - The files are next to the .blend file in `moris/<part>/`, or in the temporary folder if it was never saved.
 - Coordinates are along the part's own axes, so a part that you move or turn gives the same result.
 - What the nodes draw as a preview is an instance, never a part of the mesh. So it cannot get into the analysis.
