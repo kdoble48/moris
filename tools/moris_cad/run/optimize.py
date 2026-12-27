@@ -17,16 +17,18 @@ from .job import JobError
 
 TEMPLATE = "compliance_minimization"
 STATUS_NAME = "status.jsonl"
-# A part that has come apart hangs on weak springs, which gives millions of times the energy. Real designs stay far below this.
+# A part that has come apart hangs on weak springs, with millions of times the energy of the full part.
+# Real designs stay far below this.
 BROKEN = 1000.0
 
 
-def optimize(design: Path, out: Path, options: Mapping[str, object], compiler: list[str], units: str,
+def optimize(design: Path, out: Path, options: Mapping[str, object], compiler: list[str], units: str, full_energy: float,
              moris: Callable[[Path, list[str]], dict]) -> dict:
     """Optimize the part of ``design`` in ``out/shape`` and clean the result up in ``out/clean``.
 
-    ``moris`` runs an input with options and returns its report. The result has ``history`` with the strain energy in newton times
-    length unit and the volume of every design, ``warnings``, ``seconds``, and ``design``, the cleaned part, or None if there is none.
+    ``full_energy`` is the strain energy of the whole part, in newton times length unit. ``moris`` runs an input with options and
+    returns its report. The result has ``history`` with the strain energy in the same unit and the volume of every design,
+    ``warnings``, ``seconds``, and ``design``, the cleaned part, or None if there is none.
     """
     seconds: dict[str, float] = {}
     started = time.monotonic()
@@ -43,7 +45,7 @@ def optimize(design: Path, out: Path, options: Mapping[str, object], compiler: l
     seconds["optimization"] = moris(library, ["--status", STATUS_NAME])["seconds"]
     history = read_history(folder / STATUS_NAME)
     found = {"history": history, "warnings": warnings, "seconds": seconds, "design": None}
-    if history[-1]["strain_energy"] > BROKEN * min(entry["strain_energy"] for entry in history):
+    if history[-1]["strain_energy"] > BROKEN * full_energy:
         warnings.append("the part came apart during the optimization, so there is no optimized shape; use smaller cells or a larger "
                         "volume_fraction")
         return found

@@ -111,8 +111,9 @@ def test_an_optimization_is_cleaned_up_and_analysed_again(tmp_path, moris):
         assert (tmp_path / "out" / name).stat().st_size > 1000
 
 
-def test_a_part_that_comes_apart_is_reported(tmp_path, moris, monkeypatch):
-    monkeypatch.setenv("ENERGIES", "[600, 700, 4e9]")
+@pytest.mark.parametrize("energies", ["[600, 700, 4e9]", "[3e9, 4.6e9, 2.9e9]"], ids=["later", "from the start"])
+def test_a_part_that_comes_apart_is_reported(tmp_path, moris, monkeypatch, energies):
+    monkeypatch.setenv("ENERGIES", energies)
     report = run_part(EXAMPLES / "bracket.step", bracket(optimize={}), tmp_path / "out", command=moris, compiler=COMPILER)
     assert "came apart" in report["optimized"]["warnings"][-1] and "geometry" not in report["optimized"]
     assert "came apart" in (tmp_path / "out/report.md").read_text()

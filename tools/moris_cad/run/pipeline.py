@@ -86,7 +86,7 @@ def run_part(step: str | Path, job: str | Path | Mapping | Job, out: str | Path,
     }
     better = None
     if job.optimize is not None:
-        report["optimized"], better = _optimize(out, job, compiler, moris, say)
+        report["optimized"], better = _optimize(out, job, compiler, numbers["strain_energy_J"], moris, say)
     say("Writing the report")
     write_report(report, result, out, better)
     (out / REPORT_NAME).write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
@@ -129,12 +129,12 @@ def _analyse(design: Path, folder: Path, job: Job, volume: float | None, moris: 
     }, result
 
 
-def _optimize(out: Path, job: Job, compiler: list[str], moris: Callable[..., dict],
+def _optimize(out: Path, job: Job, compiler: list[str], full_energy: float, moris: Callable[..., dict],
               say: Callable[[str], None]) -> tuple[dict, Result | None]:
     """The optimized part: its numbers, as for the part itself, and its result, or None if no usable shape was found."""
     say("Optimizing, which takes many times longer than one analysis")
-    found = optimize(out / "model" / "design.json", out, dict(job.optimize), compiler, job.units, moris)
     metres = UNITS[job.units]
+    found = optimize(out / "model" / "design.json", out, dict(job.optimize), compiler, job.units, full_energy / metres, moris)
     entry = {
         "history": [{"strain_energy_J": step["strain_energy"] * metres, "volume": step["volume"]} for step in found["history"]],
         "seconds": {name: round(value, 2) for name, value in found["seconds"].items()},
