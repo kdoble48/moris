@@ -278,6 +278,13 @@ def test_a_case_does_not_overwrite_the_meshes_of_the_design(tmp_path):
     assert mesh.read_text() == before and (tmp_path / "other.obj").read_text() == before
 
 
+def test_the_energy_of_an_optimization_includes_the_weak_springs():
+    case = create_case("compliance_minimization", EXAMPLES / "short_cantilever.json")
+    energy = next(entry for entry in parameters(case, "FEM", "IQI") if entry["IQI_name"] == "IQIStrainEnergy")
+    # They carry a load that has lost its supports. Without their energy, that design looks like the stiffest one.
+    assert energy["leader_properties"] == "PropBedding,Bedding"
+
+
 def test_a_checkout_without_crisp_edges_or_total_force_is_reported(tmp_path):
     class Old:
         def names(self, factory, kind=None):

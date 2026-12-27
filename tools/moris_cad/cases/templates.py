@@ -379,9 +379,9 @@ def _displacement_fields(build: _Builder, dofs: str, sets: str) -> list[tuple[st
     return found
 
 
-def _strain_energy(build: _Builder, dofs: str) -> str:
+def _strain_energy(build: _Builder, dofs: str, **extra: object) -> str:
     return build.iqi("IQIStrainEnergy", "STRAIN_ENERGY", build.bulk, leader_dof_dependencies=dofs,
-                     leader_constitutive_models="CMElastic,Elast")
+                     leader_constitutive_models="CMElastic,Elast", **extra)
 
 
 def _volume(build: _Builder, name: str, sets: str, dofs: str) -> str:
@@ -491,7 +491,9 @@ def _compliance_minimization(build: _Builder) -> Case:
     build.ghost(dofs, "PropYoungs")
     build.constant("PropUnit", 1.0)
     output = _displacement_fields(build, dofs, build.bulk)
-    output += [("STRAIN_ENERGY", "GLOBAL", _strain_energy(build, dofs)),
+    # With the energy of the springs, a load that has lost its supports has a very large energy. Without, it has almost none, and
+    # the optimizer takes a broken part for the stiffest one.
+    output += [("STRAIN_ENERGY", "GLOBAL", _strain_energy(build, dofs, leader_properties="PropBedding,Bedding")),
                ("VOLUME", "GLOBAL", _volume(build, "IQIVolume", build.bulk, dofs))]
     # No dofs here: they would join the system without any stiffness and make it singular.
     build.iqi("IQIVolumeRemoved", "VOLUME", _bulk_sets(REMOVED), leader_properties="PropUnit,Density")
