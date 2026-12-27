@@ -11,7 +11,7 @@ from moris_cad.reconstruct.__main__ import main
 from moris_cad.reconstruct.exodus import ReconstructError, read_exodus, read_field, write_exodus
 from moris_cad.reconstruct.export import read_obj
 from moris_cad.reconstruct.pipeline import Options, reconstruct
-from moris_cad.reconstruct.surface import Surface, edge_report, extract, face_components
+from moris_cad.reconstruct.surface import Surface, _close_tiny_loops, edge_report, extract, face_components
 from moris_cad.reconstruct.tests import shapes_for_tests as shapes
 from moris_cad.reconstruct.tools import TOOLS
 
@@ -151,6 +151,18 @@ def test_elements_flattened_by_welding_leave_no_open_edges(tmp_path, outer):
 
 
 # ---------------------------------------------------------------- held faces
+
+
+@pytest.mark.parametrize("width, open_edges", [(0.01, 0), (0.2, 3)])
+def test_only_tiny_holes_are_closed(width, open_edges):
+    # A tetrahedron with a triangular hole in one side.
+    outer = np.array([[0.0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1]])
+    inner = outer[:3].mean(axis=0) + width * (outer[:3] - outer[:3].mean(axis=0))
+    points = np.concatenate([outer, inner])
+    faces = np.array([[0, 1, 3], [1, 2, 3], [2, 0, 3], [1, 0, 4], [1, 4, 5], [2, 1, 5], [2, 5, 6], [0, 2, 6], [0, 6, 4]])
+    closed, origin = _close_tiny_loops(points, faces, np.arange(len(faces)), 0.05)
+    assert edge_report(closed) == {"open_edges": open_edges, "non_manifold_edges": 0}
+    assert np.array_equal(origin, np.arange(9) if open_edges else [0, 1, 2, 3, 5, 7])
 
 
 def bracket_design(folder):

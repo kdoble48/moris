@@ -408,6 +408,67 @@ def test_3d_optimization_has_its_own_settings():
     assert "tPerimeterPenalty = 0.05" in "".join(case.functions)
 
 
+def _block(folder):
+    """A block of 2 x 1 x 0.5 as a mesh, held at one end, loaded at the other, with a region to keep at its bottom."""
+    corners = list(product((0.0, 2.0), (0.0, 1.0), (0.0, 0.5)))
+    quads = [(0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3)]
+    faces = [face for a, b, c, d in quads for face in ((a, b, c), (a, c, d))]
+    (folder / "block.obj").write_text("".join(f"v {x} {y} {z}\n" for x, y, z in corners)
+                                      + "".join(f"f {a + 1} {b + 1} {c + 1}\n" for a, b, c in faces))
+    return {"schema": "moris-cad/1", "name": "block", "units": "m", "dimension": 3,
+            "solids": [{"id": "block", "kind": "mesh", "file": "block.obj", "material": "steel"}],
+            "csg": "block", "domain": {"origin": [-0.25, -0.25, -0.25], "size": [2.5, 1.5, 1], "elements": [20, 12, 8]},
+            "regions": [{"id": name, "kind": kind, "value": value, "solid": "block", "selector": {"type": "face_ids", "ids": ids}}
+                        for name, kind, value, ids in (("wall", "fixed", None, [0, 1]), ("end", "force", [0, 0, -1], [2, 3]),
+                                                       ("bolt", "keep", 0.1, [8, 9]))]}
+
+
+def _create(folder, design, **options):
+    (folder / "design.json").write_text(json.dumps(design))
+    return create_case("compliance_minimization", folder / "design.json", options)
+
+
+def test_a_mesh_starts_as_itself(tmp_path):
+    case = _create(tmp_path, _block(tmp_path), algorithm="mma")
+    code, optimizer = "\n".join(case.functions), case.find("OPT", "ALGORITHMS")[0].parameters
+    assert "Depth_In_Surface( aCoordinates, Surface_block, 12 )" in code and "tVolumeKept       = 0.99;" in code
+    assert "tStressWeight     = 1.0;" in code and "tPerimeterPenalty = 0.5;" in code and case.criteria[4] == "IQIStress"
+    field = parameters(case, "GEN", "GEOMETRIES")[-1]
+    assert field["adv_filter_radius"] == pytest.approx(5 * 0.125) and optimizer["max_its"] == 200
+    assert optimizer["settled_window"] == 10 and optimizer["settled_objective_change"] == 1e-3
+    # The start value inside the pads is the upper bound, and the objective holds the variables that have it.
+    assert field["discretization_upper_bound"] == pytest.approx(0.75 * 0.125) == -0.5 * field["discretization_lower_bound"]
+    assert "tHeldValue        = 0.09375;" in code and "return 0.09375;" in code
+
+    holes = _create(tmp_path, _block(tmp_path), start="holes")
+    code = "\n".join(holes.functions)
+    assert "Depth_In_Surface" not in code and "tVolumeKept       = 0.0;" in code and "tHeldValue        = 0.0;" in code
+    assert "IQIStress" not in holes.criteria and holes.find("OPT", "ALGORITHMS")[0].parameters["max_its"] == 50
+
+
+def test_the_start_shape_needs_a_mesh():
+    with pytest.raises(CaseError, match="made of meshes"):
+        create_case("compliance_minimization", EXAMPLES / "short_cantilever.json", {"start": "shape"})
+    with pytest.raises(CaseError, match="start must be"):
+        create_case("compliance_minimization", EXAMPLES / "short_cantilever.json", {"start": "balls"})
+
+
+def test_material_stays_at_a_region_to_keep(tmp_path):
+    design = _block(tmp_path)
+    case = _create(tmp_path, design)
+    code = "\n".join(case.functions)
+    assert "Distance_bolt( aCoordinates ) - 0.1" in code and "Distance_end( aCoordinates ) - 0.25" in code
+    # It is no load and no support, so it has no set.
+    assert [region["id"] for region in case.regions] == ["wall", "end"] and "Inside_bolt" not in code
+
+    design["regions"][2]["value"] = None
+    with pytest.raises(CaseError, match="'bolt': a keep needs a value"):
+        _create(tmp_path, design)
+    # A support that is not to be kept has no pad.
+    design["regions"][2] = {**design["regions"][0], "id": "mirror", "keep": False, "selector": {"type": "face_ids", "ids": [6, 7]}}
+    assert "Distance_mirror( aCoordinates ) -" not in "\n".join(_create(tmp_path, design).functions)
+
+
 def test_a_checkout_without_the_filter_is_reported():
     class Old:
         def enum_values(self, name):

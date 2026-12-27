@@ -13,6 +13,9 @@ def run_step_part(step_path: str, job: dict, out_dir: str, processes: int = 1, o
     {"id": "wall", "kind": "fixed", "faces": {"normal": [-1, 0, 0]}},
     {"id": "end", "kind": "force", "value": [0, 0, -1000], "faces": {"near": [80, 20, 5]}}]}.
     Face filters are ids, surface, radius, normal and near, in `units`; step_inspect lists the faces of a part.
+    With "optimize": {"volume_fraction": 0.6} the part is also optimized for stiffness, made into a solid and analysed again; that
+    takes many times longer and needs MORIS_COMPILER. If `optimized.unfinished` is not empty, it says why the shape must not be used.
+    Material stays around round holes; "keep_holes" is the diameter of that ring in hole diameters, 3 by default.
     Read `warnings` in the result: they say where the mesh differs from the CAD part. `timeout` is in seconds.
     """
     return run_part(step_path, job, out_dir, processes=processes, overwrite=overwrite, timeout=timeout)
