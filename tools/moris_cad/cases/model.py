@@ -59,6 +59,10 @@ class Case:
     dimension: int
     blocks: list[ParameterBlock] = field(default_factory=list)
     functions: list[str] = field(default_factory=list)
+    # Own function -> the function in Moris that does the same, and its parameters. For input without a compiler.
+    built_in: dict[str, tuple[str, str]] = field(default_factory=dict)
+    # Objective and constraints as formulas of the criteria, if they can be written like that.
+    formulas: dict[str, str] = field(default_factory=dict)
     legacy_fem: bool = True
     warnings: list[str] = field(default_factory=list)
     regions: list[dict] = field(default_factory=list)
@@ -91,7 +95,7 @@ _NAMED = {"PROPERTIES": "property_name", "CONSTITUTIVE_MODELS": "constitutive_na
           "STABILIZATION": "stabilization_name", "IQI": "IQI_name"}
 _REFERENCES = {"properties": "PROPERTIES", "leader_properties": "PROPERTIES", "follower_properties": "PROPERTIES",
                "leader_constitutive_models": "CONSTITUTIVE_MODELS", "stabilization_parameters": "STABILIZATION"}
-_FUNCTION_KEYS = ("value_function", "field_function_name", "sensitivity_function_name", "TSA_Output_Criteria")
+FUNCTION_KEYS = ("value_function", "field_function_name", "sensitivity_function_name", "TSA_Output_Criteria")
 
 
 def check_references(case: Case) -> list[str]:
@@ -105,7 +109,7 @@ def check_references(case: Case) -> list[str]:
                 used = [item.split(",")[0].strip() for item in str(value).split(";") if item.strip()]
                 problems += [f"{block.label}.{name}: {item} is not defined" for item in used
                              if item not in defined[_REFERENCES[name]]]
-            if name in _FUNCTION_KEYS and value and value not in functions:
+            if name in FUNCTION_KEYS and value and value not in functions:
                 problems.append(f"{block.label}.{name}: function {value} is not defined")
             if name in ("IQI_Names", "IQI_types"):
                 used = value.values if isinstance(value, Vec) else str(value).split(",")

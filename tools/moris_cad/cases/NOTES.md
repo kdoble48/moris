@@ -12,23 +12,22 @@ of the numbers Moris logs, warnings). Compile the `.cpp` with the flags Moris wa
 and flags>"`), then run `moris ./<name>.so` in that folder. Before writing, every parameter name and enum value is
 checked against `projects/PRM/src` of the checkout, so a template that no longer fits Moris fails here, not in a run.
 
-## Is XML alone enough? No
+## XML or C++
 
-Checked by reading the loader and by running it, on `main` (1cc76be). `develop` has the same loader code.
+With `--xml` the case is `run/<name>.xml`, which Moris runs without a compiler: `moris <name>.xml`. It has the same parameters
+and gives the same numbers as the C++ input. It is refused, with the names of the functions, when a case needs functions of
+its own:
 
-- **Any XML stops in HMR** with "Number of elements must be a matrix of length 2 or 3". `load_parameters_from_xml`
-  creates each module's lists, which already hold one default general list, and then *adds* the list from the XML.
-  Moris reads list 0, the default. `Parameter_Receipt.xml` shows both lists. Tried with the receipt of a case that runs
-  as `.so`, as Moris wrote it and with quotes and braces removed.
-- With that fixed in a scratch copy, the next stops are `pattern_index does not exist` (XML entries in `LAGRANGE_MESHES`
-  get the wrong parameter list) and `mode does not exist` (an XML run always switches remeshing on). With both of those
-  out of the way it crashed while cutting the grid, and I stopped there.
-- From reading only: the linear solver from XML is always Aztec, and it lacks the `preconditioners` parameter that the
-  solver setup asks for.
-- Functions are *not* the obstacle. Constant loads and materials need none, so XML could cover simple cases once the
-  loader is fixed. Position-dependent loads and optimization would still need a `.so`.
+| Case | XML |
+|---|---|
+| Loads and supports on named faces of a closed mesh, or on whole sides of the grid | yes |
+| `dimension_optimization` with such regions | yes, objective and constraint are formulas |
+| Regions selected by position (see "Loads on faces") | no |
+| `cylinder`, `cone`, `capsule` and `torus` solids without a design variable | no |
+| `compliance_minimization` | no, the first pattern of holes is a function |
 
-So the templates write C++.
+Moris reads this format since the `develop` branch of December 2026; older checkouts are refused too. `xml_writer.py` has the
+table of element names, and a test compares it with `doc/user-guide/xml-input.md`.
 
 ## What was run in real Moris
 
@@ -151,5 +150,4 @@ same volume, with the height and the hole at their upper limits.
 
 ## Continue?
 
-Yes. The elasticity and heat templates are usable now. Next: fix the XML loader (the first defect is one line), and run
-the templates in CI once there is a Moris image.
+Yes. The elasticity and heat templates are usable now. Next: run the templates in CI once there is a Moris image.

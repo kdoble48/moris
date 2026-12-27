@@ -232,6 +232,8 @@ class _Builder:
     {{
 {lines}
     }}"""))
+        if region.mask is None:
+            self.case.built_in[f"Func_Select_{region.key}"] = ("Func_Diagonal", ";".join("1.0" if on else "0.0" for on in components))
         self.case.add("FEM", "PROPERTIES", property_name=name, value_function=f"Func_Select_{region.key}")
         return name
 
@@ -691,6 +693,9 @@ def _dimension_optimization(build: _Builder) -> Case:
         adapt = {}
     _algorithm(build, build.options.step_size or 0.08, build.options.max_iterations or 40,
                1e-5 * min(variable.high - variable.low for variable in used), **adapt)
+    limit = repr(float(build.options.volume_limit)) if build.options.volume_limit else "initial( IQIVolume )"
+    build.case.formulas = {"objective": "IQIStrainEnergy / initial( IQIStrainEnergy )",
+                           "constraints": f"IQIVolume / {limit} <= 1.0"}
     build.case.functions.append(_STIFFNESS_FOR_VOLUME.replace("@LIMIT@", repr(float(build.options.volume_limit or 0.0))))
     return build.finish()
 

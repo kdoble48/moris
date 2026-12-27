@@ -21,11 +21,12 @@ def main(arguments: list[str] | None = None) -> int:
     parser.add_argument("--material", help="use this material instead of the design's")
     parser.add_argument("--option", action="append", default=[], metavar="NAME=VALUE", help="template option, as JSON")
     parser.add_argument("--moris-root", help="checkout to check names against (default: $MORISROOT, or this checkout)")
+    parser.add_argument("--xml", action="store_true", help="write an XML file, which Moris runs without a compiler")
     parser.add_argument("--compile", metavar="COMMAND", help="also compile, with this compiler and its flags")
     args = parser.parse_args(arguments)
     try:
         manifest = build_case(args.template, args.design, args.out, dict(map(_option, args.option)), args.material,
-                              args.moris_root)
+                              args.moris_root, args.xml)
         if args.compile:
             compile_case(args.out, shlex.split(args.compile))
     except CaseError as error:

@@ -20,10 +20,11 @@ pytestmark = pytest.mark.skipif(not (os.environ.get("MORIS_COMPILER") and os.env
                                 reason="MORIS_COMPILER and MORIS_BIN are not set")
 
 
-def run(template, design, folder, **options):
+def run(template, design, folder, xml=False, **options):
     """Criteria by name."""
-    manifest = build_case(template, design, folder, options)
-    compile_case(folder, shlex.split(os.environ["MORIS_COMPILER"]))
+    manifest = build_case(template, design, folder, options, xml=xml)
+    if not xml:
+        compile_case(folder, shlex.split(os.environ["MORIS_COMPILER"]))
     # Moris resolves relative paths with $PWD, which cwd alone does not change.
     result = subprocess.run([os.environ["MORIS_BIN"], *manifest["run"][1:]], cwd=folder,
                             env={**os.environ, "PWD": str(folder)}, capture_output=True, text=True)
@@ -115,3 +116,9 @@ def test_optimized_dimensions_have_names(tmp_path):
     assert values["height"] > 0.62 and values["width"] < 0.53 and values["hole_r"] > 0.13
     with h5py.File(tmp_path / "ADV_Alg_0_Iter_1.hdf5") as file:
         assert file["ADVNames"][()].ravel()[0].decode() == ",".join(values)
+
+
+def test_xml_gives_the_numbers_of_the_compiled_input(tmp_path):
+    compiled, read = (run("dimension_optimization", EXAMPLES / "beam_with_hole.json", tmp_path / str(xml), xml, max_iterations=3)
+                      for xml in (False, True))
+    assert read == pytest.approx(compiled, rel=1e-9)
