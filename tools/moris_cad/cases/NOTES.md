@@ -51,13 +51,13 @@ without design variables, so their corners and bores stay as designed.
 
 | Option | 2D | 3D |
 |---|---|---|
-| `filter_radius`, in cells (0 is off) | a tenth of the cells across the smaller side, from 1.5 to 4 | 2 |
+| `filter_radius`, in cells (0 is off) | a tenth of the cells across the smaller side, from 1.5 to 4 | 2 (3 with the start `"shape"`) |
 | `design_order` | 2, curved | 1, because 2 takes several times longer |
 | `step_size` | 0.05 | 0.03 |
-| `perimeter_penalty` | 0 | 0.05 |
+| `perimeter_penalty` | 0 | 0.05 (0.2 with the start `"shape"`) |
 | First design | 5 x 2 round holes on 80 x 40 cells, every second column shifted | balls on a plain grid, 4 cells apart, that almost touch |
 
-The filter works in serial runs only, and members must be wider than its radius. The settings come from the thread "Make
+Members must be wider than the radius of the filter. The settings come from the thread "Make
 optimized designs smoother", except the scaling of the 2D radius with the grid, which joins the two grids tested there.
 
 Runs with the MMA of `develop` (2564292), 60 iterations, about 1.5 minutes each on one core, 80 x 40 cells:
@@ -77,6 +77,29 @@ were as stiff but left it rougher than no filter, at 16. A run from the template
 energy of 13.46 at its best design, the same as that thread's run, against 13.39 without a filter, all at 50% volume.
 After about 25 iterations it swings between 13.5 and 15.4, so take the best design that meets the volume, not the
 last. The surface is still made of flat facets one cell wide; a finer grid makes them smaller.
+
+## Starting from the part itself
+
+A 3D part made of meshes starts as the part itself, a fifth of a cell thinner at every face. A grid of holes needs many steps to
+grow together, and its traces stay in the shape as ribs and lumps. `start: "holes"` still gives that start. The start `"shape"` has settings
+of its own:
+
+| Option | Value | Why |
+|---|---|---|
+| `volume_step` | 0.01 | The volume limit comes down by 1% per design. At 2 to 4%, thin places broke before they could grow back |
+| `filter_radius` | 3 cells | Smoother than 2 cells, which left dents |
+| `stress_weight` | 1 | Adds the 8-norm of the von Mises stress to the objective. The strain energy hardly feels a short thin neck |
+| `perimeter_penalty` | 0.2 | Smaller free surface |
+| `max_iterations` | 200 | MMA stops by itself when the design has settled |
+
+`skin` solves a design that is thinner by that many cells at every free face than the part to be made. The volume limit counts the
+part to be made: volume + skin x free surface. Whoever sets it has to grow the result by the same amount.
+
+The design variables inside the pads start at their upper bound, and a small slope in the objective keeps them there. They do not
+change the pads, but low values cut a notch right beside a pad. That saves a little volume and left a joint of 0.7 mm² in one run.
+
+A region of kind `keep` says where material has to stay without a load, such as around a bolt hole. Its `value` is how far from the
+selected faces.
 
 ## Loads on faces
 
@@ -125,9 +148,6 @@ same volume, with the height and the hole at their upper limits.
 - **Optimizer.** On `main` the optimization template needs GCMMA, a private library, so a public build of `main` can
   only do the gradient check (`--option algorithm=sweep`). On `develop` it uses the built-in MMA. `main` also
   lacks the smoothing filter. The template looks at the checkout and picks; `case.json` warns about what is missing.
-- **Perimeter gradient.** In a sweep with 153 variables, Moris' perimeter gradient was wrong for 5 of them, where the
-  free edge meets the protected pad. The term is off by default in 2D and 5% of the objective in
-  3D; `perimeter_penalty=0` drops it.
 - **Painted mesh faces.** The cut follows a face with sharp edges around it (see "Loads on faces"). It only approximates
   faces that run into a fillet, and every face of a mesh that is not closed. Then compare `area_criterion` in the log with `expected_area`
   in `case.json`, or give the load as a total force.
