@@ -38,6 +38,9 @@ namespace moris::fem
         // skew-symmetric: mBeta =  1, mTheta = -1
         sint mTheta = 1;
 
+        // true if the surfaces do not touch at the point evaluated last
+        bool mIsOpen = false;
+
       public:
         enum class IWG_Property_Type
         {
@@ -81,6 +84,16 @@ namespace moris::fem
         //------------------------------------------------------------------------------
 
         void report_contact( real aWStar ) override;
+
+        //------------------------------------------------------------------------------
+        /**
+         * the neutral version (mTheta = 0) has no residual where the surfaces do not touch
+         */
+        bool
+        is_residual_inactive() const override
+        {
+            return mIsOpen && mTheta == 0;
+        }
 
         //------------------------------------------------------------------------------
         /**

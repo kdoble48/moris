@@ -831,6 +831,17 @@ namespace moris::fem
                 fem::FDScheme_Type aFDSchemeType,
                 bool               aUseAbsolutePerturbations );
 
+        /**
+         * tells whether the residual computed last stays zero for small changes of the unknowns, so
+         * that the finite difference Jacobian of this point is zero and need not be computed.
+         * Used by contact terms that vanish where the bodies do not touch.
+         */
+        virtual bool
+        is_residual_inactive() const
+        {
+            return false;
+        }
+
         void select_jacobian_FD_double(
                 real               aWStar,
                 real               aPerturbation,

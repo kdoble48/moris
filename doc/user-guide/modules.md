@@ -76,7 +76,7 @@ Sub-lists are filled bottom-up, and each layer references the earlier ones by na
 - *Nonlinear elasticity:* `STRUC_NON_LINEAR_BULK_{SE,PF,CAUCHYEPS}`, geometric stiffness,
   Nitsche variants per stress measure.
 - *Incompressible and compressible Navier–Stokes, Spalart–Allmaras turbulence.*
-- *Contact:* linear Nitsche and penalty variants; nonlinear unbiased variants.
+- *Contact:* linear Nitsche and penalty variants; nonlinear unbiased variants, in 2D and 3D.
 - *Misc:* `TIME_CONTINUITY_DOF`, `GHOST_NORMAL_FIELD`, `L2`, `HJTEST`, `USER_DEFINED`.
 
 A load on a side set is a load per area, unless `load_area_IQI` makes it a total, such as a force in newton: see

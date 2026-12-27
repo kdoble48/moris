@@ -2359,10 +2359,12 @@ namespace moris::fem
                 Field_Interpolator* tFiX = get_field_interpolator_manager( mtk::Leader_Follower::LEADER )
                                                    ->get_field_interpolators_for_type( MSI::Dof_Type::UX );
 
-                Vector< real > tDisp( 2 );
-                tDisp( 0 ) = tFiX->val()( 0 );
-                tDisp( 1 ) = tFiX->val()( 1 );
-                // tDisp( 1 ) = tFiY->val()( 0 );
+                // one component for each spatial dimension
+                Vector< real > tDisp( tFiX->val().numel() );
+                for ( uint iDim = 0; iDim < tDisp.size(); iDim++ )
+                {
+                    tDisp( iDim ) = tFiX->val()( iDim );
+                }
 
                 tNodalDisplacements[ tVertexIndex ] = tDisp;
             }
