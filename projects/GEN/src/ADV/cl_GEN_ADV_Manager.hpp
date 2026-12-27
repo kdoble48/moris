@@ -19,7 +19,8 @@ namespace moris::gen
     class ADV_Manager
     {
       private:
-        Vector< sint > mParameterIDs;
+        Vector< sint >        mParameterIDs;
+        Vector< std::string > mNames;    // name of each ADV created from a design variable, empty for none
         bool mParameterIDsFinalized = false;
 
       // TODO manage data privately
@@ -53,10 +54,18 @@ namespace moris::gen
         void finalize_parameter_ids();
 
         /**
-         * Adds a design variable to the ADV manager, if it is active.
+         * Adds a design variable to the ADV manager, if it is active. Design variables with the same name share one ADV, and
+         * need to have the same initial value and bounds.
          *
          * @param aDesignVariable Design variable
          */
         ADV create_adv( const Design_Variable& aDesignVariable );
+
+        /**
+         * Gets the names of the ADVs that were created from design variables. These ADVs come first in the vector of ADVs.
+         *
+         * @return Names, empty where the design variable has none
+         */
+        const Vector< std::string >& get_names() const;
     };
 }

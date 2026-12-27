@@ -306,6 +306,14 @@ namespace moris::wrk
 
     //--------------------------------------------------------------------------------------------------------------
 
+    Vector< std::string >
+    Workflow_HMR_XTK::get_adv_names()
+    {
+        return mPerformerManager->mGENPerformer( 0 )->get_adv_names();
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
     Vector< real >
     Workflow_HMR_XTK::perform( Vector< real >& aNewADVs )
     {

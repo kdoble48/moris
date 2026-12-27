@@ -78,6 +78,32 @@ namespace moris::gen
             auto tFindID = std::find( mParameterIDs.begin(), mParameterIDs.end(), aDesignVariable.get_id() );
             uint tFindIndex = tFindID - mParameterIDs.begin();
 
+            // Design variables with the same name are the same variable
+            const std::string& tName = aDesignVariable.get_name();
+            if ( tFindIndex >= mParameterIDs.size() and not tName.empty() )
+            {
+                MORIS_ERROR( tName.find( ',' ) == std::string::npos,
+                        "The name of a design variable cannot contain a comma: '%s'.",
+                        tName.c_str() );
+
+                tFindIndex = std::find( mNames.begin(), mNames.end(), tName ) - mNames.begin();
+                if ( tFindIndex < mNames.size() )
+                {
+                    MORIS_ERROR( mADVs( tFindIndex ) == aDesignVariable.get_value()
+                                    and mLowerBounds( tFindIndex ) == aDesignVariable.get_lower_bound()
+                                    and mUpperBounds( tFindIndex ) == aDesignVariable.get_upper_bound(),
+                            "The design variable '%s' is used twice, first with the lower bound, initial value and upper bound "
+                            "( %g, %g, %g ), and then with ( %g, %g, %g ). They need to be the same.",
+                            tName.c_str(),
+                            mLowerBounds( tFindIndex ),
+                            mADVs( tFindIndex ),
+                            mUpperBounds( tFindIndex ),
+                            aDesignVariable.get_lower_bound(),
+                            aDesignVariable.get_value(),
+                            aDesignVariable.get_upper_bound() );
+                }
+            }
+
             // Determine what to do
             if ( tFindIndex >= mParameterIDs.size()  )
             {
@@ -88,6 +114,7 @@ namespace moris::gen
 
                 // Set ID in its final place corresponding to the ADV vector
                 mParameterIDs.push_back( aDesignVariable.get_id() );
+                mNames.push_back( tName );
 
                 // Return ADV
                 return ADV( mADVs, mADVs.size() - 1 );
@@ -98,6 +125,13 @@ namespace moris::gen
                 return ADV( mADVs, tFindIndex );
             }
         }
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    const Vector< std::string >& ADV_Manager::get_names() const
+    {
+        return mNames;
     }
 
     //--------------------------------------------------------------------------------------------------------------

@@ -166,7 +166,7 @@ namespace moris
         aParameterLists.set( "center_x", 1.03 );
         aParameterLists.set( "center_y", 0.52 );
         aParameterLists.set( "center_z", 0.1 );
-        aParameterLists.set( "radius", 0.1, 0.2, 0.4 );
+        aParameterLists.set( "radius", Design_Variable( 0.1, 0.2, 0.4, "hole_radius" ) );
         aParameterLists.set( "height", 2.0 );
     }
 

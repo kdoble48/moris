@@ -218,6 +218,11 @@ namespace moris::wrk
             tWriter.entry( "names", mCriteriaNames );
         }
         tWriter.entry( "values", mCriteria );
+        if ( !mDesignVariables.empty() )
+        {
+            tWriter.entry( "design_variable_names", mDesignVariableNames );
+            tWriter.entry( "design_variables", mDesignVariables );
+        }
         tWriter.end_object();
         this->write_status( tLine.str() );
 
@@ -230,6 +235,24 @@ namespace moris::wrk
     void Run_Reporter::set_criteria_names( const Vector< std::string >& aNames )
     {
         mCriteriaNames = aNames;
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    void Run_Reporter::set_design_variables(
+            const Vector< std::string >& aNames,
+            const Vector< real >&        aValues )
+    {
+        mDesignVariableNames.clear();
+        mDesignVariables.clear();
+        for ( uint iVariable = 0; iVariable < std::min( aNames.size(), aValues.size() ); iVariable++ )
+        {
+            if ( !aNames( iVariable ).empty() )
+            {
+                mDesignVariableNames.push_back( aNames( iVariable ) );
+                mDesignVariables.push_back( aValues( iVariable ) );
+            }
+        }
     }
 
     //--------------------------------------------------------------------------------------------------------------
@@ -370,6 +393,11 @@ namespace moris::wrk
                 if ( !mCriteriaNames.empty() and mCriteriaNames.size() == mCriteria.size() )
                 {
                     tWriter.entry( "criteria_names", mCriteriaNames );
+                }
+                if ( !mDesignVariables.empty() )
+                {
+                    tWriter.entry( "design_variables", mDesignVariables );
+                    tWriter.entry( "design_variable_names", mDesignVariableNames );
                 }
                 tWriter.end_object();
                 tStream << '\n';

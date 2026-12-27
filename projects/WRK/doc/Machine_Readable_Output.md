@@ -34,7 +34,9 @@ shell or `mpirun` gives, and there is no `run.json`.
     {"kind": "exodus", "path": "output.exo.e-s.0000", "iteration": 0}
   ],
   "criteria": [0.25],
-  "criteria_names": ["IQIVolume"]
+  "criteria_names": ["IQIVolume"],
+  "design_variables": [0.25],
+  "design_variable_names": ["hole_radius"]
 }
 ```
 
@@ -47,6 +49,8 @@ shell or `mpirun` gives, and there is no `run.json`.
 - `criteria` are the values of the last evaluation. `criteria_names` is only there if GEN has one name in `IQI_types`
   for each value.
   Mesh generation has no criteria.
+- `design_variables` are the values that the last criteria belong to. Only design variables with a name are listed, and the
+  entry is missing if there are none. The `criteria` status lines have the same two entries.
 
 ## Status lines
 

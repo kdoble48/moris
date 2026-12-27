@@ -257,6 +257,7 @@ namespace moris::wrk
                 tReporter.stage( "HMR", "Mesh", "Create" );
                 tReporter.stage( "GEN", "Engine", "Create" );
                 tReporter.criteria( 0, { 1.0, 0.5 } );
+                tReporter.set_design_variables( { "radius", "", "wall" }, { 0.5, 7.0, 0.1, 8.0 } );
                 tReporter.criteria( 1, { 2.0, 0.25 } );
                 tDirectory.write( "new.exo.e-s.0001", "new" );
                 tDirectory.write( "overwritten.exo", "something longer" );
@@ -281,6 +282,9 @@ namespace moris::wrk
             CHECK( tTree.get_child( "criteria" ).size() == 2 );
             CHECK( tTree.get_child( "criteria" ).front().second.get_value< real >() == 2.0 );
             CHECK( tTree.get_child( "criteria_names" ).front().second.data() == "Volume" );
+            REQUIRE( tTree.get_child( "design_variables" ).size() == 2 );
+            CHECK( tTree.get_child( "design_variables" ).back().second.get_value< real >() == 0.1 );
+            CHECK( tTree.get_child( "design_variable_names" ).back().second.data() == "wall" );
 
             const Tree& tOutputs = tTree.get_child( "outputs" );
             REQUIRE( tOutputs.size() == 2 );

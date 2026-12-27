@@ -24,7 +24,7 @@ namespace moris::opt
         Matrix< DDRMat > mSensitivities;
 
         // Called with the criteria values after every evaluation, if set
-        std::function< void( const Vector< real >& ) > mCriteriaObserver;
+        std::function< void( const Vector< real >&, const Vector< real >& ) > mCriteriaObserver;
 
       protected:
         bool mInitializeOptimizationRestart = false;
@@ -67,6 +67,17 @@ namespace moris::opt
                 Matrix< IdMat >&  aIjklIds ) = 0;
 
         /**
+         * Gets the names of the ADVs, after initialize() has been called. ADVs behind the last entry have no name.
+         *
+         * @return vector of names, empty for ADVs without a name
+         */
+        virtual Vector< std::string >
+        get_adv_names()
+        {
+            return {};
+        }
+
+        /**
          * Gets the criteria values given a new set of ADVs
          *
          * @return vector of criteria
@@ -76,10 +87,10 @@ namespace moris::opt
         /**
          * Sets a function to be called with the criteria values after every evaluation, e.g. for reporting progress.
          *
-         * @param aObserver Function taking the vector of criteria
+         * @param aObserver Function taking the vector of criteria and the vector of ADVs they were evaluated for
          */
         void
-        set_criteria_observer( std::function< void( const Vector< real >& ) > aObserver )
+        set_criteria_observer( std::function< void( const Vector< real >&, const Vector< real >& ) > aObserver )
         {
             mCriteriaObserver = std::move( aObserver );
         }
