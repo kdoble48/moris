@@ -25,6 +25,8 @@ _SMOOTHING = 0.35
 _DENSE, _REACH = 0.15, 2.5
 # Loose bits smaller than this many cells are dropped. Larger ones are reported.
 _SPECK = 1.0
+# Points on the surface where the thickness of the wall is measured.
+_SAMPLES = 20000
 
 
 def finish(raw: Surface, design_file: Path, out: Path, skin: float) -> dict:
@@ -32,7 +34,8 @@ def finish(raw: Surface, design_file: Path, out: Path, skin: float) -> dict:
 
     Writes STL, OBJ and 3MF files and a design file to ``out``. In the design file, the part is the overlap of the CAD solids and the
     new shape, so the loaded and held faces are still those of the CAD file. The result has the path of the ``design``, the ``files``, the
-    ``volume``, the number of ``pieces``, and ``neck``, the width in cells of the narrowest place that holds the part together.
+    ``volume``, the number of ``pieces``, ``neck``, the width in cells of the narrowest place that holds the part together, and
+    ``thin``, the share of the surface with a wall of less than a cell behind it.
     """
     design = json.loads(design_file.read_text(encoding="utf-8"))
     domain, units = design["domain"], design["units"]
@@ -79,7 +82,8 @@ def finish(raw: Surface, design_file: Path, out: Path, skin: float) -> dict:
     design["csg"] = {"op": "intersection", "args": [design["csg"], SHAPE_ID]}
     path = out / "design.json"
     path.write_text(json.dumps(design, indent=2) + "\n", encoding="utf-8")
-    return {"design": path, "files": files, "volume": part.volume(), "pieces": len(kept), "neck": _neck(inside, cell, step)}
+    return {"design": path, "files": files, "volume": part.volume(), "pieces": len(kept), "neck": _neck(inside, cell, step),
+            "thin": _thin(clean, cell)}
 
 
 def _neck(depth: np.ndarray, cell: float, step: float) -> float:
@@ -95,6 +99,14 @@ def _neck(depth: np.ndarray, cell: float, step: float) -> float:
         if (size * step**3 > 0.25 * cell**3).sum() != 1:
             return float(width - 0.25)
     return 4.0
+
+
+def _thin(surface: Surface, cell: float) -> float:
+    """The share of the surface where the material behind it is thinner than a cell, such as at the lip of a groove."""
+    mesh = trimesh.Trimesh(surface.vertices, surface.faces, process=False)
+    points, faces = trimesh.sample.sample_surface(mesh, _SAMPLES, seed=1)
+    walls = trimesh.proximity.thickness(mesh, points, normals=mesh.face_normals[faces], method="ray")
+    return float(np.mean(walls < cell))
 
 
 def _distance(tree: cKDTree, points: np.ndarray, cell: float) -> tuple[np.ndarray, np.ndarray]:
