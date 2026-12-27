@@ -47,7 +47,28 @@ TEST_CASE("Couette_Flow_Static",
     char * argv[2] = {tString1,tString2};
 
     // call to performance manager main interface
-    fn_WRK_Workflow_Main_Interface( argc, argv );
+    int tRet = fn_WRK_Workflow_Main_Interface( argc, argv );
+    REQUIRE( tRet == 0 );
+
+    // the integrals over the fluid are the same on every processor, one file is enough
+    if ( par_rank() == 0 )
+    {
+        moris::mtk::Exodus_IO_Helper tExoIO( "Couette_Flow_Static.exo", 0, false, false );
+
+        real tPressureIntegral = MORIS_REAL_MAX;
+        real tVelocityError    = MORIS_REAL_MAX;
+        for ( uint iGlobal = 0; iGlobal < 2; iGlobal++ )
+        {
+            std::string tName = tExoIO.get_global_variable_name( iGlobal );
+            ( tName == "PressureIntegral" ? tPressureIntegral : tVelocityError ) = tExoIO.get_global_variable( iGlobal, 0 );
+        }
+
+        // velocity against the analytic solution, squared and integrated
+        CHECK( tVelocityError == Approx( 0.12662 ).epsilon( 0.01 ) );
+
+        // the pressure level is set by the pressure spring, without it any level is a solution
+        CHECK( tPressureIntegral == Approx( -45.862 ).epsilon( 0.01 ) );
+    }
 }
 
 }    // namespace exa_couette_flow_static
