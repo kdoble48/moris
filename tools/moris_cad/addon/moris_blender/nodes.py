@@ -12,7 +12,7 @@ from collections.abc import Callable
 import bpy
 
 PREFIX = "Moris "
-VERSION = 1  # raise it when a group changes, so that files with older groups get the new ones
+VERSION = 2  # raise it when a group changes, so that files with older groups get the new ones
 
 # Attribute, type, meaning. All of them are on faces.
 CONTRACT = {
@@ -333,7 +333,7 @@ def _preview(g: Group) -> None:
     """Everything it draws is an instance, never a part of the mesh, so it can not end up in the analysis."""
     geometry = g.input("Geometry", "geometry")
     show = g.input("Show", "bool", True, description="Draw supports, loads and cells")
-    size = g.input("Arrow Size", "float", 1.0, min_value=0.0, description="1 is an eighth of the longest side")
+    size = g.input("Arrow Size", "float", 1.0, min_value=0.0, description="1 draws a force as long as a quarter of the longest side")
     cells = g.input("Show Cells", "bool", False, description="Draw the cells of the Moris grid on the back of its box")
 
     box = g.node("GeometryNodeBoundBox", {"Geometry": geometry})
@@ -342,8 +342,7 @@ def _preview(g: Group) -> None:
     longest = g.math("MAXIMUM", g.math("MAXIMUM", sides[0], sides[1]), sides[2])
     length = g.math("MULTIPLY", longest, g.math("MULTIPLY", size, 0.125))
 
-    def points(attribute: str):
-        chosen = g.math("GREATER_THAN", g.attribute(attribute, "INT"), 0.5)
+    def points(chosen):
         return g.node("GeometryNodeDistributePointsOnFaces",
                       {"Mesh": geometry, "Selection": chosen, "Distance Min": g.math("MULTIPLY", length, 0.8),
                        "Density Max": g.math("DIVIDE", 30.0, g.math("MULTIPLY", length, length))},
@@ -369,19 +368,47 @@ def _preview(g: Group) -> None:
     g.link(shaft, arrow.inputs[0])
     g.link(head, arrow.inputs[0])
 
-    loaded = points("moris_load")
+    number = g.attribute("moris_load", "INT")
     value = g.attribute("moris_load_value", "FLOAT_VECTOR")
+    is_loaded = g.math("GREATER_THAN", number, 0.5)
     is_pressure = g.math("GREATER_THAN", g.attribute("moris_load_kind", "INT"), 1.5)
-    value_x = g.node("ShaderNodeSeparateXYZ", {0: value}).outputs[0]
+
+    # A pressure has small arrows all over its faces.
+    pushed = points(g.both(is_loaded, is_pressure))
     # Normals are known on the faces only, so the points carry them.
-    normal = g.scale(loaded.outputs["Normal"], g.math("MULTIPLY", g.math("SIGN", value_x), -1.0))
-    direction = g.switch("VECTOR", is_pressure, value, normal)
-    turn = g.node("FunctionNodeAlignRotationToVector", {"Vector": direction}, axis="Z").outputs[0]
-    arrows = g.node("GeometryNodeInstanceOnPoints", {
-        "Points": loaded.outputs["Points"], "Instance": arrow.outputs[0], "Rotation": turn, "Scale": length}).outputs[0]
+    sign = g.math("SIGN", g.node("ShaderNodeSeparateXYZ", {0: value}).outputs[0])
+    turn = g.node("FunctionNodeAlignRotationToVector", {
+        "Vector": g.scale(pushed.outputs["Normal"], g.math("MULTIPLY", sign, -1.0))}, axis="Z").outputs[0]
+    pressures = g.node("GeometryNodeInstanceOnPoints", {
+        "Points": pushed.outputs["Points"], "Instance": arrow.outputs[0], "Rotation": turn, "Scale": length}).outputs[0]
+
+    # A force has one large arrow for each patch of faces, at the middle of the patch. It ends where the patch begins, so that the arrow
+    # of a force on the wall of a hole does not hide in the part.
+    is_force = g.both(is_loaded, g.math("LESS_THAN", g.attribute("moris_load_kind", "INT"), 1.5))
+    patches = g.node("GeometryNodeSeparateGeometry", {"Geometry": geometry, "Selection": is_force}, domain="FACE").outputs[0]
+    patch = g.math("ADD", g.math("MULTIPLY", g.node("GeometryNodeInputMeshIsland").outputs["Island Index"], 1000.0), number)
+    position = g.node("GeometryNodeInputPosition").outputs[0]
+    area = g.node("GeometryNodeInputMeshFaceArea").outputs[0]
+
+    def total(field, kind: str):
+        return g.node("GeometryNodeAccumulateField", {"Value": field, "Group ID": patch}, data_type=kind, domain="FACE").outputs["Total"]
+
+    def least(field, domain: str):
+        return g.node("GeometryNodeFieldMinAndMax", {"Value": field, "Group ID": patch}, data_type="FLOAT", domain=domain).outputs["Min"]
+
+    middle = g.scale(total(g.scale(position, area), "FLOAT_VECTOR"), g.math("DIVIDE", 1.0, total(area, "FLOAT")))
+    ahead = g.vector("NORMALIZE", value)
+    begin = least(g.vector("DOT_PRODUCT", position, ahead), "CORNER")
+    tip = g.vector("ADD", middle, g.scale(ahead, g.math("SUBTRACT", begin, g.vector("DOT_PRODUCT", middle, ahead))))
+    index = g.node("GeometryNodeInputIndex").outputs[0]
+    is_first = g.math("LESS_THAN", g.math("SUBTRACT", index, least(index, "FACE")), 0.5)
+    tips = g.node("GeometryNodeMeshToPoints", {"Mesh": patches, "Selection": is_first, "Position": tip}, mode="FACES").outputs[0]
+    turn = g.node("FunctionNodeAlignRotationToVector", {"Vector": value}, axis="Z").outputs[0]
+    forces = g.node("GeometryNodeInstanceOnPoints", {
+        "Points": tips, "Instance": arrow.outputs[0], "Rotation": turn, "Scale": g.math("MULTIPLY", length, 2.0)}).outputs[0]
 
     # A support is a small cone that stands on the face.
-    held = points("moris_support")
+    held = points(g.math("GREATER_THAN", g.attribute("moris_support", "INT"), 0.5))
     foot = g.node("GeometryNodeMeshCone", {"Vertices": 4, "Radius Bottom": 0.16, "Depth": 0.24}).outputs["Mesh"]
     foot = g.node("GeometryNodeTransform", {"Geometry": foot, "Translation": (0, 0, -0.24)}).outputs[0]
     turn = g.node("FunctionNodeAlignRotationToVector", {"Vector": g.scale(held.outputs["Normal"], -1.0)}, axis="Z").outputs[0]
@@ -412,7 +439,7 @@ def _preview(g: Group) -> None:
 
     marks = g.node("GeometryNodeJoinGeometry")
     load_color, support_color = flat_material("Moris Load", LOAD_COLOR), flat_material("Moris Support", SUPPORT_COLOR)
-    for item in (paint(arrows, load_color), paint(faces("moris_load"), load_color), paint(feet, support_color),
+    for item in (paint(forces, load_color), paint(pressures, load_color), paint(faces("moris_load"), load_color), paint(feet, support_color),
                  paint(faces("moris_support"), support_color), lattice):
         g.link(item, marks.inputs[0])
     result = g.node("GeometryNodeJoinGeometry")
@@ -538,6 +565,7 @@ def _result(g: Group) -> None:
     high = g.input("Highest", "float", 0.0, description="Value of the last color. 0 takes the largest value")
     smooth = g.input("Smooth Colors", "bool", True, description="Blend the values of neighboring cells")
     edges = g.input("Cell Edges", "bool", True, description="Draw the edges of the cells faintly")
+    outline = g.input("Outline", "bool", True, description="Draw the sharp edges of the part, such as the rims of holes")
     bar = g.input("Color Bar", "bool", True, description="Show the scale in the corner of the 3D view, and in that of a render")
     title = g.input("Title", "string", "", description="Text above the color bar")
 
@@ -563,10 +591,15 @@ def _result(g: Group) -> None:
     span = g.vector("SUBTRACT", box.outputs["Max"], box.outputs["Min"])
     size = g.vector("LENGTH", span)
 
-    wires = g.node("GeometryNodeMeshToCurve", {"Mesh": moved}).outputs[0]
-    profile = g.node("GeometryNodeCurvePrimitiveCircle", {"Resolution": 3, "Radius": g.math("MULTIPLY", size, 0.00035)}).outputs[0]
-    wires = g.node("GeometryNodeCurveToMesh", {"Curve": wires, "Profile Curve": profile}).outputs[0]
-    wires = g.node("GeometryNodeSetMaterial", {"Geometry": wires, "Material": flat_material("Moris Edge", (0.12, 0.12, 0.12, 1))}).outputs[0]
+    def draw(chosen, share: float, name: str, color):
+        lines = g.node("GeometryNodeMeshToCurve", {"Mesh": moved, "Selection": chosen}).outputs[0]
+        profile = g.node("GeometryNodeCurvePrimitiveCircle", {"Resolution": 3, "Radius": g.math("MULTIPLY", size, share)}).outputs[0]
+        lines = g.node("GeometryNodeCurveToMesh", {"Curve": lines, "Profile Curve": profile}).outputs[0]
+        return g.node("GeometryNodeSetMaterial", {"Geometry": lines, "Material": flat_material(name, color)}).outputs[0]
+
+    wires = draw(True, 0.00035, "Moris Edge", (0.12, 0.12, 0.12, 1))
+    angle = g.node("GeometryNodeInputMeshEdgeAngle").outputs["Unsigned Angle"]
+    sharp = draw(g.math("GREATER_THAN", angle, 0.7), 0.0014, "Moris Outline", (0.01, 0.01, 0.01, 1))  # 40 degrees
 
     # The add-on draws the legend of the 3D view, and reads here what it has to say.
     scale = g.node("ShaderNodeCombineXYZ", {0: low, 1: top, 2: warp}).outputs[0]
@@ -640,8 +673,9 @@ def _result(g: Group) -> None:
     bar = g.both(bar, g.node("FunctionNodeBooleanMath", {0: in_view}, operation="NOT").outputs[0])
 
     whole = g.node("GeometryNodeJoinGeometry")
-    for item in (g.switch("GEOMETRY", bar, None, legend), g.switch("GEOMETRY", edges, None, wires), moved):
-        g.link(item, whole.inputs[0])
+    for shown, item in ((bar, legend), (edges, wires), (outline, sharp)):
+        g.link(g.switch("GEOMETRY", shown, None, item), whole.inputs[0])
+    g.link(moved, whole.inputs[0])
     g.output("Geometry", "geometry", whole.outputs[0])
 
 

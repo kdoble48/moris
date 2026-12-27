@@ -72,12 +72,13 @@ def test_example_bracket():
     setup = setup_of(starter.add_bracket(bpy.context, 1.0))
     report = check_mesh(setup.vertices, setup.triangles)
     assert report.ok, report.messages()
-    # Two plates, the fillet between them, less two holes.
-    exact = 80 * 40 * 10 + 50 * 40 * 10 + (1 - math.pi / 4) * 8**2 * 40 - 2 * math.pi * 2.75**2 * 10
+    # Two plates, the fillet between them, less three holes.
+    exact = 80 * 40 * 10 + 50 * 40 * 10 + (1 - math.pi / 4) * 8**2 * 40 - 3 * math.pi * 2.75**2 * 10
     assert report.volume == pytest.approx(exact, rel=1e-3)
     assert setup.problems() == []
     assert setup.area(setup.support == 7) == pytest.approx(2 * 2 * math.pi * 2.75 * 10, rel=2e-3)
-    assert setup.area(setup.load == 1) == pytest.approx(40 * 10, rel=1e-5)
+    assert setup.area(setup.load == 1) == pytest.approx(2 * math.pi * 2.75 * 10, rel=2e-3)
+    assert setup.area(setup.keep > 0) == pytest.approx(3 * 2 * math.pi * 2.75 * 10, rel=2e-3)
 
 
 def test_starting_nodes_on_a_block():
@@ -152,6 +153,34 @@ def test_an_open_mesh_is_refused():
     mesh.free()
     starter.add_setup(obj, 1.0)
     assert "not closed at 4 edges" in "\n".join(setup_of(obj).problems())
+
+
+def arrows_of(obj):
+    """Where the arrows of the node Preview end, and where they point."""
+    bpy.context.view_layer.update()
+    arrow = 12 * 2 + 16 + 1  # a cylinder and a cone
+    return [(tuple(item.matrix_world.translation), item.matrix_world.to_3x3().col[2].normalized())
+            for item in bpy.context.evaluated_depsgraph_get().object_instances
+            if item.is_instance and item.parent.original == obj and len(item.object.data.vertices) == arrow]
+
+
+def test_arrow_of_a_force_stands_on_its_hole():
+    (tip, direction), = arrows_of(starter.add_bracket(bpy.context, 1.0))
+    # In the middle of the hole in the foot, on its upper side.
+    assert tip == pytest.approx((80 - 4 * 2.75, 20, 10), abs=1e-3)
+    assert tuple(direction) == pytest.approx((0, 0, -1), abs=1e-5)
+
+
+def test_every_patch_of_a_force_has_an_arrow():
+    def build(group):
+        group("Force", group("Pick Side", Side="-X"), Force=(0, 0, -200.0))
+        group("Force", group("Pick Side", Side="+X"), Force=(5.0, 0, 0))
+        group("Preview")
+
+    obj = add_block()
+    add_nodes(obj, build)
+    left, right = sorted(tip for tip, _ in arrows_of(obj))
+    assert left == pytest.approx((-20, 0, 5)) and right == pytest.approx((20, 0, 0))
 
 
 def test_grid_preview_matches_the_design():
@@ -234,6 +263,26 @@ def test_result_is_colored_and_moved(tmp_path):
     # A second run replaces the mesh and keeps the settings.
     assert add_result(tmp_path, part) is shown
     assert len([o for o in bpy.data.objects if o.name.endswith("result")]) == 1
+
+
+def test_outline_follows_sharp_edges_only():
+    obj = add_block()
+    bpy.context.view_layer.objects.active = obj
+    modifier = obj.modifiers.new("Moris Result", "NODES")
+    modifier.node_group = nodes.ensure("Result")
+    for name in ("Color Bar", "Cell Edges"):
+        result.set_input(modifier, name, False)
+
+    def points():
+        obj.update_tag()
+        bpy.context.view_layer.update()
+        geometry = obj.evaluated_get(bpy.context.evaluated_depsgraph_get()).evaluated_geometry()
+        return len(geometry.mesh.vertices)
+
+    # Each of the twelve edges of the block is a tube with a triangle at both ends. The diagonals of its sides are flat.
+    assert points() == 8 + 12 * 6
+    result.set_input(modifier, "Outline", False)
+    assert points() == 8
 
 
 def test_title_says_what_the_result_is(tmp_path):

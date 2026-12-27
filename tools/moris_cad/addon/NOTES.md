@@ -62,7 +62,7 @@ with the same settings. `run/NOTES.md` explains the method and its limits.
 | Pick Box | Faces inside an empty that you move in the 3D view |
 | Pick Marked | Faces that you selected in edit mode and marked in the panel |
 | Preview | Draws supports in red, loads in orange, and the cells of the grid |
-| Result | Colors a result by stress or movement, exaggerates the movement, draws cell edges and a legend |
+| Result | Colors a result by stress or movement, exaggerates the movement, draws the cells, the outline of the part and a legend |
 | Designs | Shows one design of an optimization |
 
 Any other node that gives a selection of faces works in place of a Pick node. Each Force and Pressure node is a load of its own, and
