@@ -220,7 +220,7 @@ def related_markdown(app, example, examples, docname):
              "features two examples share. Click a node to open its page; the whole map is on "
              "[the example map](/examples/example-gallery.md#example-map).",
              "", _graph_html(data, "ego", 320), ""]
-    for other, score in near:
+    for other, _ in near:
         title = f"[{other['title']}](/{_page_docname(other)}.md)" if other["leaf"] in urls else other["title"]
         shared = "; ".join(shared_features(example, other)) or "same category"
         lines.append(f"- {title} — shares *{shared}*")

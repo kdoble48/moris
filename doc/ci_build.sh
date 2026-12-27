@@ -31,6 +31,8 @@ python3 -m venv "$TOOLS_DIR/venv"
 "$TOOLS_DIR/venv/bin/pip" install --quiet --upgrade pip
 "$TOOLS_DIR/venv/bin/pip" install --quiet -r "$DOC_DIR/requirements.txt" pillow pytest
 
+make -C "$DOC_DIR" lint CODESPELL="$TOOLS_DIR/venv/bin/codespell" RUFF="$TOOLS_DIR/venv/bin/ruff"
+
 "$TOOLS_DIR/venv/bin/python" -m pytest -q "$DOC_DIR/tests"
 
 # Example-gallery scenes: the gallery-assets release asset (doc/gallery/build_gallery.py --upload).

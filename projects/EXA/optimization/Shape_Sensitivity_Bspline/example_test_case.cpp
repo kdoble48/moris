@@ -12,6 +12,7 @@
 
 #include "cl_Logger.hpp"    // MRS/IOS/src
 #include "HDF5_Tools.hpp"
+#include "fn_norm.hpp"
 
 #include "EXA_Globals.hpp"    // shared deck-visible globals (dlopen ABI; see doc/internal/EXA_RUNNER_RFC.md)
 
@@ -49,6 +50,9 @@ check_results( uint aTestCaseIndex, const std::string& aHDF5FileName )
     load_matrix_from_hdf5_file( tFileID, "objective_gradients eval_1-1 analytical", tObjectiveAnalytical, tStatus );
     load_matrix_from_hdf5_file( tFileID, "constraint_gradients eval_1-1 analytical", tConstraintsAnalytical, tStatus );
     REQUIRE( tObjectiveAnalytical.length() == tConstraintsAnalytical.length() );    // one objective and one constraint for this problem only
+
+    // Without a load all objective gradients would be zero and the comparison would show nothing
+    CHECK( norm( tObjectiveAnalytical ) > 1.0e-3 );
 
     // Read FD sensitivities and compare
     Vector< std::string > tFDTypes = { "fd_forward", "fd_backward", "fd_central" };

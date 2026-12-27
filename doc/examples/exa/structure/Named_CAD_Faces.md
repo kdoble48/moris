@@ -51,7 +51,7 @@ aParameterLists.set( "named_faces", true );
 
 | | |
 |---|---|
-| Domain | 1.5 × 1.0 × 0.8, 12 × 8 × 6 elements, first corner at (0.05, 0.05, 0.05) |
+| Domain | 1.5 × 1.0 × 0.8, 12 × 8 × 6 elements, first corner at (0.03, 0.01, 0.02) |
 | Bar | 1.2 × 0.4 × 0.3, turned by 20° about z and 10° about y |
 | Material | linear elastic, E = 6.9 × 10¹⁰, ν = 0 |
 | Support | no displacement on `held`, by Nitsche's method |
@@ -64,9 +64,10 @@ aParameterLists.set( "named_faces", true );
 - The areas of `held` and `loaded` are 0.12, and the area of `sides` is 1.68, to a relative tolerance of 10⁻⁸.
 - The strain energy is F² L / (2 E A) = 7.2464 × 10⁻⁵, to a relative tolerance of 10⁻⁶.
 
-The areas are exact because the mesh follows every edge and corner of the bar at this position of the background
-mesh. At other positions, a cell at a corner of the bar can be cut slightly wrong. In eight positions that were
-compared, the area of an end face was at most 0.5% off, and the strain energy at most 0.4%.
+The areas are exact because the mesh follows every edge and corner of the bar. At the position of the background mesh that
+the example uses, some cells at the corners contain parts of both faces of an edge, but not the edge itself. MORIS separates
+the two faces in these cells as well. On one process, the test repeats the checks at five more positions and element sizes of the
+background mesh with such cells.
 
 ## Run it
 

@@ -37,8 +37,8 @@ namespace moris::fem
     // evaluated against the true deformed follower surface rather than a frozen reference-config
     // pairing.
     //
-    // TODO: currently limited to 2D line facets (mtk::Ray_Line_Intersection). The 3D case needs a
-    // ray-triangle generalization.
+    // Works for the linear facets of cut meshes: lines in 2D (mtk::Ray_Line_Intersection) and
+    // triangles in 3D (mtk::Ray_Triangle_Intersection).
     //
     // @param[in] aLeaderIGGeometryInterpolator    leader IG geometry interpolator (positioned at
     //                                             the current leader point)

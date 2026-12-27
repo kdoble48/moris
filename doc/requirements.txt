@@ -5,5 +5,8 @@ furo==2024.8.6
 breathe==4.35.0
 sphinx-copybutton==0.5.2
 sphinx-design==0.6.1
+# make lint
+ruff==0.17.8
+codespell==2.4.3
 # the build renders nothing; moris_gallery copies trame-vtk's standalone vtk.js viewer.html
 trame-vtk==2.11.17

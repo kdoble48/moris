@@ -561,40 +561,111 @@ namespace moris::gen
             }
         }
 
-        // Look for sharp edges inside the cell
+        // Checks if a sharp edge passes through the cell, or through the cell with a margin of some cell sizes on each side
+        auto tIsEdgeInside = [ & ]( const Sharp_Edge& iEdge, real aMargin ) {
+            // Clip the edge to the box
+            real tStart = 0.0;
+            real tEnd   = 1.0;
+            for ( uint iDimension = 0; iDimension < tNumDimensions; iDimension++ )
+            {
+                real tMargin = aMargin * ( tMax[ iDimension ] - tMin[ iDimension ] );
+                real tLower  = tMin[ iDimension ] - tMargin;
+                real tUpper  = tMax[ iDimension ] + tMargin;
+                real tFirst  = iEdge.mFirstPoint[ iDimension ];
+                real tDelta  = iEdge.mSecondPoint[ iDimension ] - tFirst;
+                if ( tDelta == 0.0 )
+                {
+                    if ( tFirst <= tLower or tFirst >= tUpper )
+                    {
+                        return false;
+                    }
+                }
+                else
+                {
+                    real tEnter = ( ( tDelta > 0.0 ? tLower : tUpper ) - tFirst ) / tDelta;
+                    real tLeave = ( ( tDelta > 0.0 ? tUpper : tLower ) - tFirst ) / tDelta;
+                    tStart      = std::max( tStart, tEnter );
+                    tEnd        = std::min( tEnd, tLeave );
+                }
+            }
+            return tStart <= tEnd;
+        };
+
+        // Checks if a smooth face reaches into the cell, by clipping its facets to a slightly smaller cell
+        std::map< uint, bool > tFaceResults;
+        auto                   tIsFaceInside = [ & ]( uint aFace ) {
+            auto [ tResult, tIsNew ] = tFaceResults.insert( { aFace, false } );
+            if ( not tIsNew )
+            {
+                return tResult->second;
+            }
+            for ( const Facet_Vertices& iFacet : mFacesAtCreases( aFace ) )
+            {
+                Vector< std::array< real, 3 > > tPolygon;
+                for ( uint iVertex = 0; iVertex < tNumDimensions; iVertex++ )
+                {
+                    tPolygon.push_back( iFacet[ iVertex ] );
+                }
+                for ( uint iSide = 0; iSide < 2 * tNumDimensions and tPolygon.size() > 0; iSide++ )
+                {
+                    uint tDimension = iSide / 2;
+                    real tSign      = iSide % 2 == 0 ? 1.0 : -1.0;
+                    real tBound     = ( iSide % 2 == 0 ? tMin : tMax )[ tDimension ] + tSign * 1e-8 * ( tMax[ tDimension ] - tMin[ tDimension ] );
+
+                    Vector< std::array< real, 3 > > tClipped;
+                    for ( uint iVertex = 0; iVertex < tPolygon.size(); iVertex++ )
+                    {
+                        const std::array< real, 3 >& tThis     = tPolygon( iVertex );
+                        const std::array< real, 3 >& tNext     = tPolygon( ( iVertex + 1 ) % tPolygon.size() );
+                        real                         tThisSide = tSign * ( tThis[ tDimension ] - tBound );
+                        real                         tNextSide = tSign * ( tNext[ tDimension ] - tBound );
+                        if ( tThisSide >= 0.0 )
+                        {
+                            tClipped.push_back( tThis );
+                        }
+                        if ( tThisSide * tNextSide < 0.0 )
+                        {
+                            std::array< real, 3 > tCut;
+                            for ( uint iDimension = 0; iDimension < 3; iDimension++ )
+                            {
+                                tCut[ iDimension ] = tThis[ iDimension ] + ( tNext[ iDimension ] - tThis[ iDimension ] ) * tThisSide / ( tThisSide - tNextSide );
+                            }
+                            tClipped.push_back( tCut );
+                        }
+                    }
+                    tPolygon = tClipped;
+                }
+                if ( tPolygon.size() > 0 )
+                {
+                    tResult->second = true;
+                    break;
+                }
+            }
+            return tResult->second;
+        };
+
         bool tIsIntersected = aIsIntersected;
         for ( uint iCrease = 0; iCrease < mCreases.size(); iCrease++ )
         {
+            bool tIsInside = false;
+            bool tIsClose  = false;
             for ( const Sharp_Edge& iEdge : mCreases( iCrease ) )
             {
-                // Clip the edge to the cell
-                real tStart = 0.0;
-                real tEnd   = 1.0;
-                for ( uint iDimension = 0; iDimension < tNumDimensions and tStart <= tEnd; iDimension++ )
+                tIsInside = tIsEdgeInside( iEdge, 0.0 );
+                tIsClose  = tIsClose or tIsInside or tIsEdgeInside( iEdge, 1.0 );
+                if ( tIsInside )
                 {
-                    real tFirst = iEdge.mFirstPoint[ iDimension ];
-                    real tDelta = iEdge.mSecondPoint[ iDimension ] - tFirst;
-                    if ( tDelta == 0.0 )
-                    {
-                        if ( tFirst <= tMin[ iDimension ] or tFirst >= tMax[ iDimension ] )
-                        {
-                            tEnd = -1.0;
-                        }
-                    }
-                    else
-                    {
-                        real tEnter = ( ( tDelta > 0.0 ? tMin[ iDimension ] : tMax[ iDimension ] ) - tFirst ) / tDelta;
-                        real tLeave = ( ( tDelta > 0.0 ? tMax[ iDimension ] : tMin[ iDimension ] ) - tFirst ) / tDelta;
-                        tStart      = std::max( tStart, tEnter );
-                        tEnd        = std::min( tEnd, tLeave );
-                    }
-                }
-                if ( tStart <= tEnd )
-                {
-                    aIsNeeded( iCrease ) = true;
-                    tIsIntersected       = true;
                     break;
                 }
+            }
+
+            // Next to the corner of a shape, both faces of a sharp edge can reach into the cell without the edge. The crease keeps
+            // them apart, or a tetrahedron with both of them would cut off the corner between them.
+            const auto& [ tFirstFace, tSecondFace ] = mFacesOfCrease( iCrease );
+            if ( tIsInside or ( tIsClose and tIsFaceInside( tFirstFace ) and tIsFaceInside( tSecondFace ) ) )
+            {
+                aIsNeeded( iCrease ) = true;
+                tIsIntersected       = true;
             }
         }
         return tIsIntersected;
@@ -628,11 +699,12 @@ namespace moris::gen
         // Facets which share an edge, or a vertex in 2D. Facets share exactly the same vertex coordinates.
         std::map< std::pair< Point, Point >, Vector< uint > > tFacetsOnEdge;
         Vector< Point >                                       tNormals( tNumFacets );
+        Vector< Facet_Vertices >                              tFacetVertices( tNumFacets );
         for ( uint iFacet = 0; iFacet < tNumFacets; iFacet++ )
         {
             // Get vertices
             Matrix< DDRMat > tCoordinates = this->get_facet( iFacet ).get_vertex_coords();
-            Point            tVertices[ 3 ] = {};
+            Facet_Vertices&  tVertices    = tFacetVertices( iFacet );
             for ( uint iVertex = 0; iVertex < tNumDimensions; iVertex++ )
             {
                 tVertices[ iVertex ] = { 0.0, 0.0, 0.0 };
@@ -741,19 +813,36 @@ namespace moris::gen
 
         // Store the chains
         std::map< uint, uint > tCreaseOfChain;
+        std::map< uint, uint > tPositionOfFace;
         mCreases.clear();
+        mFacesOfCrease.clear();
+        mFacesAtCreases.clear();
         for ( uint iEdge = 0; iEdge < tSharpEdges.size(); iEdge++ )
         {
             auto [ tEntry, tIsNew ] = tCreaseOfChain.insert( { tFindGroup( tChains, iEdge ), mCreases.size() } );
+            const Vector< uint >& tFacets = tFacetsOnEdge[ tSharpEdges( iEdge ) ];
             if ( tIsNew )
             {
                 mCreases.push_back( {} );
+                uint tFirstFace  = tPositionOfFace.insert( { tFindGroup( tFaces, tFacets( 0 ) ), tPositionOfFace.size() } ).first->second;
+                uint tSecondFace = tPositionOfFace.insert( { tFindGroup( tFaces, tFacets( 1 ) ), tPositionOfFace.size() } ).first->second;
+                mFacesOfCrease.push_back( { tFirstFace, tSecondFace } );
             }
 
             // The first normal is the one of the face with the lower index
-            const Vector< uint >& tFacets    = tFacetsOnEdge[ tSharpEdges( iEdge ) ];
             bool                  tIsSwapped = tFindGroup( tFaces, tFacets( 0 ) ) > tFindGroup( tFaces, tFacets( 1 ) );
             mCreases( tEntry->second ).push_back( { tSharpEdges( iEdge ).first, tSharpEdges( iEdge ).second, tNormals( tFacets( tIsSwapped ) ), tNormals( tFacets( not tIsSwapped ) ) } );
+        }
+
+        // Store the facets of the faces next to the chains
+        mFacesAtCreases.resize( tPositionOfFace.size() );
+        for ( uint iFacet = 0; iFacet < tNumFacets; iFacet++ )
+        {
+            auto tPosition = tPositionOfFace.find( tFindGroup( tFaces, iFacet ) );
+            if ( tPosition != tPositionOfFace.end() )
+            {
+                mFacesAtCreases( tPosition->second ).push_back( tFacetVertices( iFacet ) );
+            }
         }
         MORIS_LOG_INFO( "crisp_edges on %s: %zu sharp edges in %zu creases", mName.c_str(), (size_t)tSharpEdges.size(), (size_t)mCreases.size() );
     }

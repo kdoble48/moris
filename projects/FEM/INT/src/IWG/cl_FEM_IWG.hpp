@@ -831,6 +831,17 @@ namespace moris::fem
                 fem::FDScheme_Type aFDSchemeType,
                 bool               aUseAbsolutePerturbations );
 
+        /**
+         * tells whether the residual computed last stays zero for small changes of the unknowns, so
+         * that the finite difference Jacobian of this point is zero and need not be computed.
+         * Used by contact terms that vanish where the bodies do not touch.
+         */
+        virtual bool
+        is_residual_inactive() const
+        {
+            return false;
+        }
+
         void select_jacobian_FD_double(
                 real               aWStar,
                 real               aPerturbation,
@@ -843,6 +854,38 @@ namespace moris::fem
          * @param[ in ] aWStar weight associated to the evaluation point
          */
         virtual void compute_jacobian_and_residual( real aWStar ) = 0;
+
+        //------------------------------------------------------------------------------
+        /**
+         * Batched evaluation of the element Jacobian and residual: the integration points of an element are collected
+         * first and contracted together, which is much cheaper than one small matrix product per point.
+         * An IWG that supports it overrides the three functions below. They are used by Element_Bulk as follows:
+         * start_batch(), then add_point_to_batch() at each integration point instead of compute_residual() and
+         * compute_jacobian(), then finish_batch(), which adds to the element Jacobian and residual of the set.
+         * @param[ in ] aNumPoints largest number of points that will be added
+         * @return true if the current set-up can be evaluated in a batch; false requires the evaluation point by point
+         */
+        virtual bool
+        start_batch( uint aNumPoints )
+        {
+            return false;
+        }
+
+        /**
+         * @param[ in ] aWStar          weight associated to the evaluation point
+         * @param[ in ] aComputeResidual whether finish_batch() will be asked for the residual
+         */
+        virtual void
+        add_point_to_batch( real aWStar, bool aComputeResidual )
+        {
+            MORIS_ERROR( false, "IWG::add_point_to_batch - not supported by this IWG." );
+        }
+
+        virtual void
+        finish_batch( bool aComputeResidual )
+        {
+            MORIS_ERROR( false, "IWG::finish_batch - not supported by this IWG." );
+        }
 
         //------------------------------------------------------------------------------
         /**

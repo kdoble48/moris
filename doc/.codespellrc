@@ -1,0 +1,4 @@
+[codespell]
+skip = _build,_static,_generated,_vendor,__pycache__,*.webp,*.png,*.json
+# names in the code and in the input files; "lightening" holes save weight, statics is a subject
+ignore-words-list = acount,normaly,struc,doble,lightening,statics
