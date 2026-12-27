@@ -38,7 +38,7 @@ namespace moris::deck
 
     /**
      * A node-based scalar expression over named criteria and constants.
-     * Cheap to copy (shared nodes); combine with + - * / and unary minus. Only initial() keeps a state, which is the value of
+     * Cheap to copy (shared nodes); combine with + - * /, unary minus and pow(). Only initial() keeps a state, which is the value of
      * its expression in the first evaluation.
      */
     class Expression
@@ -53,13 +53,14 @@ namespace moris::deck
             MUL,
             DIV,
             NEG,
+            POW,       // power with a constant exponent
             INITIAL    // value of the operand when it is evaluated for the first time
         };
 
         struct Node
         {
             Op                      mOp;
-            real                    mValue = 0.0;    // CONST, INITIAL (not a number until the first evaluation)
+            real                    mValue = 0.0;    // CONST, exponent of POW, INITIAL (not a number until the first evaluation)
             std::string             mName;           // LEAF
             std::shared_ptr< Node > mLeft;
             std::shared_ptr< Node > mRight;
@@ -190,6 +191,8 @@ namespace moris::deck
                     return eval( aNode->mLeft, aCriteria, aIndexOf ) / eval( aNode->mRight, aCriteria, aIndexOf );
                 case Op::NEG:
                     return -eval( aNode->mLeft, aCriteria, aIndexOf );
+                case Op::POW:
+                    return std::pow( eval( aNode->mLeft, aCriteria, aIndexOf ), aNode->mValue );
                 case Op::INITIAL:
                     if ( std::isnan( aNode->mValue ) )
                     {
@@ -252,6 +255,12 @@ namespace moris::deck
                 case Op::NEG:
                     backprop( aNode->mLeft, -aSeed, aCriteria, aIndexOf, aGradient );
                     return;
+                case Op::POW:
+                {
+                    real tBase = eval( aNode->mLeft, aCriteria, aIndexOf );
+                    backprop( aNode->mLeft, aSeed * aNode->mValue * std::pow( tBase, aNode->mValue - 1.0 ), aCriteria, aIndexOf, aGradient );
+                    return;
+                }
                 default:
                     MORIS_ERROR( false, "deck::Expression - unknown operation." );
             }
@@ -291,6 +300,18 @@ namespace moris::deck
         MORIS_ERROR( aOperand.is_valid(), "deck::Expression - negating an empty expression." );
         return Expression( std::make_shared< Expression::Node >(
                 Expression::Node{ Expression::Op::NEG, 0.0, "", aOperand.root(), nullptr } ) );
+    }
+
+    /**
+     * A power with a constant exponent. A root of a sum of powers, such as pow( criterion( "IQIMaxStress" ), 1.0 / 8.0 ), has the
+     * unit of a stress again. The value to raise has to be positive if the exponent is not a whole number.
+     */
+    inline Expression
+    pow( const Expression& aBase, real aExponent )
+    {
+        MORIS_ERROR( aBase.is_valid(), "deck::Expression - power of an empty expression." );
+        return Expression( std::make_shared< Expression::Node >(
+                Expression::Node{ Expression::Op::POW, aExponent, "", aBase.root(), nullptr } ) );
     }
 
     /**
@@ -334,7 +355,7 @@ namespace moris::deck
 
     /**
      * Reads an expression from text, such as "IQIStrainEnergy / initial( IQIStrainEnergy ) + 0.2 * IQIPerimeter". It can have
-     * criteria names, numbers, + - * /, parentheses and initial(). Names with other characters than letters, digits and
+     * criteria names, numbers, + - * /, powers with a constant exponent such as IQIStress ^ 0.125, parentheses and initial(). Names with other characters than letters, digits and
      * underscores go in single quotes.
      *
      * @param aText Text to read

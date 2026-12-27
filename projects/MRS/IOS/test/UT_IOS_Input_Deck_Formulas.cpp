@@ -11,6 +11,7 @@
 
 #include <catch.hpp>
 
+#include <cmath>
 #include <map>
 #include <string>
 
@@ -38,6 +39,8 @@ namespace moris
         CHECK( tEvaluate( "1 + 2 * 3 - 4 / 2" ) == Approx( 5.0 ) );
         CHECK( tEvaluate( "-(1 - 2) * 2e-1" ) == Approx( 0.2 ) );
         CHECK( tEvaluate( "8 / 4 / 2 - 1 - 1" ) == Approx( -1.0 ) );
+        CHECK( tEvaluate( "-2 ^ 2 + 2 ^ 3 ^ 2 / 2 ^ -1" ) == Approx( 1020.0 ) );
+        CHECK( tEvaluate( "3 * Energy ^ ( 1 / 2 )" ) == Approx( 6.0 ) );
         CHECK( tEvaluate( "Volume / ( Volume + 'Void-Volume' )" ) == Approx( 0.25 ) );
 
         // The reference stays that of the first design, and has no derivative
@@ -50,6 +53,14 @@ namespace moris
         CHECK( tGradient( 1 ) == Approx( 0.1 ) );
         CHECK( tGradient( 2 ) == Approx( 0.0 ) );
 
+        // Derivative of a power, with a reference
+        deck::Expression tPower = deck::read_expression( "( Energy / initial( Energy ) ) ^ 0.125 + 2 * Volume ^ 3" );
+        CHECK( tPower.evaluate( tFirst, tIndices ) == Approx( 1.25 ) );
+        tGradient = Vector< real >( 3, 0.0 );
+        tPower.accumulate_gradient( tSecond, tIndices, tGradient );
+        CHECK( tGradient( 0 ) == Approx( 0.125 * std::pow( 0.5, -0.875 ) / 4.0 ) );
+        CHECK( tGradient( 1 ) == Approx( 6.0 * 0.8 * 0.8 ) );
+
         // An inequality is met if its value is not above zero
         const Vector< deck::Constraint > tConstraints = deck::read_constraints( "Volume == 0.5; Energy <= 3; 'Void-Volume' >= 1;" );
         REQUIRE( tConstraints.size() == 3 );
@@ -60,7 +71,7 @@ namespace moris
         CHECK( tConstraints( 2 ).mType == 1 );
         CHECK( tConstraints( 2 ).mExpression.evaluate( tFirst, tIndices ) == Approx( -0.5 ) );
 
-        for ( const std::string iText : { "", "1 +", "( 1", "1 2", "Volume )", "log( Volume )", "'Volume", "2 ^ 3" } )
+        for ( const std::string iText : { "", "1 +", "( 1", "1 2", "Volume )", "log( Volume )", "'Volume", "2 ^", "2 ^ Volume" } )
         {
             CAPTURE( iText );
             CHECK_THROWS( deck::read_expression( iText ) );

@@ -116,16 +116,38 @@ namespace moris::deck
 
             //----------------------------------------------------------------------------------------------------------
 
+            /**
+             * Reads a value and its exponent, if it has one. The power comes before a minus sign, so -2 ^ 2 is -4.
+             */
             Expression
             read_factor()
             {
-                const char tNext = this->next();
-                if ( tNext == '+' or tNext == '-' )
+                if ( this->next() == '+' or this->next() == '-' )
                 {
-                    mPosition++;
-                    Expression tFactor = this->read_factor();
-                    return tNext == '-' ? -tFactor : tFactor;
+                    const bool tIsNegative = mText[ mPosition++ ] == '-';
+                    Expression tFactor     = this->read_factor();
+                    return tIsNegative ? -tFactor : tFactor;
                 }
+
+                Expression tValue = this->read_value();
+                if ( this->next() != '^' )
+                {
+                    return tValue;
+                }
+                mPosition++;
+                Expression            tExponent = this->read_factor();
+                Vector< std::string > tCriteria;
+                tExponent.collect_criteria( tCriteria );
+                MORIS_ERROR( tCriteria.size() == 0, "The exponent in the expression \"%s\" has to be a number.", mText.c_str() );
+                return pow( tValue, tExponent.evaluate( {}, {} ) );
+            }
+
+            //----------------------------------------------------------------------------------------------------------
+
+            Expression
+            read_value()
+            {
+                const char tNext = this->next();
                 if ( tNext == '(' )
                 {
                     return this->read_parentheses();
