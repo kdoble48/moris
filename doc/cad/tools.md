@@ -56,6 +56,7 @@ python -m moris_cad.sketch rebuild angle.json --set width=0.11                  
 
 | Tool | Use it to… | Start with |
 |---|---|---|
+| `run` | analyse a STEP part and get a report, see {doc}`step-to-report` | `python -m moris_cad.run part.step job.json --out result` |
 | `export` | send a Blender scene to MORIS | `python -m moris_cad.export part.blend out --units mm` |
 | `step` | read a STEP file and keep the names of its faces | `python -m moris_cad.step import part.step out` |
 | `sketch` | draw with constraints, then extrude or revolve | `python -m moris_cad.sketch check part.sketch.json` |
@@ -70,4 +71,5 @@ python -m moris_cad.sketch rebuild angle.json --set width=0.11                  
 | `reconstruct` | turn an optimized shape into a clean solid | `python -m moris_cad.reconstruct result.exo` |
 | `mcp_server` | let an AI agent design and run | `python -m moris_cad.mcp_server --workspace ~/moris-workspace --moris-binary /path/to/moris` |
 
-An XML file only generates a mesh. For an analysis or an optimization, `cases` writes a C++ input deck.
+`cases` writes a C++ input deck, or with `--xml` an XML file, which needs no compiler. An optimization that starts with a pattern of
+holes needs the C++ deck.
