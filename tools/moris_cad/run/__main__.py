@@ -32,7 +32,7 @@ def main(arguments: list[str] | None = None) -> int:
         return 1
     print(_line("Part", report))
     if "geometry" in report.get("optimized", {}):
-        print(_line("Optimized", report["optimized"]))
+        print(_line("Unfinished shape, do not use" if report["optimized"]["unfinished"] else "Optimized", report["optimized"]))
     print(f"Report: {args.out}/report.md")
     return 0
 

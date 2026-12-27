@@ -63,14 +63,20 @@ def write_report(report: dict, result: Result, out: Path, better: Result | None 
     optimized = report.get("optimized")
     if better:
         volume, before = optimized["geometry"]["volume"]["mesh"], report["geometry"]["volume"]["mesh"]
-        picture("optimized.png", f"Stress in {report['name']}, optimized", f"{case} Shape number {len(optimized['history'])} of the "
-                f"optimization, with {volume / before:.0%} of the material: {number(volume)} of {number(before)} {units}³. Its energy "
-                f"still changed by {_last_change(optimized['history']):+.1%} in the last step.", better,
+        # A shape that is not done must not look like a result, also when somebody passes the picture on without the report.
+        name, title, why = "optimized.png", f"Stress in {report['name']}, optimized", ""
+        if optimized["unfinished"]:
+            name, title = "unfinished.png", f"UNFINISHED SHAPE, DO NOT USE: {report['name']}"
+            why = f" Not done: {'; '.join(reason.split(';')[0] for reason in optimized['unfinished'])}."
+        picture(name, title, f"{case} Shape number {len(optimized['history'])} of the optimization, with {volume / before:.0%} of the "
+                f"material: {number(volume)} of {number(before)} {units}³.{why}", better,
                 f"{_summary(optimized)} The full part has {number(report['strain_energy_J'])} J. {grid} Run time: optimization "
                 f"{number(optimized['seconds']['optimization'])} s, this analysis {number(optimized['seconds']['analysis'])} s, {on}.")
     if optimized:
+        thinner = (f"The energy is that of the copy that is solved, {number(optimized['skin'])} {units} thinner at every free face. "
+                   if optimized["skin"] else "")
         draw_history(optimized["history"], out / "history.png", f"Optimization of {report['name']}",
-                     _wrap(f"{case} Run time {number(optimized['seconds']['optimization'])} s {on}."), units,
+                     _wrap(f"{case} {thinner}Run time {number(optimized['seconds']['optimization'])} s {on}."), units,
                      {"strain_energy_J": report["strain_energy_J"], "volume": report["geometry"]["volume"]["mesh"]})
         report["files"]["history"] = "history.png"
     (out / "report.md").write_text(_markdown(report, loads, held, cells), encoding="utf-8")
@@ -134,11 +140,6 @@ Files: `{report['files']['design']}`, `{report['files']['input']}`, `{report['fi
 """
 
 
-def _last_change(history: list[dict]) -> float:
-    """How much the strain energy changed from the design before the last one, as a share."""
-    return history[-1]["strain_energy_J"] / history[-2]["strain_energy_J"] - 1 if len(history) > 1 else 0.0
-
-
 def _rows(columns: list[dict]) -> str:
     """The main numbers of the part, and of the optimized shape in a second column."""
     lines = (("Largest von Mises stress", "MPa", lambda c: c["largest_stress_MPa"]),
@@ -151,27 +152,31 @@ def _rows(columns: list[dict]) -> str:
 
 def _optimized(report: dict) -> str:
     best, units = report["optimized"], report["units"]
-    text = """
-## Optimized shape
-
+    done = not best["unfinished"]
+    text = f"\n## {'Optimized shape' if done else 'Unfinished shape, do not use'}\n"
+    if not done:
+        text += f"\nThe optimization did not lead to a shape that can be used:\n\n{_list(best['unfinished'])}"
+    text += """
 ![Strain energy and volume of every design](history.png)
 
 """
     if "geometry" in best:
         before, after = (entry["geometry"]["volume"]["mesh"] for entry in (report, best))
-        text += f"""![Stress in the optimized shape](optimized.png)
+        text += f"""![Stress in the new shape]({'optimized' if done else 'unfinished'}.png)
 
-| Result | Full part | Optimized |
+| Result | Full part | {'Optimized' if done else 'Unfinished'} |
 | --- | --- | --- |
 | Volume | {number(before)} {units}³ | {number(after)} {units}³ ({after / before:.0%}) |
 {_rows([report, best])}
 
-Both columns come from the same kind of analysis, on the cleaned shape in `{best['files']['stl']}`.
+Both columns come from the same kind of analysis, the second one of the solid in `{best['files']['stl']}`. Its narrowest neck is
+{'at least ' if best['neck'] >= 4 else ''}{best['neck'] * report['cell_size']:.3g} {units} wide, {best['neck']:g} cells.
 """
     history, seconds = best["history"], best["seconds"]
+    ring = f", and a ring of {best['ring']:g} hole diameters around every round hole" if best["ring"] else ""
     text += f"""
-The optimization made {len(history)} designs in {seconds['optimization']:,.0f} s. The strain energy changed by {_last_change(history):+.1%} in the last
-step. It is not converged while that is more than about 0.1%.
+The optimization made {len(history)} designs in {seconds['optimization']:,.0f} s. It had to leave {best['kept']:.0%} of the part: the material
+at the held and loaded faces{ring}.
 
 Warnings:
 

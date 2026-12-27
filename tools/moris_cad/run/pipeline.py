@@ -36,7 +36,7 @@ def run_part(step: str | Path, job: str | Path | Mapping | Job, out: str | Path,
              say: Callable[[str], None] = lambda text: None) -> dict:
     """Analyse the part in ``step`` as ``job`` says, and return the report that is written to ``out``.
 
-    With ``optimize`` in the job, the stiffest shape with a part of the material is found, cleaned up, and analysed in the same way.
+    With ``optimize`` in the job, the stiffest shape with a part of the material is found, made into a solid, and analysed in the same way.
     ``command`` starts Moris, by default ``$MORIS_BIN`` or ``moris``. ``compiler`` is only needed to optimize: the compiler with
     every flag that Moris was built with, by default ``$MORIS_COMPILER``. ``say`` gets a line before each step.
     A fault in the job, the part or the run raises :class:`JobError`.
@@ -131,26 +131,33 @@ def _analyse(design: Path, folder: Path, job: Job, volume: float | None, moris: 
 
 def _optimize(out: Path, job: Job, compiler: list[str], full_energy: float, moris: Callable[..., dict],
               say: Callable[[str], None]) -> tuple[dict, Result | None]:
-    """The optimized part: its numbers, as for the part itself, and its result, or None if no usable shape was found."""
+    """The optimized part: its numbers, as for the part itself, and its result, or None if there is no shape. ``unfinished`` has the
+    reasons why the shape must not be used."""
     say("Optimizing, which takes many times longer than one analysis")
     metres = UNITS[job.units]
-    found = optimize(out / "model" / "design.json", out, dict(job.optimize), compiler, job.units, full_energy / metres, moris)
+    found = optimize(out / "model" / "design.json", out, dict(job.optimize), compiler, full_energy / metres, moris)
     entry = {
         "history": [{"strain_energy_J": step["strain_energy"] * metres, "volume": step["volume"]} for step in found["history"]],
         "seconds": {name: round(value, 2) for name, value in found["seconds"].items()},
+        **{name: found[name] for name in ("skin", "kept", "ring", "mirrors")},
+        "unfinished": found["unfinished"],
         "warnings": found["warnings"],
         "files": {},
     }
     result = None
     if found["design"]:
-        say("Analysing the optimized shape")
+        entry["neck"] = found["neck"]
+        say("Analysing the new shape")
         try:
-            numbers, result = _analyse(found["design"], out / "optimized", job, found["volume"]["after"], moris, say)
+            numbers, result = _analyse(found["design"], out / "optimized", job, found["volume"], moris, say)
         except JobError as error:
-            entry["warnings"].append(f"the optimized shape could not be analysed: {error}")
+            entry["warnings"].append(f"the new shape could not be analysed: {error}")
         else:
-            entry |= numbers | {"seconds": entry["seconds"] | numbers["seconds"], "warnings": entry["warnings"] + numbers["warnings"]}
-        entry["files"]["stl"] = str(found["stl"].relative_to(out))
+            entry |= numbers | {"seconds": entry["seconds"] | numbers["seconds"],
+                                "warnings": [*dict.fromkeys(entry["warnings"] + numbers["warnings"])]}
+        entry["files"] |= {kind: str(path.relative_to(out)) for kind, path in found["files"].items()}
+    for reason in found["unfinished"]:
+        say(f"  unfinished shape, do not use it: {reason}")
     return entry, result
 
 
@@ -163,7 +170,7 @@ def _prepare(out: Path, overwrite: bool) -> None:
             raise JobError(f"{out} has the results of an earlier run; choose a new folder or allow overwriting")
         for name in ("model", "case", "shape", "clean", "optimized"):
             shutil.rmtree(out / name, ignore_errors=True)
-        for name in (REPORT_NAME, "report.md", "result.png", "optimized.png", "history.png"):
+        for name in (REPORT_NAME, "report.md", "result.png", "optimized.png", "unfinished.png", "history.png"):
             (out / name).unlink(missing_ok=True)
     out.mkdir(parents=True, exist_ok=True)
 

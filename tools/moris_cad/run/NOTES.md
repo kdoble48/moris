@@ -36,30 +36,53 @@ numbers for programs. `--processes 4` runs in parallel.
 
 ## Optimization
 
-With `"optimize": {"volume_fraction": 0.5, "max_iterations": 30}` in the job, the command goes on after the first analysis. It
-finds the stiffest shape with that part of the material, cleans up the last design with `moris_cad.reconstruct`, and analyses the
-clean shape with the same settings as the full part, so the two columns in the report compare like with like. The folders are
-`shape/` (optimization), `clean/` (STL, OBJ, 3MF) and `optimized/` (analysis).
+With `"optimize": {"volume_fraction": 0.6}` in the job, the command goes on after the first analysis. It finds the stiffest shape with
+that part of the material, makes a solid of it, and analyses the solid with the same settings as the full part, so the two columns in
+the report compare like with like. The folders are `shape/` (optimization), `clean/` (STL, OBJ, 3MF) and `optimized/` (analysis).
 
-This step needs a compiler, because the starting holes are a function. Set `MORIS_COMPILER` to the compiler that Moris was built
+This step needs a compiler, because the first design is a function. Set `MORIS_COMPILER` to the compiler that Moris was built
 with and all its flags and include paths, such as the `command` that CMake writes to `compile_commands.json` without its source and
 output. The job is refused at the start without it.
 
-The bracket on 2.5 mm cells, half the material, 30 steps on 4 processes:
-
-| | Full part | Optimized |
+| Option | Default | Meaning |
 |---|---|---|
-| Volume | 43,011 mm³ | 21,489 mm³ |
-| Strain energy | 0.294 J | 0.495 J |
-| Largest movement | 0.599 mm | 1.02 mm |
-| Largest stress | 111 MPa | 188 MPa |
+| `volume_fraction` | 0.5 | How much of the material may stay |
+| `keep_holes` | 3 | Diameter of the ring that stays around every round hole, in hole diameters. 0 keeps none |
+| `keep_thickness` | two cells | Material that stays at loads and supports |
+| `skin` | 0.3 | The solved design is thinner by this many cells at every free face, and grown again afterwards |
+| `symmetry` | true | Solve one half of a part with a mirror plane, or a quarter with two |
+| `max_iterations` | 200 | The run ends earlier when the design has settled |
 
-It took 793 s, the clean-up 44 s and the second analysis 147 s. The energy still fell by 1.2% in the last step: 30 steps show whether
-a run is worth continuing, and a converged design needs hundreds.
+All other options of the template `compliance_minimization` work too, see `cases/NOTES.md`.
 
-- Members need at least two cells across. With 4 mm cells and 40% of the material the bracket comes apart in the third step. The
-  command notices that by the energy, and says so in place of a shape.
-- The start is a grid of holes that almost touch, so the energy rises in the first steps before it falls.
+How it gets a shape that can be made:
+
+- **Start** (`cases/`): the first design is the part itself, not a grid of holes, and 1% of the material goes per design.
+- **Holes** (`keep.py`): the import finds the round holes, also blind ones and those that a file splits into halves. A ring of three
+  diameters has the usual edge distance of a bolt, 1.5 diameters from the middle, and room for a washer. Holes on one axis, such as a
+  counterbore, get the ring of the narrowest one. If the rings and the pads at loads and supports are more than `volume_fraction`,
+  the command stops before the run and says so.
+- **Symmetry** (`symmetry.py`): two equal arms of a design compete, and the stiffer one gets more material until the other breaks. So
+  the command looks for mirror planes of the part, its loads and its supports, and solves one half.
+- **Finishing** (`finish.py`): the last design grows by the skin, is smoothed over a third of a cell, and is cut with the CAD part. So
+  all faces and edges that are left of the CAD part are exact.
+
+A shape is called unfinished, in the report and in its file names, if its energy still moved by more than 0.5% over the last ten
+designs, if it has more material than asked for, if a neck is narrower than 1.5 cells, if more than 1% of its surface has walls
+thinner than a cell, or if it has loose pieces.
+
+Two of the reference parts below with `"volume_fraction": 0.6`, on 2.5 mm cells and 2 processes. Both settled by themselves:
+
+| | `bracket`, full | `bracket`, optimized | `plate`, full | `plate`, optimized |
+|---|---|---|---|---|
+| Volume | 43,536 mm³ | 26,141 mm³ | 103,316 mm³ | 61,926 mm³ |
+| Compliance | 0.575 J | 0.996 J | 0.627 J | 1.77 J |
+| Largest movement | 0.585 mm | 1.02 mm | 0.0524 mm | 0.187 mm |
+| Largest stress | 105 MPa | 188 MPa | 67.8 MPa | 127 MPa |
+| Designs and time | | 66 in 928 s | | 58 in 903 s |
+
+The template gives free surface a price, `perimeter_penalty`. That is what stops grooves with thin lips, but it costs stiffness. With 0.2
+instead of 1 and a filter of 3 cells instead of 5, the plate reached 1.35 J. The bracket did not settle with those values.
 
 ## What it checks
 

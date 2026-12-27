@@ -28,7 +28,7 @@ class Job:
     materials: dict[str, dict] = field(default_factory=dict)
     # Options of the case template, such as {"order": 1} for a quick look.
     options: dict[str, object] = field(default_factory=dict)
-    # Options of the shape optimization, such as {"volume_fraction": 0.5, "max_iterations": 30}. None does not optimize.
+    # Options of the shape optimization, such as {"volume_fraction": 0.6}. None does not optimize.
     optimize: dict[str, object] | None = None
 
 

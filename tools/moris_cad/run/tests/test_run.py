@@ -17,6 +17,9 @@ from moris_cad.run.report import load_text, number
 
 EXAMPLES = Path(__file__).resolve().parents[1] / "examples"
 
+# Material and removed volume and the area between them, of every design of an optimization, in mm3 and mm2.
+VOLUMES = [28000, 15000, 1600]
+
 # Reports the areas of the CAD part times SCALE and copies a finished result, as Moris would.
 FAKE = """
 import json, os, shutil, sys
@@ -30,7 +33,7 @@ elif "--status" in sys.argv:
     energies = json.loads(os.environ.get("ENERGIES", "[600, 700, 500]"))
     with open(sys.argv[sys.argv.index("--status") + 1], "w") as status:
         for i, energy in enumerate(energies):
-            values = {"names": ["IQIStrainEnergy", "IQIVolume"], "values": [energy, 32000]}
+            values = {"names": ["IQIStrainEnergy", "IQIVolume", "IQIVolumeRemoved", "IQIPerimeter"], "values": [energy, *VOLUMES]}
             status.write(json.dumps({"event": "criteria", "iteration": i, **values}) + "\\n")
             # Only the last design has the shape that is right.
             shutil.copy(os.environ["RESULT" if i == len(energies) - 1 else "EARLY"], f"{case['name']}.exo.e-s.{i + 1:04}")
@@ -38,7 +41,7 @@ else:
     shutil.copy(os.environ["RESULT"], case["outputs"][0]["path"])
 json.dump(report, open("run.json", "w"))
 sys.exit(int(os.environ.get("CODE", 0)))
-"""
+""".replace("VOLUMES", str(VOLUMES))
 
 # Writes an empty library, the last argument of the command.
 COMPILER = [sys.executable, "-c", "import sys; open(sys.argv[-1], 'w')"]
@@ -97,26 +100,51 @@ def test_from_the_step_file_to_the_report(tmp_path, moris):
     assert (tmp_path / "out/result.png").read_bytes().startswith(b"\x89PNG") and len(steps) == 5
 
 
-def test_an_optimization_is_cleaned_up_and_analysed_again(tmp_path, moris):
-    report = run_part(EXAMPLES / "bracket.step", bracket(optimize={"volume_fraction": 0.7}), tmp_path / "out", command=moris,
-                      compiler=COMPILER)
-    best = report["optimized"]
-    assert [step["strain_energy_J"] for step in best["history"]] == pytest.approx([0.6, 0.7, 0.5])
-    # The clean-up took the last design, a block of 80 x 40 x 10 mm.
-    assert best["geometry"]["volume"]["cad"] == pytest.approx(32000, rel=0.03)
-    assert best["largest_stress_MPa"] == pytest.approx(50) and best["geometry"]["areas"]["end"]["cad"] == pytest.approx(400, rel=0.03)
-    text = (tmp_path / "out/report.md").read_text()
-    assert "| Result | Full part | Optimized |" in text and "changed by -28.6% in the last" in text
-    for name in ("result.png", "optimized.png", "history.png", best["files"]["stl"]):
+SETTLED = "[900, 700, 501, 500, 500, 500, 500, 500, 500, 500, 500, 500]"
+
+
+def optimized(tmp_path, moris, **options):
+    return run_part(EXAMPLES / "bracket.step", bracket(optimize={"volume_fraction": 0.7, "symmetry": False, **options}), tmp_path / "out",
+                    command=moris, compiler=COMPILER)["optimized"], (tmp_path / "out/report.md").read_text()
+
+
+def test_a_settled_optimization_becomes_a_part(tmp_path, moris, monkeypatch):
+    monkeypatch.setenv("ENERGIES", SETTLED)
+    best, text = optimized(tmp_path, moris)
+    assert best["unfinished"] == [] and best["skin"] == 0.75
+    assert [step["strain_energy_J"] for step in best["history"]][:3] == pytest.approx([0.9, 0.7, 0.501])
+    # The volume of the part to be made, which is thicker than what was solved.
+    assert best["history"][-1]["volume"] == 28000 + 0.75 * 1600
+    # The last design is a block of 80 x 40 x 10 mm. The CAD part cuts its two holes of 5.5 mm, and leaves room to get thicker only at the upright.
+    assert best["geometry"]["volume"]["cad"] == pytest.approx(31525, rel=0.01)
+    assert best["largest_stress_MPa"] == pytest.approx(50)
+    # The faces are still those of the CAD file.
+    assert best["geometry"]["areas"]["end"]["cad"] == pytest.approx(400) and best["neck"] >= 3.5
+    assert best["kept"] == pytest.approx(0.32, abs=0.02) and "a ring of 3 hole diameters around every round hole" in text
+    assert "## Optimized shape" in text and "| Result | Full part | Optimized |" in text
+    for name in ("result.png", "optimized.png", "history.png", "clean/optimized.stl", "clean/optimized.3mf"):
         assert (tmp_path / "out" / name).stat().st_size > 1000
+
+
+@pytest.mark.parametrize("energies, options, reason", [
+    ("[900, 700, 500]", {}, "still moved by 80.0% over the last 3 designs"),
+    ("[900, 599, 590, 580, 570, 560, 550, 540, 530, 520, 510, 500]", {}, "still moved by 18.0% over the last 10 designs"),
+    (SETTLED, {"volume_fraction": 0.5}, "36% more material than asked for"),
+], ids=["short", "moving", "volume"])
+def test_an_unfinished_shape_is_never_called_optimized(tmp_path, moris, monkeypatch, energies, options, reason):
+    monkeypatch.setenv("ENERGIES", energies)
+    best, text = optimized(tmp_path, moris, **options)
+    assert len(best["unfinished"]) == 1 and reason in best["unfinished"][0] and reason in text
+    assert "## Unfinished shape, do not use" in text and "| Unfinished |" in text and "ptimized shape" not in text
+    names = {path.name for path in (tmp_path / "out").rglob("*")}
+    assert {"unfinished.png", "unfinished.stl"} <= names and not {"optimized.png", "optimized.stl"} & names
 
 
 @pytest.mark.parametrize("energies", ["[600, 700, 4e9]", "[3e9, 4.6e9, 2.9e9]"], ids=["later", "from the start"])
 def test_a_part_that_comes_apart_is_reported(tmp_path, moris, monkeypatch, energies):
     monkeypatch.setenv("ENERGIES", energies)
-    report = run_part(EXAMPLES / "bracket.step", bracket(optimize={}), tmp_path / "out", command=moris, compiler=COMPILER)
-    assert "came apart" in report["optimized"]["warnings"][-1] and "geometry" not in report["optimized"]
-    assert "came apart" in (tmp_path / "out/report.md").read_text()
+    best, text = optimized(tmp_path, moris)
+    assert "came apart" in best["unfinished"][0] and "geometry" not in best and "came apart" in text
 
 
 def test_an_optimization_needs_a_compiler(tmp_path, moris, monkeypatch):
@@ -128,6 +156,18 @@ def test_an_optimization_needs_a_compiler(tmp_path, moris, monkeypatch):
         run_part(EXAMPLES / "bracket.step", bracket(optimize={}), tmp_path / "out", command=moris, compiler=["false"])
     with pytest.raises(JobError, match="optimize must be an object"):
         load_job(bracket(optimize=True))
+
+
+def test_the_solved_design_has_the_rings(tmp_path, moris, monkeypatch):
+    monkeypatch.setenv("ENERGIES", SETTLED)
+    optimized(tmp_path, moris)
+    code = (tmp_path / "out/shape/bracket.cpp").read_text()
+    assert "Distance_holes_1( aCoordinates ) - 5.5" in code and "Distance_end( aCoordinates ) - 5.0" in code
+
+
+def test_material_that_has_to_stay_can_be_too_much(tmp_path, moris):
+    with pytest.raises(JobError, match="already 32% of the part, so volume_fraction 0.3 is too small"):
+        optimized(tmp_path, moris, volume_fraction=0.3)
 
 
 def test_a_mesh_that_differs_from_the_part_is_reported(tmp_path, moris, monkeypatch):

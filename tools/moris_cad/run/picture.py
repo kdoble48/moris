@@ -160,6 +160,7 @@ def draw_history(history: list[dict], path: str | Path, title: str, subtitle: st
 
     matplotlib.use("Agg")
     from matplotlib import pyplot as plt
+    from matplotlib.ticker import MaxNLocator
 
     figure, (top, bottom) = plt.subplots(2, 1, figsize=(6.4, 7.4), dpi=170, sharex=True, layout="constrained")
     # The line under the title belongs to the figure, so that it starts at its left border too.
@@ -183,6 +184,7 @@ def draw_history(history: list[dict], path: str | Path, title: str, subtitle: st
         axes.grid(alpha=0.3)
         axes.spines[["top", "right"]].set_visible(False)
     bottom.set_xlabel("Design number", fontsize=13)
+    bottom.xaxis.set_major_locator(MaxNLocator(integer=True))
     figure.savefig(path)
     plt.close(figure)
 
