@@ -1,4 +1,5 @@
 cadquery-ocp>=8.0,<9
+jsonschema>=4.20
 matplotlib>=3.9
 netCDF4>=1.7
 numpy>=2.0
