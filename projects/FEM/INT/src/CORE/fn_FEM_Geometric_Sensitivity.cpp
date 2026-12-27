@@ -288,6 +288,31 @@ namespace moris::fem
 
     //------------------------------------------------------------------------------
 
+    bool
+    is_flat_ig_cell( Geometry_Interpolator* aIGGI )
+    {
+        // length of the cell along the axis where it is longest
+        const Matrix< DDRMat >& tCoeff  = aIGGI->get_space_coeff();
+        real                    tLength = 0.0;
+        for ( uint iDim = 0; iDim < tCoeff.n_cols(); iDim++ )
+        {
+            real tLow  = tCoeff( 0, iDim );
+            real tHigh = tCoeff( 0, iDim );
+            for ( uint iVertex = 1; iVertex < tCoeff.n_rows(); iVertex++ )
+            {
+                tLow  = std::min( tLow, tCoeff( iVertex, iDim ) );
+                tHigh = std::max( tHigh, tCoeff( iVertex, iDim ) );
+            }
+            tLength = std::max( tLength, tHigh - tLow );
+        }
+
+        // rounding of the vertex coordinates leaves about 1e-16 of the volume of a regular cell of this size, and up to 1e-14 far from
+        // the origin
+        return std::abs( aIGGI->space_det_J() ) <= 1.0e-12 * std::pow( tLength, tCoeff.n_cols() );
+    }
+
+    //------------------------------------------------------------------------------
+
     void
     eval_ig_measure_derivatives(
             Geometry_Interpolator* aIGGI,

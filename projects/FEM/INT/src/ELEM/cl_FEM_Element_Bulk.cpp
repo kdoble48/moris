@@ -14,6 +14,7 @@
 #include "cl_FEM_Field_Interpolator_Manager.hpp"
 #include "cl_FEM_Set.hpp"
 #include "cl_FEM_Model.hpp"
+#include "fn_FEM_Geometric_Sensitivity.hpp"
 // FEM/MSI/src
 #include "cl_MSI_Design_Variable_Interface.hpp"
 #include "cl_MSI_Equation_Model.hpp"
@@ -398,6 +399,22 @@ namespace moris::fem
 
     //------------------------------------------------------------------------------
 
+    bool
+    Element_Bulk::use_analytical_sensitivities()
+    {
+        if ( !mSet->is_analytical_sensitivity_analysis() )
+        {
+            return false;
+        }
+
+        // the shape derivatives of a cell without volume need finite differences
+        Geometry_Interpolator* tIGGI = mSet->get_field_interpolator_manager()->get_IG_geometry_interpolator();
+        tIGGI->set_space_time( mSet->get_integration_points().get_column( 0 ) );
+        return !is_flat_ig_cell( tIGGI );
+    }
+
+    //------------------------------------------------------------------------------
+
     void
     Element_Bulk::compute_dRdp()
     {
@@ -416,7 +433,7 @@ namespace moris::fem
 
         // check whether sensitivity analysis is evaluated analytically or by FD;
         // for FD the geometry part is hoisted out of the integration point loop
-        bool tIsAnalyticalSA = mSet->is_analytical_sensitivity_analysis();
+        bool tIsAnalyticalSA = this->use_analytical_sensitivities();
 
         // loop over integration points
         uint tNumIntegPoints = mSet->get_number_of_integration_points();
@@ -579,7 +596,7 @@ namespace moris::fem
 
         // check whether sensitivity analysis is evaluated analytically or by FD;
         // for FD the geometry part is hoisted out of the integration point loop
-        bool tIsAnalyticalSA = mSet->is_analytical_sensitivity_analysis();
+        bool tIsAnalyticalSA = this->use_analytical_sensitivities();
 
         // loop over integration points
         uint tNumIntegPoints = mSet->get_number_of_integration_points();
@@ -676,7 +693,7 @@ namespace moris::fem
 
         // check whether sensitivity analysis is evaluated analytically or by FD;
         // for FD the geometry part is hoisted out of the integration point loop
-        bool tIsAnalyticalSA = mSet->is_analytical_sensitivity_analysis();
+        bool tIsAnalyticalSA = this->use_analytical_sensitivities();
 
         // loop over integration points
         uint tNumIntegPoints = mSet->get_number_of_integration_points();
