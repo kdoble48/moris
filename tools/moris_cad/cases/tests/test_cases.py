@@ -4,21 +4,23 @@ import copy
 import json
 import math
 import re
+import xml.etree.ElementTree as ElementTree
 from itertools import product
 from pathlib import Path
 
 import pytest
 
-from moris_cad.cases import CaseError, build_case, create_case, templates
+from moris_cad.cases import CaseError, build_case, compile_case, create_case, templates
 from moris_cad.cases.__main__ import main
 from moris_cad.cases.cpp_writer import cpp_value, write_cpp
-from moris_cad.cases.design import load_design
+from moris_cad.cases.design import Variable, load_design
 from moris_cad.cases.geometry import build_geometry, identifier, phase_table, used_variables
 from moris_cad.cases.materials import get_material
 from moris_cad.cases.model import Enum, Pair, Vec, check_references
 from moris_cad.cases.regions import triangle_area, triangle_distance
 from moris_cad.cases.schema import check_names, find_moris_root, load_schema
 from moris_cad.cases.tools import TOOLS
+from moris_cad.cases.xml_writer import _LISTS, write_xml, xml_value
 
 EXAMPLES = Path(__file__).parents[1] / "examples"
 CASES = [("linear_elasticity", "cantilever"), ("heat_conduction", "heated_bar"),
@@ -524,3 +526,56 @@ def test_design_variables_that_cannot_work_are_refused(change, message):
     change(design)
     with pytest.raises(CaseError, match=message):
         create_case("dimension_optimization", design)
+
+
+def test_xml_values():
+    assert [xml_value(value) for value in (True, 2, 0.5, "a,b", Enum("fem::IWG_Type", "STRUC"), Pair("UX,UY", "Displacement"),
+                                           Vec("real", (1.0, 2.0)), Variable("r", 0.2, 0.1, 0.4))] == [
+        "true", "2", "0.5", "a,b", "STRUC", "UX,UY | Displacement", "1.0, 2.0", "0.1, 0.2, 0.4, r"]
+
+
+@pytest.mark.skipif(ROOT is None, reason="no Moris checkout")
+def test_the_elements_are_those_of_the_user_guide():
+    rows = {row[1]: row[2] for row in re.findall(r"^(\|) `(\w+)`.*?\| (.*) \|$",
+                                                 (ROOT / "doc/user-guide/xml-input.md").read_text(), re.M)}
+    for (module, _), (group, entry, _) in _LISTS.items():
+        if module in rows:  # modules without lists of their own share a row
+            assert f"`{group}`" in rows[module] and (entry is None or f"`{entry}`" in rows[module])
+
+
+def test_optimization_of_dimensions_as_xml(schema, tmp_path):
+    manifest = build_case("dimension_optimization", EXAMPLES / "beam_with_hole.json", tmp_path, xml=True)
+    assert manifest["run"] == ["moris", manifest["source"]] and "library" not in manifest
+    root = ElementTree.parse(tmp_path / manifest["source"]).getroot()
+    problem = root.find("OPT/OPTIMIZATION_PROBLEMS/OptimizationProblem")
+    assert problem.findtext("objective") == "IQIStrainEnergy / initial( IQIStrainEnergy )"
+    assert problem.findtext("constraints") == "IQIVolume / initial( IQIVolume ) <= 1.0" and problem.find("library") is None
+    assert root.findtext("OPT/ALGORITHMS/Algorithms/algorithm") == "mma"
+    names = [element.text.split(", ")[-1] for element in root.iterfind("GEN/GEOMETRIES/Geometry/*") if element.text.count(",") == 3]
+    assert set(names) == {variable["name"] for variable in manifest["design_variables"]}
+    with pytest.raises(CaseError, match="needs no compiler"):
+        compile_case(tmp_path, ["c++"])
+
+
+def test_volume_limit_in_the_xml_formula(schema):
+    case = create_case("dimension_optimization", EXAMPLES / "beam_with_hole.json", {"volume_limit": 1.5}, schema=schema)
+    assert "<constraints>IQIVolume / 1.5 &lt;= 1.0</constraints>" in write_xml(case)
+
+
+def test_xml_support_in_one_direction_uses_a_built_in_function(schema):
+    design = example("cantilever")
+    side = next(region for region in design["regions"] if region["kind"] == "fixed")
+    side["value"] = [None, 0, 0]
+    design["regions"] = [side]
+    text = write_xml(create_case("linear_elasticity", design, schema=schema))
+    assert "<value_function>Func_Diagonal</value_function>" in text
+    assert "<function_parameters>0.0;1.0;1.0</function_parameters>" in text
+
+
+def test_xml_is_refused_when_the_case_has_functions(tmp_path, capsys):
+    with pytest.raises(CaseError, match="Field_Pads, Field_Material.*compute_objectives.*C\\+\\+"):
+        build_case("compliance_minimization", EXAMPLES / "short_cantilever.json", tmp_path / "run", xml=True)
+    assert not (tmp_path / "run").exists()
+    assert main([str(EXAMPLES / "short_cantilever.json"), "--template", "compliance_minimization", "--out",
+                 str(tmp_path / "run"), "--xml"]) == 1
+    assert "cannot hold" in capsys.readouterr().err

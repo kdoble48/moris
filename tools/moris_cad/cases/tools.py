@@ -20,11 +20,12 @@ def list_case_templates() -> dict:
 
 
 def build_analysis_case(template: str, design_path: str, output_dir: str, options_json: str = "{}",
-                        material: str = "", moris_root: str = "") -> dict:
+                        material: str = "", moris_root: str = "", xml: bool = False) -> dict:
     """Write a complete Moris input for a design file.
 
     template is one from list_case_templates. options_json is a JSON object with options to change. material
-    replaces the material named in the design. moris_root is the checkout to check parameter names against.
+    replaces the material named in the design. moris_root is the checkout to check parameter names against. xml writes an
+    XML file, which Moris runs without a compiler, and fails if the case needs functions of its own.
     Returns the files, the run command, the side sets used for each region, and warnings to show the user.
     """
     try:
@@ -33,7 +34,7 @@ def build_analysis_case(template: str, design_path: str, output_dir: str, option
         raise CaseError(f"options_json is not JSON: {error}") from error
     if not isinstance(options, dict):
         raise CaseError("options_json must be a JSON object")
-    return _build_case(template, design_path, output_dir, options, material or None, moris_root or None)
+    return _build_case(template, design_path, output_dir, options, material or None, moris_root or None, xml)
 
 
 def compile_analysis_case(output_dir: str, compiler_command: str) -> dict:
