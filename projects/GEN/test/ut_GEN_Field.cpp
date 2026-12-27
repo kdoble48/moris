@@ -1453,11 +1453,17 @@ namespace moris::gen
         tParameterLists( 2 ).set( "center_y", 2.0 );
         tParameterLists( 2 ).set( "radius", 2.0 );
         tParameterLists( 2 ).set( "name", "Circle 2" );
+        tParameterLists.add_parameter_list( prm::create_level_set_geometry_parameter_list( gen::Field_Type::CIRCLE ) );
+        tParameterLists( 3 ).set( "name", "last" );
+        tParameterLists( 3 ).set( "radius", 1.0 );
 
         ADV_Manager                           tADVManager;
         Design_Factory                        tDesignFactory( tParameterLists, tADVManager );
         Vector< std::shared_ptr< Geometry > > tGeometries = tDesignFactory.get_geometries();
-        REQUIRE( tGeometries.size() == 1 );
+
+        // the geometries keep their order, which the phase table counts on
+        REQUIRE( tGeometries.size() == 2 );
+        CHECK( tGeometries( 1 )->get_name() == "last" );
         std::shared_ptr< Level_Set_Geometry > tCombinedField = std::dynamic_pointer_cast< Level_Set_Geometry >( tGeometries( 0 ) );
         REQUIRE( tCombinedField != nullptr );
 
@@ -1820,6 +1826,25 @@ namespace moris::gen
 
         CHECK_THROWS( tValue( { "door" }, 0.0, 0.0, tInside ) );
         CHECK_THROWS( tValue( {}, 0.0, -1.0, tInside ) );
+
+        // a combined field next to a surface mesh, which has no field
+        Submodule_Parameter_Lists tParameterLists( "GEOMETRIES" );
+        tParameterLists.add_parameter_list( prm::create_surface_mesh_geometry_parameter_list() );
+        tParameterLists.set( "file_path", tPath );
+        tParameterLists.add_parameter_list( prm::create_level_set_geometry_parameter_list( gen::Field_Type::SIGNED_DISTANCE_OBJECT ) );
+        tParameterLists.set( "name", "layer" );
+        tParameterLists.set( "sdf_object_path", tPath );
+        tParameterLists.set( "sdf_faces", "wall" );
+        tParameterLists.set( "sdf_shift", -0.4 );
+        tParameterLists.add_parameter_list( prm::create_level_set_geometry_parameter_list( gen::Field_Type::COMBINED_FIELDS ) );
+        tParameterLists.set( "dependencies", "layer" );
+
+        ADV_Manager                           tADVManager;
+        Design_Factory                        tDesignFactory( tParameterLists, tADVManager );
+        Vector< std::shared_ptr< Geometry > > tGeometries = tDesignFactory.get_geometries();
+        REQUIRE( tGeometries.size() == 3 );
+        tGeometries( 2 )->update_dependencies( { tGeometries( 0 ), tGeometries( 1 ), tGeometries( 2 ) } );
+        CHECK( tGeometries( 2 )->get_field()->get_field_value( 0, tInside ) == Approx( -0.1 ) );
 
         std::remove( tPath.c_str() );
     }

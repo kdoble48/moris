@@ -75,7 +75,6 @@ namespace moris::gen
 
         // Perform resizes
         mFields.resize( tFieldIndex );
-        mGeometries.resize( tGeometryIndex );
         mProperties.resize( tPropertyIndex );
         uint tNumberOfDesignsLeft = tGeometryIndex + tPropertyIndex;
 
@@ -83,9 +82,12 @@ namespace moris::gen
         aADVManager.finalize_parameter_ids();
 
         // Re-initialize counters
-        tGeometryIndex = 0;
         tPropertyIndex = 0;
         tFieldIndex    = 0;
+
+        // Geometries of every parameter list. A geometry that waits for its fields must not lose its place, because the phase table
+        // counts on the order.
+        Vector< Vector< std::shared_ptr< Geometry > > > tGeometries( aParameterLists.size() );
 
         // Loop until all designs are built
         while ( tNumberOfDesignsLeft > 0 )
@@ -94,8 +96,11 @@ namespace moris::gen
             bool tSomethingHasBeenBuilt = false;
 
             // Loop over all designs
+            uint tListIndex = 0;
             for ( Parameter_List& iParameterList : aParameterLists )
             {
+                Vector< std::shared_ptr< Geometry > >& tListGeometries = tGeometries( tListIndex++ );
+
                 // If we can build this design or not
                 bool tCanBuild = true;
 
@@ -166,7 +171,7 @@ namespace moris::gen
                         // Level-set field
                         if ( tGeometryType == "level_set" )
                         {
-                            mGeometries( tGeometryIndex++ ) = std::make_shared< Level_Set_Geometry >( mFields( tFieldIndex - 1 ), Level_Set_Parameters( iParameterList ), aNodeManager );
+                            tListGeometries.push_back( std::make_shared< Level_Set_Geometry >( mFields( tFieldIndex - 1 ), Level_Set_Parameters( iParameterList ), aNodeManager ) );
                         }
                         else if ( tGeometryType == "voxel" )
                         {
@@ -185,13 +190,11 @@ namespace moris::gen
                             // Get number of voxel IDs
                             uint tNumberOfVoxelIDs = tVoxelInput->get_num_voxel_IDs();
 
-                            // Resize geometries
-                            mGeometries.resize( mGeometries.size() + tNumberOfVoxelIDs );
 
                             // Create each single voxel geometry
                             for ( uint iVoxelIndex = 0; iVoxelIndex < tNumberOfVoxelIDs; iVoxelIndex++ )
                             {
-                                mGeometries( tGeometryIndex++ ) = std::make_shared< Voxel_Geometry >( tVoxelInput, iVoxelIndex );
+                                tListGeometries.push_back( std::make_shared< Voxel_Geometry >( tVoxelInput, iVoxelIndex ) );
                             }
 
                             // Let the factory know it is still working
@@ -199,7 +202,7 @@ namespace moris::gen
                         }
                         else if ( tGeometryType == "surface_mesh" )
                         {
-                            mGeometries( tGeometryIndex++ ) = std::make_shared< Surface_Mesh_Geometry >( Surface_Mesh_Parameters( iParameterList ), aADVManager );
+                            tListGeometries.push_back( std::make_shared< Surface_Mesh_Geometry >( Surface_Mesh_Parameters( iParameterList ), aADVManager ) );
                             tSomethingHasBeenBuilt = true;
                         }
                         else
@@ -234,8 +237,11 @@ namespace moris::gen
             MORIS_ERROR( tSomethingHasBeenBuilt, "While creating GEN fields, a field dependency was not found or a circular dependency was detected. Exiting." );
         }
 
-        // Resize final containers
-        mGeometries.resize( tGeometryIndex );
+        // Fill final containers
+        for ( const Vector< std::shared_ptr< Geometry > >& iListGeometries : tGeometries )
+        {
+            mGeometries.append( iListGeometries );
+        }
         mGeometries.shrink_to_fit();
         mProperties.resize( tPropertyIndex );
         mProperties.shrink_to_fit();
