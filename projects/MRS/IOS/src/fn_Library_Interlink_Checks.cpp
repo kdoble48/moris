@@ -280,7 +280,7 @@ namespace moris
         Vector< std::string > tFindings;
         if ( tFem.size() > 0 && tGen.size() > 0 && tGen( 0 ).size() > 0 && tGen( 0 )( 0 ).exists( "IQI_types" ) )
         {
-            const std::set< std::string > tIqis = collect_names( tFem, (uint)FEM::IQI, "IQI_name" );
+            const std::set< std::string > tIqis = collect_names( tFem, (uint)FEM_Submodule::IQI, "IQI_name" );
             for ( const std::string& iIqi : tGen( 0 )( 0 ).get< Vector< std::string > >( "IQI_types" ) )
             {
                 if ( tIqis.count( iIqi ) == 0 )
