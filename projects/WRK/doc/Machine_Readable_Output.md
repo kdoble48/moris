@@ -155,6 +155,15 @@ to the opposite surface. Walls that are too thin for the cells are findings, and
   parts as signed distances (`SIGNED_DISTANCE_OBJECT`) lose thin walls without a warning: use them as a surface mesh with `crisp_edges`, and
   compare the volume of the phase with the CAD part.
 
+- Small round holes and bars stay in the mesh, but too small and without a warning, because each cell cuts the shape with straight
+  lines. The share of the area that is left, for a circle at three positions in the grid:
+
+  | Diameter in cells | 0.8 | 1 | 1.5 | 2 | 3 | 4 |
+  | --- | --- | --- | --- | --- | --- | --- |
+  | Area in the mesh | 17 to 90% | 52 to 90% | 73 to 90% | 90 to 94% | 95 to 97% | 98% |
+
+  Compare the volume of the phase with the CAD part if a design has holes below 2 cells.
+
 How reliable the check is, for walls below 2 cells:
 
 | Test | Found | False alarms |

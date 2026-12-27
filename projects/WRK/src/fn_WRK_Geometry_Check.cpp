@@ -200,7 +200,8 @@ namespace moris::wrk
         }
         return "The check measures the walls that are in the mesh. A wall that the mesh has lost completely is only found if it is "
                "thicker than about a quarter of a cell"
-             + ( tNotSampled.empty() ? "." : ", and not at all for geometry " + tNotSampled + ", which has no exact shape to compare with. Compare the volume of the phase with the CAD part." );
+             + ( tNotSampled.empty() ? "" : ", and not at all for geometry " + tNotSampled + ", which has no exact shape to compare with" )
+             + ". Round holes and bars with a diameter below 2 cells can be too small in the mesh. Compare the volume of the phase with the CAD part.";
     }
 
     //--------------------------------------------------------------------------------------------------------------
