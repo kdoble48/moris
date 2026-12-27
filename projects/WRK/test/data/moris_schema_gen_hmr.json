@@ -1765,6 +1765,15 @@
          "default": ""
         },
         {
+         "name": "file_format",
+         "type": "string",
+         "default": "exodus",
+         "allowed": [
+          "exodus",
+          "hdf5"
+         ]
+        },
+        {
          "name": "offset",
          "type": "real",
          "default": 0.0
@@ -3354,6 +3363,15 @@
          "name": "lattice_max",
          "type": "real_list",
          "default": []
+        },
+        {
+         "name": "lattice_basis",
+         "type": "string",
+         "default": "linear",
+         "allowed": [
+          "linear",
+          "bernstein"
+         ]
         },
         {
          "name": "lattice_displacements",
@@ -5895,6 +5913,15 @@
          "name": "field_name",
          "type": "string",
          "default": ""
+        },
+        {
+         "name": "file_format",
+         "type": "string",
+         "default": "exodus",
+         "allowed": [
+          "exodus",
+          "hdf5"
+         ]
         },
         {
          "name": "offset",
