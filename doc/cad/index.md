@@ -83,6 +83,7 @@ Four M12 bolts and 10 kN on a 25 mm pin, optimized at different weight limits.
 
 | You have… | Read |
 |---|---|
+| a STEP file and a load, and want the stress | {doc}`step-to-report` |
 | an OBJ or STL file | {doc}`imported-parts` |
 | dimensions, but no CAD file | {doc}`primitives` |
 | CAD features to keep and a region to optimize | {doc}`optimized-part` |
@@ -98,6 +99,6 @@ optimization, and studies with many variants of one part. Keep these points in m
 - **Curved faces** are cut into flat facets. Smaller cells make them rounder.
 - **Sharp edges** are kept only with `CrispEdges` (XML) or `crisp_edges` (C++), which are off by default. See
   {doc}`imported-parts`.
-- **Input.** An XML file is enough to generate a mesh. An analysis or an optimization needs a C++
-  {doc}`input deck <../user-guide/deck-anatomy>`, which the {doc}`Python tools <tools>` can write.
+- **Input.** A mesh, an analysis or an optimization can be an {doc}`XML file <../user-guide/xml-input>`. Your own functions need
+  a C++ {doc}`input deck <../user-guide/deck-anatomy>`. The {doc}`Python tools <tools>` write both.
 - **Accuracy.** Compare the volume with the CAD volume first, then check results on two grids.
