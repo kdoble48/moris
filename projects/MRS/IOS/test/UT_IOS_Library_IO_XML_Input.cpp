@@ -101,6 +101,8 @@ namespace moris
                 "<value_function>Func_Diagonal</value_function></Property></PROPERTIES>\n"
                 "    <IWG><IWG><IWG_type>STRUC_LINEAR_BULK</IWG_type><load_area_IQI>IQILoadedArea</load_area_IQI>"
                 "<leader_dof_dependencies>UX,UY | </leader_dof_dependencies></IWG></IWG>\n"
+                "    <IQI><IQI><IQI_name>IQIEnergy</IQI_name></IQI><IQI><IQI_name>IQIVolume</IQI_name></IQI>"
+                "<IQI><IQI_name>IQILoadedArea</IQI_name></IQI></IQI>\n"
                 "  </FEM>\n"
                 "  <SOL>\n"
                 "    <LINEAR_ALGORITHMS><LinearAlgorithm><Solver_Implementation>AMESOS_IMPL</Solver_Implementation></LinearAlgorithm></LINEAR_ALGORITHMS>\n"
