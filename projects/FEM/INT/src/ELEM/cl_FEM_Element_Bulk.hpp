@@ -136,6 +136,14 @@ namespace moris::fem
 
         //------------------------------------------------------------------------------
 
+      private:
+        /**
+         * whether to use the analytical shape derivatives for this element; needs the IG geometry interpolator to be set up
+         */
+        bool use_analytical_sensitivities();
+
+        //------------------------------------------------------------------------------
+
       protected:
         //------------------------------------------------------------------------------
         /**

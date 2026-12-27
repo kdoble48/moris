@@ -97,6 +97,14 @@ namespace moris::fem
 
     //------------------------------------------------------------------------------
     /**
+     * true if a bulk IG cell has no volume apart from rounding, which a cut can leave behind. The relative derivatives of its
+     * measure below do not exist, because they are divided by the volume.
+     * @param[ in ]  aIGGI     IG geometry interpolator, evaluation point set
+     */
+    bool is_flat_ig_cell( Geometry_Interpolator* aIGGI );
+
+    //------------------------------------------------------------------------------
+    /**
      * relative derivative of the IG integration measure wrt the IG vertex coordinates
      * @param[ in ]  aIGGI     IG geometry interpolator, evaluation point set
      * @param[ in ]  aIsSide   true if the IG cell is a side (line in 2D, triangle/quad facet in 3D)

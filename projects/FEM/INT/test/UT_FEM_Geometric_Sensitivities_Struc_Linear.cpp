@@ -16,6 +16,7 @@
  * their spatial variation and must match FD; without, the IWG/IQI must report no analytical support (FD fallback).
  */
 
+#include <random>
 #include <string>
 #include <catch.hpp>
 #include <memory>
@@ -30,6 +31,7 @@
 #include "cl_FEM_Set.hpp"
 #include "cl_FEM_Cluster.hpp"
 #include "cl_FEM_CM_Struc_Linear.hpp"
+#include "fn_FEM_Geometric_Sensitivity.hpp"
 #undef protected
 #undef private
 // MTK/src
@@ -1440,4 +1442,56 @@ TEST_CASE( "Analytic_Geo_Sens_Element_Without_Volume", "[fem],[Analytic_Geo_Sens
     tFIManager.mIGGeometryInterpolator = nullptr;
     tSet->mLeaderFIManager             = nullptr;
     delete tSet;
+}
+
+//------------------------------------------------------------------------------
+
+TEST_CASE( "Analytic_Geo_Sens_Flat_Element", "[fem],[Analytic_Geo_Sens],[Analytic_Geo_Sens_Flat_Element]" )
+{
+    // elements whose vertices lie in one plane have no relative derivative of the volume and must be found, also when rounding leaves
+    // them a small volume; elements that are only thin must not be mistaken for them
+    Geo_Sens_Setup tSetup( 3, 1, false );
+
+    std::mt19937                         tRandom( 1 );
+    std::uniform_int_distribution< int > tCoordinate( 1, 19 );
+    std::uniform_int_distribution< int > tWeight( 1, 9 );
+
+    uint tNumThin = 0;
+    for ( uint iTet = 0; iTet < 2000; iTet++ )
+    {
+        // three vertices, and a fourth one in their plane
+        Matrix< DDRMat > tVertices( 4, 3, 0.0 );
+        const real       tWeights[ 3 ] = { (real)tWeight( tRandom ), (real)tWeight( tRandom ), (real)tWeight( tRandom ) };
+        for ( uint iDim = 0; iDim < 3; iDim++ )
+        {
+            for ( uint iVertex = 0; iVertex < 3; iVertex++ )
+            {
+                tVertices( iVertex, iDim ) = 0.1 * tCoordinate( tRandom );
+                tVertices( 3, iDim ) += tWeights[ iVertex ] * tVertices( iVertex, iDim );
+            }
+            tVertices( 3, iDim ) /= tWeights[ 0 ] + tWeights[ 1 ] + tWeights[ 2 ];
+        }
+        tSetup.mIGGI->set_space_coeff( tVertices );
+        tSetup.mIGGI->set_space_time( tSetup.mIntegPoints.get_column( 0 ) );
+        REQUIRE( is_flat_ig_cell( tSetup.mIGGI ) );
+
+        // move the fourth vertex by a hundred-millionth of the size of the element
+        tVertices( 3, 2 ) += 1.0e-8;
+        tSetup.mIGGI->set_space_coeff( tVertices );
+        tSetup.mIGGI->set_space_time( tSetup.mIntegPoints.get_column( 0 ) );
+
+        // three vertices in a line, or in a plane with the direction of the move
+        if ( is_flat_ig_cell( tSetup.mIGGI ) )
+        {
+            continue;
+        }
+        tNumThin++;
+
+        Matrix< DDRMat > tdMeasure;
+        REQUIRE_NOTHROW( eval_ig_measure_derivatives( tSetup.mIGGI, false, tdMeasure ) );
+
+        // the volume is proportional to that distance
+        REQUIRE( tdMeasure( 3, 2 ) * 1.0e-8 == Approx( 1.0 ).epsilon( 1.0e-5 ) );
+    }
+    CHECK( tNumThin > 1900 );
 }
