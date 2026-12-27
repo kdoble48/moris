@@ -49,11 +49,11 @@ quadratic elements and 1 process:
 
 | Part | Load | Largest stress | Check by hand | Strain energy | Run time |
 |---|---|---|---|---|---|
-| `bracket` | 1,000 N down at the end | 111 MPa | sharp inner corner, grows with smaller cells | 0.294 J | 50 s |
+| `bracket` | 1,000 N down at the end | 105 MPa | sharp inner corner, grows with smaller cells | 0.287 J | 73 s |
 | `plate` | 12,000 N along the plate | 67.8 MPa | 68.9 MPa at a 20 mm hole in a 60 mm strip (Heywood's formula) | 0.314 J | 110 s |
 | `crank` | 1,300 N sideways at the pedal | 79.5 MPa | 79 MPa, bending of the hollow section next to the hub | 0.472 J | 172 s |
 
-`examples/make_parts.py` draws the plate and the crank.
+`examples/make_parts.py` draws the three parts.
 
 ## Limits
 
