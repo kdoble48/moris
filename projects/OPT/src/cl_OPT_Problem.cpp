@@ -48,6 +48,15 @@ namespace moris::opt
         {
             mGradClipFactor = aParameterList.get< real >( "grad_clip_factor" );
         }
+
+        // Parameters: how fast the constrained amounts have to come down; 0 disables it
+        if ( aParameterList.exists( "constraint_step" ) )
+        {
+            mConstraintStep = aParameterList.get< real >( "constraint_step" );
+            MORIS_ERROR( mConstraintStep >= 0.0 and mConstraintStep < 1.0,
+                    "The parameter constraint_step is %g, but has to be at least 0 and below 1.",
+                    mConstraintStep );
+        }
     }
 
     // -------------------------------------------------------------------------------------------------------------
@@ -248,6 +257,33 @@ namespace moris::opt
                     "compute_design_criteria - Number of constraints is incorrect (%zu vs %i).\n",
                     mConstraints.numel(),
                     mNumConstraints );
+
+            this->relax_constraints();
+        }
+    }
+
+    // -------------------------------------------------------------------------------------------------------------
+
+    void
+    Problem::relax_constraints()
+    {
+        mConstraintRelief = Vector< real >( mConstraints.numel(), 1.0 );
+
+        if ( mConstraintStep <= 0.0 )
+        {
+            return;
+        }
+
+        for ( uint iConstraint = 0; iConstraint < mConstraints.numel(); iConstraint++ )
+        {
+            // the limit for this design, relative to the final one
+            const real tRelief = ( 1.0 + mConstraints( iConstraint ) ) * ( 1.0 - mConstraintStep );
+
+            if ( mConstraintTypes( iConstraint ) == 1 and tRelief > 1.0 )
+            {
+                mConstraintRelief( iConstraint ) = tRelief;
+                mConstraints( iConstraint )      = ( 1.0 + mConstraints( iConstraint ) ) / tRelief - 1.0;
+            }
         }
     }
 
@@ -289,6 +325,15 @@ namespace moris::opt
 
             MORIS_ASSERT( mConstraintGradient.n_rows() == mNumConstraints and mConstraintGradient.n_cols() == mADVs.size(),
                     "Problem::compute_design_criteria_gradients  - gradient of constraint matrix has incorrect size.\n." );
+
+            // the limit that applies to this design does not move with it
+            for ( uint iConstraint = 0; iConstraint < mConstraintGradient.n_rows() and mConstraintStep > 0.0; iConstraint++ )
+            {
+                for ( uint iADV = 0; iADV < mConstraintGradient.n_cols(); iADV++ )
+                {
+                    mConstraintGradient( iConstraint, iADV ) /= mConstraintRelief( iConstraint );
+                }
+            }
 
             // ----- Gradient explosion detection and per-ADV clipping -----
             real tObjGradNorm = norm( mObjectiveGradient );

@@ -43,6 +43,9 @@ namespace moris::opt
         real mGradExplosionRatio = 1.0e6;              // (legacy) norm ratio threshold, kept for diagnostics
         real mGradClipFactor     = 0.0;                // clip entries above this x the median nonzero |gradient|; <= 0 = off (set via "grad_clip_factor")
 
+        real           mConstraintStep = 0.0;          // largest share that a design has to lose of a constrained amount; 0 = off
+        Vector< real > mConstraintRelief;              // factor on the limit of each constraint for the current design, at least 1
+
         std::string mRestartFile;                      // Restart file
         sint        mRestartFileNumProcs = -1;         // Processor count of the restart file read (-1: none read)
 
@@ -290,6 +293,12 @@ namespace moris::opt
          * Read restart file
          */
         void read_restart_file();
+
+        /**
+         * Moves the limits of the inequality constraints that are far from met closer to the current design, by the parameter
+         * constraint_step.
+         */
+        void relax_constraints();
 
         /**
          * Override the ADV values given by the interface. Optional.
