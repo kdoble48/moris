@@ -1,6 +1,7 @@
 """The numbers on an example page are in the example's own files (the deck, its test and its build file) or follow from them.
 
-doc/examples/exa/numbers.yml has the formula of each calculated number. Checked are the numbers with a decimal
+doc/examples/exa/numbers.yml has the formula of each calculated number, and doc/examples/exa/results/ the values that
+doc/examples/exa/measure.py read from the output of the runs. Checked are the numbers with a decimal
 point or a power of ten. A page that does not pass yet is listed in NOT_YET.
 """
 import math
@@ -16,10 +17,7 @@ CALCULATED = yaml.load((ROOT / "doc/examples/exa/numbers.yml").read_text(encodin
 FUNCTIONS = {name: getattr(math, name) for name in ("pi", "sqrt", "log", "exp", "tan")}
 SOURCES = {".cpp", ".hpp", ".py", ".txt", ".xml", ".m"}
 
-NOT_YET = set("""
-CAD_Cylinder_Hole_Radius Embedded_Plate_Bracket Laplace_2D_Cell_Agglomeration LevelSet_ADV_Filter LevelSet_CAD_Design
-STK_XTK_HeatConduction Struc_Hertz_Contact
-""".split())    # pages with numbers that were measured in the results
+NOT_YET = {"Embedded_Plate_Bracket", "LevelSet_ADV_Filter", "LevelSet_CAD_Design", "Struc_Hertz_Contact"}    # pages with measured numbers that are not in results/ yet
 
 SUPERSCRIPT = str.maketrans("⁰¹²³⁴⁵⁶⁷⁸⁹⁻", "0123456789-")
 POWER = re.compile(r"(?:(?<![\w.])(\d+(?:\.\d+)?) ?[×·] ?)?(?<![\d.])10([⁰¹²³⁴⁵⁶⁷⁸⁹⁻]+)")
@@ -54,6 +52,8 @@ def missing_numbers(page):
     shown_numbers = page_numbers(text)
     formulas = dict(CALCULATED.get(page.stem, {}))
     sources = re.findall(r"\{exa-summary\} (\S+)", text) + formulas.pop("files", [])
+    results = ROOT / f"doc/examples/exa/results/{page.stem}.json"
+    measured = source_numbers(results) if results.is_file() else set()
     known = {0.0}.union(*(source_numbers(ROOT / source) for source in sources))
     missing = [f"{number} in the formula of {shown}" for shown, formula in formulas.items()
                for number in re.findall(r"\d+\.\d*(?:e[-+]?\d+)?|\d+e[-+]?\d+", formula) if float(number) not in known]
@@ -62,7 +62,8 @@ def missing_numbers(page):
         if shown in formulas:
             found = abs(value - eval(formulas[shown], {"__builtins__": {}}, FUNCTIONS)) <= half
         else:
-            found = any(math.isclose(value, number, rel_tol=5e-3) and abs(value - number) <= half + 1e-9 * value for number in known)
+            found = any(abs(value - number) <= half + 1e-9 * value for number in measured) or any(
+                math.isclose(value, number, rel_tol=5e-3) and abs(value - number) <= half + 1e-9 * value for number in known)
         if not found:
             missing.append(shown)
     return missing
@@ -84,4 +85,4 @@ def test_numbers_are_in_the_example(name):
     if name in NOT_YET:
         assert missing, f"every number of {name} is in the example or calculated now: take it out of NOT_YET"
     else:
-        assert not missing, f"{PAGES[name].relative_to(ROOT)}: not in the example's files and without a formula in numbers.yml: {', '.join(missing)}"
+        assert not missing, f"{PAGES[name].relative_to(ROOT)}: not in the example's files, without a formula in numbers.yml, and not in results/: {', '.join(missing)}"
