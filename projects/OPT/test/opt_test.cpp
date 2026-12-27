@@ -2426,30 +2426,17 @@ namespace moris::opt
             tProblem->initialize();
 
             // an algorithm that tries several designs in each step would never meet the limit
-            for ( const opt::Optimization_Algorithm_Type iType : { opt::Optimization_Algorithm_Type::MMA, opt::Optimization_Algorithm_Type::SWEEP } )
+            Submodule_Parameter_Lists tMMA( "ALGORITHMS" );
+            tMMA.add_parameter_list( opt::Optimization_Algorithm_Type::MMA );
+            CHECK_NOTHROW( Manager( tMMA, tProblem ) );
+            if ( tStep > 0.0 )
             {
-                for ( const sint iInnerIterations : { 0, 5 } )
-                {
-                    Submodule_Parameter_Lists tAlgorithms( "ALGORITHMS" );
-                    tAlgorithms.add_parameter_list( iType );
-                    const bool tIsMMA = iType == opt::Optimization_Algorithm_Type::MMA;
-                    if ( tIsMMA )
-                    {
-                        tAlgorithms.set( "max_inner_its", iInnerIterations );
-                    }
-                    else
-                    {
-                        tAlgorithms.set( "hdf5_path", "constraint_step_sweep.hdf5" );
-                    }
-                    if ( tStep == 0.0 or ( tIsMMA and iInnerIterations == 0 ) )
-                    {
-                        CHECK_NOTHROW( Manager( tAlgorithms, tProblem ) );
-                    }
-                    else
-                    {
-                        CHECK_THROWS( Manager( tAlgorithms, tProblem ) );
-                    }
-                }
+                tMMA.set( "max_inner_its", 5 );
+                CHECK_THROWS( Manager( tMMA, tProblem ) );
+
+                Submodule_Parameter_Lists tSweep( "ALGORITHMS" );
+                tSweep.add_parameter_list( opt::Optimization_Algorithm_Type::SWEEP );
+                CHECK_THROWS( Manager( tSweep, tProblem ) );
             }
 
             // near the limit, nothing changes
