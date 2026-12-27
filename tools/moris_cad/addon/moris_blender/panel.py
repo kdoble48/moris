@@ -88,7 +88,7 @@ class MORIS_PT_panel(bpy.types.Panel):
         if part.mode == "EDIT":
             self._marks(layout)
         self._run(layout, context, part)
-        self._result(layout, active, part)
+        self._result(layout, context, part)
 
     def _start(self, layout, context, part) -> None:
         if part is not None:
@@ -123,12 +123,14 @@ class MORIS_PT_panel(bpy.types.Panel):
             for warning in current.warnings:
                 _lines(layout, warning, "ERROR")
 
-    def _result(self, layout, active, part) -> None:
+    def _result(self, layout, context, part) -> None:
         shown = next((o for o in bpy.data.objects if o.get(result.PART) == part), None)
         report = result.report_of(shown)
         if report is None:
             return
         box = layout.box()
+        if ops.is_outdated(context, part, shown):
+            _lines(box, "The part has changed since this result.", "ERROR")
         box.label(text=result.describe_loads(report["regions"]))
         column = box.column(align=True)
         for name, value in (("Largest stress", f"{result.number(report['largest_stress_MPa'])} MPa"),
@@ -140,7 +142,7 @@ class MORIS_PT_panel(bpy.types.Panel):
             row = column.split(factor=0.55)
             row.label(text=name)
             row.label(text=value)
-        box.operator("moris.swap", text="Show Part" if active == shown else "Show Result", icon="FILE_REFRESH")
+        box.operator("moris.swap", text="Show Part" if context.active_object == shown else "Show Result", icon="FILE_REFRESH")
 
 
 class MORIS_MT_nodes(bpy.types.Menu):

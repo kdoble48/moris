@@ -9,7 +9,7 @@ bpy = pytest.importorskip("bpy")
 import bmesh  # noqa: E402
 from mathutils import Matrix  # noqa: E402
 
-from moris_cad.addon.moris_blender import legend, nodes, read, result, starter  # noqa: E402
+from moris_cad.addon.moris_blender import legend, nodes, ops, read, result, starter  # noqa: E402
 from moris_cad.addon.moris_blender.setup import FORCE, PRESSURE, SetupError  # noqa: E402
 from moris_cad.export.checks import check_mesh  # noqa: E402
 
@@ -288,3 +288,25 @@ def test_legend_of_a_render_is_in_the_corner(tmp_path, scene, lens):
     added = np.argwhere(with_legend - covered() > 0.5)  # row from below, column
     assert added.min(axis=0) == pytest.approx([2, 2], abs=2)
     assert added.max(axis=0)[0] <= 50 and added.max(axis=0)[1] <= 76
+
+
+def test_a_result_older_than_the_part_is_noticed(tmp_path):
+    part = add_block()
+    starter.add_setup(part, 1.0)
+    shown = add_result(tmp_path, part)
+    assert not ops.is_outdated(bpy.context, part, shown)  # unknown, such as in a file of another version
+    shown[result.SETUP] = setup_of(part).fingerprint()
+    ops.forget_parts()
+
+    def outdated() -> bool:
+        ops.note_changes(bpy.context.scene, bpy.context.evaluated_depsgraph_get())
+        return ops.is_outdated(bpy.context, part, shown)
+
+    assert not outdated()
+    force = next(node for node in part.modifiers[0].node_group.nodes if node.type == "GROUP" and node.node_tree.name == "Moris Force")
+    force.inputs["Force"].default_value = (0, 0, -500)
+    ops._CHANGED.add(part.name)  # Blender calls the handler only while the add-on is on
+    assert outdated()
+    force.inputs["Force"].default_value = (0, 0, -1000)
+    ops._CHANGED.add(part.name)
+    assert not outdated()

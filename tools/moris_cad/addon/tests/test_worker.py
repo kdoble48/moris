@@ -1,6 +1,8 @@
 """The worker without Moris: how it is started, what it checks, and the surface it hands to Blender."""
 
 import json
+import os
+import subprocess
 import sys
 import time
 from pathlib import Path, PurePosixPath, PureWindowsPath
@@ -108,18 +110,58 @@ def test_an_open_part_is_refused(tmp_path, capsys):
     assert "closed surface" in json.loads(capsys.readouterr().out.splitlines()[-1])["error"]
 
 
-def test_stop_and_a_missing_python(tmp_path):
+def test_a_missing_python(tmp_path):
     run = Run(tmp_path)
     run.start(str(tmp_path / "nothing"), tools_folder(), [])
     assert "Cannot start" in run.error
-    slow = tmp_path / "slow"
-    slow.write_text("#!/bin/sh\nsleep 60\n")
-    slow.chmod(0o755)
-    block().write(tmp_path)
-    run = Run(tmp_path)
-    run.start(sys.executable, tools_folder(), ["--program", str(slow)])
-    while run.stage != "Checking the mesh":
-        run.update()
+
+
+def slow_moris(folder: Path) -> Path:
+    """Something in place of Moris that writes down its number and does not end by itself."""
+    program = folder / "slow"
+    program.write_text(f"#!/bin/sh\necho $$ > {folder}/number\nsleep 60\n")
+    program.chmod(0o755)
+    block().write(folder)
+    return program
+
+
+def wait_for(condition) -> bool:
+    end = time.monotonic() + 20
+    while not condition() and time.monotonic() < end:
         time.sleep(0.05)
+    return condition()
+
+
+def is_running(number: Path) -> bool:
+    try:
+        os.kill(int(number.read_text()), 0)
+    except ProcessLookupError:
+        return False
+    return True
+
+
+@pytest.mark.skipif(os.name == "nt", reason="needs a shell script")
+def test_stop_ends_moris(tmp_path):
+    run, number = Run(tmp_path), tmp_path / "number"
+    run.start(sys.executable, tools_folder(), ["--program", str(slow_moris(tmp_path))])
+    assert wait_for(lambda: number.is_file() and number.read_text().strip())
     run.stop()
-    assert run.error == "Stopped." and run._process.wait(timeout=10) != 0
+    assert run.stage == "Stopping"
+    follow(run)
+    assert run.error == "Stopped." and not is_running(number)
+
+
+@pytest.mark.skipif(os.name == "nt", reason="needs a shell script")
+def test_moris_ends_when_blender_is_gone(tmp_path):
+    number = tmp_path / "number"
+    blender = subprocess.Popen([sys.executable, "-c", f"""
+import sys, time
+from pathlib import Path
+from moris_cad.addon.moris_blender.run import Run, tools_folder
+Run(Path({str(tmp_path)!r})).start(sys.executable, tools_folder(), ["--program", {str(slow_moris(tmp_path))!r}])
+time.sleep(60)
+"""], env=os.environ | {"PYTHONPATH": str(tools_folder())})
+    assert wait_for(lambda: number.is_file() and number.read_text().strip()) and is_running(number)
+    blender.kill()
+    blender.wait()
+    assert wait_for(lambda: not is_running(number))

@@ -13,9 +13,11 @@ import json
 import os
 import shlex
 import shutil
+import signal
 import subprocess
 import sys
-from collections.abc import Sequence
+import threading
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path, PurePosixPath, PureWindowsPath
 
@@ -87,7 +89,7 @@ class Place:
 
 
 def container_name(folder: Path) -> str:
-    """One name for each working folder, so that Stop finds the container. It outlives the program that started it."""
+    """One name for each working folder, so that a container is found again. It outlives the program that started it."""
     return "moris-blender-" + hashlib.sha256(str(folder).encode()).hexdigest()[:12]
 
 
@@ -181,6 +183,21 @@ def _compare(measured: dict, volume: float, case: dict) -> list[str]:
     return warnings
 
 
+def _end_with_parent(clear: Callable[[], None]) -> None:
+    """End everything once the standard input closes: the program that started this one asks for it that way, or is gone."""
+    def wait() -> None:
+        while os.read(0, 1024):
+            pass
+        if os.name == "nt":  # signals do not interrupt a waiting program there, and Moris is in a container anyway
+            clear()
+            os._exit(1)
+        signal.pthread_kill(threading.main_thread().ident, signal.SIGTERM)
+
+    if os.name != "nt":
+        signal.signal(signal.SIGTERM, lambda *_: sys.exit(1))  # core.run_moris ends the program it started on the way out
+    threading.Thread(target=wait, daemon=True).start()
+
+
 def main(arguments: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m moris_cad.addon.worker")
     parser.add_argument("folder", type=Path)
@@ -189,19 +206,22 @@ def main(arguments: list[str] | None = None) -> int:
     parser.add_argument("--image", default="")
     parser.add_argument("--distribution", default="")
     parser.add_argument("--processes", type=int, default=1)
-    parser.add_argument("--stop", action="store_true", help="end the Moris container of this folder, and do nothing else")
+    parser.add_argument("--with-parent", action="store_true", help="end Moris and this program when the standard input closes")
     args = parser.parse_args(arguments)
     folder = args.folder.resolve()
     place = Place(args.where, args.program, args.image, args.distribution, args.processes)
+    if args.with_parent:
+        _end_with_parent(lambda: place.clear(folder / "case"))
     place.clear(folder / "case")
-    if args.stop:
-        return 0
     shutil.rmtree(folder / "case", ignore_errors=True)  # files of an earlier run would pass for those of this one
     try:
         say(done=analyse(folder, place))
     except WorkerError as error:
         say(error=str(error))
         return 1
+    except SystemExit:
+        place.clear(folder / "case")
+        raise
     return 0
 
 

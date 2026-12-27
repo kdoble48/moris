@@ -29,7 +29,7 @@ Then choose in Blender under Edit, Preferences, Add-ons, Moris:
 1. In the 3D view, press N and open the tab **Moris**. **Work in mm** makes one unit one mm.
 2. **Add Example Bracket** adds a part that is made of nodes. **Add Moris Nodes** gives your own part a tree to start from.
 3. Change the nodes. More of them are in the node editor under Add, Moris.
-4. **Run Moris**. Blender stays usable, and **Stop** ends the run.
+4. **Run Moris**. Blender stays usable, and **Stop** ends the run. So does closing Blender.
 5. The result is an object of its own. Its modifier **Moris Result** has the settings of the picture.
 
 ## The nodes

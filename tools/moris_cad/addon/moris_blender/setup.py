@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import math
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, fields
 from pathlib import Path
 
 import numpy as np
@@ -68,6 +69,11 @@ class Setup:
         there, count = np.unique((first * size + second).ravel(), return_counts=True)
         back = (second * size + first).ravel()
         return int((count > 1).sum() + (~np.isin(back, there)).sum())
+
+    def fingerprint(self) -> str:
+        """The same for the same setup, to tell whether a result still belongs to the part."""
+        arrays = [getattr(self, entry.name) for entry in fields(self) if entry.name != "name"]
+        return hashlib.sha256(b"".join(np.ascontiguousarray(array).tobytes() for array in arrays)).hexdigest()[:16]
 
     def problems(self) -> list[str]:
         """Everything that keeps this from being an analysis."""

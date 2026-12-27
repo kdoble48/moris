@@ -153,22 +153,23 @@ class MORIS_OT_run(bpy.types.Operator):
             return {"CANCELLED"}
         folder = run_folder(part)
         try:
-            read_part(context, part).write(folder)
+            setup = read_part(context, part)
+            setup.write(folder)
         except SetupError as error:
             self.report({"ERROR"}, str(error))
             return {"CANCELLED"}
         CURRENT = run.Run(folder)
         CURRENT.start(bpy.path.abspath(settings.python), tools, settings.worker_options())
         # Names, because an undo during the run invalidates references to objects.
-        bpy.app.timers.register(_Follow(CURRENT, part.name, read.placement(part), context.scene.name), first_interval=0.2)
+        bpy.app.timers.register(_Follow(CURRENT, part.name, read.placement(part), context.scene.name, setup.fingerprint()), first_interval=0.2)
         return {"FINISHED"}
 
 
 class _Follow:
     """Listens to a run, and shows its result once it is done."""
 
-    def __init__(self, current: run.Run, part: str, placement, scene: str):
-        self.current, self.part, self.placement, self.scene = current, part, placement, scene
+    def __init__(self, current: run.Run, part: str, placement, scene: str, setup: str):
+        self.current, self.part, self.placement, self.scene, self.setup = current, part, placement, scene, setup
 
     def __call__(self) -> float | None:
         self.current.update()
@@ -178,8 +179,37 @@ class _Follow:
         part, scene = bpy.data.objects.get(self.part), bpy.data.scenes.get(self.scene)
         if self.current.done and part is not None and scene is not None:
             obj = result.show(part, self.placement, self.current.folder, self.current.done, 1.0 / read.scene_to_mm(scene))
+            obj[result.SETUP] = self.setup
             show_only(obj, part)
         return None
+
+
+_SEEN: dict[str, str] = {}  # the last fingerprint of each part
+_CHANGED: set[str] = set()  # parts that may have another one now
+
+
+@bpy.app.handlers.persistent
+def note_changes(_scene, depsgraph) -> None:
+    _CHANGED.update(update.id.name for update in depsgraph.updates if update.is_updated_geometry or update.is_updated_transform)
+
+
+@bpy.app.handlers.persistent
+def forget_parts(*_) -> None:
+    """Another file may have other parts with the same names."""
+    _SEEN.clear()
+
+
+def is_outdated(context, part, shown) -> bool:
+    """Whether the part has changed since its result ``shown``. Blender does not compute a hidden part, so it counts as last seen."""
+    if result.SETUP not in shown:
+        return False
+    if (part.name in _CHANGED or part.name not in _SEEN) and part.visible_get():
+        _CHANGED.discard(part.name)
+        try:
+            _SEEN[part.name] = read.read(part, context.scene, context.evaluated_depsgraph_get()).fingerprint()
+        except SetupError:
+            _SEEN[part.name] = ""
+    return _SEEN.get(part.name, shown[result.SETUP]) != shown[result.SETUP]
 
 
 def show_only(shown, hidden) -> None:

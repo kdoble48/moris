@@ -5,7 +5,6 @@ from __future__ import annotations
 import json
 import os
 import queue
-import signal
 import subprocess
 import threading
 import time
@@ -30,8 +29,7 @@ class Run:
     done: dict | None = None
     started: float = field(default_factory=time.monotonic)
     _process: subprocess.Popen | None = None
-    _command: list[str] = field(default_factory=list)
-    _environment: dict[str, str] = field(default_factory=dict)
+    _stopped: bool = False
     _lines: queue.Queue = field(default_factory=queue.Queue)
 
     @property
@@ -44,17 +42,16 @@ class Run:
 
     def start(self, python: str, tools: Path, options: list[str]) -> None:
         """Start the worker with the interpreter ``python``."""
-        self._command = [python, "-m", "moris_cad.addon.worker", str(self.folder), *options]
+        command = [python, "-m", "moris_cad.addon.worker", str(self.folder), "--with-parent", *options]
         # Settings of Blender's own Python would break another one.
         environment = {key: value for key, value in os.environ.items() if key not in ("PYTHONHOME", "PYTHONPATH")}
-        self._environment = environment | {"PYTHONPATH": str(tools), "PYTHONUNBUFFERED": "1", "PYTHONIOENCODING": "utf-8"}
-        # A group of its own, so that Stop also reaches Moris.
-        group = ({"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP | subprocess.CREATE_NO_WINDOW} if os.name == "nt"
-                 else {"start_new_session": True})
+        environment |= {"PYTHONPATH": str(tools), "PYTHONUNBUFFERED": "1", "PYTHONIOENCODING": "utf-8"}
+        hidden = {"creationflags": subprocess.CREATE_NO_WINDOW} if os.name == "nt" else {}
         try:
-            self._process = subprocess.Popen(self._command, env=self._environment, cwd=self.folder, stdin=subprocess.DEVNULL,
+            # The worker ends itself and Moris when its input closes. That also happens if Blender crashes.
+            self._process = subprocess.Popen(command, env=environment, cwd=self.folder, stdin=subprocess.PIPE,
                                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding="utf-8",
-                                             errors="replace", **group)
+                                             errors="replace", **hidden)
         except OSError as error:
             self.error = f"Cannot start {python}: {error.strerror}. Set Python in the add-on's preferences."
             return
@@ -75,7 +72,7 @@ class Run:
             except queue.Empty:
                 return
             if line is None:
-                self.error = "The worker stopped without a result. " + " ".join(other[-3:])
+                self.error = "Stopped." if self._stopped else "The worker stopped without a result. " + " ".join(other[-3:])
                 return
             try:
                 message = json.loads(line)
@@ -84,6 +81,8 @@ class Run:
             if not isinstance(message, dict):
                 other.append(line)  # a traceback, or a missing package
                 continue
+            if self._stopped:
+                continue
             self.stage = message.get("stage", self.stage)
             self.error = message.get("error", self.error)
             self.done = message.get("done", self.done)
@@ -91,15 +90,7 @@ class Run:
                 self.warnings.append(message["warning"])
 
     def stop(self) -> None:
-        """End the worker and Moris."""
-        if self._process is not None and self._process.poll() is None:
-            if os.name == "nt":
-                subprocess.run(["taskkill", "/T", "/F", "/PID", str(self._process.pid)], capture_output=True, check=False)
-            else:
-                os.killpg(self._process.pid, signal.SIGTERM)
-            # A Moris in a container goes on without the program that started it.
-            hidden = {"creationflags": subprocess.CREATE_NO_WINDOW} if os.name == "nt" else {}
-            subprocess.Popen([*self._command, "--stop"], env=self._environment, cwd=self.folder, stdin=subprocess.DEVNULL,
-                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **hidden)
-        if self.busy:
-            self.error = "Stopped."
+        """Ask the worker to end Moris and itself. The run is busy until it has, so that the next one does not meet its remains."""
+        if self._process is not None and self.busy:
+            self.stage, self._stopped = "Stopping", True
+            self._process.stdin.close()

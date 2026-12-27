@@ -12,7 +12,7 @@ from mathutils import Matrix
 from . import nodes
 
 MODIFIER = "Moris Result"
-PART, REPORT = "moris_part", "moris_report"
+PART, REPORT, SETUP = "moris_part", "moris_report", "moris_setup"
 
 
 def number(value: float) -> str:
