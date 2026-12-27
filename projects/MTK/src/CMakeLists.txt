@@ -177,6 +177,7 @@ set(HEADERS
         intersection/cl_MTK_Intersection_Detect_2D.hpp
         intersection/cl_MTK_Ray_Intersection.hpp
         intersection/cl_MTK_Ray_Line_Intersection.hpp
+        intersection/cl_MTK_Ray_Triangle_Intersection.hpp
 
         io/cl_MTK_Exodus_IO_Helper.hpp
         io/cl_MTK_Reader_Exodus.hpp
@@ -200,6 +201,7 @@ set(HEADERS
         mesh/cl_MTK_Mesh_Pair.hpp
         mesh/cl_MTK_Mesh_Tools.hpp
         mesh/cl_MTK_Surface_Mesh.hpp
+        mesh/fn_MTK_Facet_Area_Vector.hpp
 
         set/cl_MTK_Block_Set.hpp
         set/cl_MTK_Block_Sets_Info.hpp
@@ -282,6 +284,7 @@ set(LIB_SOURCES
         intersection/cl_MTK_Intersection_Detect.cpp
         intersection/cl_MTK_Intersection_Detect_2D.cpp
         intersection/cl_MTK_Ray_Line_Intersection.cpp
+        intersection/cl_MTK_Ray_Triangle_Intersection.cpp
 
         io/cl_MTK_Exodus_IO_Helper.cpp
         io/cl_MTK_Reader_Exodus.cpp

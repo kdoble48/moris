@@ -48,5 +48,11 @@ namespace moris::dla
         moris::sint solve_linear_system( Linear_Problem* aLinearSystem, moris::sint aIter ) override;
 
         void set_solver_internal_parameters();
+
+        /**
+         * Gets the name of the Amesos solver to use. For the parameter value "Automatic", this is the first one of a list from
+         * fast to slow that Trilinos has been built with.
+         */
+        std::string get_solver_type() const;
     };
 }    // namespace moris::dla

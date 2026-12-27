@@ -115,6 +115,12 @@ namespace moris
 
             //------------------------------------------------------------------------------
             /**
+             * Gets the names of the ADVs that were created from design variables, which come first in the vector of ADVs
+             */
+            Vector< std::string > get_adv_names() override;
+
+            //------------------------------------------------------------------------------
+            /**
              * Gets the criteria values given a new set of ADVs
              *
              * @return vector of criteria

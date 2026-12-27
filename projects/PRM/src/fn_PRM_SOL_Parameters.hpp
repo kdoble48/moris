@@ -558,11 +558,8 @@ namespace moris::prm
 
         tLinAlgorithmParameterList.set( "Solver_Implementation", sol::SolverType::AMESOS_IMPL );
 
-#ifdef MORIS_USE_PARDISO
-        tLinAlgorithmParameterList.insert( "Solver_Type", "Amesos_Pardiso" );
-#else
-        tLinAlgorithmParameterList.insert( "Solver_Type", "Amesos_Umfpack" );
-#endif
+        // "Automatic" takes the first of these that Trilinos was built with: Amesos_Mumps, Amesos_Pardiso, Amesos_Umfpack, Amesos_Klu
+        tLinAlgorithmParameterList.insert( "Solver_Type", "Automatic" );
 
         tLinAlgorithmParameterList.insert( "PrintStatus", false );
 
@@ -614,6 +611,42 @@ namespace moris::prm
         tLinAlgorithmParameterList.insert( "DebugLevel", INT_MAX );
 
         tLinAlgorithmParameterList.insert( "ComputeConditionNumber", false );
+
+        return tLinAlgorithmParameterList;
+    }
+
+    //------------------------------------------------------------------------------
+
+    // creates a parameter list with default inputs
+    inline Parameter_List
+    create_linear_algorithm_parameter_list_mumps()
+    {
+        Parameter_List tLinAlgorithmParameterList = create_algorithm_parameter_list();
+
+        tLinAlgorithmParameterList.set( "Solver_Implementation", sol::SolverType::MUMPS_IMPL );
+
+        // "unsymmetric", "symmetric" or "positive_definite". The last two need a symmetric matrix and take about half the
+        // time and memory; the symmetry is checked.
+        tLinAlgorithmParameterList.insert( "Symmetry", "unsymmetric" );
+
+        // "double" or "single". A factorization in single precision takes about half the time and memory; the solution is
+        // then corrected to Refinement_Tolerance in double precision.
+        tLinAlgorithmParameterList.insert( "Precision", "double" );
+
+        // Compression of off-diagonal blocks to this relative accuracy, 0 = off. Saves memory on large 3D grids; the
+        // solution is corrected as for single precision.
+        tLinAlgorithmParameterList.insert( "Low_Rank_Tolerance", 0.0 );
+
+        // Relative residual of the corrected solution and the largest number of corrections
+        tLinAlgorithmParameterList.insert( "Refinement_Tolerance", 1e-10 );
+        tLinAlgorithmParameterList.insert( "Refinement_Max_Iter", 100 );
+
+        // Fill-reducing ordering, ICNTL(7) of MUMPS: 0 AMD, 2 AMF, 3 Scotch, 4 PORD, 5 METIS, 6 QAMD, 7 automatic. MUMPS
+        // takes another one if it was built without the one asked for.
+        tLinAlgorithmParameterList.insert( "Ordering", 7 );
+
+        // Extra memory in percent of the estimate, ICNTL(14) of MUMPS
+        tLinAlgorithmParameterList.insert( "Memory_Increase", 100 );
 
         return tLinAlgorithmParameterList;
     }
@@ -767,6 +800,11 @@ namespace moris::prm
         tNonLinAlgorithmParameterList.insert( "NLA_Linear_solver", 0 );
 
         tNonLinAlgorithmParameterList.insert( "NLA_linear_solver_for_adjoint_solve", -1 );
+
+        // Use the transposed Jacobian of the forward solve as the matrix of the adjoint solve instead of assembling it.
+        // Applies to Newton solvers without secondary dofs and to the last time step. With NLA_max_iter = 1 the problem
+        // must be linear; with more iterations the Jacobian is reused if it was assembled at the final solution.
+        tNonLinAlgorithmParameterList.insert( "NLA_reuse_jacobian_for_adjoint", false );
 
         // Allowable Newton solver iterations
         tNonLinAlgorithmParameterList.insert( "NLA_max_iter", 10 );
@@ -1011,6 +1049,9 @@ namespace moris::prm
                 break;
             case sol::SolverType::BELOS_IMPL:
                 tParameterList = create_linear_algorithm_parameter_list_belos();
+                break;
+            case sol::SolverType::MUMPS_IMPL:
+                tParameterList = create_linear_algorithm_parameter_list_mumps();
                 break;
             case sol::SolverType::PETSC:
                 tParameterList = create_linear_algorithm_parameter_list_petsc();

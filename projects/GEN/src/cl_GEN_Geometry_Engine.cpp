@@ -614,6 +614,13 @@ namespace moris::gen
 
     //--------------------------------------------------------------------------------------------------------------
 
+    const Vector< std::string >& Geometry_Engine::get_adv_names() const
+    {
+        return mADVManager.get_names();
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
     void
     Geometry_Engine::communicate_requested_IQIs()
     {

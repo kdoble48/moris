@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 from itertools import product
 from pathlib import Path
 
-from .design import Design, vector
+from .design import Design, Variable, vector
 from .errors import CaseError
 from .model import Case, Enum, Vec
 
@@ -98,7 +98,7 @@ def build_geometry(design: Design, crisp_edges: bool = False, named_faces: bool 
     solids = design.solids
     for solid_id in _used_solids(design.csg, solids):
         solid = solids[solid_id]
-        make = _SOLIDS.get(solid["kind"])
+        make = _primitive if solid["kind"] != "plane" and _variables(solid.get("params")) else _SOLIDS.get(solid["kind"])
         if make is None:
             raise CaseError(f"solid {solid_id!r}: kind {solid['kind']!r} is not supported")
         geometry.halves[solid_id] = [_add(geometry, level_set) for level_set in make(design, solid, geometry)
@@ -195,6 +195,8 @@ def _plane_data(parameters: dict) -> tuple[Point, Point]:
 
 def _same_plane(first: dict, second: dict) -> int:
     """1 for the same plane, -1 for the same plane facing the other way, 0 otherwise."""
+    if _variables(first) or _variables(second):
+        return 0
     (center_a, normal_a), (center_b, normal_b) = _plane_data(first), _plane_data(second)
     cosine = sum(a * b for a, b in zip(normal_a, normal_b))
     gap = sum(n * (a - b) for n, a, b in zip(normal_a, center_a, center_b))
@@ -206,7 +208,7 @@ def _same_plane(first: dict, second: dict) -> int:
 
 def _covers_domain(design: Design, level_set: LevelSet) -> bool:
     """Whether a plane keeps the whole domain, so that it cuts nothing."""
-    if level_set.field_type not in ("PLANE", "LINE"):
+    if level_set.field_type not in ("PLANE", "LINE") or _variables(level_set.parameters):
         return False
     domain = design.domain
     corners = product(*zip(domain.origin, domain.upper))
@@ -253,6 +255,83 @@ def unit(direction: Point) -> Point:
     if length == 0:
         raise CaseError("a direction must not be zero")
     return tuple(value / length for value in direction)
+
+
+def _variables(node: object) -> list[Variable]:
+    """The design variables in ``node``, in order."""
+    if isinstance(node, dict):
+        node = list(node.values())
+    if isinstance(node, (list, tuple)):
+        return [variable for entry in node for variable in _variables(entry)]
+    return [node] if isinstance(node, Variable) else []
+
+
+def used_variables(geometry: Geometry) -> list[Variable]:
+    """The design variables that the level sets depend on, in the order Moris numbers them."""
+    found = _variables([level_set.parameters for level_set in geometry.level_sets])
+    return list({variable.name: variable for variable in found}.values())
+
+
+def _primitive(design: Design, solid: dict, geometry: Geometry) -> list[LevelSet]:
+    """A solid with design variables, as one of the shapes that Moris can differentiate."""
+    name, kind = solid["id"], solid["kind"]
+    round_shape = kind in ("sphere", "cylinder") and design.dimension == 2
+    if kind not in _PRIMITIVES or (design.dimension == 2 and not round_shape):
+        raise CaseError(f"solid {name!r}: Moris cannot change the dimensions of solids of kind {kind} in {design.dimension}D")
+    keys = ("radius",) if round_shape else _PRIMITIVES[kind]
+    sizes = [("size_" + axis, value) for axis, value in zip("xyz", vector(_params(solid, "size")[0], 3, f"{name}.size"))
+             ] if kind == "box" else list(zip(keys, _params(solid, *keys)))
+    for key, value in sizes:
+        if (value.low if isinstance(value, Variable) else value) <= 0:
+            raise CaseError(f"solid {name!r}: {key} must stay positive")
+    center, sizes = list(_center(design, solid)), dict(sizes)
+    parameters: dict[str, object] = {}
+    if kind == "box":
+        for axis, letter in enumerate("xyz"):
+            center[axis], sizes[f"size_{letter}"] = _past_the_grid(design, axis, center[axis], sizes[f"size_{letter}"])
+    elif kind != "sphere" and not round_shape:
+        axis = vector((solid.get("params") or {}).get("axis", [0, 0, 1]), 3, f"{name}.axis")
+        parameters = {f"axis_{letter}": value for letter, value in zip("xyz", axis)}
+        along = [index for index, value in enumerate(axis) if value]
+        if kind == "cylinder" and len(along) == 1 and not _variables(axis):
+            center[along[0]], sizes["height"] = _past_the_grid(design, along[0], center[along[0]], sizes["height"])
+    parameters = {**{f"center_{letter}": value for letter, value in zip("xyz", center)}, **parameters, **sizes}
+    if geometry.crisp_edges and kind in ("box", "cylinder", "cone") and not round_shape:
+        parameters["crisp_edges"] = True
+    return [LevelSet(name, "CIRCLE" if round_shape else kind.upper(), parameters, _primitive_value(design, kind, parameters))]
+
+
+def _past_the_grid(design: Design, axis: int, center: float, size: float) -> tuple[float, float]:
+    """Moves ends that lie on the side of the grid or beyond it far away, because there is nothing to cut."""
+    if isinstance(center, Variable) or isinstance(size, Variable):
+        return center, size
+    domain = design.domain
+    low, high, far = center - size / 2, center + size / 2, max(domain.size)
+    slack = 1e-9 * far
+    if low <= domain.origin[axis] + slack:
+        low = domain.origin[axis] - far
+    if high >= domain.upper[axis] - slack:
+        high = domain.upper[axis] + far
+    return (low + high) / 2, high - low
+
+
+def _primitive_value(design: Design, kind: str, parameters: dict) -> Callable[[Point], float]:
+    """A function with the sign of the Moris field for the first design."""
+    center = [parameters[f"center_{letter}"] for letter in "xyz"[: design.dimension]]
+    if "axis_x" not in parameters:
+        if kind == "box":
+            half = [parameters[f"size_{letter}"] / 2 for letter in "xyz"]
+            return lambda x: max(abs(a - c) - h for a, c, h in zip(x, center, half))
+        return lambda x: math.dist(x, center) - parameters["radius"]
+    axis = unit(tuple(parameters[f"axis_{letter}"] for letter in "xyz"))
+    radius, height = parameters.get("radius", 0.0), parameters.get("height", 0.0)
+    shapes = {
+        "cylinder": lambda r, t: max(r - radius, abs(t) - height / 2),
+        "cone": lambda r, t: max(height * r - radius * (height / 2 - t), -t - height / 2),
+        "capsule": lambda r, t: math.hypot(r, max(abs(t) - max(height / 2 - radius, 0.0), 0.0)) - radius,
+        "torus": lambda r, t: math.hypot(r - parameters.get("major_radius", 0.0), t) - parameters.get("minor_radius", 0.0),
+    }
+    return _revolved(center, axis, shapes[kind])
 
 
 def _box(design: Design, solid: dict, _: Geometry) -> list[LevelSet]:
@@ -375,13 +454,6 @@ def _caps(name: str, center: Point, axis: Point, height: float) -> list[LevelSet
 
 def _axial(name: str, center: Point, axis: Point, code: str, value: Callable[[float, float], float]) -> LevelSet:
     """A body of revolution: ``value(r, t)`` with radius r from the axis and position t along it."""
-
-    def evaluate(x: Point) -> float:
-        offset = [a - c for a, c in zip(x, center)]
-        t = sum(o * a for o, a in zip(offset, axis))
-        r = math.sqrt(max(sum(o * o for o in offset) - t * t, 0.0))
-        return value(r, t)
-
     function = f"Field_{identifier(name)}"
     offsets = ", ".join(f"aCoordinates( {i} ) - ( {c!r} )" for i, c in enumerate(center))
     body = f"""real
@@ -396,7 +468,19 @@ def _axial(name: str, center: Point, axis: Point, code: str, value: Callable[[fl
 
     return Nonzero( {code} );
 }}"""
-    return LevelSet(name, "USER_DEFINED", {"field_function_name": function}, evaluate, body)
+    return LevelSet(name, "USER_DEFINED", {"field_function_name": function}, _revolved(center, axis, value), body)
+
+
+def _revolved(center: Point, axis: Point, value: Callable[[float, float], float]) -> Callable[[Point], float]:
+    """``value(r, t)`` as a function of the point."""
+
+    def evaluate(x: Point) -> float:
+        offset = [a - c for a, c in zip(x, center)]
+        t = sum(o * a for o, a in zip(offset, axis))
+        r = math.sqrt(max(sum(o * o for o in offset) - t * t, 0.0))
+        return value(r, t)
+
+    return evaluate
 
 
 def identifier(name: str) -> str:
@@ -407,6 +491,11 @@ def identifier(name: str) -> str:
 
 _SOLIDS = {"box": _box, "plane": _plane_solid, "sphere": _sphere, "ellipsoid": _ellipsoid, "cylinder": _cylinder,
            "cone": _cone, "capsule": _capsule, "torus": _torus, "mesh": _mesh}
+
+# Solids with a Moris field whose dimensions can be design variables, and the parameters that they have besides center and
+# axis. Those of a box are its three sizes.
+_PRIMITIVES = {"box": (), "sphere": ("radius",), "cylinder": ("radius", "height"), "cone": ("radius", "height"),
+               "capsule": ("radius", "height"), "torus": ("major_radius", "minor_radius")}
 
 
 def read_mesh(path: Path) -> Mesh:

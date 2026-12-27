@@ -1,7 +1,7 @@
 # Analysis case templates
 
-Turns a `design.json` and a material into a complete Moris input. Three templates: `linear_elasticity`,
-`heat_conduction` and `compliance_minimization`.
+Turns a `design.json` and a material into a complete Moris input. Four templates: `linear_elasticity`,
+`heat_conduction`, `compliance_minimization` and `dimension_optimization`.
 
 ```
 PYTHONPATH=tools python -m moris_cad.cases design.json --template linear_elasticity --out run
@@ -101,6 +101,26 @@ A position test is still used for the other selectors, for a face that two regio
 grid, and in a checkout without `named_faces`. A mesh that is not closed, or a checkout without `crisp_edges`, falls back to
 rounded edges and says so in the warnings.
 
+## Optimizing dimensions
+
+`dimension_optimization` changes the parameters marked with `"design_variable": true` between their `min` and `max`. It
+looks for the least strain energy with a volume of at most `volume_limit`, by default the volume of the first design. The
+result is the same CAD model with other numbers, not a free shape.
+
+- A solid with such a dimension becomes one Moris shape: box, sphere, cylinder, cone, capsule or torus, in 2D only a
+  circle. The point of a `plane` solid can be a design variable too. Other solids are written as in the other templates.
+- One parameter is one variable, wherever it is used. Its name is in Moris' design files (`ADVNames`), in `run.json` and,
+  with its limits, in `case.json`. `parametric` reads the design files by name.
+- Loads and supports keep their place. Put them on a side of the grid or on a face that does not move; `case.json` warns
+  about regions on the surface of the part.
+- Refused: a dimension that is computed from a design variable, a design variable that no solid uses, ellipsoids, and boxes
+  in 2D. Rules between dimensions, such as a minimum wall, are not written yet; choose the limits so that every combination
+  is a valid part.
+
+`examples/beam_with_hole.json`, a cantilever with its height, its width, and the position and radius of a cross hole: the
+gradients agree with central differences to 2e-6 of the largest. After 10 steps the strain energy is half of the first at the
+same volume, with the height and the hole at their upper limits.
+
 ## Limits
 
 - **Optimizer.** On `main` the optimization template needs GCMMA, a private library, so a public build of `main` can
@@ -116,10 +136,7 @@ rounded edges and says so in the warnings.
   origin moved by 1 mm. Not investigated; move the grid if it happens.
 - One material per case, no gravity or volume heat source, no rotated boxes (use a mesh). Boxes, cylinders and spheres
   were run. Cones, capsules, tori and ellipsoids are only tested in Python.
-- 2D results are per unit thickness. `design_variable` parameters are used at their value, not optimized.
-  Whoever adds that should create one Moris `Design_Variable` per dimension and pass the same object to every `$param`
-  link: typing the bounds at each link makes separate variables (found by the design variable feature, PR 101). Moris'
-  ADV files hold no names, so also write the names beside the input, in order of first use.
+- 2D results are per unit thickness.
 - A cone's `center` is taken as the middle of its height with the base towards `-axis`. The contract does not say.
 
 ## Conventions

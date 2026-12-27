@@ -22,6 +22,8 @@
 
 #pragma once
 
+#include <cmath>
+#include <limits>
 #include <map>
 #include <memory>
 #include <string>
@@ -36,7 +38,8 @@ namespace moris::deck
 
     /**
      * A node-based scalar expression over named criteria and constants.
-     * Cheap to copy (shared immutable nodes); combine with + - * / and unary minus.
+     * Cheap to copy (shared nodes); combine with + - * / and unary minus. Only initial() keeps a state, which is the value of
+     * its expression in the first evaluation.
      */
     class Expression
     {
@@ -49,13 +52,14 @@ namespace moris::deck
             SUB,
             MUL,
             DIV,
-            NEG
+            NEG,
+            INITIAL    // value of the operand when it is evaluated for the first time
         };
 
         struct Node
         {
             Op                      mOp;
-            real                    mValue = 0.0;    // CONST
+            real                    mValue = 0.0;    // CONST, INITIAL (not a number until the first evaluation)
             std::string             mName;           // LEAF
             std::shared_ptr< Node > mLeft;
             std::shared_ptr< Node > mRight;
@@ -186,6 +190,12 @@ namespace moris::deck
                     return eval( aNode->mLeft, aCriteria, aIndexOf ) / eval( aNode->mRight, aCriteria, aIndexOf );
                 case Op::NEG:
                     return -eval( aNode->mLeft, aCriteria, aIndexOf );
+                case Op::INITIAL:
+                    if ( std::isnan( aNode->mValue ) )
+                    {
+                        aNode->mValue = eval( aNode->mLeft, aCriteria, aIndexOf );
+                    }
+                    return aNode->mValue;
                 default:
                     MORIS_ERROR( false, "deck::Expression - unknown operation." );
                     return 0.0;
@@ -205,6 +215,7 @@ namespace moris::deck
             switch ( aNode->mOp )
             {
                 case Op::CONST:
+                case Op::INITIAL:
                     return;
                 case Op::LEAF:
                 {
@@ -282,6 +293,18 @@ namespace moris::deck
                 Expression::Node{ Expression::Op::NEG, 0.0, "", aOperand.root(), nullptr } ) );
     }
 
+    /**
+     * The value that an expression has in the first design, which stays the same from then on. It serves as a reference, as in
+     * criterion( "IQIStrainEnergy" ) / initial( criterion( "IQIStrainEnergy" ) ). A restarted optimization has a new first design.
+     */
+    inline Expression
+    initial( const Expression& aOperand )
+    {
+        MORIS_ERROR( aOperand.is_valid(), "deck::Expression - initial value of an empty expression." );
+        return Expression( std::make_shared< Expression::Node >(
+                Expression::Node{ Expression::Op::INITIAL, std::numeric_limits< real >::quiet_NaN(), "", aOperand.root(), nullptr } ) );
+    }
+
     //------------------------------------------------------------------------------------------------------------------
 
     /**
@@ -306,6 +329,27 @@ namespace moris::deck
     {
         return { aRight == 0.0 ? aLeft : aLeft - Expression( aRight ), 0 };
     }
+
+    //------------------------------------------------------------------------------------------------------------------
+
+    /**
+     * Reads an expression from text, such as "IQIStrainEnergy / initial( IQIStrainEnergy ) + 0.2 * IQIPerimeter". It can have
+     * criteria names, numbers, + - * /, parentheses and initial(). Names with other characters than letters, digits and
+     * underscores go in single quotes.
+     *
+     * @param aText Text to read
+     * @return Expression
+     */
+    Expression read_expression( const std::string& aText );
+
+    /**
+     * Reads constraints from text, separated by semicolons. Each compares two expressions with <=, >= or ==, such as
+     * "IQIVolume <= 0.5; IQIMass >= 1". Lower than is "&lt;=" in an XML file, where >= needs no such replacement.
+     *
+     * @param aText Text to read
+     * @return Constraints
+     */
+    Vector< Constraint > read_constraints( const std::string& aText );
 
     //------------------------------------------------------------------------------------------------------------------
 

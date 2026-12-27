@@ -321,6 +321,15 @@ namespace moris
          */
         void check_parameters();
 
+      private:
+
+        /**
+         * Creates the functions for an objective and constraints that are given as formulas in the OPT parameters.
+         */
+        void load_expressions();
+
+      public:
+
         /**
          * Gets all of the external options for a parameter based on its external validator.
          *

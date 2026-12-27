@@ -13,7 +13,7 @@ from moris_cad.cases import CaseError, build_case, create_case, templates
 from moris_cad.cases.__main__ import main
 from moris_cad.cases.cpp_writer import cpp_value, write_cpp
 from moris_cad.cases.design import load_design
-from moris_cad.cases.geometry import build_geometry, identifier, phase_table
+from moris_cad.cases.geometry import build_geometry, identifier, phase_table, used_variables
 from moris_cad.cases.materials import get_material
 from moris_cad.cases.model import Enum, Pair, Vec, check_references
 from moris_cad.cases.regions import triangle_area, triangle_distance
@@ -22,7 +22,8 @@ from moris_cad.cases.tools import TOOLS
 
 EXAMPLES = Path(__file__).parents[1] / "examples"
 CASES = [("linear_elasticity", "cantilever"), ("heat_conduction", "heated_bar"),
-         ("compliance_minimization", "short_cantilever"), ("compliance_minimization", "plate_with_hole")]
+         ("compliance_minimization", "short_cantilever"), ("compliance_minimization", "plate_with_hole"),
+         ("dimension_optimization", "beam_with_hole")]
 ROOT = find_moris_root()
 
 
@@ -458,3 +459,68 @@ def test_command_line_and_tools(tmp_path, capsys):
     assert json.dumps(TOOLS["list_case_templates"]())
     result = TOOLS["build_analysis_case"]("linear_elasticity", design, str(tmp_path / "c"), '{"order": 1}')
     assert json.dumps(result) and (tmp_path / "c/case.json").is_file()
+
+
+def dimension_design(kind="box", **params):
+    """A solid with the design variables ``a`` and ``b`` in the middle of a unit cube."""
+    limits = {"min": 0.1, "max": 0.4, "design_variable": True}
+    return {"schema": "moris-cad/1", "name": "part", "units": "m", "dimension": 3,
+            "parameters": {"a": {"value": 0.3, **limits}, "b": {"value": 0.2, **limits}},
+            "solids": [{"id": "part", "kind": kind, "material": "steel", "params": {"center": [0.5, 0.5, 0.5], **params}}],
+            "regions": [], "domain": {"origin": [0, 0, 0], "size": [1, 1, 1], "elements": [4, 4, 4]}}
+
+
+def test_named_dimensions_reach_moris():
+    case = create_case("dimension_optimization", EXAMPLES / "beam_with_hole.json")
+    bar, hole = parameters(case, "GEN", "GEOMETRIES")
+    assert cpp_value(bar["size_y"]) == 'Design_Variable( 0.3, 0.62, 0.9, "height" )'
+    assert cpp_value(hole["center_x"]) == 'Design_Variable( 0.6, 1.27, 2.0, "hole_x" )'
+    # The ends of the bar are on the sides of the grid. They are moved away, so that they do not cut anything.
+    assert bar["center_x"] - bar["size_x"] / 2 <= -4 and bar["center_x"] + bar["size_x"] / 2 >= 8
+    assert [entry["name"] for entry in case.design_variables] == ["height", "width", "hole_x", "hole_r"]
+    # Every other template takes the numbers as they are.
+    other = create_case("linear_elasticity", EXAMPLES / "beam_with_hole.json")
+    assert "Design_Variable" not in write_cpp(other) and other.design_variables == []
+
+
+@pytest.mark.parametrize("kind, params, volume", [
+    ("box", {"size": [{"$param": "a"}, {"$param": "b"}, 0.5]}, 0.3 * 0.2 * 0.5),
+    ("sphere", {"radius": {"$param": "a"}}, 4 / 3 * math.pi * 0.3**3),
+    ("cylinder", {"radius": {"$param": "a"}, "height": 0.6, "axis": [0, 1, 0]}, math.pi * 0.3**2 * 0.6),
+    ("cone", {"radius": {"$param": "a"}, "height": 0.6, "axis": [2, 0, 0]}, math.pi * 0.3**2 * 0.6 / 3),
+    ("capsule", {"radius": {"$param": "b"}, "height": 0.8}, math.pi * 0.2**2 * 0.4 + 4 / 3 * math.pi * 0.2**3),
+    ("torus", {"major_radius": {"$param": "a"}, "minor_radius": 0.1}, 2 * math.pi**2 * 0.3 * 0.1**2),
+])
+def test_solids_with_design_variables_have_the_same_shape(kind, params, volume):
+    design = load_design(dimension_design(kind, **params), variables=True)
+    geometry = build_geometry(design, crisp_edges=True)
+    assert len(geometry.level_sets) == 1
+    assert {variable.name for variable in used_variables(geometry)} <= {"a", "b"}
+    n = 60
+    points = [(i + 0.5) / n for i in range(n)]
+    inside = sum(geometry.solid_at("part", point) for point in product(points, repeat=3)) / n**3
+    assert inside == pytest.approx(volume, rel=0.03)
+
+
+def test_one_name_is_one_variable():
+    size = {"$param": "a"}
+    geometry = build_geometry(load_design(dimension_design(size=[size, size, {"$param": "b"}]), variables=True))
+    assert [variable.name for variable in used_variables(geometry)] == ["a", "b"]
+
+
+@pytest.mark.parametrize("change, message", [
+    (lambda d: d["parameters"]["a"].pop("max"), "needs a min and a max"),
+    (lambda d: d["parameters"]["a"].update(value=0.7), "needs a min and a max"),
+    (lambda d: d["parameters"]["a"].update(min=0.3, max=0.3), "are equal"),
+    (lambda d: d["parameters"]["a"].update(min=-0.1), "must stay positive"),
+    (lambda d: d["parameters"].update(c={"value": 0.6, "expr": "2 * a"}), "computed from design variable 'a'"),
+    (lambda d: d["parameters"].update(c={"value": 1, "min": 0, "max": 2, "design_variable": True}), "does not change any solid"),
+    (lambda d: [entry.pop("design_variable") for entry in d["parameters"].values()], "mark at least one parameter"),
+    (lambda d: d["solids"][0].update(kind="ellipsoid"), "cannot change the dimensions of solids of kind ellipsoid"),
+])
+def test_design_variables_that_cannot_work_are_refused(change, message):
+    design = dimension_design(size=[{"$param": "a"}, {"$param": "b"}, 1])
+    design["regions"] = [{"id": "wall", "kind": "fixed", "selector": {"type": "plane", "point": [0, 0, 0], "normal": [0, 0, -1]}}]
+    change(design)
+    with pytest.raises(CaseError, match=message):
+        create_case("dimension_optimization", design)

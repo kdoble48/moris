@@ -95,6 +95,18 @@ namespace moris
     std::string convert_variant_to_string( Variant aVariant );
 
     /**
+     * Reads a value from text, such as that from convert_variant_to_string(). The value has the type that the variant
+     * already stores. Vectors are lists with commas, with or without braces. The two texts of a pair have a vertical bar
+     * between them. A design variable is one number (a constant) or its lower bound, initial value, upper bound and
+     * optionally its name.
+     *
+     * @param aText Text to read
+     * @param aVariant Variant with a value of the wanted type, which is replaced
+     * @return If the whole text is a value of this type. If not, the variant is unchanged.
+     */
+    bool convert_string_to_variant( const std::string& aText, Variant& aVariant );
+
+    /**
      * Takes the input value and converts it to a variant type.
      *
      * @tparam T Input parameter type

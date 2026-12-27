@@ -25,6 +25,7 @@ namespace moris
         real mLowerBound;
         real mUpperBound;
         bool mIsConstant;
+        std::string mName;
 
         // How many design variables have been created, used for having a unique ID
         inline static sint mCount = 0;
@@ -43,6 +44,8 @@ namespace moris
          * @param aLowerBound Variable lower bound
          * @param aInitialValue Initial value for this variable
          * @param aUpperBound Variable upper bound
+         * @param aName Name of the variable. Variables with the same name are the same variable. It is written beside the
+         *              value in the design files and in run.json.
          */
         Design_Variable(
                 real               aLowerBound,
@@ -85,6 +88,13 @@ namespace moris
          * @return Upper bound
          */
         real get_upper_bound() const;
+
+        /**
+         * Gets the name of this design variable.
+         *
+         * @return Name, empty if none was given
+         */
+        const std::string& get_name() const;
     };
 
     /**

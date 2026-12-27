@@ -50,6 +50,7 @@ set(LIB_SOURCES
         cl_Submodule_Parameter_Lists.cpp
         fn_Library_Builtin_Functions.cpp
         fn_Library_Interlink_Checks.cpp
+        cl_Input_Deck_Expressions.cpp
         cl_Library_IO.cpp
         cl_Library_IO_Meshgen.cpp
         cl_Library_IO_Standard.cpp

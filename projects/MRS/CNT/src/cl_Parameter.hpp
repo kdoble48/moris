@@ -127,6 +127,13 @@ namespace moris
         Parameter( const Parameter& aParameter );
 
         /**
+         * Assignment, where this parameter gets its own copy of the validator.
+         *
+         * @param aParameter Parameter to copy
+         */
+        Parameter& operator=( Parameter aParameter );
+
+        /**
          * Parameter destructor, deletes the validator.
          */
         ~Parameter();
@@ -170,6 +177,19 @@ namespace moris
                 mValidator = nullptr;
             }
         }
+
+        /**
+         * Sets the value of this parameter from text, as given in an XML input file. An enum can be given by its name or by
+         * its number.
+         *
+         * @param aParameterName Parameter name, for error reporting
+         * @param aText Value as text
+         * @param aLockValue If this value should be locked after setting
+         */
+        void set_value_from_text(
+                const std::string& aParameterName,
+                const std::string& aText,
+                bool               aLockValue = true );
 
         /**
          * Gets the value of this parameter.
