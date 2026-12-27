@@ -105,9 +105,12 @@ namespace moris
         MORIS_ERROR( aName == tKeyWithoutSpaces,
                 "Param_List::insert - key contains whitespaces" );
 
+        // Register new key
+        std::string tKey = this->register_key( aName );
+
         // Insert new value
         Parameter tParameter( aDefaultValue, aValidSelections );
-        mParameterMap.insert( { aName, tParameter } );
+        mParameterMap.insert( { tKey, tParameter } );
     }
 
     //--------------------------------------------------------------------------------------------------------------
@@ -152,7 +155,8 @@ namespace moris
             if ( tFoundIterator == mParameterMap.end() )
             {
                 // Insert parameter
-                mParameterMap.insert( { iCopyIterator.get_name(), iCopyIterator.get_parameter() } );
+                std::string tKey = this->register_key( iCopyIterator.get_name() );
+                mParameterMap.insert( { tKey, iCopyIterator.get_parameter() } );
             }
             else
             {
@@ -249,8 +253,11 @@ namespace moris
         std::string tKey = aName;
         trim_string( tKey );
 
-        // Add key to ordered list
-        mOrderedKeys.push_back( tKey );
+        // Add key to ordered list, unless the parameter exists already
+        if ( mParameterMap.find( tKey ) == mParameterMap.end() )
+        {
+            mOrderedKeys.push_back( tKey );
+        }
 
         // Return key
         return tKey;

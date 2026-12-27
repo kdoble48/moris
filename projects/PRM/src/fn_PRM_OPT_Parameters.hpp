@@ -45,6 +45,10 @@ namespace moris::prm
         tParameterList.insert( "library", "" );                           // Path to a shared object file for user-defined functions
         tParameterList.insert( "constraint_types", "" );                  // Constraint types when the deck defines no get_constraint_types():
                                                                           // comma-separated 0 (equality) / 1 (inequality) per constraint, e.g. "1,1"
+        tParameterList.insert( "objective", "" );                         // Objective as a formula of IQI names, instead of functions in the deck:
+                                                                          // "IQIStrainEnergy / initial( IQIStrainEnergy )", where initial() is the first design
+        tParameterList.insert( "constraints", "" );                       // Constraints as formulas with <=, >= or ==, separated by semicolons:
+                                                                          // "IQIVolume <= 0.5; IQIMass >= 1"
 
         // Consolidated end-of-run performance report (per-module wall time + memory).
         // Granularity level: 0 = run total only, 1 = top-level modules, 2 = modules +

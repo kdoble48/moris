@@ -25,7 +25,8 @@ namespace moris::sol
             PETSC,          //< Wrapper around Petsc Solver
             EIGEN_SOLVER,
             SLEPC_SOLVER,
-            ML,    //< Wrapper around ML Preconditioner as a solver
+            ML,            //< Wrapper around ML Preconditioner as a solver
+            MUMPS_IMPL,    //< MUMPS called directly: symmetric or single precision factorization that can be used again
             END_ENUM )
 
     enum class EigSolMethod

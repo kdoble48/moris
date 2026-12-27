@@ -27,6 +27,7 @@
 
 #include "cl_Communication_Manager.hpp"      // COM/src/
 #include "cl_Communication_Tools.hpp"        // COM/src/
+#include "cl_DLA_Linear_Solver_Amesos.hpp"
 #include "cl_DLA_Linear_Solver_Aztec.hpp"    // DLA/src/
 
 #include "cl_SOL_Matrix_Vector_Factory.hpp"    // DLA/src/
@@ -319,6 +320,20 @@ namespace moris::dla
                 CHECK( std::abs( tResidual( 0 ) - tShift / ( 2.0 + tShift ) ) < 1.0e-10 );
             }
         }
+    }
+
+    TEST_CASE( "Linear Solver Amesos automatic choice", "[Linear Solver Amesos automatic choice],[Linear Solver],[DistLinAlg]" )
+    {
+        // The default works with every Trilinos, as it only takes a solver that is there
+        Parameter_List tParameterList = prm::create_linear_algorithm_parameter_list_amesos();
+        CHECK( tParameterList.get< std::string >( "Solver_Type" ) == "Automatic" );
+        Linear_Solver_Amesos tAutomatic( tParameterList );
+        CHECK( Amesos().Query( tAutomatic.get_solver_type() ) );
+
+        // A solver with a name is not replaced
+        tParameterList.set( "Solver_Type", "Amesos_Klu" );
+        Linear_Solver_Amesos tNamed( tParameterList );
+        CHECK( tNamed.get_solver_type() == "Amesos_Klu" );
     }
 
 #ifdef MORIS_HAVE_PETSC

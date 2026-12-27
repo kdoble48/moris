@@ -923,18 +923,23 @@ namespace moris::fem
         MORIS_ERROR( tFile.is_open(), "FEM_Model::write_contact_report() - Cannot write to file %s.", mContactReportFile.c_str() );
         if ( !mIsContactReportStarted )
         {
-            tFile << "time,phase,X,Y,x,y,nx,ny,pressure,gap,weight\n";
+            // one column per space dimension
+            tFile << ( mSpaceDim == 3 ? "time,phase,X,Y,Z,x,y,z,nx,ny,nz,pressure,gap,weight\n" : "time,phase,X,Y,x,y,nx,ny,pressure,gap,weight\n" );
             mIsContactReportStarted = true;
         }
 
         tFile << std::setprecision( 12 );
         for ( const Contact_Point &iPoint : mContactPoints )
         {
-            tFile << aTime << "," << iPoint.mPhaseName << ","
-                  << iPoint.mReferenceCoordinates( 0 ) << "," << iPoint.mReferenceCoordinates( 1 ) << ","
-                  << iPoint.mCurrentCoordinates( 0 ) << "," << iPoint.mCurrentCoordinates( 1 ) << ","
-                  << iPoint.mCurrentNormal( 0 ) << "," << iPoint.mCurrentNormal( 1 ) << ","
-                  << iPoint.mPressure << "," << iPoint.mGap << "," << iPoint.mWeight << "\n";
+            tFile << aTime << "," << iPoint.mPhaseName << ",";
+            for ( Matrix< DDRMat > const *iVector : { &iPoint.mReferenceCoordinates, &iPoint.mCurrentCoordinates, &iPoint.mCurrentNormal } )
+            {
+                for ( uint iDim = 0; iDim < iVector->numel(); iDim++ )
+                {
+                    tFile << ( *iVector )( iDim ) << ",";
+                }
+            }
+            tFile << iPoint.mPressure << "," << iPoint.mGap << "," << iPoint.mWeight << "\n";
         }
 
         MORIS_LOG_INFO( "Contact is closed at %u integration points (%s)", (uint)mContactPoints.size(), mContactReportFile.c_str() );
@@ -1610,10 +1615,14 @@ namespace moris::fem
             }
         }
         MORIS_ASSERT( tIntegrationOrder not_eq mtk::Integration_Order::UNDEFINED, "Nonconformal integration order not defined!" );
-        MORIS_ASSERT( aIGMesh->get_spatial_dim() == 2, "Currently only 2D problems are supported." );
+
+        // the facets of the cut surface are lines in 2D and triangles in 3D
+        bool const tIsTriangleOrder = tIntegrationOrder >= mtk::Integration_Order::TRI_1 && tIntegrationOrder <= mtk::Integration_Order::TRI_25;
+        MORIS_ERROR( tIsTriangleOrder == ( aIGMesh->get_spatial_dim() == 3 ),
+                "FEM_Model::prepare_nonconformal_integrator - nonconformal_integration_order has to be a BAR order in 2D and a TRI order in 3D." );
         // create a side integrator
         mtk::Integration_Rule tSideIntegRule(
-                mtk::Geometry_Type::LINE,    // TODO @ff: currently only 2d problems are supported
+                tIsTriangleOrder ? mtk::Geometry_Type::TRI : mtk::Geometry_Type::LINE,
                 mtk::Integration_Type::GAUSS,
                 tIntegrationOrder,
                 mtk::Geometry_Type::LINE,

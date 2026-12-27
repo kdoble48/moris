@@ -25,8 +25,8 @@ class Options:
     order: int | None = None
     # 2D elasticity only: plane_stress or plane_strain, both per unit thickness.
     plane: str = "plane_stress"
-    # Amesos solver. KLU is part of every Trilinos build; Amesos_Umfpack and Amesos_Mumps are faster when present.
-    linear_solver: str = "Amesos_Klu"
+    # Amesos solver. Automatic lets Moris take the fastest one of its build: MUMPS, Pardiso, UMFPACK or KLU.
+    linear_solver: str = "Automatic"
     # Keep the sharp edges of mesh solids, so that a load on a flat face acts on the whole face. False cuts the signed
     # distance between grid nodes instead, which rounds the edges off.
     crisp_edges: bool = True

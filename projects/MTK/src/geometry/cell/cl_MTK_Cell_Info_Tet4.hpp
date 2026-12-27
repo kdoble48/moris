@@ -92,6 +92,11 @@ namespace moris::mtk
         // ----------------------------------------------------------------------------------
 
         moris::Matrix< moris::IndexMat >
+        get_geometric_node_to_facet_map( moris::uint aSideOrdinal ) const override;
+
+        // ----------------------------------------------------------------------------------
+
+        moris::Matrix< moris::IndexMat >
         get_node_to_edge_map() const override;
 
         // ----------------------------------------------------------------------------------

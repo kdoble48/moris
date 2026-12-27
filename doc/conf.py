@@ -62,6 +62,7 @@ myst_enable_extensions = ["colon_fence", "deflist", "dollarmath", "fieldlist", "
 myst_heading_anchors = 3
 
 # Links to generated HTML pages and to the anchors of headings are right in the built site, but MyST cannot resolve them.
+# check_links.py checks them after the build.
 suppress_warnings = ["myst.xref_missing"]
 
 # -- Breathe -----------------------------------------------------------------

@@ -67,6 +67,11 @@ namespace moris::gen
         // Chains of connected sharp edges, each between the same two smooth faces
         Vector< Vector< Sharp_Edge > > mCreases;
 
+        // Vertices of the facets of each smooth face, and the two faces next to each crease. Only for faces with a sharp edge.
+        using Facet_Vertices = std::array< std::array< real, 3 >, 3 >;
+        Vector< Vector< Facet_Vertices > >  mFacesAtCreases;
+        Vector< std::pair< uint, uint > >   mFacesOfCrease;
+
         // Map from the imported vertex positions to the current ones, and the variables that drive it
         Surface_Mesh_Deformation mDeformation;
         ADV_Handler              mADVHandler;

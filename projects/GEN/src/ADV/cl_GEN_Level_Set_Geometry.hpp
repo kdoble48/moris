@@ -196,6 +196,13 @@ namespace moris::gen
         bool can_change_region_inside_cell() const override;
 
         /**
+         * The region at derived nodes can only change if the field is not interpolated from the corners of the cell.
+         *
+         * @return If the region can be different at derived nodes of a cell with uniform corner regions
+         */
+        bool can_change_region_at_derived_nodes() const override;
+
+        /**
          * Gets the geometric region at an arbitrary point from the exact field value.
          *
          * @param aCoordinates Point coordinates
