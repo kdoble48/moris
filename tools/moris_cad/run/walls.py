@@ -49,8 +49,11 @@ def too_thin(design: dict, folder: Path, pad: float | None, radius: float | None
     # Not the very thinnest place, which may be a mere corner.
     place = np.flatnonzero(thin)[np.argsort(thickness[thin])[thin.sum() // 20]]
     wall, units = thickness[place], design["units"]
+    # The cell size it needs, rounded down to two digits.
+    needed = wall / (_SAFE * radius)
+    digit = 10.0 ** (np.floor(np.log10(needed)) - 1)
     where = ", ".join(f"{x:.3g}" for x in points[place])
     return bool(share > _REFUSED), (
         f"{share:.0%} of the free surface has walls that are too thin to optimize, such as one of {wall:.3g} {units} at ({where}), which is "
         f"{wall / cell:.2g} cells of {cell:.3g} {units}. The design is smoothed over {radius:g} cells, so walls of less than "
-        f"{_SAFE * radius:g} cells fade away. This wall needs a cell_size of {np.floor(100 * wall / (_SAFE * radius)) / 100:g} {units}")
+        f"{_SAFE * radius:g} cells fade away. This wall needs a cell_size of {np.floor(needed / digit + 1e-9) * digit:.2g} {units}")

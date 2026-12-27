@@ -29,6 +29,8 @@ BROKEN = 1000.0
 # the limit, no place that holds the part together is narrower than NARROWEST cells, and no more than THIN of its surface has a wall
 # of less than a cell behind it.
 WINDOW, SETTLED, VOLUME_ERROR, NARROWEST, THIN = 10, 0.005, 0.01, 1.5, 0.01
+# What helps against thin places, which often are the lips of a groove.
+REMEDY = "use a higher perimeter_penalty, smaller cells or a larger volume_fraction"
 
 
 def plan(design: Path, options: Mapping[str, object]) -> dict:
@@ -105,10 +107,9 @@ def optimize(design: Path, out: Path, planned: dict, compiler: list[str], full_e
     if shape["pieces"] > 1:
         unfinished.append(f"it has {shape['pieces']} loose pieces")
     if shape["neck"] < NARROWEST:
-        unfinished.append(f"its narrowest neck is {shape['neck']:g} cells wide, and the grid needs {NARROWEST:g}; use smaller cells or a "
-                          "larger volume_fraction")
+        unfinished.append(f"its narrowest neck is {shape['neck']:g} cells wide, and the grid needs {NARROWEST:g}; {REMEDY}")
     if shape["thin"] > THIN:
-        unfinished.append(f"{shape['thin']:.0%} of its surface has walls thinner than a cell; use smaller cells or a larger volume_fraction")
+        unfinished.append(f"{shape['thin']:.0%} of its surface has walls thinner than a cell; {REMEDY}")
     # The name of the file says it too, because it travels without the report.
     name = "unfinished" if unfinished else "optimized"
     return found | shape | {"files": {path.suffix[1:]: path.rename(path.with_stem(name)) for path in shape["files"]}}
