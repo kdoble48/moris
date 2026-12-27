@@ -86,7 +86,7 @@ def run_part(step: str | Path, job: str | Path | Mapping | Job, out: str | Path,
     }
     better = None
     if job.optimize is not None:
-        report["optimized"], better = _optimize(out, job, compiler, numbers["strain_energy_J"], moris, say)
+        report["optimized"], better = _optimize(out, job, compiler, numbers, moris, say)
     say("Writing the report")
     write_report(report, result, out, better)
     (out / REPORT_NAME).write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
@@ -129,12 +129,13 @@ def _analyse(design: Path, folder: Path, job: Job, volume: float | None, moris: 
     }, result
 
 
-def _optimize(out: Path, job: Job, compiler: list[str], full_energy: float, moris: Callable[..., dict],
+def _optimize(out: Path, job: Job, compiler: list[str], full: dict, moris: Callable[..., dict],
               say: Callable[[str], None]) -> tuple[dict, Result | None]:
-    """The optimized part: its numbers, as for the part itself, and its result, or None if no usable shape was found."""
+    """The optimized part: its numbers, as in ``full`` for the part itself, and its result, or None if no usable shape was found."""
     say("Optimizing, which takes many times longer than one analysis")
     metres = UNITS[job.units]
-    found = optimize(out / "model" / "design.json", out, dict(job.optimize), compiler, job.units, full_energy / metres, moris)
+    found = optimize(out / "model" / "design.json", out, dict(job.optimize), compiler, job.units,
+                     full["strain_energy_J"] / metres, moris)
     entry = {
         "history": [{"strain_energy_J": step["strain_energy"] * metres, "volume": step["volume"]} for step in found["history"]],
         "seconds": {name: round(value, 2) for name, value in found["seconds"].items()},
@@ -149,9 +150,21 @@ def _optimize(out: Path, job: Job, compiler: list[str], full_energy: float, mori
         except JobError as error:
             entry["warnings"].append(f"the optimized shape could not be analysed: {error}")
         else:
-            entry |= numbers | {"seconds": entry["seconds"] | numbers["seconds"], "warnings": entry["warnings"] + numbers["warnings"]}
+            entry |= numbers | {"seconds": entry["seconds"] | numbers["seconds"],
+                                "warnings": entry["warnings"] + numbers["warnings"] + _changed_faces(numbers, full, job)}
         entry["files"]["stl"] = str(found["stl"].relative_to(out))
     return entry, result
+
+
+def _changed_faces(numbers: dict, full: dict, job: Job) -> list[str]:
+    """A warning for each loaded or held face that has another area than in the full part."""
+    warnings, kinds = [], {region["id"]: region["kind"] for region in job.regions}
+    for name, area in numbers["geometry"]["areas"].items():
+        before, after = full["geometry"]["areas"][name]["mesh"], area["mesh"]
+        if not math.isclose(after, before, rel_tol=AREA_LIMIT):
+            load = {"force": "; the total force is the same", "fixed": ""}.get(kinds[name], ", and its load changes with it")
+            warnings.append(f"region {name!r} has {after / before - 1:+.1%} area compared with the full part{load}")
+    return warnings
 
 
 def _prepare(out: Path, overwrite: bool) -> None:

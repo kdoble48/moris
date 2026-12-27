@@ -9,7 +9,7 @@ import numpy as np
 import pytest
 
 from moris_cad.results.tests import exodus_files
-from moris_cad.run import picture
+from moris_cad.run import picture, pipeline
 from moris_cad.run.__main__ import main
 from moris_cad.run.job import JobError, load_job
 from moris_cad.run.pipeline import run_part
@@ -117,6 +117,16 @@ def test_a_part_that_comes_apart_is_reported(tmp_path, moris, monkeypatch, energ
     report = run_part(EXAMPLES / "bracket.step", bracket(optimize={}), tmp_path / "out", command=moris, compiler=COMPILER)
     assert "came apart" in report["optimized"]["warnings"][-1] and "geometry" not in report["optimized"]
     assert "came apart" in (tmp_path / "out/report.md").read_text()
+
+
+def test_a_loaded_face_that_shrinks_is_reported():
+    def areas(wall, end, lid):
+        return {"geometry": {"areas": {"wall": {"mesh": wall}, "end": {"mesh": end}, "lid": {"mesh": lid}}}}
+
+    job = load_job(bracket(regions=[*bracket()["regions"], {"id": "lid", "kind": "pressure", "value": 1, "faces": {"normal": [0, 0, 1]}}]))
+    assert pipeline._changed_faces(areas(1599, 399, 101), areas(1600, 400, 100), job) == []
+    found = pipeline._changed_faces(areas(1500, 380, 90), areas(1600, 400, 100), job)
+    assert "-5.0% area" in found[1] and "total force is the same" in found[1] and "load changes" in found[2] and len(found) == 3
 
 
 def test_an_optimization_needs_a_compiler(tmp_path, moris, monkeypatch):
