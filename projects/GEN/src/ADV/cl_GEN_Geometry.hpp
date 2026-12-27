@@ -94,6 +94,15 @@ namespace moris::gen
         virtual bool can_change_region_inside_cell() const;
 
         /**
+         * Whether the vertices that the decomposition creates in a background cell can be in another region than all corners of
+         * the cell. This is also true for a minimum of interpolated fields, which cannot be evaluated at arbitrary points.
+         * Default: the same as can_change_region_inside_cell().
+         *
+         * @return If the region can be different at derived nodes of a cell with uniform corner regions
+         */
+        virtual bool can_change_region_at_derived_nodes() const;
+
+        /**
          * Gets the geometric region at an arbitrary point, as a derived node at this point would be classified.
          * Only valid if can_change_region_inside_cell() is true.
          *

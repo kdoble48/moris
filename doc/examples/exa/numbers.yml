@@ -1,0 +1,164 @@
+# Numbers on the example pages that the example's own files do not contain, but that follow from them.
+# doc/tests/test_example_numbers.py calculates them again. Every decimal number in a formula has to be in those files too.
+#
+# <page>:
+#   files: [other files of the repository that belong to the example]
+#   <number as shown on the page>: <formula, with pi, sqrt, log, exp and tan>
+
+Bedding_Sensitivity_Test:
+  0.27: 0.9 * 0.3
+  0.33: 1.1 * 0.3
+  0.09: 0.9 * 0.1
+  0.11: 1.1 * 0.1
+CAD_Cylinder_Hole_Radius:
+  0.35: 100 * (0.301037 / 0.3 - 1)
+Channel_2D_Compressible:
+  0.05: 0.1 / 2
+  1.16: 1.0e5 / (287.06 * 300)
+  2.93: sqrt(1.0e-4 * 287.06 * 300)
+  100.5: 100 * sqrt(1 + 0.1**2)
+Channel_with_Four_Cylinders_Static_Temp_Only:
+  0.3: 0.2 + 0.10
+Channel_with_Four_Cylinders_Transient:
+  files: [projects/EXA/thermal/diffusion/Channel_with_Four_Cylinders_Static_Temp_Only]
+  0.3: 0.2 + 0.10
+Column_Buckling:
+  1.5: 2 - 0.5
+  10.5: 11 - 0.5
+Contact_Sensitivity_Test:
+  0.319: 0.638 / 2
+  1.276: 0.638 * 2
+Couette_Flow_Static:
+  2.25: 2.5 - 0.25
+  13.33: 40 / 3
+  8.33: 25 / 3
+Heated_Bubble_2D:
+  files: [projects/EXA/fluid/compressible/Heated_Channel_2D]
+  331.2: sqrt((1 + 287.058 / 0.718e+3) * 287.058 * 273)
+  0.0151: 20 * 50 / 100 / sqrt((1 + 287.058 / 0.718e+3) * 287.058 * 273) / 2
+  0.453: 30 * 20 * 50 / 100 / sqrt((1 + 287.058 / 0.718e+3) * 287.058 * 273) / 2
+  3.31: 0.1 / (20 * 100 / 100 / sqrt((1 + 287.058 / 0.718e+3) * 287.058 * 273) / 2)
+Heated_Channel_2D:
+  331.2: sqrt((1 + 287.058 / 0.718e+3) * 287.058 * 273)
+  1.400: 1 + 287.058 / 0.718e+3
+  0.0302: 20 * 100 / 100 / sqrt((1 + 287.058 / 0.718e+3) * 287.058 * 273) / 2
+  0.302: 10 * 20 * 100 / 100 / sqrt((1 + 287.058 / 0.718e+3) * 287.058 * 273) / 2
+  3.31: 0.1 / (20 * 100 / 100 / sqrt((1 + 287.058 / 0.718e+3) * 287.058 * 273) / 2)
+image_bear:
+  files: [share/doc/mesh_generation/examples/Bear_Example.xml]
+  0.01: 8.80 / 880
+  0.04: 8.80 / 220
+Laplace_2D_Cell_Agglomeration:
+  0.05: 1 / 20
+  0.55: 11 / 20
+Level_Set_Beam_SIMP_Hole_Seeding:
+  0.88222: log(199) / (2 * 3)
+  4.69867: 2 * log(10) / (2 / (exp(-log(199)) + 1) - 1)**2
+LevelSet_Boxbeam:
+  1.45: 1.5 - 0.05
+  0.45: 0.5 - 0.05
+LevelSet_Boxbeam_Adaptive_Refinement:
+  9.123573: 4.306294e+00 + 4.817279e+00
+  1.45: 1.5 - 0.05
+  0.45: 0.5 - 0.05
+  0.0824: 0.2471 / 3
+LevelSet_Boxbeam_Adaptive_Refinement_Restart:
+  4.40520: 2.04222e+00 + 2.36298e+00
+LevelSet_CAD_Design:
+  0.9729: 0.5 * (2 - pi * 0.1313**2)
+Mach_Leading_Edge:
+  2.1: 2.1e5 * 1.0e-5
+  20.265: 200 * 1.01325e5 * 1.0e-6
+  0.750: 0.5 * 2 * 12 * tan(5 / 180 * pi) / (0.7 * 2)
+Named_CAD_Faces:
+  7.2464 × 10⁻⁵: 1000**2 * 1.2 / (2 * 69000000000 * 0.4 * 0.3)
+  0.12: 0.4 * 0.3
+  1.68: 2 * 1.2 * (0.4 + 0.3)
+obj_sphere:
+  files: [projects/EXA/mesh_generation/obj_sphere/Sphere.obj]
+  78.7: 2 * 39.370079040527344
+  0.53: 60.53461837768555 - 60
+Parabolic_Indenter:
+  0.051: 0.001 + 0.05
+  0.015: (0.01 + 0.02) / 2
+  0.5035: 0.503 + 0.001 / 2
+pre_defined_diamond:
+  files: [share/doc/mesh_generation/examples/Rotated_Square_Example.xml]
+SA_Cut_Bar_Static:
+  files: [projects/PRM/src/fn_PRM_OPT_Parameters.hpp]
+  0.85: 0.9 - 0.05
+  0.95: 0.9 + 0.05
+  0.425: 0.5 * (0.9 - 0.05)
+  0.475: 0.5 * (0.9 + 0.05)
+SA_Cut_PCBar_Transient:
+  0.425: 0.5 * (0.9 - 0.05)
+  0.475: 0.5 * (0.9 + 0.05)
+Shape_Sensitivity_Bspline:
+  files: [projects/PRM/src/fn_PRM_OPT_Parameters.hpp]
+  0.35: 1 - 0.65
+Shape_Sensitivity_Sweep:
+  1.2e-5: 100 * 2**-23    # Approx of Catch2: 100 times the rounding error of a float
+Shape_Sensitivity_Sweep_NewIO:
+  1.2e-5: 100 * 2**-23
+Single_Phase_Hollow_Cylinder_Static:
+  2.37: 2.5 - 0.13
+  2.32: 2.5 - 0.18
+Stefans_Problem_conform:
+  files: [projects/EXA/thermal/diffusion/Stefans_Problem_cut]
+  5.6 × 10⁻⁴: 0.028 / 50
+Stefans_Problem_cut:
+  0.014: 0.028 / 2
+  0.00075: 0.0015 / 2
+  1.15 × 10⁻³: 0.030 / 26
+  5.6 × 10⁻⁴: 0.028 / 50
+STK_XTK_HeatConduction:
+  0.279: 0.9 * 0.31
+  0.341: 1.1 * 0.31
+Struc_Contact_Patch_Test:
+  0.006: 0.001 + 0.005
+  0.563: 0.503 + 0.06
+  0.443: 0.503 - 0.06
+  0.5035: 0.503 + 0.001 / 2
+  0.5025: 0.503 - 0.001 / 2
+Struc_Hertz_Contact:
+  0.5025: 0.503 - 0.001 / 2
+  0.563: 0.503 + 0.06
+  0.443: 0.503 - 0.06
+Thermal_Flow_About_Sphere_2D:
+  101.325: 0.001 * 101325
+  17.55: sqrt(0.001 * 101325 / 0.3289)
+  0.02: 0.1 * 2e-4 / 1e-3
+  0.2: 2e-4 / 1e-3
+  0.75: 7.50e-4 / 1e-3
+  0.225: 2.25e-4 / 1e-3
+  5.25: 5.25e-3 / 1e-3
+  1.25: 1.25e-3 / 1e-3
+  0.125: (1.25e-3 - 1.00e-3) / 2 / 1e-3
+Thermal_Flow_About_Sphere_3D:
+  101.325: 0.001 * 101325
+  0.02: 0.1 * 2e-4 / 1e-3
+  0.2: 2e-4 / 1e-3
+  0.75: 7.50e-4 / 1e-3
+  0.225: 2.25e-4 / 1e-3
+  5.25: 5.25e-3 / 1e-3
+  1.25: 1.25e-3 / 1e-3
+  0.125: (1.25e-3 - 1.00e-3) / 2 / 1e-3
+Thermal_Turbulent_Flow_About_Sphere_2D:
+  101.325: 0.001 * 101325
+  17.55: sqrt(0.001 * 101325 / 0.3289)
+  0.75: 7.50e-4 / 1e-3
+  0.225: 2.25e-4 / 1e-3
+  5.25: 5.25e-3 / 1e-3
+  1.25: 1.25e-3 / 1e-3
+  0.125: (1.25e-3 - 1.00e-3) / 2 / 1e-3
+  1.317·10⁻⁴: 43.32e-6 / 0.3289
+  0.0749: 43.32e-6 * 1.210e3 / 0.7
+Two_Channels_with_Separation_Wall_Transient:
+  0.09: (0.205 - 0.025) / 2
+  0.5: 1 / 2
+UBend_Pseudo_Time_Continuation_Sensitivity_Test:
+  2.0214: 2 + 0.0214
+  1.0214: 1 + 0.0214
+  0.376: (2 + 12 + 1 + 0.0214) / 5 / 2**3
+  15.0214: 2 + 12 + 1 + 0.0214
+  12.0214: 1 + 10 + 1 + 0.0214

@@ -12,6 +12,7 @@
 #include "cl_MTK_Mesh_DataBase_IG.hpp"
 #include "cl_MTK_Set.hpp"
 #include "cl_MTK_Cell_DataBase.hpp"
+#include "fn_MTK_Facet_Area_Vector.hpp"
 #include "fn_trans.hpp"
 #include "cl_MTK_Vertex_DataBase.hpp"
 #include "cl_Json_Object.hpp"
@@ -205,53 +206,24 @@ namespace moris::mtk
     void Surface_Mesh::initialize_facet_normals()
     {
         auto const tNumCells = static_cast< moris::size_t >( mLocalToGlobalCellIndex.size() );
-        uint const tDim      = this->get_spatial_dimension();
 
-        MORIS_ASSERT( tDim == 2, "Surface Mesh facet normals only implemented for 2D meshes (Lines)" );
-
-        mFacetNormals.resize( tDim, tNumCells );
-
-        Matrix< DDRMat > tVertexCoordinates = this->get_vertex_coordinates();
+        mFacetNormals.resize( this->get_spatial_dimension(), tNumCells );
 
         for ( moris::size_t i = 0; i < tNumCells; i++ )
         {
-            auto const tGlobalCellIndex = mLocalToGlobalCellIndex( i );
-
-            auto tCell =
-                    dynamic_cast< mtk::Cell_DataBase const & >( mIGMesh->get_mtk_cell( tGlobalCellIndex ) );
-
-            Matrix< DDRMat > tNormal( tDim, 1 );
-
-            Vector< moris_index > tVertices = mCellToVertexIndices( i );
-            Matrix< DDRMat >      tCoords( 2, 2 );
-            tCoords.set_column( 0, tVertexCoordinates.get_column( tVertices( 0 ) ) );
-            tCoords.set_column( 1, tVertexCoordinates.get_column( tVertices( 1 ) ) );
-
-            // { { tY2 - tY1  }, { tX1 - tX2 } }
-            tNormal( 0 ) = tCoords( 1, 1 ) - tCoords( 1, 0 );
-            tNormal( 1 ) = tCoords( 0, 0 ) - tCoords( 0, 1 );
-            tNormal      = tNormal / norm( tNormal );
-
-            mFacetNormals.set_column( i, tNormal );
+            mFacetNormals.set_column( i, unit_vector_or_zero( facet_area_vector( this->get_vertex_coordinates_of_cell( i ) ) ) );
         }
     }
 
     void Surface_Mesh::initialize_facet_measure()
     {
-        auto const       tNumCells          = static_cast< moris::size_t >( mLocalToGlobalCellIndex.size() );
-        Matrix< DDRMat > tVertexCoordinates = this->get_vertex_coordinates();
+        auto const tNumCells = static_cast< moris::size_t >( mLocalToGlobalCellIndex.size() );
+
         mFacetMeasure.resize( tNumCells, 1 );
 
         for ( moris::size_t i = 0; i < tNumCells; i++ )
         {
-            MORIS_ASSERT( get_spatial_dimension() == 2, "Surface Mesh facet measure only implemented for 2D meshes (Lines)" );
-            Vector< moris_index > tVertices = mCellToVertexIndices( i );
-            Matrix< DDRMat >      tCoords( 2, 2 );
-            // int const   tGlobalCellIndex = mLocalToGlobalCellIndex( i );
-            // int         tSideOrdinal     = mCellSideOrdinals( i );
-            // Cell const &tCell            = mIGMesh->get_mtk_cell( tGlobalCellIndex );
-            // real const  tMeasure         = tCell.compute_cell_side_measure( tSideOrdinal );
-            mFacetMeasure( i ) = norm( tVertexCoordinates.get_column( tVertices( 1 ) ) - tVertexCoordinates.get_column( tVertices( 0 ) ) );
+            mFacetMeasure( i ) = norm( facet_area_vector( this->get_vertex_coordinates_of_cell( i ) ) );
         }
     }
 
@@ -276,7 +248,7 @@ namespace moris::mtk
                 int const tCellIndex = tVertexCellNeighbors( j );
                 tNormal += tFacetNormals.get_column( tCellIndex ) * tFacetMeasure( tCellIndex );
             }
-            mVertexNormals.set_column( i, tNormal / norm( tNormal ) );
+            mVertexNormals.set_column( i, unit_vector_or_zero( tNormal ) );
         }
     }
 

@@ -27,6 +27,20 @@ namespace moris::fem
 
     class IWG_Isotropic_Struc_Linear_Bulk : public IWG
     {
+      private:
+        // batched evaluation: the points collected since the last contraction, one column per point
+        Matrix< DDRMat > mBatchGradients;            // shape function gradients, ordered as the displacement coefficients
+        Matrix< DDRMat > mBatchWeightedGradients;    // the same, times the integration weight
+        uint             mBatchNumPoints = 0;
+
+        // batched evaluation: element stiffness, body load and constitutive matrix of the collected points
+        Matrix< DDRMat > mBatchStiffness;
+        Matrix< DDRMat > mBatchLoad;
+        Matrix< DDRMat > mBatchConst;
+
+        // batched evaluation: number of shape functions and of space dimensions
+        uint mBatchNumBases = 0;
+        uint mBatchSpaceDim = 0;
 
         //------------------------------------------------------------------------------
 
@@ -81,6 +95,17 @@ namespace moris::fem
 
         //------------------------------------------------------------------------------
         /**
+         * batched evaluation, see IWG::start_batch. It gives the same Jacobian and residual as compute_jacobian and
+         * compute_residual up to round-off. It is available for displacements as the only requested dof type and a
+         * CM_Struc_Linear_Isotropic without thermal strain, eigen-strain, pressure or axisymmetry, if no property
+         * depends on a dof. The properties may vary in space.
+         */
+        bool start_batch( uint aNumPoints ) override;
+        void add_point_to_batch( real aWStar, bool aComputeResidual ) override;
+        void finish_batch( bool aComputeResidual ) override;
+
+        //------------------------------------------------------------------------------
+        /**
          * compute the derivative of the residual wrt design variables
          * @param[ in ] aWStar weight associated to the evaluation point
          */
@@ -115,6 +140,13 @@ namespace moris::fem
                 real                        aWStar,
                 Vector< Matrix< DDRMat > >& adRdx,
                 Vector< Matrix< DDRMat > >& adRdn ) override;
+
+      private:
+        //------------------------------------------------------------------------------
+        /**
+         * add the stiffness of the collected points to the element stiffness and forget the points
+         */
+        void contract_batch();
 
         //------------------------------------------------------------------------------
     };

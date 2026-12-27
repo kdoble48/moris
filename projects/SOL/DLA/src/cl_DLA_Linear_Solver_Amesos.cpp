@@ -99,6 +99,35 @@ Linear_Solver_Amesos::solve_linear_system()
 
 //-----------------------------------------------------------------------------
 
+std::string
+Linear_Solver_Amesos::get_solver_type() const
+{
+    const std::string tSolverType = mParameterList.get< std::string >( "Solver_Type" );
+    if ( tSolverType != "Automatic" )
+    {
+        return tSolverType;
+    }
+
+    Amesos tAmesosFactory;
+    for ( const std::string tCandidate : {
+#ifdef MORIS_USE_MUMPS
+                  "Amesos_Mumps",
+#endif
+                  "Amesos_Pardiso",
+                  "Amesos_Umfpack" } )
+    {
+        if ( tAmesosFactory.Query( tCandidate ) )
+        {
+            return tCandidate;
+        }
+    }
+
+    // part of every Amesos
+    return "Amesos_Klu";
+}
+
+//-----------------------------------------------------------------------------
+
 moris::sint
 Linear_Solver_Amesos::solve_linear_system(
         Linear_Problem*   aLinearSystem,
@@ -114,12 +143,14 @@ Linear_Solver_Amesos::solve_linear_system(
 
     Amesos tAmesosFactory;
 
-    std::string tSolverType = mParameterList.get< std::string >( "Solver_Type" );
+    const std::string tSolverType = this->get_solver_type();
 
     mAmesosSolver = tAmesosFactory.Create( tSolverType, mEpetraProblem );
 
     MORIS_ERROR( mAmesosSolver,
-            "Linear_Solver_Amesos::solve_linear_system - solver not implemented" );
+            "Linear_Solver_Amesos::solve_linear_system - Trilinos has been built without the solver %s. "
+            "The Solver_Type Automatic takes one that is there.",
+            tSolverType.c_str() );
 
     sint error = 0;
 
@@ -226,7 +257,7 @@ Linear_Solver_Amesos::set_solver_internal_parameters()
         params.set( "AddToDiag", mParameterList.get< moris::real >( "AddToDiag" ) );
     }
 
-    std::string tSolverType = mParameterList.get< std::string >( "Solver_Type" );
+    const std::string tSolverType = this->get_solver_type();
 
     // Create a parameter sub list for MUMPS solver
     if ( tSolverType == "Amesos_Mumps" )

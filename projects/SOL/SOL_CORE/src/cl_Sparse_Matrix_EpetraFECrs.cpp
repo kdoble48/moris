@@ -337,6 +337,39 @@ void Sparse_Matrix_EpetraFECrs::mat_vec_product(
 
 // ----------------------------------------------------------------------------------------------------------------------
 
+void Sparse_Matrix_EpetraFECrs::add_transpose_of( const sol::Dist_Matrix& aOther )
+{
+    const Epetra_FECrsMatrix* tOther = dynamic_cast< const Sparse_Matrix_EpetraFECrs& >( aOther ).mEpetraMat;
+
+    MORIS_ERROR( tOther->Filled() && mEpetraMat->RowMap().SameAs( tOther->RowMap() ),
+            "Sparse_Matrix_EpetraFECrs::add_transpose_of - the other matrix is not assembled or has a different row map." );
+
+    // global column ids of the row that is transposed; every entry (row, column) is added to (column, row)
+    Vector< int > tColumnIds( tOther->MaxNumEntries() );
+
+    for ( int iRow = 0; iRow < tOther->NumMyRows(); iRow++ )
+    {
+        int     tNumEntries   = 0;
+        double* tValues       = nullptr;
+        int*    tLocalColumns = nullptr;
+
+        tOther->ExtractMyRowView( iRow, tNumEntries, tValues, tLocalColumns );
+
+        for ( int iEntry = 0; iEntry < tNumEntries; iEntry++ )
+        {
+            tColumnIds( iEntry ) = tOther->GCID( tLocalColumns[ iEntry ] );
+        }
+
+        int tRowId = tOther->GRID( iRow );
+
+        int tError = mEpetraMat->SumIntoGlobalValues( tNumEntries, tColumnIds.memptr(), 1, &tRowId, tValues, Epetra_FECrsMatrix::COLUMN_MAJOR );
+
+        MORIS_ERROR( tError == 0, "Sparse_Matrix_EpetraFECrs::add_transpose_of - an entry is not in the graph of this matrix." );
+    }
+}
+
+// ----------------------------------------------------------------------------------------------------------------------
+
 void Sparse_Matrix_EpetraFECrs::print() const
 {
     std::cout << *mEpetraMat << '\n';

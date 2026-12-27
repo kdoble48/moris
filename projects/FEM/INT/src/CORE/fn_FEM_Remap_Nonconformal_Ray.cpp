@@ -15,6 +15,8 @@
 #include "fn_trans.hpp"
 
 #include <cl_MTK_Ray_Line_Intersection.hpp>
+#include <cl_MTK_Ray_Triangle_Intersection.hpp>
+#include "fn_join_horiz.hpp"
 
 namespace moris::fem
 {
@@ -43,13 +45,42 @@ namespace moris::fem
         // current leader normal (direction of the contact ray)
         Matrix< DDRMat > const tNormalCurrent = aLeaderIGGeometryInterpolator->get_normal_current( aLeaderDisplacementFI );
 
-        MORIS_ASSERT( tLeaderCoordsCurrent.n_rows() == 2 && tLeaderCoordsCurrent.n_cols() == 2,
-                "fem::remap_nonconformal_ray - Nonconformal ray remap is only implemented for line elements." );
+        MORIS_ASSERT( tLeaderCoordsCurrent.n_rows() == tLeaderCoordsCurrent.n_cols() && ( tDim == 2 || tDim == 3 ),
+                "fem::remap_nonconformal_ray - Nonconformal ray remap is only implemented for linear line and triangle elements." );
 
         // reset internal flags to make sure the geometry interpolator re-evaluates the current
         // follower element coordinates
         aFollowerIGGeometryInterpolator->reset_eval_flags_coordinates();
         Matrix< DDRMat > const tFollowerCoordinates = aFollowerIGGeometryInterpolator->get_space_coeff_current( aFollowerDisplacementFI );
+
+        // start from the follower's current parametric space-time; only the spatial parametric
+        // coordinates are updated on a successful hit
+        Matrix< DDRMat > tFollowerSpaceTime;
+        aFollowerIGGeometryInterpolator->get_space_time( tFollowerSpaceTime );
+
+        if ( tDim == 3 )
+        {
+            // The remap is called with displacements perturbed by finite differences. A hit close to an edge of the triangle may leave it by that
+            // perturbation, and must not fall back to the unperturbed point. Hence, hits slightly outside of the triangle are accepted.
+            mtk::Ray_Triangle_Intersection tRTI( 1.0e-3 );
+            Matrix< DDRMat > const         tOrigin = trans( tFollowerCoordinates.get_row( 0 ) );
+            tRTI.set_ray_origin( trans( tIGPointCurrent ) );
+            tRTI.set_ray_direction( tNormalCurrent );
+            tRTI.set_target_origin( tOrigin );
+            tRTI.set_target_span( join_horiz(
+                    Matrix< DDRMat >( trans( tFollowerCoordinates.get_row( 1 ) ) - tOrigin ),
+                    Matrix< DDRMat >( trans( tFollowerCoordinates.get_row( 2 ) ) - tOrigin ) ) );
+            tRTI.perform_raytracing();
+
+            if ( tRTI.has_intersection() )
+            {
+                Matrix< DDRMat > const tParametric = tRTI.get_intersection_parametric();
+                tFollowerSpaceTime( 0 )            = tParametric( 0 );
+                tFollowerSpaceTime( 1 )            = tParametric( 1 );
+            }
+
+            return tFollowerSpaceTime;
+        }
 
         // cast the ray from the current leader point along the current leader normal onto the
         // current follower facet
@@ -59,11 +90,6 @@ namespace moris::fem
         tRLI.set_target_origin( trans( tFollowerCoordinates.get_row( 0 ) ) );
         tRLI.set_target_span( trans( tFollowerCoordinates.get_row( 1 ) - tFollowerCoordinates.get_row( 0 ) ) );
         tRLI.perform_raytracing();
-
-        // start from the follower's current parametric space-time; only the spatial parametric
-        // coordinate is updated on a successful hit
-        Matrix< DDRMat > tFollowerSpaceTime;
-        aFollowerIGGeometryInterpolator->get_space_time( tFollowerSpaceTime );
 
         if ( tRLI.has_intersection() )
         {

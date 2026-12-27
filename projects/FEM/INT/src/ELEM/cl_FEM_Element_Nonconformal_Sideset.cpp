@@ -85,8 +85,6 @@ namespace moris::fem
         // leader point (already set on the leader interpolators) along the current leader normal onto
         // the current follower facet - and reposition the follower field interpolator at the hit.
         // This mirrors the remap the IWG applies during its residual/Jacobian finite-difference sweep.
-        //
-        // TODO: 2D line facets only (see fn_FEM_Remap_Nonconformal_Ray); 3D needs a ray-triangle map.
 
         // the remap requires a displacement field on both sides; if none is present, do nothing
         Field_Interpolator* tLeaderDisplacementFI =

@@ -207,11 +207,13 @@ namespace moris::gen
                 // With 2 locators the region can follow from the locators' regions (MB-040). The node hierarchy cuts
                 // edges by the field values, so the region must agree with the value where this geometry is still to be
                 // cut, and with the locators where this geometry's cut is already final:
-                // - interpolated field: the value is the linear interpolation of the locators, so both agree;
-                // - exact (analytic) or multilinear field: the value can have the other sign. Use the locators only if
-                //   this geometry was decomposed before the geometry whose intersection created the node (its cells
-                //   are final and lie on one side of this interface); otherwise use the value.
-                bool tValueInterpolatesLocators = not this->use_multilinear_interpolation() and not mField->has_exact_derived_node_values();
+                // - if this geometry was decomposed before the geometry whose intersection created the node, its cells are
+                //   final and lie on one side of this interface: use the locators;
+                // - otherwise use the value. An exact (analytic) or multilinear field can have the other sign than the
+                //   locators, and an interpolated field can be zero up to rounding where two geometries share a surface;
+                // - a node that no geometry created, such as a midside node, lies between its locators if the field is
+                //   interpolated.
+                bool tValueInterpolatesLocators = not this->use_multilinear_interpolation() and mField->interpolates_derived_node_values();
 
                 bool                     tDecomposedBeforeNode = false;
                 const Intersection_Node* tIntersectionNode     = dynamic_cast< const Intersection_Node* >( &tDerivedNode );
@@ -220,7 +222,7 @@ namespace moris::gen
                     tDecomposedBeforeNode = this->get_decomposition_index() < tIntersectionNode->get_interface_decomposition_index();
                 }
 
-                if ( tLocators.size() == 2 and ( tValueInterpolatesLocators or tDecomposedBeforeNode ) )
+                if ( tLocators.size() == 2 and ( tDecomposedBeforeNode or ( tIntersectionNode == nullptr and tValueInterpolatesLocators ) ) )
                 {
                     Geometric_Region tFirstRegion  = this->get_geometric_region( tLocators( 0 ).get_index(), tLocators( 0 ).get_global_coordinates() );
                     Geometric_Region tSecondRegion = this->get_geometric_region( tLocators( 1 ).get_index(), tLocators( 1 ).get_global_coordinates() );
@@ -260,6 +262,13 @@ namespace moris::gen
     bool Level_Set_Geometry::can_change_region_inside_cell() const
     {
         return not this->use_multilinear_interpolation() and mField->has_exact_derived_node_values();
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    bool Level_Set_Geometry::can_change_region_at_derived_nodes() const
+    {
+        return not this->use_multilinear_interpolation() and not mField->interpolates_derived_node_values();
     }
 
     //--------------------------------------------------------------------------------------------------------------

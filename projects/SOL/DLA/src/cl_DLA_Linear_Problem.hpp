@@ -64,6 +64,19 @@ namespace moris
             //! Pointer to RHS Matrix Type
             std::string mRHSMatType;
 
+            //! Identifier of the assembled matrix values, 0 if they were not assembled by this class. Solvers use it to
+            //! recognize a matrix that they have factorized before.
+            uint mMatrixId = 0;
+
+            //! Identifier of the matrix whose transpose this matrix is, 0 if there is none
+            uint mTransposedMatrixId = 0;
+
+            //! Whether another solve with this matrix, or its transpose, is expected
+            bool mIsMatrixUsedAgain = false;
+
+            //! Gives the matrix a new identifier, called whenever its values change
+            void renew_matrix_id();
+
             //------------------------------------------------------------------
 
           public:
@@ -101,6 +114,47 @@ namespace moris
 
             // assemble jacobian only
             void assemble_jacobian();
+
+            //------------------------------------------------------------------
+
+            /**
+             * @brief Fills the matrix with the transpose of another problem's matrix instead of assembling it. Used by the
+             * adjoint solve, whose matrix is the transpose of the forward Jacobian.
+             *
+             * @param[in] aOther linear problem on the same dofs with an assembled matrix
+             */
+            void copy_transposed_jacobian( Linear_Problem& aOther );
+
+            //------------------------------------------------------------------
+
+            uint
+            get_matrix_id() const
+            {
+                return mMatrixId;
+            }
+
+            uint
+            get_transposed_matrix_id() const
+            {
+                return mTransposedMatrixId;
+            }
+
+            //------------------------------------------------------------------
+
+            /**
+             * @brief Tells the linear solver whether it is worth keeping the factorization of this matrix
+             */
+            void
+            set_matrix_used_again( const bool aIsMatrixUsedAgain )
+            {
+                mIsMatrixUsedAgain = aIsMatrixUsedAgain;
+            }
+
+            bool
+            is_matrix_used_again() const
+            {
+                return mIsMatrixUsedAgain;
+            }
 
             //------------------------------------------------------------------
             // compute norm of static residual; used by pseudo-time continuation

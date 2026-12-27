@@ -78,7 +78,7 @@ Sub-lists are filled bottom-up, and each layer references the earlier ones by na
 - *Nonlinear elasticity:* `STRUC_NON_LINEAR_BULK_{SE,PF,CAUCHYEPS}`, geometric stiffness,
   Nitsche variants per stress measure.
 - *Incompressible and compressible Navier–Stokes, Spalart–Allmaras turbulence.*
-- *Contact:* linear Nitsche and penalty variants; nonlinear unbiased variants.
+- *Contact:* linear Nitsche and penalty variants; nonlinear unbiased variants, in 2D and 3D.
 - *Misc:* `TIME_CONTINUITY_DOF`, `GHOST_NORMAL_FIELD`, `L2`, `HJTEST`, `USER_DEFINED`.
 
 A load on a side set is a load per area, unless `load_area_IQI` makes it a total, such as a force in newton: see
@@ -106,19 +106,16 @@ reference linear solvers, which reference linear algorithms and preconditioners.
 
 | Layer | Types |
 |---|---|
-| Linear (DLA) | `AMESOS_IMPL` (direct), `BELOS_IMPL` (Krylov), `AZTEC_IMPL`, `PETSC`, `EIGEN_SOLVER`, `SLEPC_SOLVER`, `ML` |
+| Linear (DLA) | `AMESOS_IMPL` (direct), `MUMPS_IMPL` (direct, symmetric or single precision), `BELOS_IMPL` (Krylov), `AZTEC_IMPL`, `PETSC`, `EIGEN_SOLVER`, `SLEPC_SOLVER`, `ML` |
 | Preconditioner | `NONE`, `IFPACK`, `ML`, `PETSC` |
 | Nonlinear (NLA) | `NEWTON_SOLVER`, `NLBGS_SOLVER` (staged multiphysics), `ARC_LENGTH_SOLVER` |
 | Time (TSA) | `MONOLITHIC`, `STAGGERED` |
 | Sensitivities | `ADJOINT`, `DIRECT` |
 
-:::{admonition} Set the Amesos backend explicitly
-:class: warning
-
-The default Amesos `Solver_Type` is `Amesos_Pardiso`, which many Trilinos installations do not
-include; a deck relying on it aborts at the first solve. Set `Solver_Type` to `Amesos_Klu`
-(serial) or `Amesos_Superludist` (parallel) explicitly.
-:::
+The Amesos `Solver_Type` is `Automatic` by default. It takes the first direct solver that Trilinos was built with, from
+`Amesos_Mumps`, `Amesos_Pardiso`, `Amesos_Umfpack` and `Amesos_Klu`. A solver that is named, but not in the Trilinos
+installation, is an error at the first solve. `Amesos_Klu` is in every installation, but it can take several times longer on
+3D models.
 
 Newton robustness options on the nonlinear list include relaxation
 (`SolverRelaxationType`), load control (`SolverLoadControlType`), and pseudo-time continuation
