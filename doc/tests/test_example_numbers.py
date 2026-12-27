@@ -2,7 +2,7 @@
 
 doc/examples/exa/numbers.yml has the formula of each calculated number, and doc/examples/exa/results/ the values that
 doc/examples/exa/measure.py read from the output of the runs. Checked are the numbers with a decimal
-point or a power of ten. A page that does not pass yet is listed in NOT_YET.
+point or a power of ten.
 """
 import math
 import re
@@ -16,8 +16,6 @@ PAGES = {page.stem: page for page in sorted((ROOT / "doc/examples/exa").glob("*/
 CALCULATED = yaml.load((ROOT / "doc/examples/exa/numbers.yml").read_text(encoding="utf-8"), yaml.BaseLoader)    # all as text
 FUNCTIONS = {name: getattr(math, name) for name in ("pi", "sqrt", "log", "exp", "tan")}
 SOURCES = {".cpp", ".hpp", ".py", ".txt", ".xml", ".m"}
-
-NOT_YET = {"Embedded_Plate_Bracket"}    # pages with measured numbers that are not in results/ yet
 
 SUPERSCRIPT = str.maketrans("⁰¹²³⁴⁵⁶⁷⁸⁹⁻", "0123456789-")
 POWER = re.compile(r"(?:(?<![\w.])(\d+(?:\.\d+)?) ?[×·] ?)?(?<![\d.])10([⁰¹²³⁴⁵⁶⁷⁸⁹⁻]+)")
@@ -82,7 +80,4 @@ def test_formulas_belong_to_pages():
 @pytest.mark.parametrize("name", sorted(PAGES))
 def test_numbers_are_in_the_example(name):
     missing = missing_numbers(PAGES[name])
-    if name in NOT_YET:
-        assert missing, f"every number of {name} is in the example or calculated now: take it out of NOT_YET"
-    else:
-        assert not missing, f"{PAGES[name].relative_to(ROOT)}: not in the example's files, without a formula in numbers.yml, and not in results/: {', '.join(missing)}"
+    assert not missing, f"{PAGES[name].relative_to(ROOT)}: not in the example's files, without a formula in numbers.yml, and not in results/: {', '.join(missing)}"
