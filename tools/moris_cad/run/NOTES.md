@@ -91,8 +91,9 @@ The template gives free surface a price, `perimeter_penalty`. That is what stops
 instead of 0.5, the compliance is 0.934 J and 1.64 J. With 0.2, the bracket did not settle. As a yardstick, simple shapes drawn by hand
 with the same volume, rings and pads have 0.965 J and 1.65 J. Such a comparison is worth its time after a change of the defaults.
 
-The defaults were tried at 60% of the volume. With less, a part in bending tends towards a beam with thin edges, which the cells cannot
-hold. The bracket at `"volume_fraction": 0.45`:
+The defaults were tried on four cases. They work for the bracket and the plate at 60% of the volume. They do not for the bracket at 45%
+and for a crank arm without the pocket at 60%: with less material, a part in bending tends towards a beam with thin edges, which the
+cells cannot hold. The report calls such shapes unfinished. The bracket at `"volume_fraction": 0.45`:
 
 | `perimeter_penalty` | What happened |
 |---|---|
@@ -101,7 +102,12 @@ hold. The bracket at `"volume_fraction": 0.45`:
 | 2 | Slower still: a neck of 1.5 cells and 2% at design 128. Stopped |
 | 3 | Settled after 135 designs in 2,594 s, with a neck of 1.75 cells. 1.64 J, 289 MPa |
 
-So if the report calls a shape unfinished because of thin places, raise `perimeter_penalty` first. Smaller cells help too, but take longer.
+For the solid crank, no setting that works is known. With 0.5 it turned into a channel with thin edges: at design 97, a neck of 1.25 cells
+and 1.2% of the surface with walls thinner than a cell. With 3 it was softer and no better: at design 66, a neck of 0.75 cells and 1.5%.
+Both were stopped before they settled.
+
+So if the report calls a shape unfinished because of thin places, a higher `perimeter_penalty` is worth a try, but no sure cure. More
+material or smaller cells, which take longer, are the other ways.
 
 The same parts on cells of 1.65 mm:
 
