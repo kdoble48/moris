@@ -6,7 +6,8 @@ name: Documentation weekly publish
 
 on:
   schedule:
-    - cron: "0 6 * * 0"    # Sundays 06:00 UTC
+    # Not on the hour: GitHub delays or drops scheduled runs at the start of an hour.
+    - cron: "23 6 * * 0"    # Sundays 06:23 UTC
   workflow_dispatch:
 
 permissions:
