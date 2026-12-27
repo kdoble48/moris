@@ -10,6 +10,7 @@ export PYTHONPATH=tools
 python -m moris_cad.step inspect part.step --units mm
 python -m moris_cad.step import part.step out --grid-size 0.003
 python -m moris_cad.step select out/part.faces.json --surface cylinder --radius 0.006
+python -m moris_cad.step select out/part.faces.json --normal 1 0 0 --near 0.08 0.02 0.005
 python -m moris_cad.step export design.json part.step
 ```
 
@@ -71,7 +72,7 @@ Only the mesh was checked. No analysis was run, and face selections were not fol
 - The design file has no orientation for boxes and no second radius for cones, so rotated boxes and truncated
   cones stay meshes.
 - Face ids belong to one STEP file. If the part is changed and saved again in the CAD system, select faces
-  again by type, radius or normal.
+  again by type, radius, normal or the nearest point.
 - Materials, colors and tolerances (PMI) in the STEP file are not read. The Python bindings crashed when
   following material links.
 - Export does not accept meshes, planes or ellipsoids.

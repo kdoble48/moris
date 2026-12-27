@@ -37,6 +37,7 @@ def main(argv: list[str] | None = None) -> int:
     select.add_argument("--surface", help="plane, cylinder, cone, sphere, torus, bspline, ...")
     select.add_argument("--radius", type=float)
     select.add_argument("--normal", type=float, nargs=3)
+    select.add_argument("--near", type=float, nargs=3, help="a point; keeps only the closest face that matches")
 
     export = commands.add_parser("export", help="write a design made of primitives as STEP")
     export.add_argument("design")
@@ -58,7 +59,7 @@ def main(argv: list[str] | None = None) -> int:
                 args.overwrite,
             )
         elif args.command == "select":
-            result = select_faces(args.faces, args.face, args.surface, args.radius, args.normal)
+            result = select_faces(args.faces, args.face, args.surface, args.radius, args.normal, args.near)
         else:
             result = export_step(args.design, args.step)
     except StepError as error:

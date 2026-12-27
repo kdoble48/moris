@@ -255,14 +255,16 @@ def select_faces(
     surface: str | None = None,
     radius: float | None = None,
     normal: list[float] | None = None,
+    near: list[float] | None = None,
 ) -> dict:
     """Build a `face_ids` selector for a design region from original CAD faces.
 
     The filters combine: a face must match all that are given. `normal` compares plane normals only.
+    `near` is a point, and keeps the one face closest to it among those that match the other filters.
     """
     data = load_faces(faces_path)
-    if face_ids is None and surface is None and radius is None and normal is None:
-        raise StepError("give at least one filter: face_ids, surface, radius or normal")
+    if face_ids is None and surface is None and radius is None and normal is None and near is None:
+        raise StepError("give at least one filter: face_ids, surface, radius, normal or near")
     known = range(len(data["faces"]))
     if unknown := [i for i in face_ids or [] if i not in known]:
         raise StepError(f"unknown face ids {unknown}; this body has faces 0 to {len(known) - 1}")
@@ -284,8 +286,45 @@ def select_faces(
         if target is not None and not np.dot(face.get("normal", [0, 0, 0]), target) > 1.0 - 1e-6:
             continue
         matches.append(face["id"])
+    if near is not None and matches:
+        matches = [_nearest_face(Path(faces_path).parent / data["obj"], data["triangle_face"], matches, near)]
     chosen = np.isin(data["triangle_face"], matches)
     return {
         "faces": matches,
         "selector": {"type": "face_ids", "ids": np.flatnonzero(chosen).tolist()},
     }
+
+
+def _nearest_face(obj_path: Path, triangle_face: list[int], matches: list[int], near: list[float]) -> int:
+    """The face in `matches` whose triangles come closest to the point `near`."""
+    point = np.array(near, float)
+    if point.shape != (3,) or not np.isfinite(point).all():
+        raise StepError("near must be a point with three numbers")
+    if not obj_path.is_file():
+        raise StepError(f"{obj_path.name} is missing beside the face map; near needs the mesh")
+    lines = [line.split() for line in obj_path.read_text().splitlines()]
+    vertices = np.array([line[1:4] for line in lines if line[0] == "v"], float)
+    triangles = np.array([line[1:4] for line in lines if line[0] == "f"], int) - 1
+    distance = _distance_to_triangles(point, vertices[triangles])
+    owner = np.array(triangle_face)
+    closest = {face: distance[owner == face].min() for face in matches}
+    first, *others = sorted(matches, key=closest.get)
+    size = np.ptp(vertices, axis=0).max()
+    if others and closest[others[0]] - closest[first] <= 1e-9 * size:
+        raise StepError(f"faces {first} and {others[0]} are equally near to {point.tolist()}; "
+                        "choose a point on the face, away from its edges, or add a filter")
+    return first
+
+
+def _distance_to_triangles(point: np.ndarray, corners: np.ndarray) -> np.ndarray:
+    """Distance from `point` to each triangle, whose corners have the shape (triangles, 3, 3)."""
+    sides = np.roll(corners, -1, axis=1) - corners
+    offsets = point - corners
+    lengths = np.maximum((sides**2).sum(-1), 1e-300)
+    along = np.clip((offsets * sides).sum(-1) / lengths, 0.0, 1.0)
+    to_edges = np.linalg.norm(offsets - along[..., None] * sides, axis=-1).min(axis=1)
+    normals = np.cross(sides[:, 0], sides[:, 1])
+    normals /= np.maximum(np.linalg.norm(normals, axis=1, keepdims=True), 1e-300)
+    inside = (np.einsum("tij,tj->ti", np.cross(sides, offsets), normals) >= 0.0).all(axis=1)
+    to_planes = np.abs((offsets[:, 0] * normals).sum(-1))
+    return np.where(inside, to_planes, to_edges)

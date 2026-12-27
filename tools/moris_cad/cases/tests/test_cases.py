@@ -246,6 +246,16 @@ def test_regions_on_a_mesh_get_side_sets_of_their_own(tmp_path, schema):
     assert lines[8:15] == [f"g {key}", "f 5 7 8", "f 5 8 6", f"g {identifier(first['id'])}", "f 1 2 4", "f 1 4 3", "g"]
 
 
+@pytest.mark.parametrize("gap, sides", [(0.02, []), (0.0, ["SideSet_2_n_p1", "SideSet_2_c_p1"])])
+def test_a_face_only_needs_a_position_where_it_touches_the_grid_border(tmp_path, schema, gap, sides):
+    design = _brick(tmp_path)
+    design["domain"] = {"origin": [-0.22, -0.07, -0.07], "size": [1.22 + gap, 0.14, 0.14], "elements": [122, 14, 14]}
+    design["regions"] = [{"id": "end", "kind": "fixed", "solid": "beam", "selector": {"type": "face_ids", "ids": [0, 1]}}]
+    region, = create_case("linear_elasticity", load_design(design, tmp_path), schema=schema).regions
+    assert region["mesh_set_names"] == (["iside_b0_1_b1_0", *sides] if sides else ["iside_b0_1_b1_0_end"])
+    assert bool(region["position_mask"]) == bool(sides)
+
+
 def test_a_case_does_not_overwrite_the_meshes_of_the_design(tmp_path):
     design = _brick(tmp_path)
     design["regions"][0].update(solid="beam", selector={"type": "face_ids", "ids": [2, 3]})

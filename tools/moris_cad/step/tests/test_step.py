@@ -370,6 +370,25 @@ def test_select_faces_makes_a_region_selector(tmp_path):
         select_faces(path)
 
 
+def test_select_the_face_nearest_to_a_point(tmp_path):
+    shape = BRepPrimAPI_MakeBox(gp_Pnt(0, 0, 0), 80, 40, 10).Shape()
+    step = BRepAlgoAPI_Fuse(shape, BRepPrimAPI_MakeBox(gp_Pnt(0, 0, 10), 10, 40, 30).Shape()).Shape()
+    import_step(write(tmp_path / "l.step", ("l", step)), tmp_path / "out", units="mm")
+    path = tmp_path / "out" / "l.faces.json"
+    vertices, triangles = read_obj(tmp_path / "out" / "l.obj")
+    # Two faces look along +x: the end of the plate at x = 80 and the front of the upright at x = 10.
+    assert len(select_faces(path, normal=[1, 0, 0])["faces"]) == 2
+    for x, point in ((80, [79, 20, 5]), (10, [12, 20, 30])):
+        picked = select_faces(path, normal=[1, 0, 0], near=point)
+        assert len(picked["faces"]) == 1
+        assert vertices[triangles[picked["selector"]["ids"]]][..., 0] == pytest.approx(x)
+    assert select_faces(path, near=[40, 20, 10.1])["faces"] == select_faces(path, normal=[0, 0, 1], near=[40, 20, 10])["faces"]
+    with pytest.raises(StepError, match="equally near"):
+        select_faces(path, near=[80, 20, 10])
+    with pytest.raises(StepError, match="three numbers"):
+        select_faces(path, near=[80, 20])
+
+
 def test_face_map_of_a_changed_mesh_is_refused(tmp_path):
     import_step(write(tmp_path / "b.step", ("b", bracket()[0])), tmp_path / "out")
     with open(tmp_path / "out" / "b.obj", "a") as file:
