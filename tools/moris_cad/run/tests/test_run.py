@@ -44,7 +44,7 @@ def moris(tmp_path, monkeypatch):
                        nodal={"UX": 0 * down, "UY": 0 * down, "UZ": down})
     (tmp_path / "fake.py").write_text(FAKE)
     monkeypatch.setenv("RESULT", str(tmp_path / "result.exo"))
-    monkeypatch.setenv("VOLUME", "42994")
+    monkeypatch.setenv("VOLUME", "43525")
     return [sys.executable, str(tmp_path / "fake.py")]
 
 
@@ -75,7 +75,7 @@ def test_from_the_step_file_to_the_report(tmp_path, moris):
     assert report["largest_stress_MPa"] == pytest.approx(50) and report["largest_displacement_mm"] == pytest.approx(0.6)
     assert report["strain_energy_J"] == pytest.approx(0.294) and not report["warnings"]
     wall, end = report["regions"]
-    assert len(wall["faces"]) == 2 and sum(place["area"] for place in wall["places"]) == pytest.approx(1600)
+    assert len(wall["faces"]) == 1 and sum(place["area"] for place in wall["places"]) == pytest.approx(1600)
     assert end["places"][0]["center"] == pytest.approx([80, 20, 5]) and end["places"][0]["normal"] == pytest.approx([1, 0, 0])
     # No compiler is needed: the input is XML.
     assert report["files"]["input"] == "case/bracket.xml" and (tmp_path / "out/case/bracket.xml").is_file()
@@ -160,7 +160,7 @@ def test_numbers_have_units_and_no_exponents():
 
 # Strain energy in J and largest movement in mm on cells of 2.5 mm. The test takes 4 mm to be faster.
 @pytest.mark.skipif(not os.environ.get("MORIS_BIN"), reason="needs Moris: set MORIS_BIN")
-@pytest.mark.parametrize("name, energy, movement", [("bracket", 0.294, 0.599), ("plate", 0.314, 0.0524), ("crank", 0.472, 0.823)])
+@pytest.mark.parametrize("name, energy, movement", [("bracket", 0.287, 0.585), ("plate", 0.314, 0.0524), ("crank", 0.472, 0.823)])
 def test_reference_parts_in_moris(tmp_path, name, energy, movement):
     job = json.loads((EXAMPLES / f"{name}.json").read_text()) | {"cell_size": 4}
     report = run_part(EXAMPLES / f"{name}.step", job, tmp_path / "out", timeout=600)

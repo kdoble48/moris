@@ -1,4 +1,4 @@
-"""Draws the reference parts of this folder. ``python make_parts.py`` writes plate.step and crank.step. Lengths in mm."""
+"""Draws the reference parts of this folder. ``python make_parts.py`` writes the STEP files. Lengths in mm."""
 
 from __future__ import annotations
 
@@ -35,6 +35,15 @@ def tapered_bar(start, end):
     return loft.Shape()
 
 
+def bracket():
+    """An L of two plates of 10 mm, 80 mm long, 40 mm wide and 40 mm high, with two holes for M5 bolts (5.5 mm)."""
+    foot = BRepPrimAPI_MakeBox(gp_Pnt(0, 0, 0), gp_Pnt(80, 40, 10)).Shape()
+    wall = BRepPrimAPI_MakeBox(gp_Pnt(0, 0, 0), gp_Pnt(10, 40, 40)).Shape()
+    merged = ShapeUpgrade_UnifySameDomain(BRepAlgoAPI_Fuse(foot, wall).Shape())
+    merged.Build()
+    return cut(merged.Shape(), cylinder(40, 20, -1, 2.75, 12), cylinder(65, 20, -1, 2.75, 12))
+
+
 def plate():
     """A 180 x 60 x 10 plate with two bolt holes of 10 mm and one hole of 20 mm."""
     blank = BRepPrimAPI_MakeBox(gp_Pnt(0, 0, 0), gp_Pnt(180, 60, 10)).Shape()
@@ -61,5 +70,6 @@ def write(path, shape):
 
 if __name__ == "__main__":
     folder = Path(__file__).resolve().parent
+    write(folder / "bracket.step", bracket())
     write(folder / "plate.step", plate())
     write(folder / "crank.step", crank())
