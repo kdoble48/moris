@@ -115,8 +115,9 @@ aParameterLists.set( "constraint_step", 0.01 );    // 1% less volume from design
 ```
 
 While the amount is far above its limit, each design is held against a limit that is this share below its own amount. From there on the
-full limit applies. All inequality constraints need the form *amount / limit ≤ 1* for this. The default is 0, which asks for the
-full limit at once. Leave it at 0 for a check of the gradients with the sweep algorithm.
+full limit applies, and the log shows both. All inequality constraints need the form *amount / limit ≤ 1* for this. The default is 0, which
+asks for the full limit at once. Only `MMA` with `max_inner_its = 0` can use the parameter, because the other algorithms try several
+designs in each step. That includes the sweep, so set it to 0 to check the gradients.
 
 ## Stopping when the design has settled
 

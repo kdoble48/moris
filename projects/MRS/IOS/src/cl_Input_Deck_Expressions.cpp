@@ -221,7 +221,10 @@ namespace moris::deck
             // An inequality constraint is met if its value is not above zero
             Expression tLeft  = read_expression( tText.substr( 0, tComparison ) );
             Expression tRight = read_expression( tText.substr( tComparison + 2 ) );
-            tConstraints.push_back( { tText[ tComparison ] == '>' ? tRight - tLeft : tLeft - tRight, tText[ tComparison ] == '=' ? 0 : 1 } );
+            Vector< std::string > tCriteria;
+            tRight.collect_criteria( tCriteria );
+            const bool tIsUpToOne = tText[ tComparison ] == '<' and tCriteria.size() == 0 and tRight.evaluate( {}, {} ) == 1.0;
+            tConstraints.push_back( { tText[ tComparison ] == '>' ? tRight - tLeft : tLeft - tRight, tText[ tComparison ] == '=' ? 0 : 1, tIsUpToOne } );
         }
         return tConstraints;
     }

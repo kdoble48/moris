@@ -70,6 +70,10 @@ namespace moris
         CHECK( tConstraints( 1 ).mExpression.evaluate( tFirst, tIndices ) == Approx( 1.0 ) );
         CHECK( tConstraints( 2 ).mType == 1 );
         CHECK( tConstraints( 2 ).mExpression.evaluate( tFirst, tIndices ) == Approx( -0.5 ) );
+        CHECK_FALSE( tConstraints( 1 ).mIsUpToOne );
+        CHECK_FALSE( tConstraints( 2 ).mIsUpToOne );
+        CHECK( deck::read_constraints( "Energy / 3 <= 1.0" )( 0 ).mIsUpToOne );
+        CHECK_FALSE( deck::read_constraints( "Energy / 3 <= Volume" )( 0 ).mIsUpToOne );
 
         for ( const std::string iText : { "", "1 +", "( 1", "1 2", "Volume )", "log( Volume )", "'Volume", "2 ^", "2 ^ Volume" } )
         {

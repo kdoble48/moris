@@ -281,6 +281,11 @@ namespace moris::opt
 
             if ( mConstraintTypes( iConstraint ) == 1 and tRelief > 1.0 )
             {
+                MORIS_LOG_INFO( "Constraint %u: this design is at %.4g times its limit. For now, %.4g times the limit is allowed.",
+                        iConstraint + 1,
+                        1.0 + mConstraints( iConstraint ),
+                        tRelief );
+
                 mConstraintRelief( iConstraint ) = tRelief;
                 mConstraints( iConstraint )      = ( 1.0 + mConstraints( iConstraint ) ) / tRelief - 1.0;
             }

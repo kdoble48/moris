@@ -594,6 +594,9 @@ namespace moris
         tInputDeck.objective( deck::read_expression( tObjective ) );
         for ( const deck::Constraint& iConstraint : deck::read_constraints( tConstraints ) )
         {
+            MORIS_ERROR( iConstraint.mType == 0 or iConstraint.mIsUpToOne or tProblem.get< real >( "constraint_step" ) == 0.0,
+                    "With the parameter constraint_step, every limit has to be written as amount / limit <= 1, such as \"IQIVolume / 0.5 <= 1\". The constraints are \"%s\".",
+                    tConstraints.c_str() );
             tInputDeck.constraint( iConstraint );
         }
         tInputDeck.finalize_expressions();

@@ -336,7 +336,8 @@ namespace moris::deck
     struct Constraint
     {
         Expression mExpression;
-        sint       mType;    // 0 = equality, 1 = inequality
+        sint       mType;                    // 0 = equality, 1 = inequality
+        bool       mIsUpToOne = false;       // whether it was written as "... <= 1"
     };
 
     inline Constraint
@@ -355,8 +356,8 @@ namespace moris::deck
 
     /**
      * Reads an expression from text, such as "IQIStrainEnergy / initial( IQIStrainEnergy ) + 0.2 * IQIPerimeter". It can have
-     * criteria names, numbers, + - * /, powers with a constant exponent such as IQIStress ^ 0.125, parentheses and initial(). Names with other characters than letters, digits and
-     * underscores go in single quotes.
+     * criteria names, numbers, + - * /, powers with a constant exponent such as IQIStress ^ 0.125, parentheses and initial(). Names
+     * with other characters than letters, digits and underscores go in single quotes.
      *
      * @param aText Text to read
      * @return Expression

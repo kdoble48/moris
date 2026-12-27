@@ -173,6 +173,16 @@ namespace moris::opt
         void initialize();
 
         /**
+         * Gets the largest share that a design has to lose of a constrained amount, see the parameter constraint_step.
+         *
+         * @return Share, 0 if the full limits always apply
+         */
+        real get_constraint_step() const
+        {
+            return mConstraintStep;
+        }
+
+        /**
          * get restart optimization flag
          */
         bool restart_optimization()

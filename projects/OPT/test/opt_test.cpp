@@ -2425,6 +2425,33 @@ namespace moris::opt
                     &slow_limit::compute_dconstraint_dcriteria );
             tProblem->initialize();
 
+            // an algorithm that tries several designs in each step would never meet the limit
+            for ( const opt::Optimization_Algorithm_Type iType : { opt::Optimization_Algorithm_Type::MMA, opt::Optimization_Algorithm_Type::SWEEP } )
+            {
+                for ( const sint iInnerIterations : { 0, 5 } )
+                {
+                    Submodule_Parameter_Lists tAlgorithms( "ALGORITHMS" );
+                    tAlgorithms.add_parameter_list( iType );
+                    const bool tIsMMA = iType == opt::Optimization_Algorithm_Type::MMA;
+                    if ( tIsMMA )
+                    {
+                        tAlgorithms.set( "max_inner_its", iInnerIterations );
+                    }
+                    else
+                    {
+                        tAlgorithms.set( "hdf5_path", "constraint_step_sweep.hdf5" );
+                    }
+                    if ( tStep == 0.0 or ( tIsMMA and iInnerIterations == 0 ) )
+                    {
+                        CHECK_NOTHROW( Manager( tAlgorithms, tProblem ) );
+                    }
+                    else
+                    {
+                        CHECK_THROWS( Manager( tAlgorithms, tProblem ) );
+                    }
+                }
+            }
+
             // near the limit, nothing changes
             Vector< real > tADVs( tProblem->get_advs().size(), 0.205 );
             tProblem->compute_design_criteria( tADVs );

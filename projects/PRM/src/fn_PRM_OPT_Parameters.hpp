@@ -54,7 +54,7 @@ namespace moris::prm
         // constraint, so it has to have the form amount / limit <= 1, such as IQIVolume / 0.5 <= 1. While the amount is far above the
         // limit, one design only has to lose this share of it: 0.01 asks for 1% less material from design to design, until the limit
         // is reached. A level set that has to lose much more at once pinches off thin places before they can grow.
-        // 0 (default) = off, the full limit counts from the start. Leave it off to check gradients with the sweep.
+        // 0 (default) = off, the full limit counts from the start. Only MMA with max_inner_its = 0 can use it.
         tParameterList.insert( "constraint_step", 0.0 );
 
         // Consolidated end-of-run performance report (per-module wall time + memory).
