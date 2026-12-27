@@ -67,6 +67,8 @@ class _Selector:
     data: str = ""
     area: float | None = None
     exact: bool = False
+    # All corner points of the selected triangles, for a selection that is made of triangles.
+    corners: tuple[Point, ...] = ()
 
 
 def side_sets(ordinal: int) -> tuple[str, str]:
@@ -116,7 +118,7 @@ Inside_{key}( fem::Field_Interpolator_Manager* aFIManager )
         return Region(name, kind, data.get("value"), data, side_sets(side), None, found.distance, code)
     names = [f"iside_b0_{SOLID}_b1_{VOID}"] if geometry.level_sets else []
     if selector["type"] != "plane":
-        near = [entry for ordinal in _near_sides(design, found.distance, found.tolerance) for entry in side_sets(ordinal)]
+        near = [entry for ordinal in _near_sides(design, found) for entry in side_sets(ordinal)]
         if not near and _name_face(geometry, data, selector, key):
             return Region(name, kind, data.get("value"), data, (f"{names[0]}_{key}",), None, found.distance, code, found.area,
                           _ends_at_sharp_edges(geometry.crisp_meshes[data["solid"]], set(selector["ids"])))
@@ -154,18 +156,25 @@ def _grid_side(design: Design, selector: dict) -> int | None:
     return None
 
 
-def _near_sides(design: Design, distance: Callable[[Point], float], tolerance: float) -> list[int]:
-    """Grid sides that the selector may reach, found on a sample grid with half a sample step of margin."""
+def _near_sides(design: Design, selector: _Selector) -> list[int]:
+    """Grid sides that the selector may reach. Triangles show it by their corners. Other selectors are looked at on a sample
+    grid, with half a sample step of margin."""
     domain, found = design.domain, []
     steps = 16
     for (axis, upper), ordinal in sorted(SIDES.items(), key=lambda item: item[1]):
         if axis >= design.dimension:
             continue
+        if selector.corners:
+            limit = (domain.upper if upper else domain.origin)[axis]
+            reach = [corner[axis] - limit for corner in selector.corners]
+            if min(reach) <= selector.tolerance and max(reach) >= -selector.tolerance:
+                found.append(ordinal)
+            continue
         ranges = [[domain.upper[i] if upper else domain.origin[i]] if i == axis else
                   [domain.origin[i] + domain.size[i] * k / steps for k in range(steps + 1)]
                   for i in range(design.dimension)]
         margin = math.hypot(*(size / steps / 2 for i, size in enumerate(domain.size) if i != axis))
-        if min(map(distance, product(*ranges))) <= tolerance + margin:
+        if min(map(selector.distance, product(*ranges))) <= selector.tolerance + margin:
             found.append(ordinal)
     return found
 
@@ -336,7 +345,8 @@ def _face_ids(design: Design, data: dict, selector: dict, crisp: Mesh | None) ->
 
     return false;"""
     return _Selector(lambda x: min(triangle_distance(x, triangle) for triangle in chosen), code, tolerance, test,
-                     f"const real {name}[][ 9 ] = {{\n{rows}\n}};\n\n", sum(map(triangle_area, chosen)), exact)
+                     f"const real {name}[][ 9 ] = {{\n{rows}\n}};\n\n", sum(map(triangle_area, chosen)), exact,
+                     tuple(corner for triangle in chosen for corner in triangle))
 
 
 _SELECTORS = {"plane": _plane, "box": _box, "sphere": _sphere, "face_ids": _face_ids}
