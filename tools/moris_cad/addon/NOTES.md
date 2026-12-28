@@ -83,10 +83,12 @@ button names the result that it works on.
 - Movement and stress grow with the load, and the color scale stays that of the full load. Moris does not run again: the analysis is
   linear, so at half the load everything is half as large.
 - If **Exaggerate** is 0, it is set so that the movement can be seen. The legend says how much.
-- **Save Clip** writes a square MP4 next to the files of the run, seen from the direction of the 3D view. Esc stops it.
+- **Save Clip** writes a square MP4 next to the files of the run, seen from the direction of the 3D view. Esc stops it, and
+  so does opening another file.
 - The keyframes are on **Share of Load** in the block Load, so you can move them. After a change of the length of the scene, remove the
   animation and add it again.
 - **Remove Animation** shows the full load again.
+- If the block Load is missing, Animate builds all blocks of the result again, without nodes that you added. A new run never does that.
 
 ## The nodes
 

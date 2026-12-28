@@ -834,3 +834,56 @@ def test_hiding_the_deck_leaves_nothing(decks):
     assert not bpy.data.texts and not [node for node in tree.nodes if node.type == "FRAME"]
     assert deck.tree_of(obj) is None and deck.tree_of(obj, shown=False) == tree
     assert setup_of(obj).problems() == []
+
+
+def remove_block(tree, name: str) -> None:
+    node = outcome.blocks_of(tree)[name]
+    source, targets = node.inputs["Geometry"].links[0].from_socket, [link.to_socket for link in node.outputs["Geometry"].links]
+    tree.nodes.remove(node)
+    for target in targets:
+        tree.links.new(source, target)
+
+
+@pytest.mark.parametrize("removed", (("Load",), ("Load", "Colors"), ("Movement",), ("Load", "Movement")))
+def test_a_new_run_keeps_the_nodes_of_the_user(animated, tmp_path, removed):
+    part, modifier = animated[result.PART], animated.modifiers[0]
+    assert bpy.ops.moris_test.animate_remove() == {"FINISHED"}
+    tree = modifier.node_group
+    for name in removed:
+        remove_block(tree, name)
+    tree.nodes.new("GeometryNodeTransform").name = "Mine"
+    assert add_result(tmp_path, part) == animated
+    assert modifier.node_group == tree and "Mine" in tree.nodes
+    assert not set(removed) & set(outcome.blocks_of(tree))
+    assert bpy.ops.moris_test.animate() == {"FINISHED"}  # which needs the block Load, so it brings all of them back
+    assert animate.is_animated(animated)
+    assert ("Mine" in modifier.node_group.nodes) == ("Load" not in removed)
+
+
+@pytest.mark.parametrize("own_scene", (False, True))
+def test_opening_a_file_ends_the_clip(animated, tmp_path, scene, own_scene):
+    """As in a window, where the render runs next to it and ends when the file is opened."""
+    view, file = bpy.context.preferences.view, str(tmp_path / "other.blend")
+    before = view.render_display_type
+    scenes = len(bpy.data.scenes)
+    if own_scene:  # a scene of the user with the name that ours will have
+        bpy.data.scenes.new(animate._SCENE)
+        bpy.ops.wm.save_as_mainfile(filepath=file)
+        bpy.data.scenes.remove(bpy.data.scenes[animate._SCENE])
+    animate.CLIP = animate.Clip(animated, scene, tmp_path / "clip.mp4", Euler((0.9, 0.0, 0.5)).to_quaternion(), True)
+    animate.CLIP.display, view.render_display_type = before, "NONE"
+    bpy.app.handlers.render_write.append(animate._count)
+    animate._watch()
+    if not own_scene:  # a file that was saved meanwhile, so it has our scene
+        bpy.ops.wm.save_as_mainfile(filepath=file)
+    try:
+        bpy.ops.wm.open_mainfile(filepath=file)
+        assert bpy.app.timers.is_registered(animate._follow)
+        assert animate._follow() is None
+        assert not animate.is_saving() and view.render_display_type == before
+        assert animate._count not in bpy.app.handlers.render_write
+        assert len(bpy.data.scenes) == scenes + own_scene
+    finally:
+        view.render_display_type = before
+        if bpy.app.timers.is_registered(animate._follow):
+            bpy.app.timers.unregister(animate._follow)

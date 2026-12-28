@@ -78,7 +78,7 @@ def add(shown, scene) -> None:
     for key in curve.keyframe_points:
         key.interpolation = "LINEAR"
     result.set_input(modifier, SAYS, True)
-    if result.get_input(modifier, "Exaggerate") == 0.0:  # else the part would stand still
+    if result.has_input(modifier, "Exaggerate") and result.get_input(modifier, "Exaggerate") == 0.0:  # else the part would stand still
         points = np.empty(3 * len(shown.data.vertices), np.float32)
         shown.data.vertices.foreach_get("co", points)
         size = float(np.linalg.norm(np.ptp(points.reshape(-1, 3), axis=0))) / result.get_input(modifier, "Units per mm")
@@ -99,7 +99,7 @@ def remove(shown) -> None:
     result.set_input(modifier, SAYS, False)
     chosen = modifier.node_group.get(_BEFORE)
     if chosen is not None:
-        if result.get_input(modifier, "Exaggerate") == chosen:
+        if result.has_input(modifier, "Exaggerate") and result.get_input(modifier, "Exaggerate") == chosen:
             result.set_input(modifier, "Exaggerate", 0.0)
         del modifier.node_group[_BEFORE]
 
@@ -107,6 +107,7 @@ def remove(shown) -> None:
 # --- the clip ----------------------------------------------------------------------------------------------------
 
 _SCENE = "Moris clip"
+_OURS = "moris_clip"  # on that scene
 
 
 class Clip:
@@ -114,10 +115,11 @@ class Clip:
 
     def __init__(self, shown, scene, path: Path, rotation: Quaternion, orthographic: bool):
         self.name, self.path, self.written, self.done = shown.name, path, 0, False
+        self.display = ""  # how Blender showed renders before
         first, last = frames(scene)
         self.total = last - first + 1
         clip = bpy.data.scenes.new(_SCENE)
-        self.scene = clip.name
+        self.scene, clip[_OURS] = clip.name, True
         clip.collection.objects.link(shown)
         clip.frame_start, clip.frame_end, clip.frame_current = first, last, first
         clip.render.fps, clip.render.fps_base = scene.render.fps, scene.render.fps_base
@@ -152,7 +154,8 @@ class Clip:
         mesh.vertices.foreach_get("co", points)
         mesh.attributes["displacement"].data.foreach_get("vector", moves)
         points, moves = points.reshape(-1, 3), moves.reshape(-1, 3)
-        moves = moves * result.get_input(modifier, "Exaggerate") * result.get_input(modifier, "Units per mm")
+        exaggerate = result.get_input(modifier, "Exaggerate") if result.has_input(modifier, "Exaggerate") else 0.0
+        moves = moves * exaggerate * result.get_input(modifier, "Units per mm")
         placed = np.array(shown.matrix_world)
         turn = np.array(rotation.to_matrix())  # its columns are right, up and back of the camera
         seen = (np.concatenate((points, points + moves)) @ placed[:3, :3].T + placed[:3, 3]) @ turn
@@ -176,7 +179,7 @@ class Clip:
     def close(self) -> None:
         """Take the scene and all that was made for it away again."""
         clip = bpy.data.scenes.get(self.scene)
-        if clip is None:
+        if clip is None or _OURS not in clip:  # another file is open
             return
         made = [obj for obj in clip.collection.objects if obj.name.startswith(_SCENE)]
         world = clip.world
@@ -200,9 +203,10 @@ def _count(scene, *_) -> None:
         CLIP.written += 1
 
 
-def _finish(display: str) -> None:
-    bpy.context.preferences.view.render_display_type = display
-    bpy.app.handlers.render_write.remove(_count)
+def _finish() -> None:
+    bpy.context.preferences.view.render_display_type = CLIP.display
+    if _count in bpy.app.handlers.render_write:  # it is gone if another file was opened
+        bpy.app.handlers.render_write.remove(_count)
     CLIP.close()
     CLIP.done = True
     ops.redraw(bpy.context)
@@ -228,7 +232,7 @@ class MORIS_OT_animate(_OnResult, bpy.types.Operator):
     def execute(self, context):
         shown = result_of(context.active_object)
         part, modifier = shown[result.PART], shown.modifiers[result.MODIFIER]
-        if result.use_blocks(modifier, part.name if part is not None else shown.name) and part is not None:
+        if result.use_blocks(modifier, part.name if part is not None else shown.name, with_load=True) and part is not None:
             written = ops.run_folder(part) / "case" / "part.xml"
             if written.is_file():
                 outcome.show_deck(modifier.node_group, part.name, written.read_text(encoding="utf-8"))
@@ -283,22 +287,27 @@ class MORIS_OT_save_clip(_OnResult, bpy.types.Operator):
         folder.mkdir(parents=True, exist_ok=True)
         CLIP = Clip(shown, context.scene, folder / f"{bpy.path.clean_name(shown.name)}.mp4", rotation, flat)
         settings = context.preferences.view
-        display, settings.render_display_type = settings.render_display_type, "NONE"  # no window of its own
+        CLIP.display, settings.render_display_type = settings.render_display_type, "NONE"  # no window of its own
         bpy.app.handlers.render_write.append(_count)
         if bpy.app.background:
             bpy.ops.render.render(animation=True, scene=CLIP.scene)
-            _finish(display)
+            _finish()
             return {"FINISHED"}
         bpy.ops.render.render("INVOKE_DEFAULT", animation=True, scene=CLIP.scene)
-        bpy.app.timers.register(lambda: _follow(display), first_interval=0.5)
+        _watch()
         return {"FINISHED"}
 
 
-def _follow(display: str) -> float | None:
+def _watch() -> None:
+    """Follow the clip. Persistent, because opening another file ends the render, and this has to notice."""
+    bpy.app.timers.register(_follow, first_interval=0.5, persistent=True)
+
+
+def _follow() -> float | None:
     ops.redraw(bpy.context)
     if bpy.app.is_job_running("RENDER"):
         return 0.5
-    _finish(display)
+    _finish()
     return None
 
 

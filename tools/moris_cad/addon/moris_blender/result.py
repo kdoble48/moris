@@ -99,6 +99,13 @@ def set_input(modifier, name: str, value) -> None:
         modifier.id_data.update_tag()  # Blender does not notice such a change by itself
 
 
+def has_input(modifier, name: str) -> bool:
+    """Whether the input is still there. The user can remove the block that it is on."""
+    tree = modifier.node_group
+    return outcome.block_with(tree, name) is not None or any(
+        item.item_type == "SOCKET" and item.in_out == "INPUT" and item.name == name for item in tree.interface.items_tree)
+
+
 def get_input(modifier, name: str):
     """The value of an input of a node modifier. For a result, it can also be on a block."""
     socket = outcome.block_with(modifier.node_group, name)
@@ -113,12 +120,16 @@ def get_input(modifier, name: str):
 SETTINGS = ("Show", "Exaggerate", "Lowest", "Highest", "Smooth Colors", "Cell Edges", "Color Bar", "Title", "Units per mm")
 
 
-def use_blocks(modifier, name: str) -> bool:
-    """Give a result of an older version, without all of the blocks, new ones. It keeps its settings. Returns whether it did."""
+def use_blocks(modifier, name: str, with_load: bool = False) -> bool:
+    """Give a result of an older version, which has no blocks, new ones. It keeps its settings. Returns whether it did.
+
+    One with blocks stays as the user has changed it, unless it needs the block Load and has none.
+    """
     tree = modifier.node_group
-    if tree is None or not (tree.name.startswith("Moris Result") or (outcome.is_ours(tree) and "Load" not in outcome.blocks_of(tree))):
+    if tree is None or not (tree.name.startswith("Moris Result")
+                            or (with_load and outcome.is_ours(tree) and "Load" not in outcome.blocks_of(tree))):
         return False
-    settings = {key: get_input(modifier, key) for key in SETTINGS}
+    settings = {key: get_input(modifier, key) for key in SETTINGS if has_input(modifier, key)}
     texts = [node.text for node in tree.nodes if node.type == "FRAME" and node.text is not None]
     modifier.node_group = None
     # A node editor that shows the tree counts as a user, but is not in the map.
