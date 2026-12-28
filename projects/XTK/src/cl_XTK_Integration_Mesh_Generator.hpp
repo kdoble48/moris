@@ -365,6 +365,21 @@ namespace moris::xtk
         // ----------------------------------------------------------------------------------
 
         /**
+         * @brief Counts the background cells with a face where a geometry has the same side at all corners but another one at the
+         * center, on all processors, and logs a warning if there are any. Only the fine subdivision has a vertex there.
+         * Geometries that are interpolated from the corners cannot do this and are skipped.
+         *
+         * @param aCutIntegrationMesh Cut integration mesh, which holds the coordinates of the background vertices and stores the count
+         * @param aBackgroundMesh Background mesh
+         */
+        void
+        warn_about_geometry_at_face_centers(
+                Cut_Integration_Mesh* aCutIntegrationMesh,
+                mtk::Mesh*            aBackgroundMesh );
+
+        // ----------------------------------------------------------------------------------
+
+        /**
          * @brief Keeps only the cells in a list which a sharp edge passes through, or which share a vertex with such a cell, also
          * across processors. A crease is only cut in the cells with a sharp edge. The other cells are needed because they have to
          * be divided along the cuts in the facets and edges which they share with those.

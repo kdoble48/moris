@@ -651,8 +651,8 @@ namespace moris::xtk
 
         /**
          * @brief Build the ordered list of decomposition algorithms that turn the cut background
-         * cells into the integration mesh, from the parameters "decomposition_type" and
-         * "octree_refinement_level". Each entry is turned into an algorithm by
+         * cells into the integration mesh, from the parameters "decomposition_type",
+         * "subdivision_template" and "octree_refinement_level". Each entry is turned into an algorithm by
          * create_decomposition_algorithm() and run in list order by Integration_Mesh_Generator::perform().
          *
          * Resulting sequences (by background cell topology):
@@ -661,6 +661,7 @@ namespace moris::xtk
          *  - QUAD4, "nonconformal": { NC_REGULAR_SUBDIVISION_QUAD4 }
          *  - HEX8,  "conformal":    { NC_REGULAR_SUBDIVISION_HEX8, C_HIERARCHY_TET4 }
          *  - HEX8,  "nonconformal": { NC_REGULAR_SUBDIVISION_HEX8 }
+         *  - subdivision_template = "coarse" replaces NC_REGULAR_SUBDIVISION_HEX8 by NC_COARSE_SUBDIVISION_HEX8 (HEX8 -> 12 TET4)
          *  - octree_refinement_level > -1 prepends NC_OCTREE to any of the above.
          *
          * NC_REGULAR_SUBDIVISION_* (Regular_Subdivision_Interface) splits each cut cell into simplices

@@ -386,19 +386,15 @@ namespace moris::xtk
     enum Subdivision_Method
     Integration_Mesh_Generator::determine_reg_subdivision_template()
     {
-        if ( this->get_spatial_dim() == 2 )
+        for ( const Subdivision_Method& iMethod : mSubdivisionMethods )
         {
-            return Subdivision_Method::NC_REGULAR_SUBDIVISION_QUAD4;
+            if ( create_regular_subdivision_template( iMethod ) != nullptr )
+            {
+                return iMethod;
+            }
         }
-        else if ( this->get_spatial_dim() == 3 )
-        {
-            return Subdivision_Method::NC_REGULAR_SUBDIVISION_HEX8;
-        }
-        else
-        {
-            MORIS_ERROR( false, "Integration_Mesh_Generator::determine_reg_subdivision_template() - Spatial dimension is not 2 or 3." );
-            return Subdivision_Method::NO_METHOD;
-        }
+
+        return this->get_spatial_dim() == 2 ? Subdivision_Method::NC_REGULAR_SUBDIVISION_QUAD4 : Subdivision_Method::NC_REGULAR_SUBDIVISION_HEX8;
     }
 
     // ----------------------------------------------------------------------------------
@@ -470,30 +466,22 @@ namespace moris::xtk
     Vector< Matrix< DDRMat > >
     Integration_Mesh_Generator::get_regular_subdivision_vertex_parametric_coordinates()
     {
-        bool tHasOctree    = false;
-        bool tHasRegSubQ4  = false;
-        bool tHasRegSubHX8 = false;
+        Vector< Matrix< DDRMat > > tParametricCoordinates;
         for ( const Subdivision_Method& iMethod : mSubdivisionMethods )
         {
-            tHasOctree    = tHasOctree or iMethod == Subdivision_Method::NC_OCTREE;
-            tHasRegSubQ4  = tHasRegSubQ4 or iMethod == Subdivision_Method::NC_REGULAR_SUBDIVISION_QUAD4;
-            tHasRegSubHX8 = tHasRegSubHX8 or iMethod == Subdivision_Method::NC_REGULAR_SUBDIVISION_HEX8;
-        }
+            // with an octree the subdivision vertices are only known after the refinement: not handled here
+            if ( iMethod == Subdivision_Method::NC_OCTREE )
+            {
+                return {};
+            }
 
-        // with an octree the subdivision vertices are only known after the refinement: not handled here
-        if ( tHasOctree )
-        {
-            return {};
+            std::shared_ptr< Regular_Subdivision_Template > tTemplate = create_regular_subdivision_template( iMethod );
+            if ( tTemplate != nullptr )
+            {
+                tParametricCoordinates = tTemplate->get_new_vertex_parametric_coordinates_wrt_parent();
+            }
         }
-        if ( tHasRegSubQ4 )
-        {
-            return Regular_Subdivision_4_TRIS().get_new_vertex_parametric_coordinates_wrt_parent();
-        }
-        if ( tHasRegSubHX8 )
-        {
-            return Regular_Subdivision_24_TETS().get_new_vertex_parametric_coordinates_wrt_parent();
-        }
-        return {};
+        return tParametricCoordinates;
     }
 
     // ----------------------------------------------------------------------------------
@@ -1069,6 +1057,12 @@ namespace moris::xtk
 
         unique( aMeshGenerationData.mAllIntersectedBgCellInds );
 
+        // the coarse subdivision has no vertices on the faces, and loses walls that only a vertex there would find
+        if ( this->determine_reg_subdivision_template() == Subdivision_Method::NC_COARSE_SUBDIVISION_HEX8 )
+        {
+            this->warn_about_geometry_at_face_centers( aCutIntegrationMesh, aBackgroundMesh );
+        }
+
         // sharp edges: find the creases to cut before the geometries, and the cells that only a sharp edge reaches into
         if ( mGeometryEngine->has_crisp_edges() )
         {
@@ -1153,6 +1147,67 @@ namespace moris::xtk
         }
 
         return true;
+    }
+
+    // ----------------------------------------------------------------------------------
+
+    void
+    Integration_Mesh_Generator::warn_about_geometry_at_face_centers(
+            Cut_Integration_Mesh* aCutIntegrationMesh,
+            mtk::Mesh*            aBackgroundMesh )
+    {
+        // the corners come first in the vertices of all hexahedra, so the faces of the HEX8 can be used for higher orders
+        const Matrix< IdMat > tFaceToCorner = mtk::Cell_Info_Factory().create_cell_info_sp( mtk::CellTopology::HEX8 )->get_node_to_face_map();
+        const uint            tNumFaces     = tFaceToCorner.n_rows();
+        const uint            tNumCorners   = tFaceToCorner.n_cols();
+
+        // the centers of the faces are the first new vertices of the fine subdivision, in the order of the faces
+        Vector< Matrix< DDRMat > > tFaceCenters = Regular_Subdivision_24_TETS().get_new_vertex_parametric_coordinates_wrt_parent();
+        tFaceCenters.resize( tNumFaces );
+
+        uint                       tNumMissed = 0;
+        Vector< Matrix< DDRMat > > tPoints;
+        for ( uint iCell = 0; iCell < aBackgroundMesh->get_num_elems(); iCell++ )
+        {
+            // every cell is counted by its owner only
+            const mtk::Cell& tCell = aBackgroundMesh->get_mtk_cell( (moris_index)iCell );
+            if ( tCell.get_owner() != (moris_id)par_rank() )
+            {
+                continue;
+            }
+
+            this->compute_interior_sample_points( tCell, tFaceCenters, tPoints );
+            const Matrix< IndexMat > tVertexIndices = tCell.get_vertex_inds();
+
+            bool tIsMissed = false;
+            for ( uint iFace = 0; iFace < tNumFaces and not tIsMissed; iFace++ )
+            {
+                Matrix< IndexMat > tCorners( 1, tNumCorners );
+                for ( uint iCorner = 0; iCorner < tNumCorners; iCorner++ )
+                {
+                    tCorners( iCorner ) = tVertexIndices( tFaceToCorner( iFace, iCorner ) );
+                }
+
+                for ( uint iGeom = 0; iGeom < mGeometryEngine->get_number_of_geometries() and not tIsMissed; iGeom++ )
+                {
+                    tIsMissed = mGeometryEngine->can_change_region_inside_cell( iGeom )
+                            and not mGeometryEngine->is_intersected( iGeom, tCorners, &aCutIntegrationMesh->mVertexCoordinates )
+                            and mGeometryEngine->is_intersected( iGeom, tCorners, &aCutIntegrationMesh->mVertexCoordinates, { tPoints( iFace ) } );
+                }
+            }
+            tNumMissed += tIsMissed;
+        }
+        tNumMissed = sum_all( tNumMissed );
+
+        aCutIntegrationMesh->mNumCellsMissedAtFaceCenters = tNumMissed;
+
+        if ( tNumMissed > 0 )
+        {
+            MORIS_LOG_WARNING(
+                    "XTK - In %u background cells, the geometry reaches the center of a face but none of its corners. The coarse "
+                    "subdivision does not see it there, which can open holes in thin walls. Use smaller cells or subdivision_template \"fine\".",
+                    tNumMissed );
+        }
     }
 
     // ----------------------------------------------------------------------------------

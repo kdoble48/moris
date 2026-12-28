@@ -769,6 +769,9 @@ namespace moris::xtk
         Vector< real > mResolutionSampledMeasure;
         Vector< real > mResolutionTemplateMeasure;
 
+        // cells where the coarse subdivision misses a geometry at the center of a face, over all processors
+        uint mNumCellsMissedAtFaceCenters = 0;
+
       protected:
         // integration cells
         moris_index                                      mFirstControlledCellIndex;

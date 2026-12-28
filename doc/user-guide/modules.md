@@ -22,7 +22,7 @@ level-set design field. Two practical rules:
 
 | Group | Keys (default) |
 |---|---|
-| Decomposition | `decompose` (true), `decomposition_type` ("conformal"), `octree_refinement_level`, `triangulate_all` (false), `ig_element_order` (1) |
+| Decomposition | `decompose` (true), `decomposition_type` ("conformal"), `subdivision_template` ("fine"; "coarse" = half as many tetrahedra per cut cell), `octree_refinement_level`, `triangulate_all` (false), `ig_element_order` (1) |
 | Enrichment | `enrich` (true), `use_SPG_based_enrichment` (false), `basis_rank` ("bspline"), `enrich_mesh_indices` ("0") |
 | Ghost | `ghost_stab` (false), `visualize_ghost` (false) |
 | Agglomeration | `activate_basis_agglomeration`, `activate_cell_agglomeration` (false), `volume_fraction` |

@@ -26,11 +26,9 @@ namespace moris::xtk
         switch ( aSubdivisionMethod )
         {
             case Subdivision_Method::NC_REGULAR_SUBDIVISION_QUAD4:
-                return std::make_shared< xtk::Regular_Subdivision_Interface >( aParameterList, mtk::CellTopology::QUAD4 );
-                break;
-
             case Subdivision_Method::NC_REGULAR_SUBDIVISION_HEX8:
-                return std::make_shared< xtk::Regular_Subdivision_Interface >( aParameterList, mtk::CellTopology::HEX8 );
+            case Subdivision_Method::NC_COARSE_SUBDIVISION_HEX8:
+                return std::make_shared< xtk::Regular_Subdivision_Interface >( aParameterList, aSubdivisionMethod );
                 break;
 
             case Subdivision_Method::C_TRI3:
@@ -65,7 +63,7 @@ namespace moris::xtk
 
             default:
                 MORIS_ERROR( 0, "Decomposition algorithm corresponding to provided enum not implemented" );
-                return std::make_shared< xtk::Regular_Subdivision_Interface >( aParameterList, mtk::CellTopology::HEX8 );
+                return std::make_shared< xtk::Regular_Subdivision_Interface >( aParameterList, Subdivision_Method::NC_REGULAR_SUBDIVISION_HEX8 );
                 break;
         }
     }
