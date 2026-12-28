@@ -108,6 +108,26 @@ def test_panel_says_what_is_solved():
     assert "Apply its scale" in ops.look(bpy.context, block).lines[0]
 
 
+def test_panel_follows_the_scale_of_the_scene(tmp_path, scene):
+    scene.unit_settings.scale_length = 1.0
+    part = add_block((0.04, 0.01, 0.01))
+    starter.add_setup(part, 1000.0)
+    shown = add_result(tmp_path, part)
+    shown[result.SETUP] = setup_of(part).fingerprint()
+    ops.forget_parts()
+    assert ops.look(bpy.context, part).lines[-1] == "Grid: 1.33 mm cells" and not ops.is_outdated(bpy.context, part, shown)
+    ops._CHANGED.clear()
+    ops.MORIS_OT_use_mm.execute(None, bpy.context)
+    assert ops.look(bpy.context, part).lines[-1] == "Grid: 0.00133 mm cells" and ops.is_outdated(bpy.context, part, shown)
+
+    # Behind its result the part is hidden and can not be read again.
+    scene.unit_settings.scale_length = 1.0
+    assert not ops.is_outdated(bpy.context, part, shown)
+    part.hide_set(True)
+    scene.unit_settings.scale_length = 0.001
+    assert ops.is_outdated(bpy.context, part, shown)
+
+
 def test_a_scene_in_mm_is_known(scene):
     assert read.in_mm(scene)
     scene.unit_settings.scale_length = 1.0

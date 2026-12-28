@@ -112,7 +112,7 @@ class MORIS_PT_panel(bpy.types.Panel):
         seen = ops.look(context, part)
         if seen is not None:
             box = layout.box()
-            box.label(text=f"Only {part.name} is solved:")
+            box.label(text=f"Only {part.name} is solved:" if seen.fingerprint else f"{part.name} cannot be solved yet:")
             for line in seen.lines:
                 _lines(box, line)
         row = layout.row()
