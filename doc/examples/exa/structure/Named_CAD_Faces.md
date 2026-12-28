@@ -45,11 +45,11 @@ aParameterLists.set( "named_faces", true );
   its face. This also holds for a border with straight sides between two named faces on one flat side, such
   as a rectangular patch with a load. Without `crisp_edges`, faces of the mesh that run across an edge go
   to one side or the other.
-- A round border on a flat side, such as a washer seat, is cut off a little in every cell. With a radius of
-  about one cell, the area is 0.6 to 1.3% too small; with less than half a cell, 7 to 10%. Smaller cells
-  help. For a circle with few sides, a `crisp_edge_angle` below the angle between two of its sides (for
-  example 14 for 24 sides) makes the area exact, for about twice the run time. Do not use this for circles
-  with many sides: the run gets very slow or stops with an error.
+- A round border on a flat side, such as a washer seat, is cut off a little in every cell, so its area comes
+  out slightly too small. Use cells that are smaller than the radius. For a circle with few sides, a
+  `crisp_edge_angle` below the angle between two of its sides makes the area exact, but the run takes about
+  twice as long. Do not use this for circles with many sides: the run gets very slow or stops with an error.
+  Measured values are in `projects/GEN/doc/Crisp_Edges_NOTES.md`.
 - The sets exist for every pair of phases that a named face separates, in both directions.
 - Facets before the first group, or after a `g` without a name, are only in the set of the whole surface.
 - Words in a group name are joined with underscores.
