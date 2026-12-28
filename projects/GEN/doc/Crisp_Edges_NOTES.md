@@ -12,8 +12,8 @@ of the mesh, so the cut along the surface does not have to turn a corner inside 
 A crease only splits cells. Phases, side sets and geometry numbers stay the same.
 
 A surface mesh can also give every named group of its facets a side set of its own, see `named_faces` in the example
-`Named_CAD_Faces`. With crisp edges, these sets end exactly at the borders of the faces, also where the border runs across a
-flat side of the shape without a sharp edge.
+`Named_CAD_Faces`. With crisp edges, these sets end exactly at the borders of the faces, also where a border with straight
+sides runs across a flat side of the shape without a sharp edge. Round borders are cut off a little, see [Limits](#limits).
 
 ![Named face on a flat side before and after its border is cut](images/named_face_border.png)
 
@@ -76,6 +76,18 @@ nodes on its sharp edges have no shape derivatives and the gradients would be wr
   mesh, the edge is also cut there: a tilted 1.2 × 0.4 × 0.3 bar in cells of 0.125 has the exact volume and surface at eight
   of eight grid positions. For combined and box fields, such a cell can still lose or gain a small part of the corner.
 - The tip of a cone from a surface mesh is not resolved.
+- A round border between two named faces on a flat side, such as a washer seat, turns by less than `crisp_edge_angle` at every
+  point. It is one crease and is cut off a little in every cell. On a side of 1.0 × 0.4 with circles of 24 sides, the area is
+  too small by:
+
+  | Radius of the circle | Cells of 0.083 | Cells of 0.05 |
+  |---|---|---|
+  | 0.09 | 0.6 to 1.3% | 0.2 to 0.6% |
+  | 0.035 | 7 to 10% | up to 4.6% |
+
+  So use cells that are smaller than the radius. Where the area has to be exact, set `crisp_edge_angle` below the angle between
+  two sides of the circle: with 24 sides (15° each), 14 makes the larger circle exact, for about twice the run time. Many
+  creases in one cell are not usable: a circle of 64 sides with an angle of 5 took more than 200 s or stopped with an error.
 - All cut cells must be on one refinement level. Where a sharp edge reaches into a coarser cell, it is cut off there, and
   a warning says so.
 - The mesh has more elements: about 6% to 40% more in the parts below. Many sharp edges in very few cells give many more.
