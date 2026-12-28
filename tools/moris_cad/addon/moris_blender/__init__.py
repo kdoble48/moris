@@ -39,6 +39,8 @@ def unregister():
     bpy.app.handlers.load_post.remove(ops.forget_parts)
     if ops.CURRENT is not None:
         ops.CURRENT.stop()
+    if animate.is_saving():
+        animate.CLIP.stop()
     bpy.types.NODE_MT_add.remove(panel.add_menu)
     for cls in reversed((*deck.CLASSES, *ops.CLASSES, *animate.CLASSES, *panel.CLASSES)):
         bpy.utils.unregister_class(cls)

@@ -1,5 +1,6 @@
 """The nodes in Blender."""
 
+import json
 import math
 import sys
 import time
@@ -15,7 +16,7 @@ from bpy_extras.object_utils import world_to_camera_view  # noqa: E402
 from mathutils import Euler, Matrix, Vector  # noqa: E402
 
 from moris_cad.addon import worker  # noqa: E402
-from moris_cad.addon.moris_blender import animate, deck, legend, nodes, ops, outcome, read, result, starter  # noqa: E402
+from moris_cad.addon.moris_blender import animate, clip, deck, legend, nodes, ops, outcome, read, result, starter  # noqa: E402
 from moris_cad.addon.moris_blender.run import tools_folder  # noqa: E402
 from moris_cad.addon.moris_blender.setup import FORCE, PRESSURE, SetupError  # noqa: E402
 from moris_cad.export.checks import check_mesh  # noqa: E402
@@ -417,7 +418,8 @@ def animated(tmp_path, scene):
 def buttons():
     """The operators under other names, because the add-on is not switched on in the tests."""
     made = [type(f"MORIS_TEST_OT_{name}", (cls,), {"bl_idname": f"moris_test.{name}"}) for name, cls in (
-        ("animate", animate.MORIS_OT_animate), ("animate_remove", animate.MORIS_OT_animate_remove))]
+        ("animate", animate.MORIS_OT_animate), ("animate_remove", animate.MORIS_OT_animate_remove),
+        ("save_clip", animate.MORIS_OT_save_clip), ("stop_clip", animate.MORIS_OT_stop_clip))]
     for cls in made:
         bpy.utils.register_class(cls)
     yield
@@ -487,12 +489,11 @@ def test_the_exaggeration_fits_the_part(size, movement, expected):
 
 
 @pytest.mark.parametrize("flat", (True, False))
-def test_a_clip_has_a_scene_of_its_own(animated, tmp_path, scene, flat):
-    before = {name: len(getattr(bpy.data, name)) for name in ("scenes", "objects", "cameras", "lights", "worlds")}
-    rotation = Euler((0.9, 0.2, 0.5)).to_quaternion()
-    clip = animate.Clip(animated, scene, tmp_path / "clip.mp4", rotation, flat)
-    picture = bpy.data.scenes[clip.scene]
-    assert clip.total == 48 and picture.render.fps == 24
+def test_a_clip_shows_the_part_above_the_legend(animated, tmp_path, scene, flat):
+    picture = bpy.data.scenes.new("Clip")
+    job = clip.describe(animated, scene, *animate.frames(scene), Euler((0.9, 0.2, 0.5)).to_quaternion(), flat)
+    clip.set_up(picture, animated, json.loads(json.dumps(job)), tmp_path / "clip.mp4")
+    assert (picture.frame_start, picture.frame_end, picture.render.fps) == (1, 48, 24)
     layer = picture.view_layers[0]
     layer.update()
     # The part is in the picture at the full load, and above the legend.
@@ -500,8 +501,6 @@ def test_a_clip_has_a_scene_of_its_own(animated, tmp_path, scene, flat):
         for height in (0.0, 0.5):
             x, y, _ = world_to_camera_view(picture, picture.camera, animated.matrix_world @ (corner.co + Vector((0.0, 0.0, height))))
             assert 0.0 < x < 1.0 and 0.49 < y < 1.0
-    clip.close()
-    assert {name: len(getattr(bpy.data, name)) for name in before} == before and animated.name in scene.objects
 
 
 def test_title_says_what_the_result_is(tmp_path):
@@ -860,30 +859,54 @@ def test_a_new_run_keeps_the_nodes_of_the_user(animated, tmp_path, removed):
     assert ("Mine" in modifier.node_group.nodes) == ("Load" not in removed)
 
 
-@pytest.mark.parametrize("own_scene", (False, True))
-def test_opening_a_file_ends_the_clip(animated, tmp_path, scene, own_scene):
-    """As in a window, where the render runs next to it and ends when the file is opened."""
-    view, file = bpy.context.preferences.view, str(tmp_path / "other.blend")
-    before = view.render_display_type
-    scenes = len(bpy.data.scenes)
-    if own_scene:  # a scene of the user with the name that ours will have
-        bpy.data.scenes.new(animate._SCENE)
-        bpy.ops.wm.save_as_mainfile(filepath=file)
-        bpy.data.scenes.remove(bpy.data.scenes[animate._SCENE])
-    animate.CLIP = animate.Clip(animated, scene, tmp_path / "clip.mp4", Euler((0.9, 0.0, 0.5)).to_quaternion(), True)
-    animate.CLIP.display, view.render_display_type = before, "NONE"
-    bpy.app.handlers.render_write.append(animate._count)
-    animate._watch()
-    if not own_scene:  # a file that was saved meanwhile, so it has our scene
-        bpy.ops.wm.save_as_mainfile(filepath=file)
-    try:
-        bpy.ops.wm.open_mainfile(filepath=file)
-        assert bpy.app.timers.is_registered(animate._follow)
-        assert animate._follow() is None
-        assert not animate.is_saving() and view.render_display_type == before
-        assert animate._count not in bpy.app.handlers.render_write
-        assert len(bpy.data.scenes) == scenes + own_scene
-    finally:
-        view.render_display_type = before
-        if bpy.app.timers.is_registered(animate._follow):
-            bpy.app.timers.unregister(animate._follow)
+def follow(seconds: float = 40.0) -> None:
+    """What the timer does in a window."""
+    end = time.monotonic() + seconds
+    while animate._follow() is not None:
+        assert time.monotonic() < end
+        time.sleep(0.05)
+
+
+@pytest.fixture
+def saving(animated, tmp_path, scene, monkeypatch):
+    """A clip of 12 frames that has just been started, where an earlier one is already."""
+    monkeypatch.setattr(ops, "run_folder", lambda part: tmp_path)
+    scene.frame_end = 12
+    (tmp_path / f"{bpy.path.clean_name(animated.name)}.mp4").write_bytes(b"earlier")
+    names = ("scenes", "objects", "cameras", "lights", "worlds", "meshes", "node_groups")
+    before = {name: len(getattr(bpy.data, name)) for name in names}
+    assert bpy.ops.moris_test.save_clip() == {"FINISHED"}
+    assert {name: len(getattr(bpy.data, name)) for name in names} == before  # nothing in the file of the user changes
+    yield animate.CLIP
+    if animate.is_saving():
+        animate.CLIP.stop()
+        follow()
+    if bpy.app.timers.is_registered(animate._follow):
+        bpy.app.timers.unregister(animate._follow)
+
+
+def test_another_blender_saves_the_clip(saving, tmp_path, scene):
+    folder = saving.folder
+    assert animate.is_saving()
+    with pytest.raises(RuntimeError, match="Another clip"):
+        bpy.ops.moris_test.save_clip()
+    # Opening another file does not end it.
+    bpy.ops.wm.read_homefile(use_empty=True)
+    assert bpy.app.timers.is_registered(animate._follow)
+    follow()
+    assert saving.error == "" and saving.done == {"frames": 12} and not folder.exists()
+    film = bpy.data.movieclips.load(str(saving.path))
+    assert (film.frame_duration, tuple(film.size)) == (12, (1080, 1080))
+
+
+def test_a_stopped_clip_leaves_the_earlier_one(saving):
+    folder = saving.folder
+    assert bpy.ops.moris_test.stop_clip() == {"FINISHED"}
+    follow()
+    assert saving.error == "Stopped." and saving.path.read_bytes() == b"earlier" and not folder.exists()
+
+
+def test_a_crash_of_the_other_blender_is_only_a_message(saving):
+    saving._process.kill()
+    follow()
+    assert saving.error.startswith("It ended without a result.") and saving.path.read_bytes() == b"earlier"

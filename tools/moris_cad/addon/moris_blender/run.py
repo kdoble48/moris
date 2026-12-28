@@ -46,14 +46,18 @@ class Run:
         # Settings of Blender's own Python would break another one.
         environment = {key: value for key, value in os.environ.items() if key not in ("PYTHONHOME", "PYTHONPATH")}
         environment |= {"PYTHONPATH": str(tools), "PYTHONUNBUFFERED": "1", "PYTHONIOENCODING": "utf-8"}
+        self.launch(command, environment, self.folder, python, " Set Python in the add-on's preferences.")
+
+    def launch(self, command: list[str], environment: dict[str, str], where: Path, name: str, advice: str = "") -> None:
+        """Start a program that prints its messages as JSON, one on a line."""
         hidden = {"creationflags": subprocess.CREATE_NO_WINDOW} if os.name == "nt" else {}
         try:
-            # The worker ends itself and Moris when its input closes. That also happens if Blender crashes.
-            self._process = subprocess.Popen(command, env=environment, cwd=self.folder, stdin=subprocess.PIPE,
+            # The program ends itself, and the worker also Moris, when its input closes. That also happens if Blender crashes.
+            self._process = subprocess.Popen(command, env=environment, cwd=where, stdin=subprocess.PIPE,
                                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding="utf-8",
                                              errors="replace", **hidden)
         except OSError as error:
-            self.error = f"Cannot start {python}: {error.strerror}. Set Python in the add-on's preferences."
+            self.error = f"Cannot start {name}: {error.strerror}.{advice}"
             return
         threading.Thread(target=self._listen, args=(self._process,), daemon=True).start()
 
@@ -72,7 +76,7 @@ class Run:
             except queue.Empty:
                 return
             if line is None:
-                self.error = "Stopped." if self._stopped else "The worker stopped without a result. " + " ".join(other[-3:])
+                self.error = "Stopped." if self._stopped else "It ended without a result. " + " ".join(other[-3:])
                 return
             try:
                 message = json.loads(line)

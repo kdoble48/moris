@@ -83,8 +83,8 @@ button names the result that it works on.
 - Movement and stress grow with the load, and the color scale stays that of the full load. Moris does not run again: the analysis is
   linear, so at half the load everything is half as large.
 - If **Exaggerate** is 0, it is set so that the movement can be seen. The legend says how much.
-- **Save Clip** writes a square MP4 next to the files of the run, seen from the direction of the 3D view. Esc stops it, and
-  so does opening another file.
+- **Save Clip** writes a square MP4 next to the files of the run, seen from the direction of the 3D view. A second
+  Blender without a window renders it, so you can go on working, and open another file. **Stop** ends it and keeps an earlier clip.
 - The keyframes are on **Share of Load** in the block Load, so you can move them. After a change of the length of the scene, remove the
   animation and add it again.
 - **Remove Animation** shows the full load again.
@@ -136,8 +136,8 @@ The nodes write named attributes on the faces, so a tree without our groups can 
 - What the nodes draw as a preview is an instance, never a part of the mesh. So it cannot get into the analysis.
 - `outcome.py` puts the blocks of a result together. They tell each other their values with attributes on the mesh, so only the geometry
   and the title are linked.
-- `animate.py` renders a clip from a scene of its own that is deleted afterwards, so the user's camera, lights and output stay as they
-  are.
+- `clip.py` renders a clip in a second Blender, from a copy of the result and all that it needs. In the Blender with the window, a render
+  crashed now and then, probably because the color bar and the window drew text at the same time.
 - `nodes.py` builds the groups with Python. A change to a group needs a higher `VERSION`. Files with the old groups then get the new ones.
 
 ## Limits

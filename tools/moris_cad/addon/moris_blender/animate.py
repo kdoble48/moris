@@ -3,7 +3,12 @@ because the analysis is linear: at half the load, everything is half as large.""
 
 from __future__ import annotations
 
+import json
 import math
+import os
+import shutil
+import sys
+import tempfile
 from pathlib import Path
 
 import bpy
@@ -11,7 +16,7 @@ import numpy as np
 from bpy_extras import anim_utils
 from mathutils import Euler, Quaternion
 
-from . import ops, outcome, result
+from . import clip, ops, outcome, result, run
 
 SHARE, SAYS = "Share of Load", "Name the Load"
 SECONDS = 3.0  # about how long one loop takes
@@ -106,110 +111,49 @@ def remove(shown) -> None:
 
 # --- the clip ----------------------------------------------------------------------------------------------------
 
-_SCENE = "Moris clip"
-_OURS = "moris_clip"  # on that scene
 
-
-class Clip:
-    """A clip that is being saved. It is rendered from a scene of its own, so nothing in the user's scene changes."""
+class Clip(run.Run):
+    """A clip that is being saved, by a second Blender without a window. See `clip` for why."""
 
     def __init__(self, shown, scene, path: Path, rotation: Quaternion, orthographic: bool):
-        self.name, self.path, self.written, self.done = shown.name, path, 0, False
-        self.display = ""  # how Blender showed renders before
-        first, last = frames(scene)
-        self.total = last - first + 1
-        clip = bpy.data.scenes.new(_SCENE)
-        self.scene, clip[_OURS] = clip.name, True
-        clip.collection.objects.link(shown)
-        clip.frame_start, clip.frame_end, clip.frame_current = first, last, first
-        clip.render.fps, clip.render.fps_base = scene.render.fps, scene.render.fps_base
-        # Square, because the legend stays readable on a phone.
-        clip.render.resolution_x, clip.render.resolution_y, clip.render.resolution_percentage = 1080, 1080, 100
-        for key in ("view_transform", "look", "exposure", "gamma"):
-            setattr(clip.view_settings, key, getattr(scene.view_settings, key))
-        clip.eevee.taa_render_samples = 16  # smooth enough, and four times as fast as 64
-        clip.render.image_settings.media_type = "VIDEO"
-        video = clip.render.ffmpeg
-        video.format, video.codec, video.constant_rate_factor, video.audio_codec = "MPEG4", "H264", "HIGH", "NONE"
-        clip.render.filepath = str(path)
-        clip.world = bpy.data.worlds.new(_SCENE)
-        clip.world.color = (0.4, 0.4, 0.4)
-        light = bpy.data.objects.new(_SCENE, bpy.data.lights.new(_SCENE, "SUN"))
-        light.data.energy, light.rotation_mode = 3.0, "QUATERNION"
-        light.rotation_quaternion = rotation @ Euler((-0.5, -0.4, 0.0)).to_quaternion()
-        camera = bpy.data.objects.new(_SCENE, bpy.data.cameras.new(_SCENE))
-        camera.data.type = "ORTHO" if orthographic else "PERSP"
-        camera.rotation_mode, camera.rotation_quaternion = "QUATERNION", rotation
-        for obj in (light, camera):
-            clip.collection.objects.link(obj)
-        clip.camera = camera
-        self._aim(shown, camera, rotation)
+        super().__init__(Path(tempfile.mkdtemp(prefix="moris_clip_", dir=bpy.app.tempdir)))
+        self.name, self.path = shown.name, path
+        # Only the result and what it needs, as it is now. The file of the user may be large, and is not saved by this.
+        bpy.data.libraries.write(str(self.folder / "result.blend"), {shown}, path_remap="ABSOLUTE")
+        job = clip.describe(shown, scene, *frames(scene), rotation, orthographic)
+        (self.folder / "job.json").write_text(json.dumps(job), encoding="utf-8")
 
-    @staticmethod
-    def _aim(shown, camera, rotation: Quaternion) -> None:
-        """Get the part into the picture at rest and at the full load, above the legend."""
-        modifier = shown.modifiers[result.MODIFIER]
-        mesh = shown.data
-        points, moves = (np.empty(3 * len(mesh.vertices), np.float32) for _ in range(2))
-        mesh.vertices.foreach_get("co", points)
-        mesh.attributes["displacement"].data.foreach_get("vector", moves)
-        points, moves = points.reshape(-1, 3), moves.reshape(-1, 3)
-        exaggerate = result.get_input(modifier, "Exaggerate") if result.has_input(modifier, "Exaggerate") else 0.0
-        moves = moves * exaggerate * result.get_input(modifier, "Units per mm")
-        placed = np.array(shown.matrix_world)
-        turn = np.array(rotation.to_matrix())  # its columns are right, up and back of the camera
-        seen = (np.concatenate((points, points + moves)) @ placed[:3, :3].T + placed[:3, 3]) @ turn
-        low, high = seen.min(axis=0), seen.max(axis=0)
-        size = float(np.linalg.norm(high - low))
-        border = 0.04 * size
-        low, high = low - border, high + border
-        across, up, deep = high - low
-        # The legend takes the lower left quarter of the square picture, so the part gets the upper half.
-        room = 0.5 if result.get_input(modifier, "Color Bar") else 1.0
-        side = max(across, up / room)
-        middle = (low + high) / 2
-        middle[1] -= side * (1.0 - room) / 2
-        if camera.data.type == "ORTHO":
-            camera.data.ortho_scale, distance = side, 2.0 * size
-        else:  # far enough for the side of the part that is nearest to the camera
-            distance = side / 2 / math.tan(camera.data.angle / 2) + deep / 2
-        camera.location = turn @ (middle + np.array((0.0, 0.0, distance)))
-        camera.data.clip_start, camera.data.clip_end = 0.001 * size, distance + 10.0 * size
+    def start(self) -> None:
+        package = Path(__file__).parent
+        code = (f"import sys, importlib; sys.dont_write_bytecode = True; sys.path.insert(0, {str(package.parent)!r}); "
+                f"importlib.import_module({package.name + '.clip'!r}).main({str(self.folder)!r})")
+        blender = bpy.app.binary_path  # empty if Blender is a module of Python
+        self.launch([blender, "--background", "--factory-startup", "--python-expr", code] if blender else [sys.executable, "-c", code],
+                    dict(os.environ), package, "Blender")  # not in its folder, which could then not be removed
 
-    def close(self) -> None:
-        """Take the scene and all that was made for it away again."""
-        clip = bpy.data.scenes.get(self.scene)
-        if clip is None or _OURS not in clip:  # another file is open
+    def update(self) -> None:
+        super().update()
+        if self.busy or not self.folder.is_dir():
             return
-        made = [obj for obj in clip.collection.objects if obj.name.startswith(_SCENE)]
-        world = clip.world
-        bpy.data.scenes.remove(clip)
-        for obj in made:
-            data = obj.data
-            bpy.data.objects.remove(obj)
-            (bpy.data.cameras if isinstance(data, bpy.types.Camera) else bpy.data.lights).remove(data)
-        bpy.data.worlds.remove(world)
+        if self.done:
+            try:
+                shutil.copyfile(self.folder / "clip.mp4", self.path)
+            except OSError as error:  # another program can have the old one open
+                self.error = f"Cannot write {self.path.name}: {error.strerror}"
+        shutil.rmtree(self.folder, ignore_errors=True)
 
 
 CLIP: Clip | None = None  # the last one, for the panel
 
 
 def is_saving() -> bool:
-    return CLIP is not None and not CLIP.done
+    return CLIP is not None and CLIP.busy
 
 
-def _count(scene, *_) -> None:
-    if is_saving() and scene.name == CLIP.scene:
-        CLIP.written += 1
-
-
-def _finish() -> None:
-    bpy.context.preferences.view.render_display_type = CLIP.display
-    if _count in bpy.app.handlers.render_write:  # it is gone if another file was opened
-        bpy.app.handlers.render_write.remove(_count)
-    CLIP.close()
-    CLIP.done = True
+def _follow() -> float | None:
+    CLIP.update()
     ops.redraw(bpy.context)
+    return 0.5 if CLIP.busy else None
 
 
 # --- the buttons -------------------------------------------------------------------------------------------------
@@ -220,7 +164,7 @@ class _OnResult:
 
     @classmethod
     def poll(cls, context):
-        return context.mode == "OBJECT" and not is_saving() and result.report_of(result_of(context.active_object)) is not None
+        return context.mode == "OBJECT" and result.report_of(result_of(context.active_object)) is not None
 
 
 class MORIS_OT_animate(_OnResult, bpy.types.Operator):
@@ -268,7 +212,8 @@ class MORIS_OT_animate_remove(_OnResult, bpy.types.Operator):
 class MORIS_OT_save_clip(_OnResult, bpy.types.Operator):
     bl_idname = "moris.save_clip"
     bl_label = "Save Clip"
-    bl_description = "Save the animation as an MP4 next to the files of the run, seen from the direction of the 3D view. Esc stops it"
+    bl_description = ("Save the animation as an MP4 next to the files of the run, seen from the direction of the 3D view. "
+                      "A second Blender renders it, so you can go on working")
 
     def execute(self, context):
         global CLIP
@@ -276,8 +221,8 @@ class MORIS_OT_save_clip(_OnResult, bpy.types.Operator):
         if not is_animated(shown):
             self.report({"ERROR"}, "Animate the result first.")
             return {"CANCELLED"}
-        if bpy.app.is_job_running("RENDER"):
-            self.report({"ERROR"}, "Blender is rendering already.")
+        if is_saving():
+            self.report({"ERROR"}, "Another clip is being saved.")
             return {"CANCELLED"}
         if context.screen is not None and context.screen.is_animation_playing:
             bpy.ops.screen.animation_cancel(restore_frame=False)
@@ -286,36 +231,32 @@ class MORIS_OT_save_clip(_OnResult, bpy.types.Operator):
         folder = ops.run_folder(shown[result.PART] or shown)
         folder.mkdir(parents=True, exist_ok=True)
         CLIP = Clip(shown, context.scene, folder / f"{bpy.path.clean_name(shown.name)}.mp4", rotation, flat)
-        settings = context.preferences.view
-        CLIP.display, settings.render_display_type = settings.render_display_type, "NONE"  # no window of its own
-        bpy.app.handlers.render_write.append(_count)
-        if bpy.app.background:
-            bpy.ops.render.render(animation=True, scene=CLIP.scene)
-            _finish()
-            return {"FINISHED"}
-        bpy.ops.render.render("INVOKE_DEFAULT", animation=True, scene=CLIP.scene)
-        _watch()
+        CLIP.start()
+        # Persistent, because the clip goes on if another file is opened.
+        bpy.app.timers.register(_follow, first_interval=0.5, persistent=True)
         return {"FINISHED"}
 
 
-def _watch() -> None:
-    """Follow the clip. Persistent, because opening another file ends the render, and this has to notice."""
-    bpy.app.timers.register(_follow, first_interval=0.5, persistent=True)
+class MORIS_OT_stop_clip(bpy.types.Operator):
+    bl_idname = "moris.stop_clip"
+    bl_label = "Stop"
+    bl_description = "Do not save the clip. An earlier one stays as it is"
 
+    @classmethod
+    def poll(cls, context):
+        return is_saving()
 
-def _follow() -> float | None:
-    ops.redraw(bpy.context)
-    if bpy.app.is_job_running("RENDER"):
-        return 0.5
-    _finish()
-    return None
+    def execute(self, context):
+        CLIP.stop()
+        return {"FINISHED"}
 
 
 def draw(layout, context, shown) -> None:
     """The part of the panel that belongs to the animation."""
     if is_saving():
-        layout.label(text=f"Saving clip: frame {CLIP.written} of {CLIP.total}", icon="RENDER_ANIMATION")
-        return
+        row = layout.row()
+        row.label(text=f"Saving clip of {CLIP.name}: {CLIP.stage}", icon="RENDER_ANIMATION")
+        row.operator("moris.stop_clip", icon="CANCEL")
     if not is_animated(shown):
         layout.operator("moris.animate", text=f"Animate {shown.name}", icon="PLAY")
         return
@@ -327,13 +268,14 @@ def draw(layout, context, shown) -> None:
     row = box.row(align=True)
     row.scale_y = 1.3
     row.operator("screen.animation_play", text="Pause" if playing else "Play", icon="PAUSE" if playing else "PLAY")
-    row.operator("moris.save_clip", icon="RENDER_ANIMATION")
+    if not is_saving():
+        row.operator("moris.save_clip", icon="RENDER_ANIMATION")
     box.operator("moris.animate_remove", icon="X")
-    if CLIP is not None and CLIP.name == shown.name:
-        if CLIP.written < CLIP.total:
-            box.label(text="The clip was stopped", icon="ERROR")
+    if CLIP is not None and CLIP.name == shown.name and not CLIP.busy:
+        if CLIP.error:
+            box.label(text=f"No clip. {CLIP.error}", icon="ERROR")
         elif CLIP.path.is_file():
             box.operator("wm.path_open", text=f"Open {CLIP.path.name}", icon="FILE_MOVIE").filepath = str(CLIP.path)
 
 
-CLASSES = (MORIS_OT_animate, MORIS_OT_animate_remove, MORIS_OT_save_clip)
+CLASSES = (MORIS_OT_animate, MORIS_OT_animate_remove, MORIS_OT_save_clip, MORIS_OT_stop_clip)
