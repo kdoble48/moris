@@ -63,6 +63,23 @@ def test_faces_between_whole_and_cut_cells_are_left_out(tmp_path):
     assert sorted(surface.arrays["stress"]) == [1.0] * 5 + [3.0] * 5
 
 
+def test_a_result_in_2d_becomes_a_plate(tmp_path):
+    """A whole cell with nodes in the middle of its sides, next to two halves of a cut cell. One of them is clockwise."""
+    coords = np.array([[0, 0], [1, 0], [1, 1], [0, 1], [0.5, 0], [1, 0.5], [0.5, 1], [0, 0.5], [0.5, 0.5], [1, 0], [1, 1], [2, 0], [2, 1]], float)
+    cells = [("whole", "QUAD9", np.arange(9)[None]), ("cut", "TRI3", np.array([[9, 11, 12], [9, 10, 12]]))]
+    write(tmp_path / "out.exo", coords, cells, times=[0.0], nodal={"UX": coords[None, :, 0], "UY": 0 * coords[None, :, 0]},
+          elemental={"VON_MISES": [np.array([[1.0]]), np.array([[2.0, 3.0]])]})
+    surface = part_surface(tmp_path / "out.exo", {"origin": [0, 0], "size": [2.0, 1.0], "elements": [2, 1]}, {"bottom": 5.0, "thickness": 2.0})
+    arrays = surface.arrays
+    assert len(arrays["points"]) == 12 and len(arrays["sizes"]) == 2 * 3 + 6  # both flat faces, and one wall on each outer side
+    assert surface.largest_stress == 3.0 and surface.largest_displacement == 2.0
+    # Closed, with all faces outwards: this sum is the volume.
+    volume, points = 0.0, arrays["points"].astype(float)
+    for face in np.split(arrays["loops"], np.cumsum(arrays["sizes"])[:-1]):
+        volume += sum(np.dot(points[face[0]], np.cross(points[a], points[b])) for a, b in zip(face[1:], face[2:])) / 6
+    assert volume == pytest.approx(4.0)
+
+
 def test_faces_without_an_area_are_left_out():
     loops, sizes, stress = _without_slivers(np.array([0, 1, 2, 3, 3, 4, 5, 6, 6, 7]), np.array([3, 3, 4]), np.array([1.0, 2.0, 3.0]))
     assert loops.tolist() == [0, 1, 2, 5, 6, 7] and sizes.tolist() == [3, 3] and stress.tolist() == [1.0, 3.0]

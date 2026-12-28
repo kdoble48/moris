@@ -109,7 +109,7 @@ def write_input(folder: Path) -> tuple[dict, MeshReport, dict]:
     """Check the part and write the Moris input. Returns the design, the report about the surface, and the case."""
     say(stage="Checking the part")
     design = json.loads((folder / "design.json").read_text(encoding="utf-8"))
-    report = check_mesh(*read_obj(folder / "part.obj"))
+    report = check_mesh(*read_obj(folder / ("plate.obj" if "plate" in design else "part.obj")))
     if not report.ok:
         raise WorkerError("Moris needs a closed surface. The part has " + "; ".join(report.messages()))
     try:
@@ -138,14 +138,16 @@ def analyse(folder: Path, place: Place) -> dict:
         measured = _moris(source, place, ["--check-geometry"])
     if "geometry" not in measured:
         raise WorkerError("This Moris is too old for the add-on. It needs a build of the develop branch.")
-    for warning in _compare(measured["geometry"], report.volume, case):
+    # Moris takes a plate in 2D as one mm thick.
+    thickness = design["plate"]["thickness"] if "plate" in design else 1.0
+    for warning in _compare(measured["geometry"], report.volume / thickness, case):
         say(warning=warning)
 
     say(stage="Running Moris")
     run = _moris(source, place)
 
     say(stage="Reading the result")
-    surface = part_surface(source.parent / case["outputs"][0]["path"], design["domain"])
+    surface = part_surface(source.parent / case["outputs"][0]["path"], design["domain"], design.get("plate"))
     np.savez(folder / RESULT, **surface.arrays)
     criteria = dict(zip(case["criteria"], run["criteria"]))
     return {
@@ -153,14 +155,23 @@ def analyse(folder: Path, place: Place) -> dict:
         "deck": source.relative_to(folder).as_posix(),
         "name": design["title"],
         # N mm to J. The compliance is the work of the loads, twice the strain energy.
-        "compliance_J": 2 * criteria["IQIStrainEnergy"] / 1000,
-        "volume_mm3": criteria["IQIVolume"],
+        "compliance_J": 2 * criteria["IQIStrainEnergy"] * thickness / 1000,
+        "volume_mm3": criteria["IQIVolume"] * thickness,
         "largest_stress_MPa": surface.largest_stress,
         "largest_displacement_mm": surface.largest_displacement,
         "cell_size_mm": design["domain"]["size"][0] / design["domain"]["elements"][0],
         "seconds": run["seconds"],
-        "regions": [{key: region.get(key) for key in ("id", "kind", "value")} for region in design["regions"]],
+        "dimension": design["dimension"],
+        "regions": [_whole_load(region, thickness) for region in design["regions"]],
     }
+
+
+def _whole_load(region: dict, thickness: float) -> dict:
+    """What the report says about a region, with the force on the whole thickness."""
+    value = region.get("value")
+    if region["kind"] == "force":
+        value = [component * thickness for component in value]
+    return {"id": region["id"], "kind": region["kind"], "value": value}
 
 
 def _moris(source: Path, place: Place, options: Sequence[str] = ()) -> dict:

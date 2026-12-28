@@ -78,6 +78,20 @@ class MORIS_OT_add_example(bpy.types.Operator):
         return {"FINISHED"}
 
 
+class MORIS_OT_add_plate(bpy.types.Operator):
+    bl_idname = "moris.add_plate"
+    bl_label = "Add Example Plate (2D)"
+    bl_description = "Add a flat plate with bolt holes that is made of nodes and solved in 2D, which takes seconds"
+    bl_options = {"REGISTER", "UNDO"}
+
+    def execute(self, context):
+        part = starter.add_plate(context, read.scene_to_mm(context.scene))
+        tree = part.modifiers[starter.MODIFIER].node_group
+        deck.add(tree)
+        deck.follow(tree)
+        return {"FINISHED"}
+
+
 class MORIS_OT_use_mm(bpy.types.Operator):
     bl_idname = "moris.use_mm"
     bl_label = "Work in mm"
@@ -299,5 +313,5 @@ class MORIS_OT_add_group(bpy.types.Operator):
             {"name": "node_tree", "value": f"bpy.data.node_groups[{tree.name!r}]"}])
 
 
-CLASSES = (MORIS_OT_add_nodes, MORIS_OT_add_example, MORIS_OT_use_mm, MORIS_OT_mark_faces, MORIS_OT_write, MORIS_OT_run, MORIS_OT_stop,
-           MORIS_OT_swap, MORIS_OT_add_group)
+CLASSES = (MORIS_OT_add_nodes, MORIS_OT_add_example, MORIS_OT_add_plate, MORIS_OT_use_mm, MORIS_OT_mark_faces, MORIS_OT_write,
+           MORIS_OT_run, MORIS_OT_stop, MORIS_OT_swap, MORIS_OT_add_group)

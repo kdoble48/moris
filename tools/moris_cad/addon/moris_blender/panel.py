@@ -77,7 +77,7 @@ class MORIS_PT_panel(bpy.types.Panel):
         layout, active = self.layout, context.active_object
         part = ops.part_of(active)
         if part is None or part.type != "MESH":
-            _lines(layout, "Select the part, or start from the example.", "INFO")
+            _lines(layout, "Select the part, or start from an example.", "INFO")
             self._start(layout, context, None)
             return
         layout.label(text=part.name, icon="MESH_DATA")
@@ -97,6 +97,7 @@ class MORIS_PT_panel(bpy.types.Panel):
         if part is not None:
             layout.operator("moris.add_nodes", icon="GEOMETRY_NODES")
         layout.operator("moris.add_example", icon="MESH_CUBE")
+        layout.operator("moris.add_plate", icon="MESH_PLANE")
         if not read.in_mm(context.scene):
             layout.operator("moris.use_mm", icon="DRIVER_DISTANCE")
 

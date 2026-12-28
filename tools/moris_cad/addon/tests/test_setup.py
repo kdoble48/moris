@@ -62,6 +62,55 @@ def test_faults_are_named(changes, message):
         block(**changes).design()
 
 
+def plate(**changes) -> Setup:
+    """The block as a plate in 2D, 10 mm thick."""
+    return block(**{"flat": np.full(12, 1), **changes})
+
+
+def test_a_plate_becomes_its_outline(tmp_path):
+    design = load_design(plate(support=np.repeat([7, 0, 0, 0, 0, 0], 2)).write(tmp_path)).data
+    assert design["dimension"] == 2 and design["domain"]["elements"] == [25, 10]
+    assert design["plate"] == {"bottom": 0.0, "thickness": 10.0}
+    lines = (tmp_path / "part.obj").read_text().splitlines()
+    points = np.array([line.split()[1:] for line in lines if line.startswith("v")], float)
+    faces = np.array([line.split()[1:] for line in lines if line.startswith("f")], int) - 1
+    assert points.shape == (4, 2) and faces.shape == (4, 2)
+    start, end = points[faces].transpose(1, 0, 2)
+    assert (start[:, 0] * end[:, 1] - end[:, 0] * start[:, 1]).sum() / 2 == pytest.approx(400)  # counterclockwise
+    held, pulled = design["regions"]
+    assert held["id"] == "support_3" and "value" not in held
+    assert pulled["value"] == [50.0, 0.0]  # for each mm of the thickness
+    for region, x in ((held, 0), (pulled, 40)):
+        assert len(region["selector"]["ids"]) == 1 and (points[faces[region["selector"]["ids"]]][..., 0] == x).all()
+
+
+def test_a_plate_does_not_have_to_be_held_along_z():
+    assert [region.get("value") for region in plate(support=np.repeat([1, 0, 6, 0, 0, 0], 2)).design()["regions"][:2]] == [[0.0, None], [None, 0.0]]
+    with pytest.raises(SetupError, match="slide along Y"):
+        plate(support=np.repeat([5, 0, 0, 0, 0, 0], 2)).design()
+
+
+@pytest.mark.parametrize("changes, message", [
+    ({"load": np.repeat([0, 0, 0, 0, 0, 1], 2)}, "The loads are on the flat faces"),
+    ({"support": np.repeat([7, 0, 0, 0, 7, 0], 2)}, "The supports are on the flat faces"),
+    ({"load": np.array([0, 0, 1, *[0] * 9])}, "The loads cover only a part of the thickness"),
+    ({"load_value": np.tile([0.0, 0, 500], (12, 1))}, "along Z, out of the plate"),
+])
+def test_what_does_not_work_in_2d_is_named(changes, message):
+    with pytest.raises(SetupError, match=message):
+        plate(**changes).design()
+
+
+def test_a_part_that_is_no_plate_is_refused_in_2d():
+    part = plate()
+    part.vertices = np.where((CORNERS == [40, 10, 10]).all(axis=1)[:, None], [40, 10, 14], CORNERS)
+    with pytest.raises(SetupError, match="not a flat plate"):
+        part.design()
+    part.vertices = CORNERS * [1, 1, 0]
+    with pytest.raises(SetupError, match="no thickness"):
+        part.design()
+
+
 def test_an_open_or_flipped_surface_is_refused():
     part = block()
     assert part.open_edges() == 0

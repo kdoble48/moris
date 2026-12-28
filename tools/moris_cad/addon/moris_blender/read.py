@@ -90,6 +90,7 @@ def read(obj, scene, depsgraph) -> Setup:
         material=values("moris_material"),
         cell_size=values("moris_cell_size") * factor,
         order=values("moris_order"),
+        flat=values("moris_flat"),
         support_number=values("moris_support_number"),
         support_count=values("moris_support_count"),
         load_count=values("moris_load_count"),

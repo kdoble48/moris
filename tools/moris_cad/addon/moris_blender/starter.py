@@ -228,11 +228,109 @@ def bracket_tree(scene_to_mm: float) -> bpy.types.NodeTree:
     return tree
 
 
+# The same for the example in 2D.
+_PLATE = {
+    "Length": (120.0, "Length of the plate"),
+    "Height": (50.0, "Height of the plate"),
+    "Thickness": (6.0, "Thickness of the plate"),
+    "Hole Radius": (4.0, "Radius of the three bolt holes, here for M8"),
+    "Opening Radius": (12.0, "Radius of the opening in the middle, which saves weight. 0 closes it"),
+}
+
+
+def _plate_shape(g: nodes.Group) -> None:
+    """A plate with rounded corners, two bolt holes on the left, one on the right, and an opening. Also gives the middles of the holes."""
+    length, height, thick, radius, opening = (
+        g.input(name, "float", value, subtype="DISTANCE", min_value=0.0, description=text)
+        for name, (value, text) in _PLATE.items())
+
+    def at(x: float, y: float):
+        """A point by its share of the length and the height."""
+        return g.node("ShaderNodeCombineXYZ", {"X": g.math("MULTIPLY", length, x), "Y": g.math("MULTIPLY", height, y)}).outputs[0]
+
+    def move(geometry, translation):
+        return g.node("GeometryNodeTransform", {"Geometry": geometry, "Translation": translation}).outputs[0]
+
+    border = g.node("GeometryNodeCurvePrimitiveQuadrilateral", {"Width": length, "Height": height}).outputs[0]
+    border = g.node("GeometryNodeFilletCurve", {"Curve": border, "Mode": "Poly", "Count": 10, "Radius": g.math("MULTIPLY", height, 0.2)}).outputs[0]
+    lines = g.node("GeometryNodeJoinGeometry")
+    g.link(move(border, at(0.5, 0.5)), lines.inputs[0])
+    middles = [at(0.125, 0.25), at(0.125, 0.75), at(0.875, 0.5)]
+    for middle in middles:
+        circle = g.node("GeometryNodeCurvePrimitiveCircle", {"Resolution": 48, "Radius": radius}).outputs["Curve"]
+        g.link(move(circle, middle), lines.inputs[0])
+    circle = g.node("GeometryNodeCurvePrimitiveCircle", {"Resolution": 96, "Radius": opening}).outputs["Curve"]
+    is_open = g.math("GREATER_THAN", opening, 0.0)
+    g.link(g.switch("GEOMETRY", is_open, None, move(circle, at(0.5, 0.5))), lines.inputs[0])
+
+    # Lines inside other lines become holes.
+    face = g.node("GeometryNodeFillCurve", {"Curve": lines.outputs[0], "Mode": "N-gons"}).outputs[0]
+    sides = g.node("GeometryNodeExtrudeMesh", {"Mesh": face, "Offset": (0.0, 0.0, 1.0), "Offset Scale": thick, "Individual": False}).outputs["Mesh"]
+    body = g.node("GeometryNodeJoinGeometry")
+    g.link(sides, body.inputs[0])
+    g.link(g.node("GeometryNodeFlipFaces", {"Mesh": face}).outputs[0], body.inputs[0])
+    body = g.node("GeometryNodeMergeByDistance", {"Geometry": body.outputs[0], "Distance": g.math("MULTIPLY", thick, 1e-4)}).outputs[0]
+    g.output("Geometry", "geometry", body)
+    for number, middle in enumerate(middles, 1):
+        g.output(f"Hole {number}", "vector", middle)
+
+
+nodes.GROUPS["Example Plate"] = ("A flat plate with three bolt holes and an opening", _plate_shape)
+
+
+def plate_tree(scene_to_mm: float) -> bpy.types.NodeTree:
+    """The example in 2D: held at the two bolt holes on the left and pushed down at the one on the right."""
+    tree = new_tree("Plate Moris")
+    for name, (value, text) in _PLATE.items():
+        socket = tree.interface.new_socket(name, in_out="INPUT", socket_type="NodeSocketFloat")
+        socket.subtype, socket.min_value, socket.description = "DISTANCE", 0.0, text
+        socket.default_value = value / scene_to_mm
+    force = tree.interface.new_socket("Force", in_out="INPUT", socket_type="NodeSocketVector")
+    force.default_value, force.description = (0.0, -1500.0, 0.0), "Total force on the hole on the right, in N"
+
+    supports = Block("Plate", "Supports", "Holds the walls of the two bolt holes on the left")
+    radius = supports.input("Hole Radius", "float", 4.0 / scene_to_mm, subtype="DISTANCE", min_value=0.0)
+    held, part = supports.held(), supports.geometry
+    for number in (1, 2):
+        middle = supports.input(f"Hole {number}", "vector", hide_value=True, description="Middle of the hole")
+        hole = supports.add("Pick Hole", {"Center": middle, "Radius": radius}, f"Pick Hole: bolt {number}")
+        part = supports.add("Support", {"Geometry": part, "Selection": hole.outputs["Selection"], **held},
+                            f"Support: bolt {number}").outputs["Geometry"]
+
+    loads = Block("Plate", "Loads", "Pushes on the wall of the bolt hole on the right")
+    radius = loads.input("Hole Radius", "float", 4.0 / scene_to_mm, subtype="DISTANCE", min_value=0.0)
+    push = loads.input("Force", "vector", (0.0, -1500.0, 0.0), description="Total force on this hole, in N")
+    middle = loads.input("Hole 3", "vector", hide_value=True, description="Middle of the hole")
+    hole = loads.add("Pick Hole", {"Center": middle, "Radius": radius}, "Pick Hole: bolt 3")
+    pushed = loads.add("Force", {"Geometry": loads.geometry, "Selection": hole.outputs["Selection"], "Force": push})
+
+    blocks = add_blocks(tree, {"Geometry": nodes.ensure("Example Plate"), "Supports": supports.finish(part),
+                               "Loads": loads.finish(pushed.outputs["Geometry"])})
+    given = tree.nodes["Start"].outputs
+    for step, names in (("Geometry", _PLATE), ("Supports", ["Hole Radius"]), ("Loads", ["Hole Radius", "Force"])):
+        for name in names:
+            tree.links.new(given[name], blocks[step].inputs[name])
+    for name, step in (("Hole 1", "Supports"), ("Hole 2", "Supports"), ("Hole 3", "Loads")):
+        tree.links.new(blocks["Geometry"].outputs[name], blocks[step].inputs[name])
+    blocks["Grid"].inputs["Cell Size"].default_value = 2.0 / scene_to_mm
+    blocks["Grid"].inputs["Solve in 2D"].default_value = True
+    return tree
+
+
 def add_bracket(context, scene_to_mm: float) -> bpy.types.Object:
     """Add the example to the scene and select it."""
-    obj = bpy.data.objects.new("Bracket", bpy.data.meshes.new("Bracket"))
+    return _add_example(context, "Bracket", bracket_tree(scene_to_mm))
+
+
+def add_plate(context, scene_to_mm: float) -> bpy.types.Object:
+    """Add the example in 2D to the scene and select it."""
+    return _add_example(context, "Plate", plate_tree(scene_to_mm))
+
+
+def _add_example(context, name: str, tree) -> bpy.types.Object:
+    obj = bpy.data.objects.new(name, bpy.data.meshes.new(name))
     context.collection.objects.link(obj)
-    _fit(obj, bracket_tree(scene_to_mm))
+    _fit(obj, tree)
     for other in context.selected_objects:
         other.select_set(False)
     obj.select_set(True)
