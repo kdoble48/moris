@@ -96,7 +96,8 @@ tetrahedra can be thin and long, which does not matter because they only carry i
 - Wherever two materials, or material and void, meet, every vertex and triangle stays exactly as it was cut. So
   loads, supports, contact and shape derivatives on the surface do not change. The outer sides of the grid stay too.
 - A surface of a geometry with the same material on both sides is not kept, because nothing is computed on it. Parts
-  that are combined from many geometries therefore save the most.
+  that are combined from many geometries therefore save the most. If a material property is a formula that jumps at such
+  a surface, integration cells can reach across the jump. Give the two sides different phases instead.
 - Inside the material, the same volume has fewer integration points. Terms that the integration rule does not
   integrate exactly, such as a mass term, change slightly.
 - The output has fewer points inside cut cells, so plots of the stress look coarser there.
