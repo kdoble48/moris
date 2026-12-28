@@ -42,7 +42,7 @@ def describe_setup(setup: Setup) -> tuple[str, ...]:
     return (
         f"Held: {held} {'place' if held == 1 else 'places'}" if held else "Held: nothing yet",
         f"Loaded: {describe_loads([setup.load_region(number) for number in setup.loads()]) or 'nothing yet'}",
-        f"Grid: {number(setup.cell)} mm cells")
+        f"Grid: {number(setup.cell)} mm cells" + (", solved in 2D" if setup.dimension == 2 else ""))
 
 
 def title(report: dict) -> str:
@@ -50,7 +50,8 @@ def title(report: dict) -> str:
     return "\n".join((
         f"{report['name']}, {describe_loads(report['regions'])}",
         f"Compliance {number(report['compliance_J'])} J, largest movement {number(report['largest_displacement_mm'])} mm",
-        f"{number(report['cell_size_mm'])} mm cells, solved by Moris in {number(report['seconds'])} s"))
+        f"{number(report['cell_size_mm'])} mm cells, solved by Moris in {number(report['seconds'])} s"
+        + (" (2D, plane stress)" if report.get("dimension") == 2 else "")))
 
 
 def _attribute(mesh, name: str, kind: str, domain: str, slot: str, values: np.ndarray) -> None:

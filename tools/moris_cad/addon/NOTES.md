@@ -24,10 +24,28 @@ Then choose in Blender under Edit, Preferences, Add-ons, Moris:
 | Moris Runs | On This Computer, In Docker, or In Docker inside WSL (for Blender on Windows) |
 | Program or Image | How to start Moris, or the Docker image that has it. It has to be a build of `develop` |
 
+## Tutorial
+
+**Help, Moris Tutorial** has two tutorials. They are also in the tab Moris while no part is selected. Each step notices when it is done,
+says what to see, and opens the next one.
+
+- **3D Bracket** goes through all of this, in 17 steps from adding the part to comparing two results.
+- **2D Plate** has 18 steps about a flat plate: what Solve in 2D does, how small the cells have to be for the stress, what a larger opening
+  costs, and the same plate in 3D. It needs no other tutorial before it.
+
+How they work:
+
+- Each has a scene of its own, and they share a workspace, so nothing changes in yours. **Leave Tutorial** goes back, and Help, Moris
+  Tutorial goes on where you left it, also after saving and opening the file.
+- **Do It for Me** does a step, **Where?** brings its node into view again, and **Skip** and **Back** move between the steps.
+- The steps about results are left out if the part was not solved, for example because Moris is not installed yet.
+- To add a step, add a `Step` to the steps of a `Course` in `tutorial.py`.
+
 ## Use
 
 1. In the 3D view, press N and open the tab **Moris**. **Work in mm** makes one unit one mm.
-2. **Add Example Bracket** adds a part that is made of nodes. **Add Moris Nodes** gives your own part the same blocks.
+2. **Add Example Bracket** adds a part that is made of nodes, and **Add Example Plate (2D)** a flat one. **Add Moris Nodes** gives
+   your own part the same blocks.
 3. Change the values on the blocks. The section below says how to add more.
 4. **Solve This Part** runs Moris on the selected part only. The lines above the button say what is held and loaded.
    Blender stays usable, and **Stop** ends the run. So does closing Blender.
@@ -35,18 +53,37 @@ Then choose in Blender under Edit, Preferences, Add-ons, Moris:
 
 ## The blocks
 
-Both buttons give the same tree, with one node for each step from top to bottom:
+All three buttons give the same tree, with one node for each step from top to bottom:
 
 | Block | What it does at first |
 |---|---|
 | Geometry | Nothing on your own part. It is the place for nodes that change the shape |
 | Supports | Holds the side -X. The example is held at its bolt holes |
-| Loads | Pushes the side +X down with 1000 N |
+| Loads | Pushes the side +X down with 1000 N. The plate is pushed at a bolt hole |
 | Material, Grid | The Moris nodes of these names |
 | Drawing only | Draws supports, loads and cells. It is the Moris node Preview |
 
 Press Tab on Geometry, Supports or Loads to open it, and add nodes from the menu Add, Moris. Tab closes it again. These three belong
 to the part, so a change does not reach other parts.
+
+## Flat plates in 2D
+
+**Solve in 2D** on the block Grid is for a flat plate that is loaded in its own plane. It assumes plane stress: the stress is the same
+through the thickness. The plate stays a body in Blender, so holes, supports and loads are picked as in 3D.
+
+- The flat faces have to lie in the part's own XY plane. Holes go straight through, and nothing sticks out along Z.
+- Supports and loads are on the edge of the plate, such as the wall of a hole, over the whole thickness. Loads act along X and Y.
+- Forces, compliance and volume are those of the whole plate.
+- The plate cannot bend out of its plane in 2D, and Moris does not see loads that would do that. Turn the switch off for those.
+
+The example plate, 120 x 50 x 6 mm of aluminum with 1,500 N on one bolt hole, on 2 mm cells:
+
+| | Run time | Largest movement | Compliance | Largest stress |
+|---|---|---|---|---|
+| In 2D | 2.2 s | 0.165 mm | 0.208 J | 79 MPa |
+| In 3D | 85 s | 0.165 mm | 0.207 J | 83 MPa |
+
+The largest stress is beside a held hole and keeps growing with smaller cells: 96 MPa on 1 mm cells and 101 MPa on 0.5 mm cells, in 2D.
 
 ## The input deck
 
@@ -82,7 +119,7 @@ A result of an older version gets the blocks with the next run, and keeps its se
 | Force | A total force in N on the picked faces together |
 | Pressure | A pressure in MPa. A positive one pushes into the part |
 | Material | Aluminum, steel, titanium, PLA, or your own values |
-| Grid | Edge of a grid cell, and linear or quadratic elements |
+| Grid | Edge of a grid cell, linear or quadratic elements, and whether a plate is solved in 2D |
 | Pick Side | Faces on one side of the part |
 | Pick Hole | The wall of a round hole, from its center, axis and radius |
 | Pick Box | Faces inside an empty that you move in the 3D view |
@@ -105,6 +142,7 @@ The nodes write named attributes on the faces, so a tree without our groups can 
 | `moris_material` | vector | Young's modulus in GPa, Poisson's ratio, density in kg/m³ |
 | `moris_cell_size` | float | Edge of a grid cell, in the unit of the scene |
 | `moris_order` | integer | 1 for linear, 2 for quadratic |
+| `moris_flat` | integer | 1 to solve a plate in 2D |
 
 `moris_support_number`, `moris_support_count`, `moris_load_count` and `moris_overlap` are only for the checks. Other trees can leave them out.
 
@@ -112,6 +150,8 @@ The nodes write named attributes on the faces, so a tree without our groups can 
   `setup.py` checks them and writes `design.json` and `part.obj`, like the other areas of `moris_cad`.
 - `worker.py` runs in the other Python. It checks that the surface is closed, writes the Moris input with `moris_cad.cases`, compares
   volume and areas in the Moris mesh with the part, runs Moris, and writes the surface of the result.
+- In 2D, `part.obj` is the outline of the plate, as lines with the material on their left, and `plate.obj` the body for the check of
+  the surface. Moris solves one mm of thickness. The worker turns that into the values and the surface of the whole plate.
 - The files of a run are next to the .blend file in `moris/<part>/`, or in the temporary folder if the file was never saved.
 - Coordinates are along the part's own axes, so a part that you move or turn gives the same result.
 - The legend lies flat in the corner. In the 3D view, `legend.py` draws it over the view, for the active result, and in the colors that

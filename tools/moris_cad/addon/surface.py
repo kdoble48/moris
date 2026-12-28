@@ -9,7 +9,7 @@ from pathlib import Path
 import numpy as np
 
 from moris_cad.results.exodus import Mesh, find_steps, read_step
-from moris_cad.results.surface import block_surface
+from moris_cad.results.surface import block_surface, shape_of
 
 DISPLACEMENT, STRESS = ("UX", "UY", "UZ"), "VON_MISES"
 
@@ -23,9 +23,13 @@ class PartSurface:
     largest_displacement: float  # mm
 
 
-def part_surface(path: str | Path, domain: Mapping) -> PartSurface:
-    """Read the last step of the Exodus file ``path``. The design is in mm and N, so the stress is in MPa."""
+def part_surface(path: str | Path, domain: Mapping, plate: Mapping | None = None) -> PartSurface:
+    """Read the last step of the Exodus file ``path``. The design is in mm and N, so the stress is in MPa.
+
+    A result in 2D becomes a ``plate`` with its ``bottom`` and ``thickness`` in mm."""
     mesh = read_step(find_steps(path)[-1])
+    if mesh.dim == 2:
+        return _plate_surface(mesh, domain, plate)
     points, loops, sizes, stress = [], [], [], []
     offset = 0
     for index in range(len(mesh.blocks)):
@@ -40,21 +44,69 @@ def part_surface(path: str | Path, domain: Mapping) -> PartSurface:
     nodes, loops, sizes, stress = map(np.concatenate, (points, loops, sizes, stress))
     loops, sizes, stress = _drop_inner(mesh, nodes, loops, sizes, stress, domain)
 
-    # Blocks have their own copies of the nodes between them. Moris also doubles nodes at the same place.
+    keep, loops, sizes, stress = _join(mesh, nodes, loops, sizes, stress, domain)
+    return _packed(mesh, mesh.coords[keep], _movement(mesh)[keep], loops, sizes, stress)
+
+
+def _join(mesh: Mesh, nodes, loops, sizes, stress, domain: Mapping):
+    """Blocks have their own copies of the nodes between them. Moris also doubles nodes at the same place. Returns the nodes
+    that are left, and the polygons on them."""
     coords = mesh.coords[nodes]
     cell = domain["size"][0] / domain["elements"][0]
     _, first, same = np.unique(np.round(coords / (1e-5 * cell)).astype(np.int64), axis=0, return_index=True, return_inverse=True)
     loops, sizes, stress = _without_slivers(same.ravel()[loops], sizes, stress)
     used, loops = np.unique(loops, return_inverse=True)
-    keep = nodes[first[used]]
-    moved = np.nan_to_num(np.column_stack([mesh.nodal[name][keep] for name in DISPLACEMENT]))
-    everywhere = np.sqrt(sum(np.nan_to_num(mesh.nodal[name]) ** 2 for name in DISPLACEMENT))
+    return nodes[first[used]], loops, sizes, stress
+
+
+def _movement(mesh: Mesh) -> np.ndarray:
+    """The displacement of every node. In 2D, there is none along z."""
+    return np.nan_to_num(np.column_stack([mesh.nodal.get(name, np.zeros(len(mesh.coords))) for name in DISPLACEMENT]))
+
+
+def _packed(mesh: Mesh, points, moved, loops, sizes, stress) -> PartSurface:
     arrays = {
-        "points": mesh.coords[keep].astype(np.float32), "loops": loops.astype(np.int32), "sizes": sizes.astype(np.int32),
+        "points": points.astype(np.float32), "loops": loops.astype(np.int32), "sizes": sizes.astype(np.int32),
         "displacement": moved.astype(np.float32), "stress": np.nan_to_num(stress).astype(np.float32),
     }
     largest = max(float(np.nanmax(values)) for values in mesh.elemental[STRESS] if len(values))
-    return PartSurface(arrays, largest, float(everywhere.max()))
+    return PartSurface(arrays, largest, float(np.linalg.norm(_movement(mesh), axis=1).max()))
+
+
+def _plate_surface(mesh: Mesh, domain: Mapping, plate: Mapping) -> PartSurface:
+    """The elements of a mesh in 2D on both flat faces of the plate, and walls along its edge. All of them are the same through the
+    thickness."""
+    loops, sizes, stress = [], [], []
+    for block, values in zip(mesh.blocks, mesh.elemental[STRESS]):
+        shape = shape_of(block.elem_type, block.conn.shape[1])
+        if shape not in ("tri", "quad") or not len(block.conn):
+            continue
+        # Without the nodes in the middle of sides, whole and cut cells share their edges.
+        corners = block.conn[:, :3 if shape == "tri" else 4]
+        loops.append(corners.ravel())
+        sizes.append(np.full(len(corners), corners.shape[1]))
+        stress.append(values)
+    nodes, loops = np.unique(np.concatenate(loops), return_inverse=True)
+    keep, loops, sizes, stress = _join(mesh, nodes, loops, np.concatenate(sizes), np.concatenate(stress), domain)
+
+    # All of them counterclockwise, seen from above.
+    count, starts = len(keep), np.cumsum(sizes) - sizes
+    x, y = mesh.coords[keep][loops, :2].T
+    following = np.arange(1, len(loops) + 1)
+    following[starts + sizes - 1] = starts
+    clockwise = np.add.reduceat(x * y[following] - x[following] * y, starts) < 0
+    turned = np.repeat(2 * starts + sizes - 1, sizes) - np.arange(len(loops))  # the corners of each polygon the other way around
+    loops = np.where(np.repeat(clockwise, sizes), loops[turned], loops)
+    start, end = loops, loops[following]
+    alone = ~np.isin(end * count + start, start * count + end)
+    walls = np.column_stack([start[alone], end[alone], end[alone] + count, start[alone] + count])
+    owner = np.repeat(np.arange(len(sizes)), sizes)[alone]
+
+    points = np.repeat(mesh.coords[keep][None], 2, axis=0)
+    points[0, :, 2], points[1, :, 2] = plate["bottom"], plate["bottom"] + plate["thickness"]
+    return _packed(mesh, points.reshape(-1, 3), np.tile(_movement(mesh)[keep], (2, 1)),
+                   np.concatenate([loops[turned], loops + count, walls.ravel()]), np.concatenate([sizes, sizes, np.full(len(walls), 4)]),
+                   np.concatenate([stress, stress, stress[owner]]))
 
 
 def _without_slivers(loops, sizes, stress):

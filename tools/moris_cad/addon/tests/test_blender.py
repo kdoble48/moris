@@ -86,6 +86,62 @@ def test_example_bracket():
     assert setup.area(setup.load == 1) == pytest.approx(40 * 10, rel=1e-5)
 
 
+def test_example_plate():
+    obj = starter.add_plate(bpy.context, 1.0)
+    setup = setup_of(obj)
+    report = check_mesh(setup.vertices, setup.triangles)
+    assert report.ok, report.messages()
+    exact = 6 * (120 * 50 - (4 - math.pi) * 10**2 - math.pi * (3 * 4**2 + 12**2))
+    assert report.volume == pytest.approx(exact, rel=1e-3)
+    assert setup.problems() == [] and setup.dimension == 2
+    assert result.describe_setup(setup) == ("Held: 2 places", "Loaded: 1,500 N along -Y", "Grid: 2 mm cells, solved in 2D")
+    # The same plate is also a part in 3D, and it can lose its opening.
+    grid = obj.modifiers[0].node_group.nodes["Grid"]
+    grid.inputs["Solve in 2D"].default_value = False
+    result.set_input(obj.modifiers[0], "Opening Radius", 0.0)
+    setup = setup_of(obj)
+    assert setup.problems() == [] and setup.dimension == 3
+    assert check_mesh(setup.vertices, setup.triangles).volume == pytest.approx(exact + 6 * math.pi * 12**2, rel=1e-3)
+
+
+@pytest.mark.parametrize("add", (starter.add_bracket, starter.add_plate))
+def test_small_holes_get_marks(add):
+    obj = add(bpy.context, 1.0)
+    bpy.context.view_layer.update()
+    drawn = [(len(item.object.data.vertices), item.matrix_world.translation.copy())
+             for item in bpy.context.evaluated_depsgraph_get().object_instances if item.is_instance]
+    feet, arrows = ([place for count, place in drawn if count == size] for size in (5, 41))
+    assert len(feet) >= 2 and arrows
+    if add is starter.add_plate:  # they lie on the plate, where they can be seen
+        assert min(place.z for place in feet + arrows) > obj.modifiers[0].node_group.interface.items_tree["Thickness"].default_value
+
+
+@pytest.mark.parametrize("small", (5.0, 0.3, 0.03))
+@pytest.mark.parametrize("arrow_size", (1.0, 0.05))
+def test_a_tiny_patch_gives_no_flood_of_marks(small, arrow_size):
+    x, y, z = 100.0, 50.0, 50.0
+    corners = [(a, b, c) for a in (0, x) for b in (0, y) for c in (0, z)] + [(x, 20, 20), (x, 20 + small, 20), (x, 20, 20 + small)]
+    sides = [(0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3), (8, 9, 10)]
+    mesh = bpy.data.meshes.new("Block")
+    mesh.from_pydata(corners, [], sides)
+    obj = bpy.data.objects.new("Block", mesh)
+    bpy.context.collection.objects.link(obj)
+    starter.add_setup(obj, 1.0)
+    obj.modifiers[0].node_group.nodes["Drawing only"].inputs["Arrow Size"].default_value = arrow_size
+    bpy.context.view_layer.update()
+    drawn = [len(item.object.data.vertices) for item in bpy.context.evaluated_depsgraph_get().object_instances if item.is_instance]
+    assert 10 <= drawn.count(41) <= 200 and 10 <= drawn.count(5) <= 200
+
+
+def test_the_deck_of_a_plate_is_in_2d(tmp_path):
+    setup_of(starter.add_plate(bpy.context, 1.0)).write(tmp_path)
+    assert worker.main([str(tmp_path), "--deck"]) == 0
+    text = (tmp_path / "case/part.xml").read_text()
+    assert "UX,UY" in text and "UZ" not in text and "PLANE_STRESS" in text
+    lines, _ = deck.split(text)
+    assert all(lines[step] for step in deck.STEPS)
+
+
 def test_starting_nodes_on_a_block():
     obj = add_block()
     assert not read.is_set_up(obj)

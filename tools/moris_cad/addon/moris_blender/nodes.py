@@ -12,7 +12,7 @@ from collections.abc import Callable
 import bpy
 
 PREFIX = "Moris "
-VERSION = 1  # raise it when a group changes, so that files with older groups get the new ones
+VERSION = 2  # raise it when a group changes, so that files with older groups get the new ones
 
 # Attribute, type, meaning. All of them are on faces.
 CONTRACT = {
@@ -27,6 +27,7 @@ CONTRACT = {
     "moris_material": ("FLOAT_VECTOR", "Young's modulus in GPa, Poisson's ratio, density in kg/m³"),
     "moris_cell_size": ("FLOAT", "edge of a grid cell, in scene units"),
     "moris_order": ("INT", "1 for linear and 2 for quadratic elements"),
+    "moris_flat": ("INT", "1 to solve a plate in 2D, 0 to solve a body in 3D"),
 }
 FORCE, PRESSURE = 1, 2
 
@@ -241,12 +242,14 @@ def _grid(g: Group) -> None:
     size = g.input("Cell Size", "float", 0.0, min_value=0.0, subtype="DISTANCE",
                    description="Edge of a grid cell. 0 takes a 30th of the longest side of the part")
     quadratic = g.input("Quadratic", "bool", True, description="More accurate stress, about 5 times slower than linear")
+    flat = g.input("Solve in 2D", "bool", False, description="Much faster, for a flat plate that lies in its own XY plane and is loaded "
+                   "in that plane: the stress is the same through the thickness (plane stress)")
     box = g.node("GeometryNodeBoundBox", {"Geometry": geometry})
     sides = g.node("ShaderNodeSeparateXYZ", {0: g.vector("SUBTRACT", box.outputs["Max"], box.outputs["Min"])}).outputs
     longest = g.math("MAXIMUM", g.math("MAXIMUM", sides[0], sides[1]), sides[2])
     given = g.math("GREATER_THAN", size, 0.0)
     size = g.switch("FLOAT", given, g.math("DIVIDE", longest, 30.0), size)
-    geometry = g.store(geometry, "moris_cell_size", size)
+    geometry = g.store(g.store(geometry, "moris_cell_size", size), "moris_flat", flat)
     g.output("Geometry", "geometry", g.store(geometry, "moris_order", g.math("ADD", quadratic, 1.0)))
 
 
@@ -331,12 +334,31 @@ def _preview(g: Group) -> None:
     longest = g.math("MAXIMUM", g.math("MAXIMUM", sides[0], sides[1]), sides[2])
     length = g.math("MULTIPLY", longest, g.math("MULTIPLY", size, 0.125))
 
+    # What acts on the edge of a plate would be inside it, so for one in 2D it is drawn on top.
+    flat = g.math("GREATER_THAN", g.node("GeometryNodeAttributeStatistic", {
+        "Geometry": geometry, "Attribute": g.attribute("moris_flat", "INT")}, domain="FACE").outputs["Max"], 0.5)
+    above = g.math("ADD", g.node("ShaderNodeSeparateXYZ", {0: box.outputs["Max"]}).outputs[2], g.math("MULTIPLY", length, 0.12))
+    height = g.node("ShaderNodeSeparateXYZ", {0: g.node("GeometryNodeInputPosition").outputs[0]}).outputs[2]
+    lift = g.node("ShaderNodeCombineXYZ", {2: g.math("MULTIPLY", flat, g.math("SUBTRACT", above, height))}).outputs[0]
+
     def points(attribute: str):
+        """Some points on the picked faces, and their normals."""
         chosen = g.math("GREATER_THAN", g.attribute(attribute, "INT"), 0.5)
-        return g.node("GeometryNodeDistributePointsOnFaces",
-                      {"Mesh": geometry, "Selection": chosen, "Distance Min": g.math("MULTIPLY", length, 0.8),
-                       "Density Max": g.math("DIVIDE", 30.0, g.math("MULTIPLY", length, length))},
-                      distribute_method="POISSON")
+        chosen = g.node("GeometryNodeSeparateGeometry", {"Geometry": geometry, "Selection": chosen}, domain="FACE").outputs[0]
+        # A patch gets no points if it is smaller than the distance between them, such as the wall of a hole.
+        patch = g.node("GeometryNodeInputMeshIsland").outputs[0]
+        # So the smallest patch sets it, up to about 100 points on all of them together. A tiny one would hang Blender otherwise.
+        area = g.node("GeometryNodeInputMeshFaceArea").outputs[0]
+        whole = g.node("GeometryNodeAttributeStatistic", {"Geometry": chosen, "Attribute": area}, domain="FACE").outputs["Sum"]
+        area = g.node("GeometryNodeAccumulateField", {0: area, "Group ID": patch}, data_type="FLOAT", domain="FACE").outputs["Total"]
+        area = g.node("GeometryNodeAttributeStatistic", {"Geometry": chosen, "Attribute": area}, domain="FACE").outputs["Min"]
+        apart = g.math("MINIMUM", g.math("MULTIPLY", length, 0.8), g.math("MULTIPLY", g.math("SQRT", area), 0.35))
+        apart = g.math("MAXIMUM", apart, g.math("SQRT", g.math("DIVIDE", whole, 100.0)))
+        found = g.node("GeometryNodeDistributePointsOnFaces",
+                       {"Mesh": chosen, "Distance Min": apart, "Density Max": g.math("DIVIDE", 19.0, g.math("MULTIPLY", apart, apart))},
+                       distribute_method="POISSON")
+        placed = g.node("GeometryNodeSetPosition", {"Geometry": found.outputs["Points"], "Offset": lift}).outputs[0]
+        return placed, found.outputs["Normal"]
 
     def faces(attribute: str):
         """A copy of some faces, a little in front of the part."""
@@ -358,30 +380,31 @@ def _preview(g: Group) -> None:
     g.link(shaft, arrow.inputs[0])
     g.link(head, arrow.inputs[0])
 
-    loaded = points("moris_load")
+    loaded, normal = points("moris_load")
     value = g.attribute("moris_load_value", "FLOAT_VECTOR")
     is_pressure = g.math("GREATER_THAN", g.attribute("moris_load_kind", "INT"), 1.5)
     value_x = g.node("ShaderNodeSeparateXYZ", {0: value}).outputs[0]
     # Normals are known on the faces only, so the points carry them.
-    normal = g.scale(loaded.outputs["Normal"], g.math("MULTIPLY", g.math("SIGN", value_x), -1.0))
+    normal = g.scale(normal, g.math("MULTIPLY", g.math("SIGN", value_x), -1.0))
     direction = g.switch("VECTOR", is_pressure, value, normal)
     turn = g.node("FunctionNodeAlignRotationToVector", {"Vector": direction}, axis="Z").outputs[0]
     arrows = g.node("GeometryNodeInstanceOnPoints", {
-        "Points": loaded.outputs["Points"], "Instance": arrow.outputs[0], "Rotation": turn, "Scale": length}).outputs[0]
+        "Points": loaded, "Instance": arrow.outputs[0], "Rotation": turn, "Scale": length}).outputs[0]
 
     # A support is a small cone that stands on the face.
-    held = points("moris_support")
+    held, normal = points("moris_support")
     foot = g.node("GeometryNodeMeshCone", {"Vertices": 4, "Radius Bottom": 0.16, "Depth": 0.24}).outputs["Mesh"]
     foot = g.node("GeometryNodeTransform", {"Geometry": foot, "Translation": (0, 0, -0.24)}).outputs[0]
-    turn = g.node("FunctionNodeAlignRotationToVector", {"Vector": g.scale(held.outputs["Normal"], -1.0)}, axis="Z").outputs[0]
+    turn = g.node("FunctionNodeAlignRotationToVector", {"Vector": g.scale(normal, -1.0)}, axis="Z").outputs[0]
     feet = g.node("GeometryNodeInstanceOnPoints", {
-        "Points": held.outputs["Points"], "Instance": foot, "Rotation": turn, "Scale": length}).outputs[0]
+        "Points": held, "Instance": foot, "Rotation": turn, "Scale": length}).outputs[0]
 
     # The box and the cells of the grid, by the rule of moris_cad.step: 2.37 cells of margin, and 5 cells more than the part.
     cell = g.node("GeometryNodeAttributeStatistic", {
         "Geometry": geometry, "Attribute": g.attribute("moris_cell_size", "FLOAT")}, domain="FACE").outputs["Max"]
     margin = g.math("MULTIPLY", cell, 2.37)
-    low = g.vector("SUBTRACT", box.outputs["Min"], g.node("ShaderNodeCombineXYZ", {0: margin, 1: margin, 2: margin}).outputs[0])
+    low = g.vector("SUBTRACT", box.outputs["Min"], g.node("ShaderNodeCombineXYZ", {
+        0: margin, 1: margin, 2: g.switch("FLOAT", flat, margin, 0.0)}).outputs[0])  # a grid in 2D lies on the plate
     counts = [g.math("ADD", g.math("CEIL", g.math("SUBTRACT", g.math("DIVIDE", side, cell), 1e-4)), 5.0) for side in sides]
     lengths = [g.math("MULTIPLY", count, cell) for count in counts]
     walls = g.node("GeometryNodeJoinGeometry")
@@ -393,6 +416,8 @@ def _preview(g: Group) -> None:
         middle = [g.math("MULTIPLY", lengths[axis], 0.5) if axis in (first, second) else 0.0 for axis in range(3)]
         if first == 0 and second == 2:  # the back wall is at the far end of y
             middle[1] = lengths[1]
+        if 2 in (first, second):
+            wall = g.switch("GEOMETRY", flat, wall, None)
         place = g.vector("ADD", low, g.node("ShaderNodeCombineXYZ", dict(enumerate(middle))).outputs[0])
         g.link(g.node("GeometryNodeTransform", {"Geometry": wall, "Translation": place, "Rotation": rotation}).outputs[0],
                walls.inputs[0])

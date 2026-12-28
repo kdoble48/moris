@@ -446,6 +446,44 @@ def test_clear_errors(change, message):
         create_case("linear_elasticity", design)
 
 
+def outline(folder, faces="f 1 2\nf 2 3\nf 3 1\n", **changes):
+    """A triangle in 2D, held at one side and pushed at another."""
+    (folder / "part.obj").write_text("v 0 0\nv 4 0\nv 0 3\n" + faces)
+    regions = [{"id": name, "kind": kind, "solid": "part", "value": value, "selector": {"type": "face_ids", "ids": [line]}}
+               for name, kind, value, line in (("held", "fixed", None, 2), ("pushed", "force", [0, -1], 1))]
+    design = {"schema": "moris-cad/1", "name": "part", "units": "mm", "dimension": 2, "csg": "part", "regions": regions,
+              "solids": [{"id": "part", "kind": "mesh", "file": "part.obj", "material": "steel"}],
+              "domain": {"origin": [-1, -1], "size": [6, 5], "elements": [12, 10]}, **changes}
+    (folder / "design.json").write_text(json.dumps(design))
+    return folder / "design.json"
+
+
+def test_an_outline_in_2d(tmp_path):
+    manifest = build_case("linear_elasticity", outline(tmp_path), tmp_path / "case", xml=True)
+    assert [region["mesh_set_names"] for region in manifest["regions"]] == [["iside_b0_1_b1_0_held"], ["iside_b0_1_b1_0_pushed"]]
+    assert [region["expected_area"] for region in manifest["regions"]] == [3.0, 5.0]
+    assert manifest["warnings"] == []
+    assert "g pushed\nf 2 3\ng held\nf 3 1\n" in (tmp_path / "case/part_named_faces.obj").read_text()
+
+
+@pytest.mark.parametrize("faces, message", [
+    ("f 1 2\nf 2 3\n", "not closed"),
+    ("f 1 2\nf 3 2\nf 3 1\n", "do not follow each other"),
+    ("f 1 2 3\n", "lines in 2D"),
+])
+def test_a_faulty_outline_is_refused(tmp_path, faces, message):
+    with pytest.raises(CaseError, match=message):
+        create_case("linear_elasticity", outline(tmp_path, faces))
+
+
+def test_a_line_belongs_to_one_region(tmp_path):
+    design = json.loads(outline(tmp_path).read_text())
+    design["regions"][1]["selector"]["ids"] = [2]
+    (tmp_path / "design.json").write_text(json.dumps(design))
+    with pytest.raises(CaseError, match="one region only"):
+        create_case("linear_elasticity", tmp_path / "design.json")
+
+
 def test_unknown_options_are_refused():
     for options in ({"ordre": 2}, {"order": 9}, {"volume_fraction": 1.5}, {"algorithm": "magic"}):
         with pytest.raises(CaseError):
