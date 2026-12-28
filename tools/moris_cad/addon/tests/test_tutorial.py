@@ -1,4 +1,4 @@
-"""The tutorial in Blender, without a window and without Moris."""
+"""The tutorials in Blender, without a window and without Moris."""
 
 import dataclasses
 import json
@@ -9,7 +9,7 @@ import pytest
 bpy = pytest.importorskip("bpy")
 
 from moris_cad.addon.moris_blender import ops, read, result, starter, tutorial  # noqa: E402
-from moris_cad.addon.moris_blender.tutorial import END, STEPS, Lesson, state_of  # noqa: E402
+from moris_cad.addon.moris_blender.tutorial import COURSES, END, Lesson, state_of  # noqa: E402
 
 
 @pytest.fixture(autouse=True, scope="module")
@@ -25,15 +25,18 @@ def buttons():
         bpy.utils.unregister_class(cls)
 
 
+STEPS = COURSES["bracket"].steps
+
+
 @pytest.fixture
-def lesson(monkeypatch):
-    """A tutorial that was just started."""
+def lesson(monkeypatch, request):
+    """A tutorial that was just started, the one about the bracket if a test does not say another."""
     bpy.ops.wm.read_factory_settings(use_empty=False)
     monkeypatch.setattr(tutorial, "_SETTLED", 0.0)
     monkeypatch.setattr(ops, "CURRENT", None)
     tutorial._seen = None
     ops.forget_parts()
-    assert bpy.ops.moris_test.tutorial() == {"FINISHED"}
+    assert bpy.ops.moris_test.tutorial(course=getattr(request, "param", "bracket")) == {"FINISHED"}
     yield lambda: Lesson(bpy.context.scene)
     if bpy.app.timers.is_registered(tutorial.tick):
         bpy.app.timers.unregister(tutorial.tick)
@@ -50,14 +53,18 @@ def watch() -> None:
         tutorial.tick()
 
 
-def solve(folder, lesson, movement: float) -> None:
+def problems(lesson) -> list[str]:
+    return read.read(lesson().part, bpy.context.scene, bpy.context.evaluated_depsgraph_get()).problems()
+
+
+def solve(folder, lesson, movement: float, stress: float = 80.0) -> None:
     """A result as a run leaves it."""
     part = lesson().part
     np.savez(folder / "result.npz", points=np.array([[0, 0, 0], [100, 0, 0], [100, 40, 0], [0, 40, 0]], np.float32),
              loops=np.arange(4, dtype=np.int32), sizes=np.array([4], np.int32),
-             displacement=np.array([[0, 0, 0], [0, 0, movement], [0, 0, movement], [0, 0, 0]], np.float32), stress=np.array([80.0], np.float32))
+             displacement=np.array([[0, 0, 0], [0, 0, movement], [0, 0, movement], [0, 0, 0]], np.float32), stress=np.array([stress], np.float32))
     setup = read.read(part, bpy.context.scene, bpy.context.evaluated_depsgraph_get())
-    report = {"result": "result.npz", "name": part.name, "compliance_J": 0.5, "volume_mm3": 4000.0, "largest_stress_MPa": 80.0,
+    report = {"result": "result.npz", "name": part.name, "compliance_J": 0.5, "volume_mm3": 4000.0, "largest_stress_MPa": stress,
               "largest_displacement_mm": movement, "cell_size_mm": 4.0, "seconds": 12.0,
               "regions": [{"id": "load_1", "kind": "force", "value": [0, 0, -1500.0]}]}
     ops.forget_parts()
@@ -67,12 +74,15 @@ def solve(folder, lesson, movement: float) -> None:
     ops.show_only(shown, part)
 
 
+SOLVED = {"solve": (0.31, 80.0), "again": (0.12, 97.0), "settled": (0.12, 101.0), "lighter": (0.2, 120.0), "compare": (0.21, 125.0)}
+
+
 def click(key: str, folder, lesson) -> None:
     """The steps that are a click in the panel."""
     if key == "part":
-        starter.add_bracket(bpy.context, 1.0)
-    elif key in ("solve", "again"):
-        solve(folder, lesson, 0.31 if key == "solve" else 0.12)
+        {"bracket": starter.add_bracket, "plate": starter.add_plate}[lesson().course.part](bpy.context, 1.0)
+    elif key in SOLVED:
+        solve(folder, lesson, *SOLVED[key])
     elif key == "back":
         ops.show_only(lesson().part, lesson().shown)
 
@@ -83,7 +93,7 @@ def go_to(key: str, folder, lesson) -> None:
 
 
 def do(folder, lesson) -> None:
-    if tutorial._BY_KEY[step()].do is None:
+    if lesson().course.step(step()).do is None:
         click(step(), folder, lesson)
         watch()
     else:
@@ -91,8 +101,10 @@ def do(folder, lesson) -> None:
         ops._CHANGED.add(lesson().part.name)  # Blender calls the handler only while the add-on is on
 
 
+@pytest.mark.parametrize("lesson", COURSES, indirect=True)
 def test_all_steps_in_a_row(lesson, tmp_path):
-    for entry in STEPS:
+    bracket = lesson().course == COURSES["bracket"]
+    for entry in lesson().course.steps:
         assert step() == entry.key
         do(tmp_path, lesson)
         assert state_of(bpy.context.scene)["finished"] == entry.title and state_of(bpy.context.scene)["learned"]
@@ -100,17 +112,23 @@ def test_all_steps_in_a_row(lesson, tmp_path):
             assert "1,500 N along -Z" in state_of(bpy.context.scene)["learned"]
         if entry.key == "again":
             assert "from 0.31 to 0.12 mm" in state_of(bpy.context.scene)["learned"]
+            assert bracket or "from 80 to 97 MPa" in state_of(bpy.context.scene)["learned"]
+        if entry.key in ("size", "along", "solid"):  # what comes next is to solve it
+            assert not problems(lesson)
+        if entry.key in ("loose", "across"):
+            assert problems(lesson)
     assert step() == END
     watch()
     assert step() == END
 
 
-@pytest.mark.parametrize("key", [entry.key for entry in STEPS if entry.do is not None and not entry.confirm and not entry.click])
+@pytest.mark.parametrize(("lesson", "key"), [(name, entry.key) for name, course in COURSES.items() for entry in course.steps
+                                            if entry.do is not None and not entry.confirm and not entry.click], indirect=["lesson"])
 def test_a_change_by_the_user_is_noticed(lesson, tmp_path, key):
     go_to(key, tmp_path, lesson)
     watch()
     assert step() == key  # nothing was changed yet
-    tutorial._BY_KEY[key].do(lesson())
+    lesson().course.step(key).do(lesson())
     watch()
     assert step() == tutorial.following(key, lesson())
 
@@ -163,6 +181,7 @@ def test_without_moris_the_steps_about_results_are_left_out(lesson, tmp_path):
     assert steps == ["thicker", "again", END]
 
 
+@pytest.mark.parametrize("lesson", COURSES, indirect=True)
 def test_start_over_leaves_nothing_behind(lesson, tmp_path):
     other = bpy.data.objects.new("Mine", bpy.data.meshes.new("Mine"))
     bpy.context.collection.objects.link(other)
@@ -173,7 +192,7 @@ def test_start_over_leaves_nothing_behind(lesson, tmp_path):
     assert step() == "part" and lesson().part is None
     assert before == {name: {entry.name for entry in getattr(bpy.data, name) if not entry.name.startswith("Moris ")} for name in before}
     do(tmp_path, lesson)
-    assert step() == "blocks"
+    assert step() == lesson().course.steps[1].key
 
 
 def test_a_deleted_bracket_does_no_harm(lesson, tmp_path):
@@ -198,10 +217,11 @@ def test_a_part_that_cannot_be_read_gets_an_answer(lesson, tmp_path):
     assert step() == "deck" and "can't be solved as it is" in learned and ops.look(bpy.context, lesson().part).lines[0] in learned
 
 
-@pytest.mark.parametrize("key", [entry.key for entry in STEPS if entry.node and not entry.confirm])
+@pytest.mark.parametrize(("lesson", "key"), [(name, entry.key) for name, course in COURSES.items() for entry in course.steps
+                                            if entry.node and not entry.confirm], indirect=["lesson"])
 def test_a_deleted_block_is_named(lesson, tmp_path, key):
     go_to(key, tmp_path, lesson)
-    entry = tutorial._BY_KEY[key]
+    entry = lesson().course.step(key)
     nodes = lesson().tree(entry.on).nodes
     assert not tutorial.missing(lesson(), entry)
     nodes.remove(nodes[entry.node])
@@ -216,15 +236,16 @@ def test_a_deleted_result_is_named(lesson, tmp_path, key):
     go_to(key, tmp_path, lesson)
     bpy.data.objects.remove(lesson().shown)
     watch()
-    assert step() == key and "The result is gone" in tutorial.missing(lesson(), tutorial._BY_KEY[key])
+    assert step() == key and "The result is gone" in tutorial.missing(lesson(), lesson().course.step(key))
     bpy.ops.moris_test.tutorial_go(to="SKIP")
     assert step() == "thicker"
 
 
 def test_an_error_does_not_stop_the_tutorial(lesson, tmp_path, monkeypatch, capsys):
     go_to("length", tmp_path, lesson)
-    broken = dataclasses.replace(tutorial._BY_KEY["length"], learned=lambda lesson, before: [][0], watch=lambda lesson: 1 / 0)
-    monkeypatch.setitem(tutorial._BY_KEY, "length", broken)
+    broken = [dataclasses.replace(entry, learned=lambda lesson, before: [][0], watch=lambda lesson: 1 / 0) if entry.key == "length" else entry
+              for entry in STEPS]
+    monkeypatch.setitem(COURSES, "bracket", dataclasses.replace(COURSES["bracket"], steps=tuple(broken)))
     assert [tutorial.tick(), tutorial.tick()] == [1.0, 1.0]
     assert capsys.readouterr().err.count("ZeroDivisionError") == 1
     tutorial.finish_step(bpy.context.scene)
@@ -242,12 +263,28 @@ def test_the_users_scene_stays_as_it_is(lesson, tmp_path):
     assert step() == "length" and len([scene for scene in bpy.data.scenes if tutorial._STATE in scene]) == 1
 
 
+def test_both_tutorials_keep_their_place(lesson, tmp_path):
+    go_to("length", tmp_path, lesson)
+    assert bpy.ops.moris_test.tutorial(course="plate") == {"FINISHED"}
+    assert step() == "part" and lesson().part is None
+    starter.add_bracket(bpy.context, 1.0)  # not the part that this one is about
+    watch()
+    assert step() == "part"
+    go_to("cells", tmp_path, lesson)
+    bpy.ops.moris_test.tutorial(course="bracket")
+    assert step() == "length" and lesson().course == COURSES["bracket"]
+    bpy.ops.moris_test.tutorial(course="plate")
+    assert step() == "cells"
+    bpy.ops.moris_test.tutorial_leave()  # not to the other tutorial
+    assert bpy.context.scene.name == "Scene"
+
+
 def test_a_tutorial_goes_on_after_opening_its_file(lesson, tmp_path):
     go_to("material", tmp_path, lesson)
     bpy.ops.wm.save_as_mainfile(filepath=str(tmp_path / "saved.blend"))
     bpy.ops.wm.open_mainfile(filepath=str(tmp_path / "saved.blend"))
     assert step() == "material"
-    tutorial._BY_KEY["material"].do(lesson())
+    lesson().course.step("material").do(lesson())
     watch()
     assert step() == "cells"
 

@@ -108,7 +108,7 @@ class MORIS_PT_panel(bpy.types.Panel):
         layout.operator("moris.add_example", icon="MESH_CUBE")
         layout.operator("moris.add_plate", icon="MESH_PLANE")
         if "moris_tutorial" not in context.scene:
-            layout.operator("moris.tutorial", icon="HELP")
+            layout.operator_menu_enum("moris.tutorial", "course", icon="HELP")
         if not read.in_mm(context.scene):
             layout.operator("moris.use_mm", icon="DRIVER_DISTANCE")
 

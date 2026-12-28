@@ -1,7 +1,7 @@
-"""An interactive tutorial with the example bracket. Each step watches the scene, and the next one opens once it is done.
+"""Interactive tutorials with the example parts. Each step watches the scene, and the next one opens once it is done.
 
-It has a scene and a workspace of its own, so nothing of the user's file changes. Its state is on that scene, so it is saved with the file.
-To add a step, add a `Step` to ``STEPS``.
+Each has a scene of its own and they share a workspace, so nothing of the user's file changes. The state is on the scene, so it is saved
+with the file. To add a step, add a `Step` to the steps of a `Course`.
 """
 
 from __future__ import annotations
@@ -10,7 +10,7 @@ import json
 import time
 import traceback
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import bpy
 from mathutils import Euler, Vector
@@ -18,18 +18,19 @@ from mathutils import Euler, Vector
 from . import deck, nodes, ops, outcome, read, result, starter
 from .panel import lines
 
-NAME = "Moris Tutorial"  # of the scene and the workspace
-_STATE = "moris_tutorial"  # on the scene: the step, what it started from, what the last one showed, and where the user came from
+NAME = "Moris Tutorial"  # of the workspace
+_STATE = "moris_tutorial"  # on the scene: the course, the step, what it started from, what the last one showed, and where the user came from
 END = "end"
 _SETTLED = 0.8  # seconds without a change before a step counts as done, so that nobody is interrupted while dragging a value
 
 
 class Lesson:
-    """The bracket of the tutorial and its result, with short ways to their values. Lengths are in mm."""
+    """The part of a tutorial and its result, with short ways to their values. Lengths are in mm."""
 
     def __init__(self, scene):
         self.scene = scene
-        self.part = next((obj for obj in scene.objects if _is_bracket(obj)), None)
+        self.course = COURSES.get(state_of(scene).get("course"), COURSES["bracket"])
+        self.part = next((obj for obj in scene.objects if self.course.is_about(obj)), None)
         self.shown = next((obj for obj in scene.objects if self.part is not None and obj.get(result.PART) == self.part
                            and result.MODIFIER in obj.modifiers), None)
 
@@ -72,10 +73,13 @@ class Lesson:
             return None
         return result.report_of(self.shown)
 
-    def totals(self) -> list[float] | None:
-        """The largest movement in mm and the volume in mm³ of the last result, also if it is older than the part."""
+    def totals(self) -> dict | None:
+        """The values of the last result, also if it is older than the part."""
         report = result.report_of(self.shown)
-        return [report["largest_displacement_mm"], report["volume_mm3"]] if report is not None else None
+        return {name: report.get(name) for name in _TOTALS} if report is not None else None
+
+
+_TOTALS = ("largest_displacement_mm", "volume_mm3", "largest_stress_MPa", "cell_size_mm", "seconds")
 
 
 def missing(lesson: Lesson, step: Step) -> str:
@@ -85,13 +89,6 @@ def missing(lesson: Lesson, step: Step) -> str:
     if step.node and step.node not in getattr(lesson.tree(step.on), "nodes", ()):
         return f"The block {step.node.removeprefix('Result ')} is gone. Bring it back with Ctrl Z, or Start Over."
     return ""
-
-
-def _is_bracket(obj) -> bool:
-    modifier = obj.modifiers.get(starter.MODIFIER)
-    if modifier is None or modifier.type != "NODES" or modifier.node_group is None:
-        return False
-    return {"Length", "Thickness", "Force"} <= {item.name for item in modifier.node_group.interface.items_tree}
 
 
 @dataclass(frozen=True)
@@ -110,6 +107,28 @@ class Step:
     confirm: str = ""  # for a step without anything to change: what the button for the next one says
 
 
+@dataclass(frozen=True)
+class Course:
+    """A tutorial about one of the example parts."""
+
+    title: str
+    description: str
+    part: str  # what the texts call it
+    inputs: frozenset[str]  # of the modifier, by which its part is known
+    steps: tuple[Step, ...]
+    view: tuple[float, float, float]  # how the 3D view is turned to the part
+    number: int  # Blender keeps it in the menu
+
+    def step(self, key: str) -> Step | None:
+        return next((step for step in self.steps if step.key == key), None)
+
+    def is_about(self, obj) -> bool:
+        modifier = obj.modifiers.get(starter.MODIFIER)
+        if modifier is None or modifier.type != "NODES" or modifier.node_group is None:
+            return False
+        return self.inputs <= {item.name for item in modifier.node_group.interface.items_tree}
+
+
 def _shading(lesson: Lesson) -> str | None:
     """How the 3D view draws. Only two of the ways show the colors of a result."""
     return next((area.spaces.active.shading.type for area, _ in _areas(lesson.scene, "VIEW_3D")), None)
@@ -125,12 +144,15 @@ def _solved(lesson: Lesson, _) -> str:
     return f"Moris took {result.number(report['seconds'])} s. What you see now is the result, an object of its own with nodes of its own."
 
 
+def _change(lesson: Lesson, before, name: str) -> str:
+    """How a value differs between the last result and the one before it."""
+    now = result.number(lesson.totals()[name])
+    return f"from {result.number(before[name])} to {now}" if before else f"to {now}"
+
+
 def _solved_again(lesson: Lesson, before) -> str:
-    movement, volume = map(result.number, lesson.totals())
-    if not before:
-        return f"The largest movement is {movement} mm."
-    return (f"The largest movement went from {result.number(before[0])} to {movement} mm. "
-            f"The price is material: {volume} mm³ instead of {result.number(before[1])} mm³.")
+    movement, volume = _change(lesson, before, "largest_displacement_mm"), _change(lesson, before, "volume_mm3")
+    return f"The largest movement went {movement} mm. The price is material: it went {volume} mm³."
 
 
 def _new_force(lesson: Lesson, _) -> str:
@@ -148,7 +170,7 @@ def _chosen_material(lesson: Lesson, _) -> str:
     return f"{name}: Young's modulus {modulus:g} GPa. Aluminum has {nodes.MATERIALS['Aluminum'][0]:g} GPa. The larger it is, the less the part moves."
 
 
-STEPS = (
+_BRACKET = (
     Step("part", "Add the part", "Click Add Example Bracket, below.",
          lambda lesson, _: "An L bracket, 80 mm long. Red: held at its two bolt holes. Orange: pushed down at the end.",
          lambda lesson: lesson.part.name if lesson.part is not None else None, lambda now, before: now is not None),
@@ -205,8 +227,88 @@ STEPS = (
     Step("again", "Solve it again", "Click Solve This Part once more. The result keeps its settings.", _solved_again,
          Lesson.report, lambda now, before: now is not None, before=Lesson.totals),
 )
-_BY_KEY = {step.key: step for step in STEPS}
-_NEED_A_RESULT = {"colors", "movement", "exaggerate", "back"}
+_IN_COMMON = {step.key: step for step in _BRACKET}
+
+
+def _same_stress(lesson: Lesson, before) -> str:
+    return (f"The largest stress went {_change(lesson, before, 'largest_stress_MPa')} MPa, "
+            f"but the largest movement only {_change(lesson, before, 'largest_displacement_mm')} mm.")
+
+
+def _settled(lesson: Lesson, before) -> str:
+    return (f"The largest stress went {_change(lesson, before, 'largest_stress_MPa')} MPa. Halve the cells until it hardly changes, "
+            f"and then trust it. Moris took {result.number(lesson.totals()['seconds'])} s.")
+
+
+def _lighter(lesson: Lesson, before) -> str:
+    return (f"The volume went {_change(lesson, before, 'volume_mm3')} mm³, the largest movement {_change(lesson, before, 'largest_displacement_mm')} mm "
+            f"and the largest stress {_change(lesson, before, 'largest_stress_MPa')} MPa.")
+
+
+def _as_solid(lesson: Lesson, before) -> str:
+    return (f"The largest movement went {_change(lesson, before, 'largest_displacement_mm')} mm, and the time {_change(lesson, before, 'seconds')} s. "
+            "So use 2D to try shapes, and 3D for what is not flat.")
+
+
+def _plate_grid(lesson: Lesson, flat: bool, cell: float) -> None:
+    lesson.set("Solve in 2D", flat, "Grid")
+    lesson.set("Cell Size", lesson.mm(cell), "Grid")
+
+
+_PLATE = (
+    Step("part", "Add the plate", "Click Add Example Plate (2D), below.",
+         lambda lesson, _: "An aluminum plate, 120 x 50 x 6 mm. Red: held at two bolt holes. Orange: pulled down at the third one.",
+         lambda lesson: lesson.part.name if lesson.part is not None else None, lambda now, before: now is not None),
+    Step("grid", "Find what makes it 2D", "The nodes in the middle are all that Moris needs to know. Click the block Grid.",
+         lambda lesson, _: "Solve in 2D is on. Moris then solves only the outline of the plate, in flat cells, and counts the thickness in. "
+                           "That fits a flat plate that is loaded along itself.",
+         Lesson.clicked, lambda now, before: now == "Grid", do=lambda lesson: None, node="Grid", click=True),
+    replace(_IN_COMMON["solve"], task="Click Solve This Part, below. It takes a few seconds."),
+    _IN_COMMON["colors"],
+    Step("where", "Find the largest stress", "Zoom in on the holes with the mouse wheel, and find the yellow spots.",
+         lambda lesson, _: "They are on the edges of the two held holes. The stress changes a lot within a few mm there, and large cells miss some of it.",
+         lambda lesson: None, do=lambda lesson: None, on="result", confirm="Found Them"),
+    Step("cells", "Use smaller cells", "Is that stress exact? Try it: on the block Grid, set Cell Size to 1 mm.",
+         lambda lesson, _: "In 2D, half the cell size makes 4 times as many cells. In 3D it makes 8 times as many.",
+         lambda lesson: lesson.value("Cell Size", "Grid"), do=lambda lesson: lesson.set("Cell Size", lesson.mm(1.0), "Grid"), node="Grid"),
+    Step("again", "Solve it again", "Click Solve This Part once more.", _same_stress,
+         Lesson.report, lambda now, before: now is not None, before=Lesson.totals),
+    Step("finer", "Halve the cells again", "On the block Grid, set Cell Size to 0.5 mm.",
+         lambda lesson, _: "If the stress changes less this time, it is getting close to its true value.",
+         lambda lesson: lesson.value("Cell Size", "Grid"), do=lambda lesson: lesson.set("Cell Size", lesson.mm(0.5), "Grid"), node="Grid"),
+    Step("settled", "Solve it a third time", "Click Solve This Part.", _settled,
+         Lesson.report, lambda now, before: now is not None, before=Lesson.totals),
+    _IN_COMMON["movement"],
+    replace(_IN_COMMON["exaggerate"], task="On the block Movement, set Exaggerate to 50.",
+            do=lambda lesson: lesson.set("Exaggerate", 50.0, "Movement", "result")),
+    Step("opening", "Save weight", "At the far right, under the wrench, set Opening Radius to 18 mm.",
+         lambda lesson, _: "The outline is new, and nothing else has to be set up again.",
+         lambda lesson: lesson.value("Opening Radius"), do=lambda lesson: lesson.set("Opening Radius", lesson.mm(18.0))),
+    Step("lighter", "Solve the lighter plate", "Click Solve This Part.", _lighter,
+         Lesson.report, lambda now, before: now is not None, before=Lesson.totals),
+    replace(_IN_COMMON["back"], task="When you have seen enough of the result, click Show Part, below."),
+    Step("across", "Make a mistake", "At the far right, set the Z value of Force to -300. That pushes across the plate.",
+         lambda lesson, _: "The texts beside the blocks now say OUT OF DATE: in 2D, a plate has no movement along Z, so it can't take this load.",
+         lambda lesson: lesson.value("Force"), lambda now, before: now[2] != 0.0,
+         do=lambda lesson: lesson.set("Force", (*lesson.value("Force")[:2], -300.0)), node="Loads"),
+    Step("along", "Repair it", "Set the Z value of Force to 0 again.",
+         lambda lesson, _: "The load is along the plate again, so it can be solved in 2D.",
+         lambda lesson: lesson.value("Force"), lambda now, before: now[2] == 0.0 and any(now),
+         do=lambda lesson: lesson.set("Force", (*lesson.value("Force")[:2], 0.0)), node="Loads"),
+    Step("solid", "Check it in 3D", "On the block Grid, set Cell Size to 2 mm and turn off Solve in 2D.",
+         lambda lesson, _: "Now Moris solves the plate as a solid. The larger cells keep the time short.",
+         lambda lesson: [lesson.value("Solve in 2D", "Grid"), lesson.value("Cell Size", "Grid")],
+         lambda now, before: now[0] is False and now[1] != before[1], do=lambda lesson: _plate_grid(lesson, False, 2.0), node="Grid"),
+    Step("compare", "Solve it in 3D", "Click Solve This Part. It takes about a minute or two. Skip it if you don't want to wait.", _as_solid,
+         Lesson.report, lambda now, before: now is not None, before=Lesson.totals),
+)
+
+COURSES = {
+    "bracket": Course("3D Bracket", "Set up, solve and improve a bracket", "bracket", frozenset({"Fillet", "Thickness", "Force"}),
+                      _BRACKET, (1.1, 0.0, 0.6), 0),
+    "plate": Course("2D Plate", "Solve a flat plate in seconds, and find out how far to trust the stress", "plate",
+                    frozenset({"Opening Radius", "Thickness", "Force"}), _PLATE, (0.45, 0.0, 0.0), 1),
+}
 
 
 # --- the state ---------------------------------------------------------------------------------------------------
@@ -230,7 +332,7 @@ def enter(scene, key: str, learned: str = "", finished: str = "") -> None:
     state, lesson = state_of(scene), Lesson(scene)
     before = None
     if key != END:
-        step = _BY_KEY[key]
+        step = lesson.course.step(key)
         before = (step.before or step.watch)(lesson)
     _save(scene, state | {"step": key, "before": before, "learned": learned, "finished": finished})
     if key != END:
@@ -240,22 +342,23 @@ def enter(scene, key: str, learned: str = "", finished: str = "") -> None:
 
 def following(key: str, lesson: Lesson) -> str:
     """The step after ``key``, without those that need a result if there is none."""
-    order = [step.key for step in STEPS]
-    left = (other for other in order[order.index(key) + 1:] if lesson.shown is not None or other not in _NEED_A_RESULT)
+    steps = lesson.course.steps
+    left = (step.key for step in steps[steps.index(lesson.course.step(key)) + 1:] if lesson.shown is not None or step.on == "part")
     return next(left, END)
 
 
 def earlier(key: str, lesson: Lesson) -> str | None:
     """The last step before ``key`` that can be done again. One that is done as it stands would only open the next one."""
-    order = list(STEPS) if key == END else STEPS[:STEPS.index(_BY_KEY[key])]
-    return next((step.key for step in reversed(order) if (lesson.shown is not None or step.key not in _NEED_A_RESULT)
+    steps = lesson.course.steps
+    order = steps if key == END else steps[:steps.index(lesson.course.step(key))]
+    return next((step.key for step in reversed(order) if (lesson.shown is not None or step.on == "part")
                  and not _is_done(step, lesson, step.watch(lesson))), None)
 
 
 def finish_step(scene) -> None:
     """Open the next step, and say what the last one has shown."""
     state, lesson = state_of(scene), Lesson(scene)
-    step = _BY_KEY[state["step"]]
+    step = lesson.course.step(state["step"])
     try:
         learned = step.learned(lesson, state["before"])
     except Exception:  # a text is not worth stopping the tutorial
@@ -312,8 +415,8 @@ def point_to(lesson: Lesson, step: Step) -> None:
         tree.nodes.active = tree.nodes.get("End")
 
 
-def _look_at(scene, obj) -> None:
-    """Turn the 3D views to an object, from the front and above, in the room that the sidebar and the color bar of a result leave."""
+def _look_at(scene, obj, turn: tuple[float, float, float]) -> None:
+    """Turn the 3D views to an object, in the room that the sidebar and the color bar of a result leave."""
     corners = [obj.matrix_world @ Vector(corner) for corner in obj.bound_box]
     middle = sum(corners, Vector()) / len(corners)
     size = 2.3 * max((corner - middle).length for corner in corners)  # some room around it, because it gets longer
@@ -323,7 +426,7 @@ def _look_at(scene, obj) -> None:
         left, right = taken.get("TOOLS", 0), taken.get("UI", 0)
         largest = max(region.width, region.height)
         scale = size / max(min(region.width - left - right, region.height), 0.2 * largest)  # of the scene for each pixel
-        view.view_rotation = Euler((1.1, 0.0, 0.6)).to_quaternion()
+        view.view_rotation = Euler(turn).to_quaternion()
         view.view_location = middle + view.view_rotation @ Vector(((right - left) / 2 * scale, -0.12 * region.height * scale, 0.0))
         view.view_distance = scale * largest * area.spaces.active.lens / 72.0  # Blender's sensor is 72 mm wide in a view
 
@@ -359,9 +462,9 @@ def _look() -> float | None:
         state, lesson = state_of(scene), Lesson(scene)
         if state["step"] == END:
             return 1.0
-        step = _BY_KEY.get(state["step"])
+        step = lesson.course.step(state["step"])
         if step is None:  # from another version of the add-on
-            enter(scene, STEPS[0].key)
+            enter(scene, lesson.course.steps[0].key)
             return 0.25
         now = step.watch(lesson)
         if now is None or not step.done(now, state["before"]):
@@ -372,7 +475,8 @@ def _look() -> float | None:
             _seen = None
             finish_step(scene)
             if step.key == "part":
-                _look_at(scene, Lesson(scene).part)
+                _look_at(scene, Lesson(scene).part, lesson.course.view)
+                _shade(lesson, "SOLID")  # the other tutorial may have changed it, and a step is about that
     return 0.25
 
 
@@ -457,18 +561,23 @@ def _open_workspace(window) -> None:
 class MORIS_OT_tutorial(bpy.types.Operator):
     bl_idname = "moris.tutorial"
     bl_label = "Moris Tutorial"
-    bl_description = "Learn the add-on step by step with an example bracket. It opens in a scene and a workspace of its own"
+    bl_description = "Learn the add-on step by step with an example part. It opens in a scene and a workspace of its own"
     bl_options = {"REGISTER", "UNDO"}
+
+    course: bpy.props.EnumProperty(name="Part", items=[(key, course.title, course.description, course.number) for key, course in COURSES.items()])
 
     def execute(self, context):
         window = context.window
-        scene = next((scene for scene in bpy.data.scenes if _STATE in scene), None)
+        course = COURSES[self.course]
+        scene = next((scene for scene in bpy.data.scenes if _STATE in scene and Lesson(scene).course == course), None)
         came_from = {"scene": context.scene.name, "workspace": window.workspace.name if window is not None else ""}
+        if _STATE in context.scene:  # from one tutorial to the other. Leaving goes to the scene before both
+            came_from = {name: state_of(context.scene)[name] for name in came_from}
         if scene is None:
-            scene = bpy.data.scenes.new(NAME)
+            scene = bpy.data.scenes.new(f"{NAME}: {course.title}")
             settings = scene.unit_settings
             settings.system, settings.scale_length, settings.length_unit = "METRIC", 0.001, "MILLIMETERS"
-            _save(scene, came_from | {"step": STEPS[0].key, "before": None, "learned": "", "finished": ""})
+            _save(scene, came_from | {"course": self.course, "step": course.steps[0].key, "before": None, "learned": "", "finished": ""})
         elif scene != context.scene:
             _save(scene, state_of(scene) | came_from)
         if window is not None:
@@ -493,8 +602,8 @@ class MORIS_OT_tutorial_do(_InTutorial, bpy.types.Operator):
     bl_description = "Do this step, and open the next one"
 
     def execute(self, context):
-        step = _BY_KEY.get(state_of(context.scene)["step"])
         lesson = Lesson(context.scene)
+        step = lesson.course.step(state_of(context.scene)["step"])
         if step is None or step.do is None or lesson.part is None:
             return {"CANCELLED"}
         if reason := missing(lesson, step):
@@ -515,7 +624,7 @@ class MORIS_OT_tutorial_go(_InTutorial, bpy.types.Operator):
         ("BACK", "Back", "Go back to the last step that can be done again"),
         ("SKIP", "Skip", "Go on without doing this step"),
         ("FIND", "Where?", "Bring what this step is about into view again"),
-        ("OVER", "Start Over", "Delete the bracket of the tutorial with its result, and begin again")))
+        ("OVER", "Start Over", "Delete the part of the tutorial with its result, and begin again")))
 
     @classmethod
     def description(cls, context, properties):
@@ -526,9 +635,9 @@ class MORIS_OT_tutorial_go(_InTutorial, bpy.types.Operator):
         key = state_of(scene)["step"]
         if self.to == "OVER":
             _clear(lesson)
-            enter(scene, STEPS[0].key)
+            enter(scene, lesson.course.steps[0].key)
         elif self.to == "FIND" and key != END:
-            point_to(lesson, _BY_KEY[key])
+            point_to(lesson, lesson.course.step(key))
         elif self.to == "SKIP" and key != END:
             enter(scene, following(key, lesson))
         elif self.to == "BACK" and (last := earlier(key, lesson)) is not None:
@@ -554,7 +663,7 @@ class MORIS_OT_tutorial_leave(_InTutorial, bpy.types.Operator):
 
 
 def _clear(lesson: Lesson) -> None:
-    """Delete the bracket, its result, and what only they use."""
+    """Delete the part, its result, and what only they use."""
     objects = [obj for obj in (lesson.part, lesson.shown) if obj is not None]
     trees = [tree for tree in (lesson.tree("part"), lesson.tree("result")) if tree is not None]
     texts = {text for tree in trees for text in (tree.get(deck.MARK), *(node.text for node in tree.nodes if node.type == "FRAME"))
@@ -592,8 +701,8 @@ class MORIS_PT_tutorial(bpy.types.Panel):
     def draw(self, context):
         layout, scene = self.layout, context.scene
         state, lesson = state_of(scene), Lesson(scene)
-        step, order = _BY_KEY.get(state["step"]), [entry.key for entry in STEPS]
-        number = order.index(step.key) if step is not None else len(order)
+        order, step = lesson.course.steps, lesson.course.step(state["step"])
+        number = order.index(step) if step is not None else len(order)
         layout.progress(factor=number / len(order), text=f"{number} of {len(order)} done")
         if state["learned"]:
             layout.label(text=state["finished"], icon="CHECKMARK")
@@ -603,10 +712,13 @@ class MORIS_PT_tutorial(bpy.types.Panel):
             box.label(text="Tutorial done", icon="CHECKMARK")
             lines(box, "For a part of your own, select it and click Add Moris Nodes. It gets the same blocks.", context)
             box.operator("moris.tutorial_leave", text="Go to My Scene", icon="LOOP_BACK")
+            for key, course in COURSES.items():
+                if course != lesson.course:
+                    box.operator("moris.tutorial", text=f"Tutorial: {course.title}", icon="HELP").course = key
             box.operator("moris.tutorial_go", text="Start Over", icon="FILE_REFRESH").to = "OVER"
             return
         if lesson.part is None and number:
-            lines(box, "The bracket of the tutorial is gone.", context, "ERROR")
+            lines(box, f"The {lesson.course.part} of the tutorial is gone.", context, "ERROR")
             box.operator("moris.tutorial_go", text="Start Over", icon="FILE_REFRESH").to = "OVER"
             return
         box.label(text=f"{number + 1}. {step.title}", icon="PLAY")
@@ -628,7 +740,7 @@ class MORIS_PT_tutorial(bpy.types.Panel):
 
 
 def add_to_help(self, _context) -> None:
-    self.layout.operator("moris.tutorial", icon="HELP")
+    self.layout.operator_menu_enum("moris.tutorial", "course", icon="HELP")
 
 
 CLASSES = (MORIS_OT_tutorial, MORIS_OT_tutorial_do, MORIS_OT_tutorial_go, MORIS_OT_tutorial_leave, MORIS_PT_tutorial)

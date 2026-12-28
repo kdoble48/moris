@@ -26,14 +26,20 @@ Then choose in Blender under Edit, Preferences, Add-ons, Moris:
 
 ## Tutorial
 
-**Help, Moris Tutorial** goes through all of this with the example bracket, in 17 steps from adding the part to comparing two results. It
-is also in the tab Moris while no part is selected. Each step notices when it is done, says what to see, and opens the next one.
+**Help, Moris Tutorial** has two tutorials. They are also in the tab Moris while no part is selected. Each step notices when it is done,
+says what to see, and opens the next one.
 
-- It has a scene and a workspace of its own, so nothing changes in yours. **Leave Tutorial** goes back, and Help, Moris Tutorial goes on
-  where you left it, also after saving and opening the file.
+- **3D Bracket** goes through all of this, in 17 steps from adding the part to comparing two results.
+- **2D Plate** has 18 steps about a flat plate: what Solve in 2D does, how small the cells have to be for the stress, what a larger opening
+  costs, and the same plate in 3D. It needs no other tutorial before it.
+
+How they work:
+
+- Each has a scene of its own, and they share a workspace, so nothing changes in yours. **Leave Tutorial** goes back, and Help, Moris
+  Tutorial goes on where you left it, also after saving and opening the file.
 - **Do It for Me** does a step, **Where?** brings its node into view again, and **Skip** and **Back** move between the steps.
 - The steps about results are left out if the part was not solved, for example because Moris is not installed yet.
-- To add a step, add a `Step` to `STEPS` in `tutorial.py`.
+- To add a step, add a `Step` to the steps of a `Course` in `tutorial.py`.
 
 ## Use
 
