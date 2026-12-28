@@ -10,12 +10,14 @@
 
 #include <array>
 #include <algorithm>
+#include <cstdio>
 #include <map>
 #include <set>
 #include <unordered_map>
 #include "cl_XTK_Integration_Mesh_Generator.hpp"
 #include "cl_GEN_Cell_Feature_Detector.hpp"
 #include "cl_GEN_Geometry_Engine.hpp"
+#include "cl_GEN_Field_Evaluation_Log.hpp"
 #include "cl_XTK_Decomposition_Algorithm_Factory.hpp"
 #include "cl_XTK_Decomposition_Algorithm.hpp"
 #include "fn_determine_cell_topology.hpp"
@@ -101,6 +103,8 @@ namespace moris::xtk
     std::shared_ptr< Cut_Integration_Mesh >
     Integration_Mesh_Generator::perform()
     {
+        // GEN evaluation log: every field evaluation during the cut is tagged with the XTK step that asked for it
+        gen::Evaluation_Stage tStage( "xtk_other" );
         // log/trace this operation
         Tracer tTracer( "XTK", "Integration_Mesh_Generator", "perform", mXTKModel->mVerboseLevel, 0 );
 
@@ -156,6 +160,7 @@ namespace moris::xtk
             // perform the decomposition
             Decomposition_Data tDecompositionData;
 
+            gen::Evaluation_Stage tDecompositionStage( iSubMethod == 0 ? "xtk_decomposition_1" : ( iSubMethod == 1 ? "xtk_decomposition_2" : "xtk_decomposition_3+" ) );
             tDecompositionAlgorithm->perform( &tGenerationData, &tDecompositionData, tCutIntegrationMesh.get(), tBackgroundMesh, this );
         }
 
@@ -241,6 +246,10 @@ namespace moris::xtk
         // identify and construct the subphase groups
         this->identify_and_construct_subphases( &tGenerationData, tCutIntegrationMesh.get(), tBackgroundMesh, tNeighborhood );
 
+        // geometry-aware query points: does the cut represent the declared side at each point? (needs the parent-cell
+        // to child-cell map, which the subphase construction completes)
+        this->check_feature_query_points( tCutIntegrationMesh.get(), tBackgroundMesh );
+
         // construct subphase neighborhood
         std::shared_ptr< Subphase_Neighborhood_Connectivity > tSubphaseNeighborhood = std::make_shared< Subphase_Neighborhood_Connectivity >();
         this->construct_subphase_neighborhood( tCutIntegrationMesh.get(), tBackgroundMesh, tFaceConnectivity, &tBgFacetToChildFacet, tSubphaseNeighborhood );
@@ -269,6 +278,7 @@ namespace moris::xtk
 
             // perform the regular subdivision on the non-intersected cells
             Decomposition_Data tDecompositionData;
+            gen::Evaluation_Stage tTriangulateStage( "xtk_triangulate_post" );
             tRegSubAlg->perform( &tGenerationData, &tDecompositionData, tCutIntegrationMesh.get(), tBackgroundMesh, this );
 
             // assign list of intersected BG cells back to Mesh Generation Data
@@ -294,6 +304,7 @@ namespace moris::xtk
 
             // perform the decomposition
             Decomposition_Data tDecompositionData;
+            gen::Evaluation_Stage tElevateStage( "xtk_order_elevation" );
             tElevateOrderAlg->perform( &tGenerationData, &tDecompositionData, tCutIntegrationMesh.get(), tBackgroundMesh, this );
         }
 
@@ -525,6 +536,7 @@ namespace moris::xtk
             Cut_Integration_Mesh*             aCutIntegrationMesh,
             uint                              aGeometryIndex )
     {
+        gen::Evaluation_Stage tStage( "xtk_child_vertex_selection" );
         // fields interpolated from the corners cannot change region inside a cell with uniform corners
         if ( not this->get_geom_engine()->can_change_region_at_derived_nodes( aGeometryIndex ) )
         {
@@ -903,6 +915,7 @@ namespace moris::xtk
             Cut_Integration_Mesh*             aCutIntegrationMesh,
             mtk::Mesh*                        aBackgroundMesh )
     {
+        gen::Evaluation_Stage tStage( "xtk_cell_selection" );
         Tracer tTracer( "XTK", "Integration_Mesh_Generator", "Determine intersected background cells", mXTKModel->mVerboseLevel, 1 );
         uint   tNumGeometries = this->get_geom_engine()->get_number_of_geometries();
 
@@ -992,6 +1005,8 @@ namespace moris::xtk
                     {
                         continue;
                     }
+                    gen::Evaluation_Stage    tCheckStage( "xtk_resolution_check" );
+                    gen::Evaluation_Purpose  tCheckPurpose( "resolution_check_lattice" );
                     gen::Cell_Feature_Report tReport = mXTKModel->get_geom_engine()->detect_cell_features( iGeom, tCorners, tOrder, tResolutionSamples );
                     for ( uint iEdge = 0; iEdge < tCellEdges.size(); iEdge++ )
                     {
@@ -1028,6 +1043,7 @@ namespace moris::xtk
 
                 if ( not tIsIntersected and tTestInteriorPoints( iGeom ) )
                 {
+                    gen::Evaluation_Purpose tInteriorPurpose( "xtk_interior_sample" );
                     tIsIntersected = mXTKModel->get_geom_engine()->is_intersected( iGeom, tGeometricQuery.get_query_entity_to_vertex_connectivity(), tGeometricQuery.get_query_indexed_coordinates(), tInteriorPoints );
                     tNumInteriorOnly += tIsIntersected;
                 }
@@ -1281,12 +1297,157 @@ namespace moris::xtk
 
     // ----------------------------------------------------------------------------------
 
+    void
+    Integration_Mesh_Generator::check_feature_query_points(
+            Cut_Integration_Mesh* aCutIntegrationMesh,
+            mtk::Mesh*            aBackgroundMesh )
+    {
+        gen::Evaluation_Stage tStage( "xtk_query_check" );
+        gen::Geometry_Engine* tEngine        = this->get_geom_engine();
+        uint                  tNumGeometries = tEngine->get_number_of_geometries();
+        uint                  tNumCells      = aBackgroundMesh->get_num_elems();
+        moris_index           tParRank       = moris::par_rank();
+
+        for ( uint iGeom = 0; iGeom < tNumGeometries; iGeom++ )
+        {
+            uint tCheck     = tEngine->get_feature_query_check( iGeom );
+            uint tNumPoints = tEngine->get_num_feature_query_points( iGeom );
+            if ( tCheck == 0 or tNumPoints == 0 )
+            {
+                continue;
+            }
+            aCutIntegrationMesh->mFeatureQueryLocated.resize( tNumGeometries, 0 );
+            aCutIntegrationMesh->mFeatureQueryMismatches.resize( tNumGeometries, 0 );
+
+            uint        tLocated    = 0;
+            uint        tMismatched = 0;
+            std::string tFirstMismatch;
+            std::string tFirstOutside;
+            for ( uint iPoint = 0; iPoint < tNumPoints; iPoint++ )
+            {
+                const Matrix< DDRMat >& tPoint = tEngine->get_feature_query_point( iGeom, iPoint ).mCoordinates;
+
+                sint tExpected = tEngine->get_feature_query_expected_region( iGeom, iPoint );
+
+                // every background cell of this processor that holds the point (several for a point on an edge or a
+                // node). The point is right if one integration cell holding it represents the expected side, on any
+                // processor: 0 = point not on this processor, 1 = wrong side, 2 = right
+                uint tStatus      = 0;
+                sint tRepresented = 0;
+                uint tCellLevel   = 0;
+                bool tHasIgCell   = false;
+                auto tVisit       = [ & ]( const mtk::Cell& aCell ) {
+                    tHasIgCell   = true;
+                    tRepresented = tEngine->get_cell_geometric_region( iGeom, aCell );
+                    tStatus      = tExpected == 0 or tRepresented == tExpected ? 2 : 1;
+                };
+                for ( uint iCell = 0; iCell < tNumCells and tStatus < 2; iCell++ )
+                {
+                    const mtk::Cell& tCell = aBackgroundMesh->get_mtk_cell( (moris_index)iCell );
+                    if ( tCell.get_owner() != tParRank or not gen::cell_contains_point( tCell.get_vertex_coords(), tPoint ) )
+                    {
+                        continue;
+                    }
+                    tStatus    = 1;
+                    tCellLevel = uint( tCell.get_level() );
+
+                    // the integration cells holding the point: the background cell itself, or its children
+                    if ( not aCutIntegrationMesh->parent_cell_has_children( (moris_index)iCell ) )
+                    {
+                        tVisit( tCell );
+                        continue;
+                    }
+                    std::shared_ptr< IG_Cell_Group > tGroup =
+                            aCutIntegrationMesh->get_ig_cell_group( aCutIntegrationMesh->get_parent_cell_group_index( (moris_index)iCell ) );
+                    for ( mtk::Cell* iChild : tGroup->mIgCellGroup )
+                    {
+                        if ( tStatus < 2 and gen::simplex_contains_point( iChild->get_vertex_coords(), tPoint ) )
+                        {
+                            tVisit( *iChild );
+                        }
+                    }
+                }
+
+                uint tGlobalStatus = max_all( tStatus );
+                if ( tGlobalStatus == 0 )
+                {
+                    char tLine[ 256 ];
+                    std::snprintf( tLine, sizeof( tLine ), "geometry %u, query point %u at (%g, %g, %g) is outside the mesh", iGeom, iPoint, tPoint( 0 ), tPoint( 1 ), tPoint.numel() > 2 ? tPoint( 2 ) : 0.0 );
+                    MORIS_LOG_WARNING( "XTK - feature query point: %s.", tLine );
+                    if ( tFirstOutside.empty() )
+                    {
+                        tFirstOutside = tLine;
+                    }
+                    continue;
+                }
+                tLocated++;
+                if ( tGlobalStatus == 2 )
+                {
+                    continue;
+                }
+                tMismatched++;
+                if ( tStatus == 0 )
+                {
+                    continue;    // reported by the processor holding the point
+                }
+
+                char tLine[ 512 ];
+                std::snprintf( tLine, sizeof( tLine ),
+                        "geometry %u, query point %u at (%g, %g, %g): the cut represents side %+d, expected %+d "
+                        "(background cell level %u%s)",
+                        iGeom,
+                        iPoint,
+                        tPoint( 0 ),
+                        tPoint( 1 ),
+                        tPoint.numel() > 2 ? tPoint( 2 ) : 0.0,
+                        tRepresented,
+                        tExpected,
+                        tCellLevel,
+                        tHasIgCell ? "" : "; no integration cell holds the point" );
+                MORIS_LOG_WARNING( "XTK - feature query point mismatch: %s.", tLine );
+                if ( tFirstMismatch.empty() )
+                {
+                    tFirstMismatch = tLine;
+                }
+            }
+
+            // both counts are the same on every processor
+            aCutIntegrationMesh->mFeatureQueryLocated( iGeom )    = tLocated;
+            aCutIntegrationMesh->mFeatureQueryMismatches( iGeom ) = tMismatched;
+
+            if ( tMismatched > 0 )
+            {
+                MORIS_LOG_WARNING( "XTK - geometry %u, feature query points: %u of %u mismatched (%u located on the mesh).",
+                        iGeom,
+                        tMismatched,
+                        tNumPoints,
+                        tLocated );
+            }
+            else
+            {
+                MORIS_LOG_INFO( "XTK - geometry %u, feature query points: %u of %u mismatched (%u located on the mesh).",
+                        iGeom,
+                        tMismatched,
+                        tNumPoints,
+                        tLocated );
+            }
+            MORIS_ERROR( tCheck < 2 or tMismatched == 0,
+                    "XTK - feature query point mismatch (feature_query_check = 2): %s.",
+                    tFirstMismatch.empty() ? "on another processor" : tFirstMismatch.c_str() );
+            MORIS_ERROR( tCheck < 2 or tFirstOutside.empty(), "XTK - feature query point cannot be checked (feature_query_check = 2): %s.", tFirstOutside.c_str() );
+        }
+    }
+
+    // ----------------------------------------------------------------------------------
+
     bool
     Integration_Mesh_Generator::determine_non_intersected_background_cells(
             Integration_Mesh_Generation_Data& aMeshGenerationData,
             Cut_Integration_Mesh*             aCutIntegrationMesh,
             mtk::Mesh*                        aBackgroundMesh )
     {
+        gen::Evaluation_Stage   tStage( "xtk_non_intersected_selection" );
+        gen::Evaluation_Purpose tPurpose( "xtk_interior_sample" );
         Tracer tTracer( "XTK", "Integration_Mesh_Generator", "Determine intersected background cells", mXTKModel->mVerboseLevel, 1 );
         uint   tNumGeometries = this->get_geom_engine()->get_number_of_geometries();
 
@@ -1461,6 +1622,7 @@ namespace moris::xtk
     Integration_Mesh_Generator::compute_ig_cell_bulk_phase(
             Cut_Integration_Mesh* aCutIntegrationMesh )
     {
+        gen::Evaluation_Stage tStage( "xtk_cell_bulk_phase" );
         // log/trace this function
         Tracer tTracer( "XTK", "Integration_Mesh_Generator", "Compute IG cell bulk phases", mXTKModel->mVerboseLevel, 1 );
 
@@ -1804,6 +1966,7 @@ namespace moris::xtk
             mtk::Mesh*                                               aBackgroundMesh,
             const std::shared_ptr< Cell_Neighborhood_Connectivity >& aCutNeighborhood )
     {
+        gen::Evaluation_Stage tStage( "xtk_subphases" );
         // trace/log this function
         Tracer tTracer( "XTK", "Integration_Mesh_Generator", "Identify subphases", mXTKModel->mVerboseLevel, 1 );
 

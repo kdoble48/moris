@@ -18,6 +18,11 @@ def scene_to_mm(scene) -> float:
     return MM * (settings.scale_length if settings.system != "NONE" else 1.0)
 
 
+def in_mm(scene) -> bool:
+    """Whether one unit is one mm. Blender stores the scale in single precision, so 0.001 is not exact."""
+    return abs(scene_to_mm(scene) - 1.0) < 1e-6
+
+
 def has_node(obj, name: str = "") -> bool:
     """Whether the Moris node ``name``, or any without a name, is anywhere in the modifiers of ``obj``."""
     def used(tree, seen) -> bool:

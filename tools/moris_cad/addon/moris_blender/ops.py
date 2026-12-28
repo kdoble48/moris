@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 import tempfile
 from pathlib import Path
+from typing import NamedTuple
 
 import bpy
 
@@ -136,7 +137,7 @@ class MORIS_OT_write(bpy.types.Operator):
 
 class MORIS_OT_run(bpy.types.Operator):
     bl_idname = "moris.run"
-    bl_label = "Run Moris"
+    bl_label = "Solve This Part"
 
     optimize: bpy.props.BoolProperty(name="Optimize", default=False, options={"SKIP_SAVE"})
 
@@ -148,7 +149,7 @@ class MORIS_OT_run(bpy.types.Operator):
     def description(cls, context, properties):
         if properties.optimize:
             return "Look for the stiffest shape with the material that the node Moris Optimize leaves, and show every design"
-        return "Solve the part with what its nodes say, and show stress and movement"
+        return "Solve only this part in Moris, with what its nodes say, and show stress and movement"
 
     def execute(self, context):
         global CURRENT
@@ -167,6 +168,7 @@ class MORIS_OT_run(bpy.types.Operator):
         except SetupError as error:
             self.report({"ERROR"}, str(error))
             return {"CANCELLED"}
+        _SEEN[part.name] = Seen(setup.fingerprint(), result.describe_setup(setup), read.scene_to_mm(context.scene))
         CURRENT = run.Run(folder)
         CURRENT.start(bpy.path.abspath(settings.python), tools, settings.worker_options() + ["--optimize"] * self.optimize)
         # Names, because an undo during the run invalidates references to objects.
@@ -210,7 +212,15 @@ class _Follow:
         show_only(shown, part)
 
 
-_SEEN: dict[str, str] = {}  # the last fingerprint of each part
+class Seen(NamedTuple):
+    """What a part was when the panel last read it."""
+
+    fingerprint: str  # empty if the part could not be read
+    lines: tuple[str, ...]  # what a run would solve, or why the part could not be read
+    scale: float  # mm per unit of the scene, which can change without the part
+
+
+_SEEN: dict[str, Seen] = {}  # by the name of the part
 _CHANGED: set[str] = set()  # parts that may have another one now
 
 
@@ -225,17 +235,27 @@ def forget_parts(*_) -> None:
     _SEEN.clear()
 
 
-def is_outdated(context, part, shown) -> bool:
-    """Whether the part has changed since its result ``shown``. Blender does not compute a hidden part, so it counts as last seen."""
-    if result.SETUP not in shown:
-        return False
-    if (part.name in _CHANGED or part.name not in _SEEN) and part.visible_get():
+def look(context, part) -> Seen | None:
+    """Read the part if it has changed. Blender does not compute a hidden part, and one in edit mode is not finished, so
+    those count as last seen. None if the part was never seen."""
+    scale, last = read.scene_to_mm(context.scene), _SEEN.get(part.name)
+    if (part.name in _CHANGED or last is None or last.scale != scale) and part.visible_get() and part.mode != "EDIT":
         _CHANGED.discard(part.name)
         try:
-            _SEEN[part.name] = read.read(part, context.scene, context.evaluated_depsgraph_get()).fingerprint()
-        except SetupError:
-            _SEEN[part.name] = ""
-    return _SEEN.get(part.name, shown[result.SETUP]) != shown[result.SETUP]
+            setup = read.read(part, context.scene, context.evaluated_depsgraph_get())
+            _SEEN[part.name] = Seen(setup.fingerprint(), result.describe_setup(setup), scale)
+        except SetupError as error:
+            _SEEN[part.name] = Seen("", (str(error),), scale)
+    return _SEEN.get(part.name)
+
+
+def is_outdated(context, part, shown) -> bool:
+    """Whether the part has changed since its result ``shown``."""
+    seen = look(context, part)
+    if result.SETUP not in shown or seen is None:
+        return False
+    # The part is hidden behind its result, so another scale of the scene is noticed without reading it again.
+    return seen.scale != read.scene_to_mm(context.scene) or seen.fingerprint != shown[result.SETUP]
 
 
 def show_only(shown, part) -> None:
@@ -276,7 +296,7 @@ class MORIS_OT_show(bpy.types.Operator):
         part = part_of(context.active_object)
         shown = part if self.role == "part" else result.find(part, self.role)
         if shown is None:
-            self.report({"INFO"}, "Run Moris first")
+            self.report({"INFO"}, "Solve the part first")
             return {"CANCELLED"}
         show_only(shown, part)
         return {"FINISHED"}

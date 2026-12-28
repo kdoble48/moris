@@ -95,7 +95,7 @@ class MORIS_PT_panel(bpy.types.Panel):
         if part is not None:
             layout.operator("moris.add_nodes", icon="GEOMETRY_NODES")
         layout.operator("moris.add_example", icon="MESH_CUBE")
-        if read.scene_to_mm(context.scene) != 1.0:
+        if not read.in_mm(context.scene):
             layout.operator("moris.use_mm", icon="DRIVER_DISTANCE")
 
     def _marks(self, layout) -> None:
@@ -110,6 +110,12 @@ class MORIS_PT_panel(bpy.types.Panel):
 
     def _run(self, layout, context, part) -> None:
         current = ops.CURRENT
+        seen = ops.look(context, part)
+        if seen is not None:
+            box = layout.box()
+            box.label(text=f"Only {part.name} is solved:" if seen.fingerprint else f"{part.name} cannot be solved yet:")
+            for line in seen.lines:
+                _lines(box, line)
         row = layout.row()
         row.scale_y = 1.5
         if current is not None and current.busy:

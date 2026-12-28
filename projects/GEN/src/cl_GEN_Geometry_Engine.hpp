@@ -155,6 +155,26 @@ namespace moris::gen
         Vector< real >& get_advs();
 
         /**
+         * Replaces the initial values of the primitive ADVs (the deck's design variables) before the ADVs are
+         * distributed, e.g. with the ADVs of an OPT restart file, so that a GEN-driven refinement of the initial mesh
+         * sees the restart design (MB-086). Only valid before distribute_advs(); afterwards use set_advs().
+         *
+         * @param aADVs new values, one per primitive ADV
+         * @return largest absolute change of a primitive ADV
+         */
+        real set_initial_primitive_advs( const Vector< real >& aADVs );
+
+        /**
+         * Number of primitive ADVs (the deck's design variables, not tied to a mesh)
+         */
+        uint get_num_primitive_advs() const;
+
+        /**
+         * Whether the ADVs have been distributed (distribute_advs() ran at least once)
+         */
+        bool advs_distributed() const;
+
+        /**
          * Whether any design filters its B-spline coefficients (adv_filter_radius > 0). With a filter, set_advs() and
          * get_advs() exchange the optimizer's variables psi, the fields use F * psi, and get_dcriteria_dadv() returns
          * F^T times the coefficient sensitivities.
@@ -342,6 +362,13 @@ namespace moris::gen
         bool can_detect_cell_features( uint aGeometryIndex );
 
         /**
+         * Re-detection of sub-cell features during an optimization (MB-089): the hidden-edge count of the XTK geometry
+         * resolution check above which the workflow redoes the GEN refinement on the current design; -1 = off (also for
+         * geometries without feature refinement and for geometries that are not level sets).
+         */
+        sint get_feature_refinement_redetect_edges( uint aGeometryIndex );
+
+        /**
          * Detects sub-cell features of a geometry in one QUAD4 / HEX8 cell (cl_GEN_Cell_Feature_Detector.hpp). Only
          * for geometries that can change region inside a cell; others return an empty report.
          *
@@ -356,6 +383,33 @@ namespace moris::gen
                 const Matrix< DDRMat >& aCorners,
                 uint                    aLagrangeOrder,
                 uint                    aSamples );
+
+        /**
+         * Geometry-aware query points of a geometry (level-set keys feature_query_points / feature_query_function):
+         * number of points (0 for geometries that are not level sets), one point, the check level after the cut
+         * (0 off, 1 log, 2 error) and whether GEN feature refinement also refines near points the cut gets wrong.
+         */
+        uint                       get_num_feature_query_points( uint aGeometryIndex );
+        const Feature_Query_Point& get_feature_query_point( uint aGeometryIndex, uint aPointIndex );
+        uint                       get_feature_query_check( uint aGeometryIndex );
+        bool                       get_feature_query_refine( uint aGeometryIndex );
+
+        /**
+         * Side of the level set expected at a query point (+1 / -1; 0 if it lies on the interface).
+         */
+        sint get_feature_query_expected_region( uint aGeometryIndex, uint aPointIndex );
+
+        /**
+         * Side of the level set that XTK's cut of the QUAD4 / HEX8 cell aCorners would represent at a query point that
+         * lies in the cell (analytic level sets only; see represented_region_at_point()).
+         */
+        sint get_feature_query_represented_region( uint aGeometryIndex, uint aPointIndex, const Matrix< DDRMat >& aCorners );
+
+        /**
+         * Side of a geometry that an integration cell represents: the region of its first vertex that is not on the
+         * interface (+1 / -1), 0 if every vertex lies on the interface (as get_element_phase_index() decides).
+         */
+        sint get_cell_geometric_region( uint aGeometryIndex, const mtk::Cell& aCell );
 
         /**
          * Returns if the element is intersected by the given geometry, testing its nodes and additionally the given

@@ -93,6 +93,48 @@ def test_starting_nodes_on_a_block():
     assert setup.area(setup.support == 7) == pytest.approx(100) and setup.area(setup.load == 1) == pytest.approx(100)
 
 
+def test_panel_says_what_is_solved():
+    bracket = starter.add_bracket(bpy.context, 1.0)
+    assert result.describe_setup(setup_of(bracket)) == ("Held: 2 places", "Loaded: 1,000 N along -Z", "Grid: 2.5 mm cells")
+    ops.forget_parts()
+    seen = ops.look(bpy.context, bracket)
+    assert seen.lines[0] == "Held: 2 places" and seen.fingerprint == setup_of(bracket).fingerprint()
+
+    block = add_block()
+    add_nodes(block, lambda group: group("Material"))
+    assert result.describe_setup(setup_of(block))[:2] == ("Held: nothing yet", "Loaded: nothing yet")
+    block.scale = (2, 1, 1)
+    bpy.context.view_layer.update()
+    ops.forget_parts()
+    assert "Apply its scale" in ops.look(bpy.context, block).lines[0]
+
+
+def test_panel_follows_the_scale_of_the_scene(tmp_path, scene):
+    scene.unit_settings.scale_length = 1.0
+    part = add_block((0.04, 0.01, 0.01))
+    starter.add_setup(part, 1000.0)
+    shown = add_result(tmp_path, part)
+    shown[result.SETUP] = setup_of(part).fingerprint()
+    ops.forget_parts()
+    assert ops.look(bpy.context, part).lines[-1] == "Grid: 1.33 mm cells" and not ops.is_outdated(bpy.context, part, shown)
+    ops._CHANGED.clear()
+    ops.MORIS_OT_use_mm.execute(None, bpy.context)
+    assert ops.look(bpy.context, part).lines[-1] == "Grid: 0.00133 mm cells" and ops.is_outdated(bpy.context, part, shown)
+
+    # Behind its result the part is hidden and can not be read again.
+    scene.unit_settings.scale_length = 1.0
+    assert not ops.is_outdated(bpy.context, part, shown)
+    part.hide_set(True)
+    scene.unit_settings.scale_length = 0.001
+    assert ops.is_outdated(bpy.context, part, shown)
+
+
+def test_a_scene_in_mm_is_known(scene):
+    assert read.in_mm(scene)
+    scene.unit_settings.scale_length = 1.0
+    assert not read.in_mm(scene)
+
+
 def test_loads_of_two_nodes_stay_apart():
     def build(group):
         group("Support", group("Pick Side", Side="-X"))

@@ -10,6 +10,7 @@ import numpy as np
 from mathutils import Matrix
 
 from . import nodes
+from .setup import Setup
 
 MODIFIER = "Moris Result"
 PART, ROLE, REPORT, SETUP = "moris_part", "moris_role", "moris_report", "moris_setup"
@@ -35,6 +36,15 @@ def describe_loads(regions: list[dict]) -> str:
             straight = abs(value[axis]) > 0.9999 * size
             words.append(f"{number(size)} N" + (f" along {'-' if value[axis] < 0 else '+'}{'XYZ'[axis]}" if straight else ""))
     return " and ".join(words)
+
+
+def describe_setup(setup: Setup) -> tuple[str, ...]:
+    """What a run would solve, one line each. It does not say whether the setup is complete."""
+    held = setup.supports()
+    return (
+        f"Held: {held} {'place' if held == 1 else 'places'}" if held else "Held: nothing yet",
+        f"Loaded: {describe_loads([setup.load_region(number) for number in setup.loads()]) or 'nothing yet'}",
+        f"Grid: {number(setup.cell)} mm cells")
 
 
 def title(report: dict) -> str:
