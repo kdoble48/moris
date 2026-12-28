@@ -158,6 +158,7 @@ def extract(mesh: ExodusMesh, blocks: list[Block], keep: np.ndarray | None = Non
 
     points, faces, origin = _cancel_overlaps(points, polygons, size)
     faces, origin = _stitch(points, faces, origin, size)
+    faces, origin = _close_tiny_loops(points, faces, origin, 0.05 * size)
 
     side_sets = {}
     code = elements[origin] * 8 + sides[origin]
@@ -374,6 +375,26 @@ def _stitch(points, faces, origin, size):
         if new_points:
             points = np.concatenate([points, new_points])
     return faces, origin
+
+
+def _close_tiny_loops(points: np.ndarray, faces: np.ndarray, origin: np.ndarray, reach: float) -> tuple[np.ndarray, np.ndarray]:
+    """Pull every open loop that is smaller than ``reach`` together to one point.
+
+    Moris leaves out cut elements that are next to nothing, for example at a corner of the grid. Larger loops stay open.
+    """
+    edges, ids = half_edges(faces)
+    balance = np.bincount(ids, weights=np.where(edges[:, 0] < edges[:, 1], 1, -1))
+    edges = edges[balance[ids] != 0]
+    if not len(edges):
+        return faces, origin
+    label, target = groups(len(points), edges[:, 0], edges[:, 1]), np.arange(len(points))
+    for loop in np.unique(label[edges]):
+        members = np.flatnonzero(label == loop)
+        if np.linalg.norm(np.ptp(points[members], axis=0)) < reach:
+            target[members] = members[0]
+    faces = target[faces]
+    real = (faces[:, 0] != faces[:, 1]) & (faces[:, 1] != faces[:, 2]) & (faces[:, 2] != faces[:, 0])
+    return faces[real], origin[real]
 
 
 def split_non_manifold(surface: Surface) -> Surface:

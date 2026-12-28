@@ -28,6 +28,8 @@ class Job:
     materials: dict[str, dict] = field(default_factory=dict)
     # Options of the case template, such as {"order": 1} for a quick look.
     options: dict[str, object] = field(default_factory=dict)
+    # Options of the shape optimization, such as {"volume_fraction": 0.6}. None does not optimize.
+    optimize: dict[str, object] | None = None
 
 
 FACE_FILTERS = {"ids": "face_ids", "surface": "surface", "radius": "radius", "normal": "normal", "near": "near"}
@@ -61,6 +63,8 @@ def _problems(data: dict) -> list[str]:
     size = data.get("cell_size")
     if size is not None and (isinstance(size, bool) or not isinstance(size, (int, float)) or not 0 < size < math.inf):
         problems.append("cell_size must be a positive length")
+    problems += [f"{name} must be an object" for name in ("materials", "options", "optimize")
+                 if not isinstance(data.get(name) or {}, dict)]
     regions = data.get("regions") or []
     if not isinstance(regions, list) or not all(isinstance(region, dict) for region in regions):
         return [*problems, "regions must be a list of objects"]

@@ -20,8 +20,9 @@ from moris_cad.step.errors import StepError
 from moris_cad.step.importer import import_step, select_faces
 
 from .job import FACE_FILTERS, Job, JobError, load_job
+from .optimize import optimize, plan
 from .report import write_report
-from .results import read_result
+from .results import Result, read_result
 
 TEMPLATE = "linear_elasticity"
 # The marker is written first and has the job in it. It is what tells a folder of this command from a person's own.
@@ -31,11 +32,13 @@ VOLUME_LIMIT, AREA_LIMIT = 0.02, 0.01
 
 
 def run_part(step: str | Path, job: str | Path | Mapping | Job, out: str | Path, *, command: Sequence[str] | None = None,
-             processes: int = 1, overwrite: bool = False, timeout: float | None = None,
+             compiler: Sequence[str] | None = None, processes: int = 1, overwrite: bool = False, timeout: float | None = None,
              say: Callable[[str], None] = lambda text: None) -> dict:
     """Analyse the part in ``step`` as ``job`` says, and return the report that is written to ``out``.
 
-    ``command`` starts Moris, by default ``$MORIS_BIN`` or ``moris``. ``say`` gets a line before each step.
+    With ``optimize`` in the job, a stiff shape with a part of the material is found, made into a solid, and analysed in the same way.
+    ``command`` starts Moris, by default ``$MORIS_BIN`` or ``moris``. ``compiler`` is only needed to optimize: the compiler with
+    every flag that Moris was built with, by default ``$MORIS_COMPILER``. ``say`` gets a line before each step.
     A fault in the job, the part or the run raises :class:`JobError`.
     """
     job = job if isinstance(job, Job) else load_job(job)
@@ -44,43 +47,30 @@ def run_part(step: str | Path, job: str | Path | Mapping | Job, out: str | Path,
     command = list(command or shlex.split(os.environ.get("MORIS_BIN", "")) or ["moris"])
     if processes > 1:
         command = ["mpirun", "-np", str(processes), *command]
+    compiler = list(compiler or shlex.split(os.environ.get("MORIS_COMPILER", "")))
+    if job.optimize is not None and not compiler:
+        raise JobError("an optimization needs the compiler that Moris was built with, and its flags: set MORIS_COMPILER")
     out = Path(out).resolve()
     _prepare(out, overwrite)
     (out / MARKER_NAME).write_text(json.dumps({"schema": SCHEMA, "part": Path(step).name, "job": vars(job)}, indent=2) + "\n",
                                    encoding="utf-8")
-    seconds: dict[str, float] = {}
 
+    def moris(source: Path, options: Sequence[str] = ()) -> dict:
+        return _moris(source, command, timeout, options)
+
+    say("Reading the STEP file")
+    started = time.monotonic()
     try:
-        say("Reading the STEP file")
-        started = time.monotonic()
         model = import_step(step, out / "model", grid_size=job.cell_size, units=job.units)
-        design, regions = _add_job(out / "model", model, job)
-        seconds["import"] = time.monotonic() - started
-
-        say("Writing the Moris input")
-        started = time.monotonic()
-        case = build_case(TEMPLATE, out / "model" / "design.json", out / "case", job.options, xml=True)
-        seconds["case"] = time.monotonic() - started
-    except (StepError, CaseError) as error:
+    except StepError as error:
         raise JobError(str(error)) from error
-    warnings = [*model["warnings"], *case["warnings"]]
-
-    say("Checking the mesh")
-    source = out / "case" / case["source"]
-    checked = _moris(source, command, timeout, ["--check-geometry"])
-    seconds["check"] = checked["seconds"]
-    geometry, found = _compare(checked["geometry"], model, case)
-    warnings += found
-    for warning in warnings:
-        say(f"  warning: {warning}")
-
-    say(f"Running Moris on {processes} process{'es' if processes > 1 else ''}")
-    run = _moris(source, command, timeout)
-    seconds["analysis"] = run["seconds"]
-
-    say("Writing the report")
-    result = read_result(source.parent / case["outputs"][0]["path"], UNITS[job.units])
-    criteria = dict(zip(case["criteria"], run["criteria"]))
+    design, regions = _add_job(out / "model", model, job)
+    seconds = {"import": time.monotonic() - started}
+    # Bodies that touch or overlap share volume, so only a single one can be compared.
+    volume = model["bodies"][0]["exact_volume"] if len(model["bodies"]) == 1 else None
+    # What cannot be optimized is refused before the first run.
+    planned = None if job.optimize is None else plan(out / "model" / "design.json", job.optimize)
+    numbers, result = _analyse(out / "model" / "design.json", out / "case", job, volume, moris, say)
     report = {
         "schema": SCHEMA,
         "part": Path(step).name,
@@ -90,19 +80,87 @@ def run_part(step: str | Path, job: str | Path | Mapping | Job, out: str | Path,
         "cell_size": model["grid_size"],
         "elements": design["domain"]["elements"],
         "processes": processes,
-        "geometry": geometry,
         "regions": regions,
-        "strain_energy_J": criteria["IQIStrainEnergy"] * UNITS[job.units],
+        **numbers,
+        "seconds": seconds | numbers["seconds"],
+        "warnings": [*model["warnings"], *numbers["warnings"]],
+        "files": {"design": "model/design.json", **numbers["files"]},
+    }
+    better = None
+    if job.optimize is not None:
+        report["optimized"], better = _optimize(out, job, planned, compiler, numbers["strain_energy_J"], moris, say)
+    say("Writing the report")
+    write_report(report, result, out, better)
+    (out / REPORT_NAME).write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    return report
+
+
+def _analyse(design: Path, folder: Path, job: Job, volume: float | None, moris: Callable[..., dict],
+             say: Callable[[str], None]) -> tuple[dict, Result]:
+    """Write the case of a design to ``folder``, check its mesh and run it. ``volume`` is that of the CAD part."""
+    say("Writing the Moris input")
+    started = time.monotonic()
+    try:
+        case = build_case(TEMPLATE, design, folder, job.options, xml=True)
+    except CaseError as error:
+        raise JobError(str(error)) from error
+    seconds = {"case": time.monotonic() - started}
+
+    say("Checking the mesh")
+    source, metres = folder / case["source"], UNITS[job.units]
+    checked = moris(source, ["--check-geometry"])
+    if "geometry" not in checked:
+        raise JobError("this Moris cannot check a geometry; it needs a build of the develop branch")
+    geometry, found = _compare(checked["geometry"], volume, case)
+    warnings = [*case["warnings"], *found]
+    for warning in warnings:
+        say(f"  warning: {warning}")
+
+    say("Running the analysis")
+    run = moris(source)
+    seconds |= {"check": checked["seconds"], "analysis": run["seconds"]}
+    result = read_result(folder / case["outputs"][0]["path"], metres)
+    return {
+        "geometry": geometry,
+        "strain_energy_J": dict(zip(case["criteria"], run["criteria"]))["IQIStrainEnergy"] * metres,
         "largest_displacement_mm": result.largest_displacement,
         "largest_stress_MPa": result.largest_stress,
         "seconds": {name: round(value, 2) for name, value in seconds.items()},
         "warnings": warnings,
-        "files": {"design": "model/design.json", "input": f"case/{case['source']}",
-                  "result": f"case/{case['outputs'][0]['path']}"},
+        "files": {"input": f"{folder.name}/{case['source']}", "result": f"{folder.name}/{case['outputs'][0]['path']}"},
+    }, result
+
+
+def _optimize(out: Path, job: Job, planned: dict, compiler: list[str], full_energy: float, moris: Callable[..., dict],
+              say: Callable[[str], None]) -> tuple[dict, Result | None]:
+    """The optimized part: its numbers, as for the part itself, and its result, or None if there is no shape. ``unfinished`` has the
+    reasons why the shape must not be used."""
+    say("Optimizing, which takes many times longer than one analysis")
+    metres = UNITS[job.units]
+    found = optimize(out / "model" / "design.json", out, planned, compiler, full_energy / metres, moris)
+    entry = {
+        "history": [{"strain_energy_J": step["strain_energy"] * metres, "volume": step["volume"]} for step in found["history"]],
+        "seconds": {name: round(value, 2) for name, value in found["seconds"].items()},
+        **{name: found[name] for name in ("skin", "kept", "ring", "mirrors")},
+        "unfinished": found["unfinished"],
+        "warnings": found["warnings"],
+        "files": {},
     }
-    write_report(report, result, out)
-    (out / REPORT_NAME).write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
-    return report
+    result = None
+    if found["design"]:
+        entry["neck"] = found["neck"]
+        say("Analysing the new shape")
+        try:
+            numbers, result = _analyse(found["design"], out / "optimized", job, found["volume"], moris, say)
+        except JobError as error:
+            entry["warnings"].append(f"the new shape could not be analysed: {error}")
+        else:
+            entry |= numbers | {"seconds": entry["seconds"] | numbers["seconds"],
+                                "warnings": [*dict.fromkeys(entry["warnings"] + numbers["warnings"])]}
+        entry["files"] |= {kind: str(path.relative_to(out)) for kind, path in found["files"].items()}
+    for reason in found["unfinished"]:
+        say(f"  unfinished shape, do not use it: {reason}")
+    return entry, result
 
 
 def _prepare(out: Path, overwrite: bool) -> None:
@@ -112,9 +170,9 @@ def _prepare(out: Path, overwrite: bool) -> None:
             raise JobError(f"{out} has other files in it; choose a new folder")
         if not overwrite:
             raise JobError(f"{out} has the results of an earlier run; choose a new folder or allow overwriting")
-        for name in ("model", "case"):
+        for name in ("model", "case", "shape", "clean", "optimized"):
             shutil.rmtree(out / name, ignore_errors=True)
-        for name in (REPORT_NAME, "report.md", "result.png"):
+        for name in (REPORT_NAME, "report.md", "result.png", "optimized.png", "unfinished.png", "history.png"):
             (out / name).unlink(missing_ok=True)
     out.mkdir(parents=True, exist_ok=True)
 
@@ -175,21 +233,17 @@ def _moris(source: Path, command: list[str], timeout: float | None, options: Seq
     run = run_moris(source, source.parent, command=command, timeout=timeout, options=options)
     if run["status"] != "ok":
         raise JobError(f"{run['message']}\nThe log is {source.parent / run['log']}")
-    if options and "geometry" not in run:
-        raise JobError("this Moris cannot check a geometry; it needs a build of the develop branch")
     return run
 
 
-def _compare(measured: dict, model: dict, case: dict) -> tuple[dict, list[str]]:
+def _compare(measured: dict, exact: float | None, case: dict) -> tuple[dict, list[str]]:
     """Volume and loaded areas in the mesh against the CAD part, and what deserves a warning."""
     phase = next(int(number) for number, name in case["phases"].items() if name != "void")
     volume = next((entry["measure"] for entry in measured["phases"] if entry["phase"] == phase), 0.0)
     if volume <= 0:
         raise JobError("the part is not in the mesh; use smaller cells")
-    exact = sum(body["exact_volume"] for body in model["bodies"])
     warnings = list(measured.get("findings", []))
-    # Bodies that touch or overlap share volume, so only a single one can be compared.
-    if len(model["bodies"]) == 1 and abs(volume / exact - 1) > VOLUME_LIMIT:
+    if exact and abs(volume / exact - 1) > VOLUME_LIMIT:
         warnings.append(f"the part in the mesh has {volume / exact - 1:+.1%} volume compared with the CAD part; use smaller cells")
     areas, sizes = {}, {entry["name"]: entry["measure"] for entry in measured["sets"]}
     for region in case["regions"]:

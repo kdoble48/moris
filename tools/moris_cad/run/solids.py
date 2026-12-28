@@ -29,3 +29,8 @@ def cad_part(design: dict, folder: Path) -> manifold3d.Manifold:
         return manifold3d.Manifold.batch_boolean([combine(argument) for argument in node["args"]], _OPERATIONS[node["op"]])
 
     return combine(design["csg"])
+
+
+def cell_edges(design: dict) -> list[float]:
+    """The edges of a grid cell."""
+    return [size / count for size, count in zip(design["domain"]["size"], design["domain"]["elements"])]

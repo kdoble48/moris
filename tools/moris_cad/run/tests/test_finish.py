@@ -45,8 +45,22 @@ def test_the_shape_grows_but_stays_in_the_part(tmp_path):
 
 
 def test_the_edges_of_the_cad_part_stay_sharp(tmp_path):
-    # The part has a skin of a tenth of a cell, much less than the smoothing.
-    assert run(tmp_path, ([0, 0, 0], [40, 20, 10]), skin=0.2)["volume"] == pytest.approx(8000, rel=1e-4)
+    # The free face at x = 22 leaves the part through four CAD faces at right angles, although the shape was not grown.
+    found = run(tmp_path, ([0, 0, 0], [22, 20, 10]), skin=0)
+    assert found["volume"] == pytest.approx(22 * 20 * 10, rel=2e-3)
+    end = trimesh.load(found["files"][0]).vertices
+    assert np.ptp(end[end[:, 0] > 20][:, 0]) < 0.1
+
+
+def test_the_shape_has_flat_sides_outside_the_part(tmp_path):
+    # Moris cuts at every sharp edge, so there may only be those of a box.
+    design = run(tmp_path, ([0, 0, 0], [22, 20, 10]), skin=0)["design"]
+    mesh = trimesh.load(design.parent / "optimized_shape.obj")
+    assert mesh.bounds == pytest.approx(np.array([[-0.8, -0.8, -0.8], [22, 20.8, 10.8]]), abs=0.05)
+    sharp = mesh.face_adjacency_edges[mesh.face_adjacency_angles > np.radians(30)]
+    middle = mesh.vertices[sharp].mean(axis=1)
+    on_sides = (np.isclose(middle, mesh.bounds[0], atol=0.1) | np.isclose(middle, mesh.bounds[1], atol=0.1)).sum(axis=1)
+    assert len(sharp) and on_sides.min() >= 2
 
 
 @pytest.mark.parametrize("width", [2, 6])

@@ -13,7 +13,7 @@ from scipy.spatial import cKDTree
 from moris_cad.reconstruct.export import read_obj
 
 from .job import JobError
-from .solids import cad_part
+from .solids import cad_part, cell_edges
 
 # The ring that stays around a round hole is this many hole diameters wide on the outside. It is the usual edge distance of a bolt, 1.5
 # diameters from the middle of the hole, and has room for a washer.
@@ -50,21 +50,27 @@ def _same_axis(one: dict, other: dict) -> bool:
 
 def kept_share(design: dict, folder: Path, thickness: float | None = None) -> float:
     """The share of the part that has to stay. ``thickness`` is that at loads and supports, by default two cells as in the case."""
-    cells = np.divide(design["domain"]["size"], design["domain"]["elements"])
-    thickness = 2 * cells.max() if thickness is None else thickness
     part = cad_part(design, folder).to_mesh64()
     mesh = trimesh.Trimesh(part.vert_properties[:, :3], part.tri_verts.astype(np.int64), process=False)
-    step = cells.min() / 2
+    step = min(cell_edges(design)) / 2
     low, high = mesh.bounds
     points = np.stack(np.meshgrid(*(np.arange(a + step / 2, b, step) for a, b in zip(low, high)), indexing="ij"), -1).reshape(-1, 3)
     # Rays that run along flat CAD faces hit or miss them by chance, so move the points a little.
     points = points[mesh.contains(points + 1e-5 * step * np.array([1.0, 0.7, 0.4]))]
+    return float(has_to_stay(points, design, folder, thickness).mean())
+
+
+def has_to_stay(points: np.ndarray, design: dict, folder: Path, thickness: float | None = None) -> np.ndarray:
+    """Which of the points are in material that has to stay."""
+    cells = cell_edges(design)
+    thickness = 2 * max(cells) if thickness is None else thickness
     stays = np.zeros(len(points), bool)
     files = {solid["id"]: solid["file"] for solid in design["solids"]}
     for region in design["regions"]:
         vertices, faces = read_obj(folder / files[region["solid"]])
         corners = vertices[faces[region["selector"]["ids"]]]
         width = region["value"] if region["kind"] == "keep" else thickness
-        dense, _ = trimesh.remesh.subdivide_to_size(corners.reshape(-1, 3), np.arange(3 * len(corners)).reshape(-1, 3), step / 2, max_iter=30)
+        dense, _ = trimesh.remesh.subdivide_to_size(corners.reshape(-1, 3), np.arange(3 * len(corners)).reshape(-1, 3),
+                                                    min(cells) / 4, max_iter=30)
         stays |= np.isfinite(cKDTree(dense).query(points, distance_upper_bound=width, workers=-1)[0])
-    return float(stays.mean())
+    return stays

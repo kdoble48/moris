@@ -82,6 +82,8 @@ because fitting made the surface cross itself, so the fallback of step 3 was use
 stays high there. The inner web is under one element thick (0.14 h at the thinnest sampled spot), so neither the
 analysis nor this result can be trusted for its thickness. One loose speck was removed. The mesh holds 4,723 nearly
 flat tetrahedra, which first left 46 open edges; the extraction now counts coincident sides with their direction.
+An optimized crank arm had a hole of 0.002 cells where Moris had left out a cut element. Holes of less than 0.05 cells are pulled
+together to one point; larger ones are still refused.
 
 **2D.** Four tiny pores were filled. 2D results need
 `--thickness`. The outline is smoothed as curves (`plate.py`) and extruded once, because smoothing an extruded triangle
