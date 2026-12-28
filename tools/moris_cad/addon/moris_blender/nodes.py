@@ -12,7 +12,7 @@ from collections.abc import Callable
 import bpy
 
 PREFIX = "Moris "
-VERSION = 2  # raise it when a group changes, so that files with older groups get the new ones
+VERSION = 3  # raise it when a group changes, so that files with older groups get the new ones
 
 # Attribute, type, meaning. All of them are on faces.
 CONTRACT = {
@@ -44,6 +44,7 @@ SUPPORT_COLOR, LOAD_COLOR, GRID_COLOR = (0.80, 0.03, 0.03, 1), (1.0, 0.33, 0.0, 
 _SOCKETS = {
     "geometry": "NodeSocketGeometry", "bool": "NodeSocketBool", "int": "NodeSocketInt", "float": "NodeSocketFloat",
     "vector": "NodeSocketVector", "object": "NodeSocketObject", "string": "NodeSocketString", "menu": "NodeSocketMenu",
+    "collection": "NodeSocketCollection",
 }
 
 
@@ -488,6 +489,50 @@ def legend_material(name: str, color=None) -> bpy.types.Material:
 # A block tells those below it what it did with attributes, so that only the geometry has to be linked.
 
 
+def _keep(g: Group, geometry, name: str, value, kind: str = "FLOAT", domain: str = "POINT"):
+    return g.node("GeometryNodeStoreNamedAttribute", {"Geometry": geometry, "Name": name, "Value": value}, data_type=kind,
+                  domain=domain).outputs[0]
+
+
+def _result_design(g: Group) -> None:
+    """The designs are objects of a collection that is not in the scene, sorted by name."""
+    geometry = g.input("Geometry", "geometry")
+    chosen = g.input("Design", "int", 0, min_value=0, description="Which design to show, counted from 1. 0 shows the result")
+    collection = g.input("Designs", "collection", description="The designs of an optimization, one object each")
+    every = g.node("GeometryNodeCollectionInfo", {"Collection": collection, "Separate Children": True, "Reset Children": True}).outputs[0]
+    count = g.node("GeometryNodeAttributeDomainSize", {"Geometry": every}, component="INSTANCES").outputs["Instance Count"]
+    index = g.node("GeometryNodeInputIndex").outputs[0]
+    away = g.math("ABSOLUTE", g.math("SUBTRACT", index, g.math("SUBTRACT", g.math("MINIMUM", chosen, count), 1.0)))
+    one = g.node("GeometryNodeSeparateGeometry", {"Geometry": every, "Selection": g.math("LESS_THAN", away, 0.5)}, domain="INSTANCE").outputs[0]
+    one = _keep(g, g.node("GeometryNodeRealizeInstances", {0: one}).outputs[0], "moris_says_design", 1.0)
+    shown = g.math("GREATER_THAN", g.math("MINIMUM", chosen, count), 0.5)
+    g.output("Geometry", "geometry", g.switch("GEOMETRY", shown, geometry, one))
+
+
+def _result_hot_spots(g: Group) -> None:
+    geometry = g.input("Geometry", "geometry")
+    share = g.input("Color Above", "float", 0.5, subtype="FACTOR", min_value=0.0, max_value=1.0,
+                    description="Only values above this share of the color bar have a color. The rest is gray")
+    low, top, _ = g.node("ShaderNodeSeparateXYZ", {0: g.attribute("moris_scale", "FLOAT_VECTOR")}).outputs
+    limit = g.math("MULTIPLY_ADD", g.math("SUBTRACT", top, low), share, low)
+    hot = g.math("GREATER_THAN", g.attribute("moris_value", "FLOAT"), g.math("SUBTRACT", limit, 1e-9))
+    color = g.switch("RGBA", hot, (0.3, 0.3, 0.3, 1.0), g.attribute("moris_color", "FLOAT_COLOR"))
+    geometry = _keep(g, geometry, "moris_color", color, "FLOAT_COLOR", "CORNER")
+    geometry = _keep(g, geometry, "moris_above", limit)
+    g.output("Geometry", "geometry", _keep(g, geometry, "moris_says_above", 1.0))
+
+
+def _result_turntable(g: Group) -> None:
+    geometry = g.input("Geometry", "geometry")
+    angle = g.input("Angle", "float", 0.0, subtype="ANGLE", description="How far the part is turned about its middle")
+    axis = g.menu("Axis", {"X": (1.0, 0.0, 0.0), "Y": (0.0, 1.0, 0.0), "Z": (0.0, 0.0, 1.0)}, "Z", description="Of the part")
+    box = g.node("GeometryNodeBoundBox", {"Geometry": geometry}).outputs
+    middle = g.scale(g.vector("ADD", box["Max"], box["Min"]), 0.5)
+    place = g.node("GeometryNodeInputPosition").outputs[0]
+    turned = g.node("ShaderNodeVectorRotate", {"Vector": place, "Center": middle, "Axis": axis, "Angle": angle}).outputs[0]
+    g.output("Geometry", "geometry", g.node("GeometryNodeSetPosition", {"Geometry": geometry, "Position": turned}).outputs[0])
+
+
 def _result_load(g: Group) -> None:
     geometry = g.input("Geometry", "geometry")
     share = g.input("Share of Load", "float", 1.0, subtype="FACTOR", min_value=0.0, max_value=1.0,
@@ -531,6 +576,7 @@ def _result_colors(g: Group) -> None:
     # The range is that of the full load, so that the colors of an animation stay comparable.
     value = g.math("MULTIPLY", g.switch("FLOAT", smooth, value, averaged), _share(g))
     top = g.switch("FLOAT", g.math("GREATER_THAN", high, 0.0), largest, high)
+    geometry = _keep(g, geometry, "moris_value", value, domain="CORNER")
     share = g.math("DIVIDE", g.math("SUBTRACT", value, low), g.math("MAXIMUM", g.math("SUBTRACT", top, low), 1e-12))
     colored = g.node("GeometryNodeStoreNamedAttribute", {"Geometry": geometry, "Name": "moris_color", "Value": _color_of(g, share)},
                      data_type="FLOAT_COLOR", domain="CORNER").outputs[0]
@@ -568,7 +614,10 @@ def _result_drawing(g: Group) -> None:
     low, top, warp = g.node("ShaderNodeSeparateXYZ", {0: told("moris_scale", "FLOAT_VECTOR")}).outputs
     scale = g.inner("Legend Scale", {"Lowest": low, "Highest": top})
     words = g.inner("Legend Words", {"Title": title, "Is Movement": told("moris_is_movement", "FLOAT"), "Exaggerate": warp,
-                                      "Share": told("moris_share", "FLOAT"), "Name the Load": told("moris_says_share", "FLOAT")})
+                                      "Share": told("moris_share", "FLOAT"), "Name the Load": told("moris_says_share", "FLOAT"),
+                                      "Design": told("moris_design", "FLOAT_VECTOR"), "More": told("moris_design_more", "FLOAT_VECTOR"),
+                                      "Name the Design": told("moris_says_design", "FLOAT"), "Above": told("moris_above", "FLOAT"),
+                                      "Name the Limit": told("moris_says_above", "FLOAT")})
     legend = g.inner("Legend Card", {"Scale": scale, "Words": words})
     legend = g.inner("Legend Place", {"Geometry": legend, "Middle": middle, "Size": size})
     # The add-on draws the legend of the 3D view.
@@ -631,6 +680,18 @@ def _legend_scale(g: Group) -> None:
     g.output("Geometry", "geometry", _lines(g, lines, [strip]))
 
 
+def _sentence(g: Group, *parts):
+    """Words, links to words, and numbers as (link, decimals), as one text."""
+    whole = g.node("GeometryNodeStringJoin", {"Delimiter": ""})
+    for part in reversed(parts):  # the last link is the first string
+        if isinstance(part, str):
+            part = g.node("FunctionNodeInputString", string=part).outputs[0]
+        elif isinstance(part, tuple):
+            part = g.node("FunctionNodeValueToString", {"Value": part[0], "Decimals": part[1]}).outputs[0]
+        g.link(part, whole.inputs["Strings"])
+    return whole.outputs[0]
+
+
 def _legend_words(g: Group) -> None:
     title, is_movement = g.input("Title", "string", ""), g.input("Is Movement", "float", 0.0)
     warp, share, says = (g.input(name, "float", 0.0) for name in ("Exaggerate", "Share", "Name the Load"))
@@ -642,14 +703,24 @@ def _legend_words(g: Group) -> None:
                  g.node("FunctionNodeInputString", string="Movement drawn ").outputs[0]):
         g.link(part, note.inputs["Strings"])  # the last link is the first string
     note = g.switch("STRING", g.math("GREATER_THAN", warp, 0.0), "", note.outputs[0])
-    percent = g.node("FunctionNodeValueToString", {"Value": g.math("MULTIPLY", share, 100.0), "Decimals": 0}).outputs[0]
-    load = g.node("GeometryNodeStringJoin", {"Delimiter": ""})
-    for part in (g.node("FunctionNodeInputString", string="% of the load").outputs[0], percent,
-                 g.node("FunctionNodeInputString", string="Shown at ").outputs[0]):
-        g.link(part, load.inputs["Strings"])
-    load = g.switch("STRING", says, "", load.outputs[0])
+    load = _sentence(g, "Shown at ", (g.math("MULTIPLY", share, 100.0), 0), "% of the load")
+    design, says_design = g.input("Design", "vector"), g.input("Name the Design", "float", 0.0)
+    stress, volume, _ = g.node("ShaderNodeSeparateXYZ", {0: g.input("More", "vector")}).outputs
+    above, says_above = (g.input(name, "float", 0.0) for name in ("Above", "Name the Limit"))
+    number, compliance, percent = g.node("ShaderNodeSeparateXYZ", {0: design}).outputs
+    first = _sentence(g, "Starting shape")
+    name = g.switch("STRING", g.math("GREATER_THAN", number, 0.5), first, _sentence(g, "Design ", (number, 0)))
+    numbers = _sentence(g, name, ", ", (volume, 1), " cm³, ", (percent, 0), "% of the material")
+    worth = _sentence(g, "Compliance ", (compliance, 2), " J")
+    worth = g.switch("STRING", g.math("GREATER_THAN", stress, 0.0), worth, _sentence(g, worth, ", largest stress ", (stress, 0), " MPa"))
+    unit = g.switch("STRING", is_movement, " MPa", " mm")
+    limit = _sentence(g, "Colored above ", (above, g.math("MULTIPLY", is_movement, 3.0)), unit)
+    # Only one of them is animated at a time.
+    load = g.switch("STRING", says, g.switch("STRING", says_above, "", limit), load)
+    load = g.switch("STRING", says_design, load, numbers)
+    worth = g.switch("STRING", says_design, "", worth)
     g.output("Geometry", "geometry", _lines(g, (
-        (load, 0.09, (-0.045, -0.76, 0.0), "Middle"),
+        (load, 0.09, (-0.045, -0.76, 0.0), "Middle"), (worth, 0.09, (-0.045, -0.88, 0.0), "Middle"),
         (title, 0.09, (-0.045, 0.75, 0.0), "Bottom Baseline"), (quantity, 0.11, (-0.045, 0.59, 0.0), "Bottom Baseline"),
         (note, 0.09, (-0.045, -0.64, 0.0), "Middle"))))
 
@@ -724,6 +795,9 @@ GROUPS: dict[str, tuple[str, Callable[[Group], None]]] = {
 }
 # The same for the blocks of a result and what is inside them. They are not in the menu.
 INNER: dict[str, tuple[str, Callable[[Group], None]]] = {
+    "Result Design": ("Shows one of the designs of an optimization", _result_design),
+    "Result Hot Spots": ("Leaves the color where the values are large", _result_hot_spots),
+    "Result Turntable": ("Turns the result about its middle", _result_turntable),
     "Result Load": ("Draws the result at a share of the load", _result_load),
     "Result Movement": ("Moves the part as Moris calculated it", _result_movement),
     "Result Colors": ("Colors the part by stress or movement", _result_colors),

@@ -53,6 +53,13 @@ def legend_of(obj, depsgraph) -> Legend | None:
     notes = [f"Movement drawn {warp:.{int(warp % 1 > 0.05)}f} times as large"] if warp > 0 else []
     if "moris_says_share" in attributes and attributes["moris_says_share"].data[0].value > 0.5:
         notes.append(f"Shown at {100 * attributes['moris_share'].data[0].value:.0f}% of the load")
+    if "moris_says_design" in attributes:
+        number, compliance, percent = attributes["moris_design"].data[0].vector
+        stress, volume, _ = attributes["moris_design_more"].data[0].vector
+        notes.append(f"{f'Design {number:.0f}' if number > 0.5 else 'Starting shape'}, {volume:.1f} cm³, {percent:.0f}% of the material")
+        notes.append(f"Compliance {compliance:.2f} J" + (f", largest stress {stress:.0f} MPa" if stress > 0 else ""))
+    if "moris_says_above" in attributes:
+        notes.append(f"Colored above {attributes['moris_above'].data[0].value:.{3 * movement}f} {'mm' if movement else 'MPa'}")
     return Legend(
         tuple(result.get_input(modifier, "Title").splitlines()),
         "Movement, mm" if movement else "von Mises stress, MPa",

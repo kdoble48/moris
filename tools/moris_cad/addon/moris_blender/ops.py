@@ -184,6 +184,11 @@ class _Follow:
             return 0.25
         part, scene = bpy.data.objects.get(self.part), bpy.data.scenes.get(self.scene)
         if self.current.done and part is not None and scene is not None:
+            from . import animate  # which needs this file
+
+            shown = animate.result_of(part)
+            if shown is not None and animate.package_of(shown) == "DESIGNS":
+                animate.remove(shown)  # those designs belong to the part as it was
             obj = result.show(part, self.placement, self.current.folder, self.current.done, 1.0 / read.scene_to_mm(scene))
             obj[result.SETUP] = self.setup
             show_only(obj, part)

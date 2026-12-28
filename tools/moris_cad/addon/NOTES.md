@@ -77,18 +77,26 @@ A result of an older version gets the blocks with the next run, and keeps its se
 
 ## Animation
 
-**Animate ... result** in the tab Moris builds the load up from zero to full and back, over the frames of the scene, and plays it. The
-button names the result that it works on.
+The tab Moris offers four animations for a result, and names the result. A click puts the nodes of the animation into the column,
+selects them, sets the keyframes over the frames of the scene, and plays it. Moris does not run again. One is on at a time.
 
-- Movement and stress grow with the load, and the color scale stays that of the full load. Moris does not run again: the analysis is
-  linear, so at half the load everything is half as large.
-- If **Exaggerate** is 0, it is set so that the movement can be seen. The legend says how much.
+| Animation | What moves | Block |
+|---|---|---|
+| Load Build-Up | The load goes from zero to full and back. The analysis is linear, so at half the load all is half as large | Load |
+| Design Iterations | The designs of an optimization, one after the other, with volume, compliance and stress of each | Design |
+| Hot Spots | The places with the largest stress get their color first, and then more and more of the part | Hot spots |
+| Turntable | The part turns once about its middle | Turntable |
+
+- **Design Iterations** is only offered if the run left designs: a file `designs/designs.json` in the folder of the run, next to one
+  `.npz` for each design with the arrays of a result. `designs.py` describes it. All designs share one color scale.
+- If **Exaggerate** is 0, Load Build-Up sets it so that the movement can be seen. The legend says how much.
 - **Save Clip** writes a square MP4 next to the files of the run, seen from the direction of the 3D view. A second
   Blender without a window renders it, so you can go on working, and open another file. **Stop** ends it and keeps an earlier clip.
-- The keyframes are on **Share of Load** in the block Load, so you can move them. After a change of the length of the scene, remove the
-  animation and add it again.
-- **Remove Animation** shows the full load again.
-- If the block Load is missing, Animate builds all blocks of the result again, without nodes that you added. A new run never does that.
+- The keyframes are on an input of the block, so you can move them. After a change of the length of the scene, click the animation again.
+- **Remove Animation** takes the nodes and keyframes away and puts the settings back, except those that you changed meanwhile.
+- If the block Load is missing, Load Build-Up builds all blocks of the result again, without nodes that you added. A new run never
+  does that.
+- To add an animation, write a node group in `nodes.py`, give it a place in `BLOCKS` of `outcome.py`, and add a `Package`.
 
 ## The nodes
 

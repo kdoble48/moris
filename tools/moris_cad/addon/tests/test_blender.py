@@ -16,7 +16,20 @@ from bpy_extras.object_utils import world_to_camera_view  # noqa: E402
 from mathutils import Euler, Matrix, Vector  # noqa: E402
 
 from moris_cad.addon import worker  # noqa: E402
-from moris_cad.addon.moris_blender import animate, clip, deck, legend, nodes, ops, outcome, read, result, starter  # noqa: E402
+from moris_cad.addon.moris_blender import (  # noqa: E402
+    animate,
+    clip,
+    deck,
+    designs,
+    legend,
+    nodes,
+    ops,
+    outcome,
+    packages,
+    read,
+    result,
+    starter,
+)
 from moris_cad.addon.moris_blender.run import tools_folder  # noqa: E402
 from moris_cad.addon.moris_blender.setup import FORCE, PRESSURE, SetupError  # noqa: E402
 from moris_cad.export.checks import check_mesh  # noqa: E402
@@ -428,7 +441,7 @@ def buttons():
 
 
 def test_the_load_builds_up_and_goes_back(animated, scene):
-    assert animate.is_animated(animated) and scene.frame_current == 1
+    assert animate.package_of(animated) == "LOAD" and scene.frame_current == 1
     assert (scene.frame_start, scene.frame_end) == (1, 48)
     warp = result.get_input(animated.modifiers[0], "Exaggerate")
     assert warp == 1.0  # 0.5 mm on a part of 14 mm
@@ -452,14 +465,14 @@ def test_a_result_without_the_block_load_gets_it(tmp_path, scene):
     modifier.node_group.nodes.remove(outcome.blocks_of(modifier.node_group)["Load"])
     bpy.context.view_layer.objects.active = shown
     assert bpy.ops.moris_test.animate() == {"FINISHED"}
-    assert "Load" in outcome.blocks_of(modifier.node_group) and animate.is_animated(shown)
+    assert "Load" in outcome.blocks_of(modifier.node_group) and animate.package_of(shown) == "LOAD"
     assert (modifier.node_group.name, len(bpy.data.texts)) == (name, texts)
     assert (result.get_input(modifier, "Exaggerate"), result.get_input(modifier, "Color Bar")) == (7.0, False)
 
 
 def test_long_scenes_get_loops(animated, scene):
     scene.frame_start, scene.frame_end = 10, 249  # 10 s
-    animate.add(animated, scene)
+    animate.add(animated, scene, "LOAD")
     for loop in range(3):
         scene.frame_set(10 + 80 * loop)
         assert drawn(animated)[0] == pytest.approx(0.0, abs=1e-5)
@@ -471,7 +484,7 @@ def test_removing_the_animation_leaves_the_result_as_it_was(animated, scene):
     scene.frame_set(1)
     assert bpy.ops.moris_test.animate_remove() == {"FINISHED"}
     bpy.context.view_layer.update()
-    assert not animate.is_animated(animated)
+    assert animate.package_of(animated) is None
     modifier = animated.modifiers[0]
     assert [result.get_input(modifier, name) for name in ("Share of Load", "Name the Load", "Exaggerate")] == [1.0, False, 0.0]
     assert drawn(animated)[2].notes == ()
@@ -480,18 +493,127 @@ def test_removing_the_animation_leaves_the_result_as_it_was(animated, scene):
 def test_a_new_run_keeps_the_animation(animated, tmp_path, scene):
     assert add_result(tmp_path, animated[result.PART]) is animated
     scene.frame_set(1 + 12)
-    assert animate.is_animated(animated) and 0.0 < drawn(animated)[0] < 0.5
+    assert animate.package_of(animated) == "LOAD" and 0.0 < drawn(animated)[0] < 0.5
 
 
 @pytest.mark.parametrize("size, movement, expected", ((167.0, 0.32, 20.0), (100.0, 0.001, 5000.0), (10.0, 3.0, 1.0), (10.0, 0.0, 1.0)))
 def test_the_exaggeration_fits_the_part(size, movement, expected):
-    assert animate.fitting_exaggeration(size, movement) == pytest.approx(expected)
+    assert packages.fitting_exaggeration(size, movement) == pytest.approx(expected)
 
 
-@pytest.mark.parametrize("flat", (True, False))
-def test_a_clip_shows_the_part_above_the_legend(animated, tmp_path, scene, flat):
+@pytest.fixture
+def optimized(animated, tmp_path, monkeypatch):
+    """The same result with three designs: the block with all, 60 % and 40 % of its height."""
+    monkeypatch.setattr(ops, "run_folder", lambda part: tmp_path)
+    (tmp_path / "designs").mkdir()
+    entries = []
+    for number, (share, stress) in enumerate(((1.0, 50.0), (0.6, 160.0), (0.4, 120.0))):
+        with np.load(tmp_path / "result.npz") as data:
+            arrays = dict(data)
+        arrays["points"] = arrays["points"] * [1.0, 1.0, share]
+        arrays["stress"] = np.full_like(arrays["stress"], stress)
+        np.savez(tmp_path / f"designs/{number}.npz", **arrays)
+        entries.append({"number": 3 * number, "file": f"{number}.npz", "compliance_J": 1.0 + number, "share": share, "volume_mm3": 4000 * share,
+                        "largest_stress_MPa": stress})
+    (tmp_path / designs.FILE).write_text(json.dumps({"seconds": 300.0, "cell_size_mm": 1.0, "designs": entries}), encoding="utf-8")
+    return animated
+
+
+def test_designs_follow_each_other(optimized, scene):
+    modifier, title = optimized.modifiers[0], result.get_input(optimized.modifiers[0], "Title")
+    before = [node.name for node in outcome.blocks_of(modifier.node_group).values()]
+    assert bpy.ops.moris_test.animate(package="DESIGNS") == {"FINISHED"}
+    assert animate.package_of(optimized) == "DESIGNS"
+    blocks = outcome.blocks_of(modifier.node_group)
+    assert list(blocks)[:3] == ["Output file", "Design", "Load"] and blocks["Load"].label == "2  Load"
+    assert [node.name for node in modifier.node_group.nodes if node.select] == ["Result Design"]
+    seen = []
+    for frame in (1, 16, 30, 48):
+        scene.frame_set(frame)
+        height, _, shown = drawn(optimized)
+        seen.append((round(height, 3), shown.notes, shown.ticks[-1]))
+    full = seen[0][0]
+    assert [height for height, *_ in seen] == pytest.approx([full, 0.6 * full, 0.4 * full, 0.4 * full], abs=1e-3)
+    assert seen[0][1] == ("Starting shape, 4.0 cm³, 100% of the material", "Compliance 1.00 J, largest stress 50 MPa")
+    assert seen[1][1] == ("Design 3, 2.4 cm³, 60% of the material", "Compliance 2.00 J, largest stress 160 MPa")
+    assert {ticks for *_, ticks in seen} == {"160"}  # one scale for all designs
+    assert "3 designs" in result.get_input(modifier, "Title") and "300 s" in result.get_input(modifier, "Title")
+    assert "160 MPa" in modifier.node_group.nodes["Deck Result Design"].text.as_string()
+    assert bpy.ops.moris_test.animate_remove() == {"FINISHED"}
+    assert [node.name for node in outcome.blocks_of(modifier.node_group).values()] == before
+    assert (result.get_input(modifier, "Title"), result.get_input(modifier, "Highest")) == (title, 0.0)
+    assert drawn(optimized)[0] == pytest.approx(full, abs=1e-3)
+
+
+def test_designs_need_an_optimization(animated, tmp_path, monkeypatch):
+    monkeypatch.setattr(ops, "run_folder", lambda part: tmp_path)
+    assert not packages.PACKAGES["DESIGNS"].offered(animated)
+    with pytest.raises(RuntimeError, match="needs an optimization"):
+        bpy.ops.moris_test.animate(package="DESIGNS")
+    assert animate.package_of(animated) == "LOAD"  # the other animation stays
+
+
+def test_hot_spots_get_their_color_first(animated, scene):
+    assert bpy.ops.moris_test.animate(package="HOT_SPOTS") == {"FINISHED"}
+
+    def colored() -> float:
+        depsgraph = bpy.context.evaluated_depsgraph_get()
+        geometry = animated.evaluated_get(depsgraph).evaluated_geometry()
+        colors = [tuple(entry.color)[:3] for entry in geometry.mesh.attributes["moris_color"].data]
+        return sum(max(color) - min(color) > 1e-3 for color in colors) / len(colors)
+
+    shares = []
+    for frame in (1, 12, 24, 40):
+        scene.frame_set(frame)
+        shares.append(colored())
+    assert shares == sorted(shares) and shares[0] < 0.5 and shares[-1] == 1.0
+    scene.frame_set(1)
+    assert "Colored above 80 MPa" in drawn(animated)[2].notes
+
+
+def test_a_result_with_older_groups_gets_the_current_ones(animated, scene):
+    assert bpy.ops.moris_test.animate_remove() == {"FINISHED"}
+    tree = animated.modifiers[0].node_group
+    outcome.blocks_of(tree)["Colors"].inputs["Lowest"].default_value = 20.0
+    for group in bpy.data.node_groups:
+        if "moris_version" in group:
+            group["moris_version"] = nodes.VERSION - 1
+    assert bpy.ops.moris_test.animate(package="HOT_SPOTS") == {"FINISHED"}
+    blocks = outcome.blocks_of(tree)
+    assert blocks["Colors"].inputs["Lowest"].default_value == 20.0
+    assert all(node.node_tree["moris_version"] == nodes.VERSION for name, node in blocks.items() if name != "Output file")
+    scene.frame_set(1)
+    assert drawn(animated)[2].notes[-1].startswith("Colored above")
+
+
+def test_hot_spots_need_the_colors(animated):
+    remove_block(animated.modifiers[0].node_group, "Colors")
+    with pytest.raises(RuntimeError, match="needs the block Colors"):
+        bpy.ops.moris_test.animate(package="HOT_SPOTS")
+
+
+def test_the_turntable_turns_once(animated, scene):
+    assert bpy.ops.moris_test.animate(package="TURNTABLE") == {"FINISHED"}
+
+    def corner():
+        geometry = animated.evaluated_get(bpy.context.evaluated_depsgraph_get()).evaluated_geometry()
+        return geometry.mesh.vertices[0].co.copy()
+
+    scene.frame_set(1)
+    start = corner()
+    scene.frame_set(25)
+    middle = Vector([(low + high) / 2 for low, high in zip(animated.bound_box[0], animated.bound_box[6])])
+    assert (corner().xy - (2 * middle - start).xy).length < 1e-3  # half a turn
+    scene.frame_set(49)
+    assert (corner() - start).length < 1e-3
+
+
+@pytest.mark.parametrize("package", list(packages.PACKAGES))
+def test_a_clip_shows_the_part_above_the_legend(optimized, tmp_path, scene, package):
+    assert bpy.ops.moris_test.animate(package=package) == {"FINISHED"}
+    animated = optimized
     picture = bpy.data.scenes.new("Clip")
-    job = clip.describe(animated, scene, *animate.frames(scene), Euler((0.9, 0.2, 0.5)).to_quaternion(), flat)
+    job = clip.describe(animated, scene, *animate.frames(scene), Euler((0.9, 0.2, 0.5)).to_quaternion(), package != "TURNTABLE", package)
     clip.set_up(picture, animated, json.loads(json.dumps(job)), tmp_path / "clip.mp4")
     assert (picture.frame_start, picture.frame_end, picture.render.fps) == (1, 48, 24)
     layer = picture.view_layers[0]
@@ -855,7 +977,7 @@ def test_a_new_run_keeps_the_nodes_of_the_user(animated, tmp_path, removed):
     assert modifier.node_group == tree and "Mine" in tree.nodes
     assert not set(removed) & set(outcome.blocks_of(tree))
     assert bpy.ops.moris_test.animate() == {"FINISHED"}  # which needs the block Load, so it brings all of them back
-    assert animate.is_animated(animated)
+    assert animate.package_of(animated) == "LOAD"
     assert ("Mine" in modifier.node_group.nodes) == ("Load" not in removed)
 
 
@@ -872,7 +994,7 @@ def saving(animated, tmp_path, scene, monkeypatch):
     """A clip of 12 frames that has just been started, where an earlier one is already."""
     monkeypatch.setattr(ops, "run_folder", lambda part: tmp_path)
     scene.frame_end = 12
-    (tmp_path / f"{bpy.path.clean_name(animated.name)}.mp4").write_bytes(b"earlier")
+    (tmp_path / f"{bpy.path.clean_name(animated.name)}_load.mp4").write_bytes(b"earlier")
     names = ("scenes", "objects", "cameras", "lights", "worlds", "meshes", "node_groups")
     before = {name: len(getattr(bpy.data, name)) for name in names}
     assert bpy.ops.moris_test.save_clip() == {"FINISHED"}

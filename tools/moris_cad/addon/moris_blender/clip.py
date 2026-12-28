@@ -17,15 +17,15 @@ import bpy
 import numpy as np
 from mathutils import Euler, Quaternion
 
-from . import result
+from . import designs, outcome, result
 
 _LOOK = ("view_transform", "look", "exposure", "gamma")
 
 
-def describe(shown, scene, first: int, last: int, rotation: Quaternion, orthographic: bool) -> dict:
+def describe(shown, scene, first: int, last: int, rotation: Quaternion, orthographic: bool, package: str) -> dict:
     """All that the clip needs to know, next to the result itself."""
     return {"result": shown.name, "first": first, "last": last, "fps": scene.render.fps, "fps_base": scene.render.fps_base,
-            "look": {key: getattr(scene.view_settings, key) for key in _LOOK}, "rotation": list(rotation), "orthographic": orthographic}
+            "look": {key: getattr(scene.view_settings, key) for key in _LOOK}, "rotation": list(rotation), "orthographic": orthographic, "package": package}
 
 
 def set_up(clip, shown, job: dict, path: Path) -> None:
@@ -55,22 +55,46 @@ def set_up(clip, shown, job: dict, path: Path) -> None:
         clip.collection.objects.link(obj)
     clip.camera = camera
     clip.view_layers[0].update()  # which places the part
-    _aim(shown, camera, rotation)
+    _aim(shown, camera, rotation, job["package"])
 
 
-def _aim(shown, camera, rotation: Quaternion) -> None:
-    """Get the part into the picture at rest and at the full load, above the legend."""
-    modifier = shown.modifiers[result.MODIFIER]
-    mesh = shown.data
+def _places(mesh, warp: float) -> np.ndarray:
+    """The points of a mesh at rest and at the full load."""
     points, moves = (np.empty(3 * len(mesh.vertices), np.float32) for _ in range(2))
     mesh.vertices.foreach_get("co", points)
     mesh.attributes["displacement"].data.foreach_get("vector", moves)
-    points, moves = points.reshape(-1, 3), moves.reshape(-1, 3)
+    return np.concatenate((points, points + warp * moves)).reshape(-1, 3)
+
+
+def _turned(points: np.ndarray, axis: int) -> np.ndarray:
+    """The box around everywhere that the points get in one turn about their middle."""
+    low, high = points.min(axis=0), points.max(axis=0)
+    middle, others = (low + high) / 2, [other for other in range(3) if other != axis]
+    radius = float(np.linalg.norm((points - middle)[:, others], axis=1).max())
+    corners = []
+    for step in range(24):
+        angle = step * math.pi / 12
+        for height in (low[axis], high[axis]):
+            corner = middle.copy()
+            corner[axis] = height
+            corner[others] += radius * np.array((math.cos(angle), math.sin(angle)))
+            corners.append(corner)
+    return np.array(corners)
+
+
+def _aim(shown, camera, rotation: Quaternion, package: str) -> None:
+    """Get the part into the picture at rest and at the full load, above the legend."""
+    modifier = shown.modifiers[result.MODIFIER]
     exaggerate = result.get_input(modifier, "Exaggerate") if result.has_input(modifier, "Exaggerate") else 0.0
-    moves = moves * exaggerate * result.get_input(modifier, "Units per mm")
+    meshes, warp = [shown.data], exaggerate * result.get_input(modifier, "Units per mm")
+    if package == "DESIGNS":
+        meshes += [obj.data for obj in shown[designs.GROUP].objects]
+    points = np.concatenate([_places(mesh, warp) for mesh in meshes])
+    if package == "TURNTABLE":
+        points = _turned(points, "XYZ".index(outcome.blocks_of(modifier.node_group)["Turntable"].inputs["Axis"].default_value))
     placed = np.array(shown.matrix_world)
     turn = np.array(rotation.to_matrix())  # its columns are right, up and back of the camera
-    seen = (np.concatenate((points, points + moves)) @ placed[:3, :3].T + placed[:3, 3]) @ turn
+    seen = (points @ placed[:3, :3].T + placed[:3, 3]) @ turn
     low, high = seen.min(axis=0), seen.max(axis=0)
     size = float(np.linalg.norm(high - low))
     border = 0.04 * size
