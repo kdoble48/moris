@@ -68,6 +68,7 @@ set(HEADERS
 	ADV/fields/cl_GEN_Capsule.hpp
 	ADV/fields/cl_GEN_Cone.hpp
 	ADV/fields/cl_GEN_Torus.hpp
+	ADV/fields/cl_GEN_Strut.hpp
 	ADV/fields/cl_GEN_Mesh_Field.hpp
 	ADV/fields/cl_GEN_Stored_Field.hpp
 	ADV/fields/cl_GEN_Signed_Distance_Field.hpp
@@ -141,6 +142,7 @@ set(LIB_SOURCES
 	ADV/fields/cl_GEN_Capsule.cpp
 	ADV/fields/cl_GEN_Cone.cpp
 	ADV/fields/cl_GEN_Torus.cpp
+	ADV/fields/cl_GEN_Strut.cpp
 	ADV/fields/cl_GEN_Mesh_Field.cpp
 	ADV/fields/cl_GEN_Stored_Field.cpp
 	ADV/fields/cl_GEN_Signed_Distance_Field.cpp

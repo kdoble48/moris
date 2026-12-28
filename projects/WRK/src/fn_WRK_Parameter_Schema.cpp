@@ -76,7 +76,7 @@ namespace moris::wrk
     static Vector< Schema_Variant > get_gen_variants( uint aSubmodule )
     {
         const uint tFirstType = static_cast< uint >( gen::Field_Type::CONSTANT );
-        const uint tLastType  = static_cast< uint >( gen::Field_Type::TORUS );
+        const uint tLastType  = static_cast< uint >( gen::Field_Type::STRUT );
 
         // These two entries only hold the XML numbers of other geometry types, they are not fields
         const uint tSurfaceMesh = static_cast< uint >( gen::Field_Type::SURFACE_MESH );
