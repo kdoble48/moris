@@ -15,6 +15,7 @@
 #include <set>
 #include <unordered_map>
 #include "cl_XTK_Integration_Mesh_Generator.hpp"
+#include "cl_XTK_Integration_Cell_Merger.hpp"
 #include "cl_GEN_Cell_Feature_Detector.hpp"
 #include "cl_GEN_Geometry_Engine.hpp"
 #include "cl_GEN_Field_Evaluation_Log.hpp"
@@ -91,6 +92,9 @@ namespace moris::xtk
 
         mMultilevelCutCells = mXTKModel->mParameterList.exists( "multilevel_cut_cells" )
                           and mXTKModel->mParameterList.get< bool >( "multilevel_cut_cells" );
+
+        mMergeIgCells = mXTKModel->mParameterList.exists( "merge_ig_cells" )
+                    and mXTKModel->mParameterList.get< bool >( "merge_ig_cells" );
     }
     // ----------------------------------------------------------------------------------
 
@@ -164,6 +168,16 @@ namespace moris::xtk
             tDecompositionAlgorithm->perform( &tGenerationData, &tDecompositionData, tCutIntegrationMesh.get(), tBackgroundMesh, this );
         }
 
+        // geometry-aware query points: does the cut represent the declared side at each point? This has to come before the merging,
+        // because the corners of a merged tetrahedron can all be on the surface and then don't show its side.
+        this->check_feature_query_points( tGenerationData, tCutIntegrationMesh.get(), tBackgroundMesh );
+
+        // merge the tetrahedra where the interface does not need them
+        if ( mMergeIgCells )
+        {
+            this->merge_ig_cells( tCutIntegrationMesh.get(), tBackgroundMesh );
+        }
+
         tCutIntegrationMesh->finalize_cut_mesh_construction();
 
         // pick out the cell groups
@@ -175,25 +189,13 @@ namespace moris::xtk
         // create facet connectivity in the mesh
         std::shared_ptr< Facet_Based_Connectivity > tFaceConnectivity = std::make_shared< Facet_Based_Connectivity >();
         this->create_facet_from_element_to_node( tActiveIgCells, tFaceConnectivity, tCutIntegrationMesh.get() );
-
-        // TODO: MESH-CLEANUP
-        // this->create_vertex_facet_connectivity(tFaceConnectivity, tCutIntegrationMesh.get() );
-
         tCutIntegrationMesh->set_face_connectivity( tFaceConnectivity );
 
-        // TODO: MESH-CLEANUP
-        // initialize MESH-GEN map
-        // Vector<moris_index> tGenMeshMap( tCutIntegrationMesh->get_num_nodes() );
-        // std::iota(tGenMeshMap.begin(), tGenMeshMap.end(), 0);
-        // mGeometryEngine->get_pdv_host_manager()->set_GenMeshMap(tGenMeshMap);
-
-        // TODO: MESH-CLEANUP
-        // perform mesh cleanup
-        // Integration_Mesh_Cleanup* MeshCleanup = new Integration_Mesh_Cleanup( tCutIntegrationMesh.get(), tFaceConnectivity.get() );
-        // MeshCleanup->perform( tActiveIgCells, mGeometryEngine );
-
-        // set the bulk phase of each cell
-        this->compute_ig_cell_bulk_phase( tCutIntegrationMesh.get() );
+        // set the bulk phase of each cell, merged cells already have one
+        if ( not mMergeIgCells )
+        {
+            this->compute_ig_cell_bulk_phase( tCutIntegrationMesh.get() );
+        }
 
         // create facet ancestry
         Vector< mtk::Cell* > tBGCellForFacet;
@@ -245,10 +247,6 @@ namespace moris::xtk
 
         // identify and construct the subphase groups
         this->identify_and_construct_subphases( &tGenerationData, tCutIntegrationMesh.get(), tBackgroundMesh, tNeighborhood );
-
-        // geometry-aware query points: does the cut represent the declared side at each point? (needs the parent-cell
-        // to child-cell map, which the subphase construction completes)
-        this->check_feature_query_points( tCutIntegrationMesh.get(), tBackgroundMesh );
 
         // construct subphase neighborhood
         std::shared_ptr< Subphase_Neighborhood_Connectivity > tSubphaseNeighborhood = std::make_shared< Subphase_Neighborhood_Connectivity >();
@@ -1299,8 +1297,9 @@ namespace moris::xtk
 
     void
     Integration_Mesh_Generator::check_feature_query_points(
-            Cut_Integration_Mesh* aCutIntegrationMesh,
-            mtk::Mesh*            aBackgroundMesh )
+            const Integration_Mesh_Generation_Data& aMeshGenerationData,
+            Cut_Integration_Mesh*                   aCutIntegrationMesh,
+            mtk::Mesh*                              aBackgroundMesh )
     {
         gen::Evaluation_Stage tStage( "xtk_query_check" );
         gen::Geometry_Engine* tEngine        = this->get_geom_engine();
@@ -1315,6 +1314,11 @@ namespace moris::xtk
             if ( tCheck == 0 or tNumPoints == 0 )
             {
                 continue;
+            }
+            Vector< bool > tHasChildren( tNumCells, false );
+            for ( moris_index iCell : aMeshGenerationData.mAllIntersectedBgCellInds )
+            {
+                tHasChildren( iCell ) = true;
             }
             aCutIntegrationMesh->mFeatureQueryLocated.resize( tNumGeometries, 0 );
             aCutIntegrationMesh->mFeatureQueryMismatches.resize( tNumGeometries, 0 );
@@ -1352,7 +1356,7 @@ namespace moris::xtk
                     tCellLevel = uint( tCell.get_level() );
 
                     // the integration cells holding the point: the background cell itself, or its children
-                    if ( not aCutIntegrationMesh->parent_cell_has_children( (moris_index)iCell ) )
+                    if ( not tHasChildren( iCell ) )
                     {
                         tVisit( tCell );
                         continue;
@@ -1614,6 +1618,28 @@ namespace moris::xtk
         {
             aCellsInGroups.append( aCellGroups( i )->mIgCellGroup );
         }
+    }
+
+    // ----------------------------------------------------------------------------------
+
+    void
+    Integration_Mesh_Generator::merge_ig_cells(
+            Cut_Integration_Mesh* aCutIntegrationMesh,
+            mtk::Mesh*            aBackgroundMesh )
+    {
+        MORIS_ERROR( not mXTKModel->mTriangulateAllInPost,
+                "Integration_Mesh_Generator::merge_ig_cells() - merge_ig_cells cannot be combined with triangulate_all_in_post." );
+
+        // the merging needs the bulk phases, which some cells get from their neighbors
+        Vector< mtk::Cell* > tCells;
+        extract_cells_from_cell_groups( aCutIntegrationMesh->get_all_cell_groups(), tCells );
+        std::shared_ptr< Facet_Based_Connectivity > tFacets = std::make_shared< Facet_Based_Connectivity >();
+        this->create_facet_from_element_to_node( tCells, tFacets, aCutIntegrationMesh );
+        aCutIntegrationMesh->set_face_connectivity( tFacets );
+        this->compute_ig_cell_bulk_phase( aCutIntegrationMesh );
+
+        Integration_Cell_Merger tMerger( aCutIntegrationMesh, aBackgroundMesh );
+        tMerger.perform();
     }
 
     // ----------------------------------------------------------------------------------

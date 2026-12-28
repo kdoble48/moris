@@ -285,6 +285,9 @@ namespace moris::xtk
         // allow cut cells on different refinement levels
         bool mMultilevelCutCells = false;
 
+        // merge the integration cells where the interface does not need them
+        bool mMergeIgCells = false;
+
         // hanging vertices on the sides of each background cell, sorted by side and position (only with multilevel cut cells)
         std::unordered_map< moris_index, Vector< Hanging_Vertex > > mHangingVertices;
 
@@ -988,6 +991,16 @@ namespace moris::xtk
 
         // ----------------------------------------------------------------------------------
 
+        /**
+         * Reduces the number of integration cells in the cut background cells and sets their bulk phases.
+         */
+        void
+        merge_ig_cells(
+                Cut_Integration_Mesh* aCutIntegrationMesh,
+                mtk::Mesh*            aBackgroundMesh );
+
+        // ----------------------------------------------------------------------------------
+
         void
         compute_ig_cell_bulk_phase( Cut_Integration_Mesh* aCutIntegrationMesh );
 
@@ -999,8 +1012,9 @@ namespace moris::xtk
          */
         void
         check_feature_query_points(
-                Cut_Integration_Mesh* aCutIntegrationMesh,
-                mtk::Mesh*            aBackgroundMesh );
+                const Integration_Mesh_Generation_Data& aMeshGenerationData,
+                Cut_Integration_Mesh*                   aCutIntegrationMesh,
+                mtk::Mesh*                              aBackgroundMesh );
 
         moris_index
         deduce_ig_cell_bulk_phase_from_facets(

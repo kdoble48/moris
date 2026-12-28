@@ -751,6 +751,7 @@ namespace moris::xtk
     {
         friend class Integration_Mesh_Generator;
         friend class Integration_Mesh_Cleanup;
+        friend class Integration_Cell_Merger;
         friend class Model;
 
       protected:

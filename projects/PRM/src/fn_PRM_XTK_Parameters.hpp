@@ -46,6 +46,9 @@ namespace moris::prm
         // the hanging nodes on its sides, so that both sides of a level change are cut at the same points.
         tParameterList.insert( "multilevel_cut_cells", false );
 
+        // merge the tetrahedra of the cut cells where the interface does not need them (3D only)
+        tParameterList.insert( "merge_ig_cells", false );
+
         // ghost stabilization and ghost related parameters
         tParameterList.insert( "ghost_stab", false );         // Perform ghost stabilization
         tParameterList.insert( "visualize_ghost", false );    // writes the ghost blocks, on the XTK output mesh
