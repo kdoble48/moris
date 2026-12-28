@@ -323,6 +323,11 @@ def _pick_box(g: Group) -> None:
     g.output("Selection", "bool", g.both(g.math("LESS_THAN", outermost, 1.0), exists))
 
 
+def _pick_joints(g: Group) -> None:
+    held, loaded = (g.math("GREATER_THAN", g.attribute(name, "INT"), 0.5) for name in ("moris_support", "moris_load"))
+    g.output("Selection", "bool", g.math("MAXIMUM", held, loaded))
+
+
 def _pick_marked(g: Group) -> None:
     name = g.input("Name", "string", "support", description="The name given to Mark Faces in the panel")
     full = g.node("GeometryNodeStringJoin", {"Delimiter": ""})
@@ -792,6 +797,7 @@ GROUPS: dict[str, tuple[str, Callable[[Group], None]]] = {
     "Pick Hole": ("The wall of a round hole", _pick_hole),
     "Pick Box": ("Faces inside an empty that you can move", _pick_box),
     "Pick Marked": ("Faces marked by hand in edit mode", _pick_marked),
+    "Pick Held or Loaded": ("All faces that the nodes before it hold or load", _pick_joints),
     "Preview": ("Draws supports, loads and cells. Put it last", _preview),
     "Designs": ("Shows one of the designs of an optimization", _designs),
 }

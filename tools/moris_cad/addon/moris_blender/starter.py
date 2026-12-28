@@ -228,29 +228,24 @@ def bracket_tree(scene_to_mm: float) -> bpy.types.NodeTree:
     push = loads.input("Force", "vector", (0.0, 0.0, -1000.0), description="Total force of the bolt, in N")
     pushed = loads.add("Force", {"Geometry": loads.geometry, "Selection": wall_of(loads, 3, radius), "Force": push}, "Force: bolt 3")
 
+    shape = Block("Bracket", "Optimize", "What the button Optimize may change. It leaves a ring of material around each bolt hole")
+    ring = shape.math("MULTIPLY", radius_of(shape), 2.0)  # that makes the rings three hole diameters wide
+    share = shape.input("Material to Keep", "float", 0.6, min_value=0.05, max_value=0.99, subtype="FACTOR",
+                        description="Share of the material that may stay. Moris looks for the stiffest shape with it")
+    joints = shape.add("Pick Held or Loaded", {}, "Pick Held or Loaded: bolts").outputs["Selection"]
+    kept = shape.add("Keep", {"Geometry": shape.geometry, "Selection": joints, "Depth": ring}, "Keep: rings").outputs["Geometry"]
+    kept = shape.add("Optimize", {"Geometry": kept, "Material to Keep": share}).outputs["Geometry"]
+
     blocks = add_blocks(tree, {"Geometry": nodes.ensure("Example Bracket"), "Supports": supports.finish(part),
-                               "Loads": loads.finish(pushed.outputs["Geometry"]), "Optimize": _bracket_optimize(radius_of, wall_of)})
+                               "Loads": loads.finish(pushed.outputs["Geometry"]), "Optimize": shape.finish(kept)})
     given = tree.nodes["Start"].outputs
     for step, names in (("Geometry", _BRACKET), ("Supports", ["Hole Radius"]), ("Loads", ["Hole Radius", "Force"]), ("Optimize", ["Hole Radius"])):
         for name in names:
             tree.links.new(given[name], blocks[step].inputs[name])
-    for step, numbers in (("Supports", (1, 2)), ("Loads", (3,)), ("Optimize", (1, 2, 3))):
-        for number in numbers:
-            tree.links.new(blocks["Geometry"].outputs[f"Hole {number}"], blocks[step].inputs[f"Hole {number}"])
+    for number, step in enumerate(("Supports", "Supports", "Loads"), 1):
+        tree.links.new(blocks["Geometry"].outputs[f"Hole {number}"], blocks[step].inputs[f"Hole {number}"])
     blocks["Grid"].inputs["Cell Size"].default_value = 2.5 / scene_to_mm
     return tree
-
-
-def _bracket_optimize(radius_of, wall_of) -> bpy.types.NodeTree:
-    block = Block("Bracket", "Optimize", "What the button Optimize may change. It leaves a ring of material around each bolt hole")
-    radius, part = radius_of(block), block.geometry
-    share = block.input("Material to Keep", "float", 0.6, min_value=0.05, max_value=0.99, subtype="FACTOR",
-                        description="Share of the material that may stay. Moris looks for the stiffest shape with it")
-    ring = block.math("MULTIPLY", radius, 2.0)  # that makes the rings three hole diameters wide
-    for number in (1, 2, 3):
-        part = block.add("Keep", {"Geometry": part, "Selection": wall_of(block, number, radius), "Depth": ring},
-                         f"Keep: ring {number}").outputs["Geometry"]
-    return block.finish(block.add("Optimize", {"Geometry": part, "Material to Keep": share}).outputs["Geometry"])
 
 
 def add_bracket(context, scene_to_mm: float) -> bpy.types.Object:

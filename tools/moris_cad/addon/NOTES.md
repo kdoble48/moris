@@ -78,9 +78,10 @@ A result of an older version gets the blocks with the next run, and keeps its se
 
 ## Shape optimization
 
-The example has a block **Optimize**. For your own part, put a **Moris Optimize** node after Grid, and a **Moris Keep** node for each
-bolt hole before it. **Optimize** in the panel then does the steps of `moris_cad.run`: it analyses the part, optimizes it, makes a
-clean solid of the last design, and analyses that one with the same settings. `run/NOTES.md` explains the method and its limits.
+The example has a block **Optimize**. For your own part, put a **Moris Optimize** node after Grid. A **Moris Keep** node before it
+leaves material around the bolt holes: **Moris Pick Held or Loaded** gives it their faces. **Optimize** in the panel then does the steps
+of `moris_cad.run`: it analyses the part, optimizes it, makes a clean solid of the last design, and analyses that one with the same
+settings. `run/NOTES.md` explains the method and its limits.
 
 - The object **designs** has all designs. Its modifier **Moris Designs** picks one by number, also while Moris is still running. Switch on
   **Play** to see one per frame of the timeline.
@@ -104,6 +105,7 @@ clean solid of the last design, and analyses that one with the same settings. `r
 | Pick Hole | The wall of a round hole, from its center, axis and radius |
 | Pick Box | Faces inside an empty that you move in the 3D view |
 | Pick Marked | Faces that you selected in edit mode and marked in the panel |
+| Pick Held or Loaded | All faces that the nodes before it hold or load |
 | Preview | Draws supports in red, loads in orange, and the cells of the grid |
 | Designs | Shows one design of an optimization |
 
