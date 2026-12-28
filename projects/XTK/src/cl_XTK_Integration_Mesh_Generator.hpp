@@ -1012,8 +1012,9 @@ namespace moris::xtk
          */
         void
         check_feature_query_points(
-                Cut_Integration_Mesh* aCutIntegrationMesh,
-                mtk::Mesh*            aBackgroundMesh );
+                const Integration_Mesh_Generation_Data& aMeshGenerationData,
+                Cut_Integration_Mesh*                   aCutIntegrationMesh,
+                mtk::Mesh*                              aBackgroundMesh );
 
         moris_index
         deduce_ig_cell_bulk_phase_from_facets(

@@ -22,15 +22,9 @@ namespace moris::mtk
     class Mesh;
 }
 
-namespace moris::gen
-{
-    class Geometry_Engine;
-}
-
 namespace moris::xtk
 {
     class Cut_Integration_Mesh;
-    struct Facet_Based_Connectivity;
 
     /**
      * Reduces the number of tetrahedra in the cut background cells. Vertices are moved onto one of their neighbors one after
@@ -38,22 +32,21 @@ namespace moris::xtk
      *
      *  - it stays on the faces and edges of the background cells it is on, so that every background cell stays filled and the
      *    tetrahedra of neighboring background cells still match,
-     *  - it stays on the interfaces it is on, so only vertices in flat parts and on straight edges of an interface can move,
-     *  - no geometry can bend the interface there, because each vertex then carries its own share of the shape sensitivities,
+     *  - it is not on an interface or on the boundary of the mesh,
      *  - no tetrahedron gets a second facet on the interface to the same phase, because contact identifies a facet by its
      *    tetrahedron,
      *  - no tetrahedron is turned inside out.
      *
-     * The interfaces and the volume of each phase do not change. The shape of the tetrahedra is not limited, because they only
-     * carry integration points.
+     * An interface is where two bulk phases meet. It keeps its vertices and facets exactly as they were cut. So does the boundary of
+     * the mesh, which carries supports and loads. A surface of a geometry with the same bulk phase on both sides is no interface.
+     * The volume of each phase does not change either. The shape of the tetrahedra is not limited, because they only carry
+     * integration points.
      *
      * Vertices next to background cells of another processor stay. The tetrahedra in these cells are copied from their owner.
      */
     class Integration_Cell_Merger
     {
       private:
-        // one plane of an interface: normal and distance to the origin
-        using Plane = std::array< real, 4 >;
         using Point = std::array< real, 3 >;
 
         // tetrahedron: vertices, bulk phase, and background cell
@@ -74,28 +67,23 @@ namespace moris::xtk
 
         Cut_Integration_Mesh* mCutIntegrationMesh;
         mtk::Mesh*            mBackgroundMesh;
-        gen::Geometry_Engine* mGeometryEngine;
 
         Vector< Tet >                   mTets;             // in the order of the controlled integration cells
         Vector< Point >                 mCoordinates;      // input: vertex index
         Vector< Vector< moris_index > > mTetsAtVertex;     // input: vertex index || output: indices into mTets
         Vector< Vector< Position > >    mPositions;        // input: vertex index
-        Vector< Vector< Plane > >       mPlanes;           // input: vertex index || output: planes of the interfaces the vertex represents
         Vector< bool >                  mIsFixed;          // input: vertex index || output: whether the vertex has to stay
         Vector< real >                  mCellGroupSize;    // input: cell group index || output: edge length of a cube with the same volume
 
       public:
         Integration_Cell_Merger(
                 Cut_Integration_Mesh* aCutIntegrationMesh,
-                mtk::Mesh*            aBackgroundMesh,
-                gen::Geometry_Engine* aGeometryEngine );
+                mtk::Mesh*            aBackgroundMesh );
 
         /**
          * Merges the integration cells. The bulk phases have to be known, the IDs of the integration cells must not be assigned yet.
-         *
-         * @param aFacetConnectivity facets of the integration cells, out of date afterwards
          */
-        void perform( const Facet_Based_Connectivity& aFacetConnectivity );
+        void perform();
 
       private:
         void collect_tets();
@@ -107,7 +95,11 @@ namespace moris::xtk
 
         void collect_positions();
 
-        void collect_planes( const Facet_Based_Connectivity& aFacetConnectivity );
+        /**
+         * Fixes all vertices between two bulk phases. All tetrahedra around a moving vertex are then in the same phase, so it only
+         * changes facets inside of that phase.
+         */
+        void fix_interfaces();
 
         void merge_vertices();
 

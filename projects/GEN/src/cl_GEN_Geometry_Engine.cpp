@@ -799,24 +799,6 @@ namespace moris::gen
 
     //--------------------------------------------------------------------------------------------------------------
 
-    bool
-    Geometry_Engine::is_on_bending_interface( uint aNodeIndex ) const
-    {
-        if ( mNodeManager.is_background_node( aNodeIndex ) )
-        {
-            return false;
-        }
-
-        const Derived_Node& tNode = mNodeManager.get_derived_node( aNodeIndex );
-        return std::any_of( mGeometries.begin(), mGeometries.end(), [ &tNode ]( const auto& aGeometry ) {
-            return aGeometry->can_bend_flat_interface() and tNode.is_on_interface( *aGeometry );
-        } ) or std::any_of( tNode.get_locator_nodes().begin(), tNode.get_locator_nodes().end(), [ this ]( const Basis_Node& aLocator ) {
-            return this->is_on_bending_interface( aLocator.get_index() );
-        } );
-    }
-
-    //--------------------------------------------------------------------------------------------------------------
-
     uint
     Geometry_Engine::get_feature_refinement_samples( uint aGeometryIndex )
     {

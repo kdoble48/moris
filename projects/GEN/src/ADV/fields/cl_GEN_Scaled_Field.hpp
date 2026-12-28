@@ -101,13 +101,6 @@ namespace moris::gen
         bool has_exact_derived_node_values() const override;
 
         /**
-         * Flat parts of the interface can bend if the scaled field can.
-         *
-         * @return If flat parts of the interface can bend
-         */
-        bool can_bend_flat_interface() override;
-
-        /**
          * Interpolated derived-node values if the scaled field has them.
          *
          * @return If derived-node values are interpolated from background-node values

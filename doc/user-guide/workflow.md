@@ -80,7 +80,7 @@ need. All of them are off by default.
 |---|---|---|---|
 | `is_analytical_sensitivity = true` | `FEM::COMPUTATION` | computes shape derivatives in closed form instead of by finite differences | terms without a closed form keep finite differences |
 | `use_moment_fitting = true` | `FEM::COMPUTATION` | replaces the many integration points of a cut cell by a few with fitted weights | bulk terms in cut cells; most useful in 3D |
-| `merge_ig_cells = true` | `XTK` | merges the tetrahedra in cut cells where the surface does not need them, which leaves up to 70% fewer integration cells | 3D; the surface and the volumes stay the same |
+| `merge_ig_cells = true` | `XTK` | merges the tetrahedra in cut cells where the surface does not need them, which leaves about 25 to 55% fewer integration cells | 3D; the surface and the volumes stay the same |
 | `NLA_reuse_jacobian_for_adjoint = true` | `SOL::NONLINEAR_ALGORITHMS` | uses the transposed matrix of the forward solve for the adjoint solve | Newton solver, all degrees of freedom in one system; with `NLA_max_iter = 1` the problem has to be linear |
 | `MUMPS_IMPL` | `SOL::LINEAR_ALGORITHMS` | direct solver that keeps its factorization for the adjoint solve | together with the setting above |
 | `Symmetry = "positive_definite"` | `MUMPS_IMPL` | factorizes one triangle only, about half the time and memory | symmetric matrix, for example with the symmetric Nitsche method for supports; MORIS checks it |
@@ -93,17 +93,13 @@ tetrahedra can be thin and long, which does not matter because they only carry i
 
 ![One cut grid cell before and after merging the integration cells](merged-integration-cells.png)
 
-Points on the surface also stay where design variables can bend it, as with a B-spline design field, because
-each of them carries a part of the shape derivatives. Flat faces of planes, cylinders and other primitives are
-merged even if design variables move them.
-
-Three things change with fewer and larger integration cells:
-
-- A load or support that a property function switches on by position, such as a disc on a flat face, is
-  sampled by fewer points along its edge. Bound such a region with a geometry instead.
-- Integrals over the surface use fewer points, so a load or displacement that varies strongly within a grid cell
-  is integrated less exactly.
-- The output has fewer points on flat faces and inside cut cells, so plots of the stress look coarser there.
+- Wherever two materials, or material and void, meet, every vertex and triangle stays exactly as it was cut. So
+  loads, supports, contact and shape derivatives on the surface do not change. The outer sides of the grid stay too.
+- A surface of a geometry with the same material on both sides is not kept, because nothing is computed on it. Parts
+  that are combined from many geometries therefore save the most.
+- Inside the material, the same volume has fewer integration points. Terms that the integration rule does not
+  integrate exactly, such as a mass term, change slightly.
+- The output has fewer points inside cut cells, so plots of the stress look coarser there.
 
 ```cpp
 aParameterLists( SOL::LINEAR_ALGORITHMS ).add_parameter_list( sol::SolverType::MUMPS_IMPL );

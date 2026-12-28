@@ -220,13 +220,6 @@ namespace moris::gen
         bool depends_on_advs() const override;
 
         /**
-         * Flat parts of a level set can bend if the ADVs of its field do more than moving, turning, or scaling it.
-         *
-         * @return If flat parts of the interface can bend
-         */
-        bool can_bend_flat_interface() const override;
-
-        /**
          * Gets the geometric region of a node, based on this geometry.
          *
          * @param aNodeIndex Node index

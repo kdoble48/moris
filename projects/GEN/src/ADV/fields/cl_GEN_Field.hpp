@@ -487,14 +487,6 @@ namespace moris::gen
         virtual bool has_advs();
 
         /**
-         * Whether the ADVs of this field can bend a flat part of its interface. Then every vertex on the part carries its own
-         * share of the shape sensitivities. Default: true if the field has ADVs.
-         *
-         * @return If flat parts of the interface can bend
-         */
-        virtual bool can_bend_flat_interface();
-
-        /**
          * Updates the potential dependencies of this field. By default does nothing.
          *
          * @param aUpdatedFields Other fields that this field may depend on.

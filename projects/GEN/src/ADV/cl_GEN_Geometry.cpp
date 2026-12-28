@@ -31,13 +31,6 @@ namespace moris::gen
 
     //--------------------------------------------------------------------------------------------------------------
 
-    bool Geometry::can_bend_flat_interface() const
-    {
-        return this->depends_on_advs();
-    }
-
-    //--------------------------------------------------------------------------------------------------------------
-
     bool Geometry::can_change_region_inside_cell() const
     {
         return false;

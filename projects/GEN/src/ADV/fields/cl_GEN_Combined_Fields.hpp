@@ -129,13 +129,6 @@ namespace moris::gen
         bool has_exact_derived_node_values() const override;
 
         /**
-         * Flat parts of the interface can bend if one of the combined fields can.
-         *
-         * @return If flat parts of the interface can bend
-         */
-        bool can_bend_flat_interface() override;
-
-        /**
          * The minimum or maximum of several fields is taken at the derived node, not at the background nodes.
          *
          * @return If there is only one field, and it is interpolated

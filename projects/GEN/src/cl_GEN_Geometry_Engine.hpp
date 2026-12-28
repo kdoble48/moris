@@ -346,15 +346,6 @@ namespace moris::gen
         bool can_change_region_at_derived_nodes( uint aGeometryIndex );
 
         /**
-         * Whether a node, or a node it is created from, is on the interface of a geometry whose ADVs can bend flat parts of
-         * the interface.
-         *
-         * @param aNodeIndex Node index
-         * @return If the node is on such an interface
-         */
-        bool is_on_bending_interface( uint aNodeIndex ) const;
-
-        /**
          * Sub-cell feature refinement of a geometry (MB-084): lattice sub-intervals per cell direction, 0 = off (also
          * for geometries that are not analytic level sets).
          */

@@ -15,7 +15,6 @@
 #include <map>
 
 #include "cl_Communication_Tools.hpp"
-#include "cl_GEN_Geometry_Engine.hpp"
 #include "cl_MTK_Mesh_Core.hpp"
 #include "cl_Tracer.hpp"
 #include "cl_XTK_Cell_No_CM.hpp"
@@ -25,9 +24,6 @@ namespace moris::xtk
 {
     namespace
     {
-        // round-off in the distance to a plane, relative to the size of the background cell, and in the direction of a plane
-        constexpr real gRoundOff = 1.0e-10;
-
         // smallest tetrahedron created by a merge, relative to the volume of the background cell
         constexpr real gSmallestVolume = 1.0e-9;
     }    // namespace
@@ -36,11 +32,9 @@ namespace moris::xtk
 
     Integration_Cell_Merger::Integration_Cell_Merger(
             Cut_Integration_Mesh* aCutIntegrationMesh,
-            mtk::Mesh*            aBackgroundMesh,
-            gen::Geometry_Engine* aGeometryEngine )
+            mtk::Mesh*            aBackgroundMesh )
             : mCutIntegrationMesh( aCutIntegrationMesh )
             , mBackgroundMesh( aBackgroundMesh )
-            , mGeometryEngine( aGeometryEngine )
     {
         MORIS_ERROR( aCutIntegrationMesh->get_spatial_dim() == 3, "Integration_Cell_Merger - Integration cells can only be merged in 3D." );
     }
@@ -48,7 +42,7 @@ namespace moris::xtk
     // ----------------------------------------------------------------------------------
 
     void
-    Integration_Cell_Merger::perform( const Facet_Based_Connectivity& aFacetConnectivity )
+    Integration_Cell_Merger::perform()
     {
         Tracer tTracer( "XTK", "Integration_Cell_Merger", "Merge integration cells" );
 
@@ -56,7 +50,7 @@ namespace moris::xtk
         const uint tNumTetsBefore = this->count_tets();
 
         this->collect_positions();
-        this->collect_planes( aFacetConnectivity );
+        this->fix_interfaces();
         this->merge_vertices();
         this->communicate();
         const uint tNumTetsAfter = this->count_tets();
@@ -145,6 +139,16 @@ namespace moris::xtk
                         tCell->get_index(), mtk::EntityRank::ELEMENT, mtk::get_entity_rank_from_index( iRank ) );
             }
 
+            // sides on the boundary of the mesh, which carry supports and loads
+            uint tBoundarySides = 0;
+            for ( uint iSide = 0; iSide < tCellInfo->get_num_facets(); iSide++ )
+            {
+                if ( mBackgroundMesh->get_entity_connected_to_entity_loc_inds( tEntities[ 2 ]( iSide ), mtk::EntityRank::FACE, mtk::EntityRank::ELEMENT ).numel() < 2 )
+                {
+                    tBoundarySides |= 1u << iSide;
+                }
+            }
+
             for ( mtk::Cell* iTet : mCutIntegrationMesh->mIntegrationCellGroups( iGroup )->mIgCellGroup )
             {
                 for ( mtk::Vertex* iVertex : iTet->get_vertex_pointers() )
@@ -176,7 +180,7 @@ namespace moris::xtk
                         }
                     }
                     mPositions( tVertex ).push_back( { (moris_index)iGroup, tSides } );
-                    mIsFixed( tVertex ) = mIsFixed( tVertex ) or not tIsOwned;
+                    mIsFixed( tVertex ) = mIsFixed( tVertex ) or not tIsOwned or ( tSides & tBoundarySides ) != 0;
                 }
             }
         }
@@ -185,70 +189,15 @@ namespace moris::xtk
     // ----------------------------------------------------------------------------------
 
     void
-    Integration_Cell_Merger::collect_planes( const Facet_Based_Connectivity& aFacetConnectivity )
+    Integration_Cell_Merger::fix_interfaces()
     {
-        mPlanes.resize( mTetsAtVertex.size() );
-
-        for ( uint iFacet = 0; iFacet < aFacetConnectivity.mFacetToCell.size(); iFacet++ )
+        for ( uint iVertex = 0; iVertex < mTetsAtVertex.size(); iVertex++ )
         {
-            // facets between two phases
-            const Vector< mtk::Cell* >& tCells = aFacetConnectivity.mFacetToCell( iFacet );
-            if ( tCells.size() < 2
-                    or mCutIntegrationMesh->mIntegrationCellBulkPhase( tCells( 0 )->get_index() )
-                               == mCutIntegrationMesh->mIntegrationCellBulkPhase( tCells( 1 )->get_index() ) )
-            {
-                continue;
-            }
-
-            const Vector< mtk::Vertex* >& tVertices = aFacetConnectivity.mFacetVertices( iFacet );
-            const Point&                  tA        = mCoordinates( tVertices( 0 )->get_index() );
-            const Point&                  tB        = mCoordinates( tVertices( 1 )->get_index() );
-            const Point&                  tC        = mCoordinates( tVertices( 2 )->get_index() );
-
-            Plane tPlane = {
-                ( tB[ 1 ] - tA[ 1 ] ) * ( tC[ 2 ] - tA[ 2 ] ) - ( tB[ 2 ] - tA[ 2 ] ) * ( tC[ 1 ] - tA[ 1 ] ),
-                ( tB[ 2 ] - tA[ 2 ] ) * ( tC[ 0 ] - tA[ 0 ] ) - ( tB[ 0 ] - tA[ 0 ] ) * ( tC[ 2 ] - tA[ 2 ] ),
-                ( tB[ 0 ] - tA[ 0 ] ) * ( tC[ 1 ] - tA[ 1 ] ) - ( tB[ 1 ] - tA[ 1 ] ) * ( tC[ 0 ] - tA[ 0 ] ),
-                0.0
-            };
-            const real tTwiceArea = std::sqrt( tPlane[ 0 ] * tPlane[ 0 ] + tPlane[ 1 ] * tPlane[ 1 ] + tPlane[ 2 ] * tPlane[ 2 ] );
-            const real tSize      = mCellGroupSize( mCutIntegrationMesh->mIntegrationCellToCellGroupIndex( tCells( 0 )->get_index() )( 0 ) );
-
-            // a facet without an area has no direction, but its vertices are on an interface
-            const bool tHasArea = tTwiceArea > 1.0e-10 * tSize * tSize;
-
-            // flat now, but bent by the next design
-            const bool tCanBend = std::any_of( tVertices.begin(), tVertices.end(), [ this ]( const mtk::Vertex* aVertex ) {
-                return mGeometryEngine->is_on_bending_interface( aVertex->get_index() );
+            // Cells that are not cut have no interface on their sides, because vertices on an interface count as a region of their own
+            const Vector< moris_index >& tTets = mTetsAtVertex( iVertex );
+            mIsFixed( iVertex )                = mIsFixed( iVertex ) or std::any_of( tTets.begin(), tTets.end(), [ & ]( moris_index aTet ) {
+                return mTets( aTet ).mBulkPhase != mTets( tTets( 0 ) ).mBulkPhase;
             } );
-            if ( tHasArea )
-            {
-                for ( uint iDim = 0; iDim < 3; iDim++ )
-                {
-                    tPlane[ iDim ] /= tTwiceArea;
-                    tPlane[ 3 ] += tPlane[ iDim ] * tA[ iDim ];
-                }
-            }
-
-            for ( mtk::Vertex* iVertex : tVertices )
-            {
-                Vector< Plane >& tPlanes = mPlanes( iVertex->get_index() );
-
-                // planes through the same vertex are the same if they have the same direction
-                const bool tIsKnown = std::any_of( tPlanes.begin(), tPlanes.end(), [ &tPlane ]( const Plane& aPlane ) {
-                    // compare the directions themselves, because their cosine does not change to first order in the angle
-                    const real tSign = aPlane[ 0 ] * tPlane[ 0 ] + aPlane[ 1 ] * tPlane[ 1 ] + aPlane[ 2 ] * tPlane[ 2 ] < 0.0 ? -1.0 : 1.0;
-                    return std::hypot( aPlane[ 0 ] - tSign * tPlane[ 0 ], aPlane[ 1 ] - tSign * tPlane[ 1 ], aPlane[ 2 ] - tSign * tPlane[ 2 ] ) < gRoundOff;
-                } );
-                if ( tHasArea and not tIsKnown )
-                {
-                    tPlanes.push_back( tPlane );
-                }
-                if ( not tHasArea or tCanBend )
-                {
-                    mIsFixed( iVertex->get_index() ) = true;
-                }
-            }
         }
     }
 
@@ -357,29 +306,6 @@ namespace moris::xtk
             tSize = std::min( tSize, mCellGroupSize( iFrom.mCellGroup ) );
         }
 
-        if ( mPlanes( aFrom ).size() > 0 )
-        {
-            // stay on the interface
-            for ( const Plane& iPlane : mPlanes( aFrom ) )
-            {
-                const Point& tPoint = mCoordinates( aTo );
-                if ( std::abs( iPlane[ 0 ] * tPoint[ 0 ] + iPlane[ 1 ] * tPoint[ 1 ] + iPlane[ 2 ] * tPoint[ 2 ] - iPlane[ 3 ] ) > gRoundOff * tSize )
-                {
-                    return false;
-                }
-            }
-
-            // a vertex between several phases stays between them
-            for ( moris_index iTet : mTetsAtVertex( aFrom ) )
-            {
-                const Vector< moris_index >& tTets = mTetsAtVertex( aTo );
-                if ( std::none_of( tTets.begin(), tTets.end(), [ & ]( moris_index aTet ) { return mTets( aTet ).mBulkPhase == mTets( iTet ).mBulkPhase; } ) )
-                {
-                    return false;
-                }
-            }
-        }
-
         // no remaining tetrahedron is turned inside out
         const real tSmallestVolume = gSmallestVolume * tSize * tSize * tSize;
         bool       tAnyRemains     = false;
@@ -407,8 +333,8 @@ namespace moris::xtk
     bool
     Integration_Cell_Merger::keeps_single_interface_facets( moris_index aFrom, moris_index aTo ) const
     {
-        // the facets around the target are the only ones that can come to an interface
-        if ( mPlanes( aTo ).size() == 0 and not mIsFixed( aTo ) )
+        // only the facets around a target on an interface can come to the interface
+        if ( not mIsFixed( aTo ) )
         {
             return true;
         }
@@ -506,15 +432,6 @@ namespace moris::xtk
             }
         }
         mTetsAtVertex( aFrom ).clear();
-
-        // the vertex is now also part of the interface around the removed one
-        for ( const Plane& iPlane : mPlanes( aFrom ) )
-        {
-            if ( std::find( mPlanes( aTo ).begin(), mPlanes( aTo ).end(), iPlane ) == mPlanes( aTo ).end() )
-            {
-                mPlanes( aTo ).push_back( iPlane );
-            }
-        }
     }
 
     // ----------------------------------------------------------------------------------

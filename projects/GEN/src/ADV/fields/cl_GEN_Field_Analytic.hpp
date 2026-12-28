@@ -137,16 +137,6 @@ namespace moris::gen
         }
 
         /**
-         * The ADVs of planes, cylinders, and other primitives move, turn, or scale flat parts of the interface.
-         *
-         * @return false
-         */
-        bool can_bend_flat_interface() override
-        {
-            return false;
-        }
-
-        /**
          * Evaluates the analytic field at a point.
          *
          * @param aCoordinates Point coordinates
