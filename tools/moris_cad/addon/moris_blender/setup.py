@@ -57,6 +57,18 @@ class Setup:
     def holds(self) -> list[int]:
         return [int(mask) for mask in np.unique(self.support) if mask > 0]
 
+    def supports(self) -> int:
+        """How many supports have faces. Without the numbers of our nodes, each set of held directions counts as one."""
+        numbers = self.support_number[self.support_number > 0]
+        return len(np.unique(numbers)) or len(self.holds())
+
+    def load_region(self, number: int) -> dict:
+        """One load as the design file has it."""
+        first = int(np.flatnonzero(self.load == number)[0])
+        value, total = self.load_value[first].astype(float), self.load_kind[first] == FORCE
+        return {"id": f"load_{number}", "kind": "force" if total else "pressure", "solid": "part",
+                "value": value.tolist() if total else float(value[0])}
+
     def area(self, chosen: np.ndarray) -> float:
         """Area of some triangles in mm²."""
         a, b, c = np.moveaxis(self.vertices[self.triangles[chosen]], 1, 0)
@@ -124,13 +136,7 @@ class Setup:
             if mask != 7:
                 region["value"] = [0.0 if mask >> axis & 1 else None for axis in range(3)]
             regions.append((region, self.support == mask))
-        for number in self.loads():
-            on = self.load == number
-            first = int(np.flatnonzero(on)[0])
-            value = self.load_value[first].astype(float)
-            total = self.load_kind[first] == FORCE
-            regions.append(({"id": f"load_{number}", "kind": "force" if total else "pressure", "solid": "part",
-                             "value": value.tolist() if total else float(value[0])}, on))
+        regions += [(self.load_region(number), self.load == number) for number in self.loads()]
         modulus, ratio, density = self.material[0].astype(float)
         low = self.vertices.min(axis=0) - MARGIN_CELLS * self.cell
         return {

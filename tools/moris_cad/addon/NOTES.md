@@ -1,7 +1,7 @@
 # Moris in Blender, controlled by geometry nodes
 
 A Blender add-on, for Blender 5.1 and newer. Loads, supports, material and grid of a part are nodes in its geometry node tree, so
-they follow when the shape changes. The button **Run Moris** solves the part and shows stress and movement on it.
+they follow when the shape changes. The button **Solve This Part** runs Moris on that part and shows stress and movement on it.
 
 ## Install
 
@@ -29,7 +29,8 @@ Then choose in Blender under Edit, Preferences, Add-ons, Moris:
 1. In the 3D view, press N and open the tab **Moris**. **Work in mm** makes one unit one mm.
 2. **Add Example Bracket** adds a part that is made of nodes. **Add Moris Nodes** gives your own part a tree to start from.
 3. Change the nodes. More of them are in the node editor under Add, Moris.
-4. **Run Moris**. Blender stays usable, and **Stop** ends the run. So does closing Blender.
+4. **Solve This Part** runs Moris on the selected part only. The lines above the button say what is held and loaded.
+   Blender stays usable, and **Stop** ends the run. So does closing Blender.
 5. The result is an object of its own. Its modifier **Moris Result** has the settings of the picture.
 
 ## The nodes
