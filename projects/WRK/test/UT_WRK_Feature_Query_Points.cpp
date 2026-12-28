@@ -149,6 +149,7 @@ namespace moris::wrk
             tParameters.set_bspline_patterns( { 1 } );
             tParameters.set_refinement_buffer( 0 );
             tParameters.set_staircase_buffer( 1 );
+            tParameters.set_number_aura( true );
             return tParameters;
         }
 
@@ -343,8 +344,8 @@ namespace moris::wrk
         CHECK( tRefined.mLocated == 2 );
         CHECK( tRefined.mMismatches == 0 );
         CHECK( tRefined.mUnresolved == 0 );
-        CHECK( tRefined.mNumCells == 0 );
-        CHECK( tRefined.mFingerprint == Approx( 0.0 ) );
+        CHECK( tRefined.mNumCells == 136 );
+        CHECK( tRefined.mFingerprint == Approx( 778.75 ) );
     }
 
     TEST_CASE( "Feature query points: crossing cells on several levels after query-only passes", "[WRK][FEATURE_QUERY]" )
