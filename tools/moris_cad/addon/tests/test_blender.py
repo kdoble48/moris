@@ -1,6 +1,7 @@
 """The nodes in Blender."""
 
 import math
+from itertools import pairwise
 
 import numpy as np
 import pytest
@@ -90,6 +91,46 @@ def test_starting_nodes_on_a_block():
     # The arrows and the grid that the node Preview draws must not get into the part.
     assert len(setup.triangles) == 12
     assert setup.area(setup.support == 7) == pytest.approx(100) and setup.area(setup.load == 1) == pytest.approx(100)
+
+
+@pytest.mark.parametrize("bracket", (False, True))
+def test_blocks_stand_from_top_to_bottom(bracket):
+    if bracket:
+        obj = starter.add_bracket(bpy.context, 1.0)
+    else:
+        starter.add_setup(obj := add_block(), 1.0)
+    tree = obj.modifiers[0].node_group
+    blocks = starter.blocks_of(tree)
+    assert list(blocks) == ["Geometry", "Supports", "Loads", "Material", "Grid", "Drawing only"]
+    order = [tree.nodes["Start"], *blocks.values(), tree.nodes["End"]]
+    heights = [node.location.y for node in order]
+    assert heights == sorted(heights, reverse=True) and {node.location.x for node in order} == {0.0}
+    # The geometry goes through all of them, one after the other. The example makes its own.
+    for above, below in list(pairwise(order))[bracket:]:
+        assert below.inputs["Geometry"].links[0].from_node == above
+
+
+def test_values_on_the_blocks():
+    obj = add_block()
+    starter.add_setup(obj, 1.0)
+    blocks = starter.blocks_of(obj.modifiers[0].node_group)
+    blocks["Supports"].inputs["Side"].default_value = "-Z"
+    blocks["Supports"].inputs["Hold X"].default_value = False
+    blocks["Loads"].inputs["Force"].default_value = (300.0, 0.0, 0.0)
+    obj.update_tag()
+    setup = setup_of(obj)
+    assert setup.holds() == [6] and setup.area(setup.support == 6) == pytest.approx(400)
+    assert setup.load_value[setup.load == 1][0] == pytest.approx((300.0, 0.0, 0.0))
+
+
+def test_parts_have_blocks_of_their_own():
+    first, second = add_block(), add_block()
+    for obj in (first, second):
+        starter.add_setup(obj, 1.0)
+    one, other = (starter.blocks_of(obj.modifiers[0].node_group) for obj in (first, second))
+    for step in ("Geometry", "Supports", "Loads"):
+        assert one[step].node_tree != other[step].node_tree
+    assert one["Material"].node_tree == other["Material"].node_tree
 
 
 def test_panel_says_what_is_solved():
@@ -345,7 +386,7 @@ def test_a_result_older_than_the_part_is_noticed(tmp_path):
         return ops.is_outdated(bpy.context, part, shown)
 
     assert not outdated()
-    force = next(node for node in part.modifiers[0].node_group.nodes if node.type == "GROUP" and node.node_tree.name == "Moris Force")
+    force = part.modifiers[0].node_group.nodes["Loads"]
     force.inputs["Force"].default_value = (0, 0, -500)
     ops._CHANGED.add(part.name)  # Blender calls the handler only while the add-on is on
     assert outdated()

@@ -27,11 +27,26 @@ Then choose in Blender under Edit, Preferences, Add-ons, Moris:
 ## Use
 
 1. In the 3D view, press N and open the tab **Moris**. **Work in mm** makes one unit one mm.
-2. **Add Example Bracket** adds a part that is made of nodes. **Add Moris Nodes** gives your own part a tree to start from.
-3. Change the nodes. More of them are in the node editor under Add, Moris.
+2. **Add Example Bracket** adds a part that is made of nodes. **Add Moris Nodes** gives your own part the same blocks.
+3. Change the values on the blocks. The section below says how to add more.
 4. **Solve This Part** runs Moris on the selected part only. The lines above the button say what is held and loaded.
    Blender stays usable, and **Stop** ends the run. So does closing Blender.
 5. The result is an object of its own. Its modifier **Moris Result** has the settings of the picture.
+
+## The blocks
+
+Both buttons give the same tree, with one node for each step from top to bottom:
+
+| Block | What it does at first |
+|---|---|
+| Geometry | Nothing on your own part. It is the place for nodes that change the shape |
+| Supports | Holds the side -X. The example is held at its bolt holes |
+| Loads | Pushes the side +X down with 1000 N |
+| Material, Grid | The Moris nodes of these names |
+| Drawing only | Draws supports, loads and cells. It is the Moris node Preview |
+
+Press Tab on Geometry, Supports or Loads to open it, and add nodes from the menu Add, Moris. Tab closes it again. These three belong
+to the part, so a change does not reach other parts.
 
 ## The nodes
 

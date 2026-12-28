@@ -48,13 +48,16 @@ _SOCKETS = {
 
 
 class Group:
-    """Builds one node group. Every method that adds a node returns its first output."""
+    """Builds one node group. Every method that adds a node returns its first output.
 
-    def __init__(self, name: str, description: str):
-        self.tree = bpy.data.node_groups.new(PREFIX + name, "GeometryNodeTree")
+    A ``shared`` one is ours: it has our prefix, and `ensure` replaces it when it changes. Others belong to the user."""
+
+    def __init__(self, name: str, description: str, shared: bool = True):
+        self.tree = bpy.data.node_groups.new(PREFIX + name if shared else name, "GeometryNodeTree")
         self.tree.description = description
-        self.tree["moris_version"] = VERSION
-        self.tree.use_fake_user = True
+        if shared:
+            self.tree["moris_version"] = VERSION
+            self.tree.use_fake_user = True
         self._in = self.tree.nodes.new("NodeGroupInput")
         self._out = self.tree.nodes.new("NodeGroupOutput")
 

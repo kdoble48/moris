@@ -52,7 +52,7 @@ def redraw(context) -> None:
 class MORIS_OT_add_nodes(bpy.types.Operator):
     bl_idname = "moris.add_nodes"
     bl_label = "Add Moris Nodes"
-    bl_description = "Give this part a node tree with a support, a force, a material and a grid to start from"
+    bl_description = "Give this part one node for each step: geometry, supports, loads, material and grid"
     bl_options = {"REGISTER", "UNDO"}
 
     @classmethod
