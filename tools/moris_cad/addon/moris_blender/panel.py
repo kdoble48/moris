@@ -1,12 +1,60 @@
-"""The Moris tab in the sidebar of the 3D view, and the menu in the node editor."""
+"""The Moris tab in the sidebar of the 3D view, the menu in the node editor, and the preferences."""
 
 from __future__ import annotations
 
 import textwrap
+from pathlib import Path
 
 import bpy
 
-from . import nodes, read
+from . import nodes, ops, read, result, run
+
+
+class MorisPreferences(bpy.types.AddonPreferences):
+    bl_idname = __package__
+
+    python: bpy.props.StringProperty(name="Python", subtype="FILE_PATH", default="python3",
+                                     description="Python 3.13 with the packages of tools/moris_cad/addon/requirements.txt")
+    folder: bpy.props.StringProperty(name="Moris Folder", subtype="DIR_PATH",
+                                     description="A Moris checkout. Empty if the add-on is linked from one")
+    where: bpy.props.EnumProperty(name="Moris Runs", default="program", items=(
+        ("program", "On This Computer", "A Moris that was built here"),
+        ("docker", "In Docker", "The Moris container"),
+        ("wsl", "In Docker inside WSL", "The Moris container, from Blender for Windows")))
+    program: bpy.props.StringProperty(name="Program", default="moris", description="How to start Moris")
+    image: bpy.props.StringProperty(name="Image", default="moris:hot", description="Name of the Docker image")
+    distribution: bpy.props.StringProperty(name="Distribution", description="Name of the WSL distribution. Empty for the default one")
+    processes: bpy.props.IntProperty(name="Processes", default=1, min=1, soft_max=16)
+
+    def tools(self) -> Path | None:
+        """The folder ``tools`` of the checkout."""
+        if not self.folder:
+            return run.tools_folder()
+        folder = Path(bpy.path.abspath(self.folder)) / "tools"
+        return folder if (folder / "moris_cad/addon/worker.py").is_file() else None
+
+    def worker_options(self) -> list[str]:
+        options = ["--where", self.where, "--processes", str(self.processes)]
+        if self.where == "program":
+            return [*options, "--program", self.program]
+        return [*options, "--image", self.image, *(["--distribution", self.distribution] if self.distribution else [])]
+
+    def draw(self, context):
+        layout = self.layout
+        layout.use_property_split = True
+        layout.prop(self, "python")
+        if self.folder or run.tools_folder() is None:
+            layout.prop(self, "folder")
+            if self.tools() is None:
+                layout.label(text="This is not a Moris checkout of the develop branch", icon="ERROR")
+        layout.prop(self, "where")
+        if self.where == "program":
+            layout.prop(self, "program")
+        else:
+            layout.prop(self, "image")
+        if self.where == "wsl":
+            layout.prop(self, "distribution")
+        layout.prop(self, "processes")
 
 
 def _lines(layout, text: str, icon: str = "NONE", width: int = 38) -> None:
@@ -26,7 +74,8 @@ class MORIS_PT_panel(bpy.types.Panel):
     bl_category = "Moris"
 
     def draw(self, context):
-        layout, part = self.layout, context.active_object
+        layout, active = self.layout, context.active_object
+        part = ops.part_of(active)
         if part is None or part.type != "MESH":
             _lines(layout, "Select the part, or start from the example.", "INFO")
             self._start(layout, context, None)
@@ -38,7 +87,8 @@ class MORIS_PT_panel(bpy.types.Panel):
         _lines(layout, "Loads, supports, material and grid are in the nodes of this part.", "GEOMETRY_NODES")
         if part.mode == "EDIT":
             self._marks(layout)
-        layout.operator("moris.write", icon="FILE_TICK")
+        self._run(layout, context, part)
+        self._result(layout, context, part)
 
     def _start(self, layout, context, part) -> None:
         if part is not None:
@@ -57,6 +107,43 @@ class MORIS_PT_panel(bpy.types.Panel):
             clear.name, clear.clear = name, True
         _lines(box, "Moris Pick Marked finds them by this name.")
 
+    def _run(self, layout, context, part) -> None:
+        current = ops.CURRENT
+        row = layout.row()
+        row.scale_y = 1.5
+        if current is not None and current.busy:
+            row.operator("moris.stop", icon="CANCEL")
+            layout.label(text=f"{current.stage}, {current.seconds:.0f} s", icon="SORTTIME")
+            return
+        row.operator("moris.run", icon="PLAY")
+        layout.operator("moris.write", icon="FILE_TICK")
+        if current is not None and current.error:
+            _lines(layout, current.error, "ERROR")
+        if current is not None and current.folder == ops.run_folder(part):
+            for warning in current.warnings:
+                _lines(layout, warning, "ERROR")
+
+    def _result(self, layout, context, part) -> None:
+        shown = next((o for o in bpy.data.objects if o.get(result.PART) == part), None)
+        report = result.report_of(shown)
+        if report is None:
+            return
+        box = layout.box()
+        if ops.is_outdated(context, part, shown):
+            _lines(box, "The part has changed since this result.", "ERROR")
+        box.label(text=result.describe_loads(report["regions"]))
+        column = box.column(align=True)
+        for name, value in (("Largest stress", f"{result.number(report['largest_stress_MPa'])} MPa"),
+                            ("Largest movement", f"{result.number(report['largest_displacement_mm'])} mm"),
+                            ("Compliance", f"{result.number(report['compliance_J'])} J"),
+                            ("Volume", f"{result.number(report['volume_mm3'])} mm³"),
+                            ("Cell size", f"{result.number(report['cell_size_mm'])} mm"),
+                            ("Run time", f"{result.number(report['seconds'])} s")):
+            row = column.split(factor=0.55)
+            row.label(text=name)
+            row.label(text=value)
+        box.operator("moris.swap", text="Show Part" if context.active_object == shown else "Show Result", icon="FILE_REFRESH")
+
 
 class MORIS_MT_nodes(bpy.types.Menu):
     bl_label = "Moris"
@@ -72,4 +159,4 @@ def add_menu(self, context) -> None:
         self.layout.menu("MORIS_MT_nodes")
 
 
-CLASSES = (MORIS_PT_panel, MORIS_MT_nodes)
+CLASSES = (MorisPreferences, MORIS_PT_panel, MORIS_MT_nodes)

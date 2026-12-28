@@ -1,7 +1,7 @@
 # Moris in Blender, controlled by geometry nodes
 
 A Blender add-on, for Blender 5.1 and newer. Loads, supports, material and grid of a part are nodes in its geometry node tree, so
-they follow when the shape changes. A button checks them and writes the design file that the other `moris_cad` tools read.
+they follow when the shape changes. The button **Run Moris** solves the part and shows stress and movement on it.
 
 ## Install
 
@@ -9,14 +9,28 @@ they follow when the shape changes. A button checks them and writes the design f
 blender -b --python tools/moris_cad/addon/install.py
 ```
 
-This links the add-on from the checkout into Blender, so that a `git pull` updates it.
+This links the add-on from the checkout into Blender, so that a `git pull` updates it. Moris runs outside Blender, in a Python of its own:
+
+```sh
+python3.13 -m venv ~/moris-python
+~/moris-python/bin/pip install numpy netCDF4 jsonschema
+```
+
+Then choose in Blender under Edit, Preferences, Add-ons, Moris:
+
+| Setting | Value |
+|---|---|
+| Python | `~/moris-python/bin/python`, or `Scripts\python.exe` on Windows |
+| Moris Runs | On This Computer, In Docker, or In Docker inside WSL (for Blender on Windows) |
+| Program or Image | How to start Moris, or the Docker image that has it. It has to be a build of `develop` |
 
 ## Use
 
 1. In the 3D view, press N and open the tab **Moris**. **Work in mm** makes one unit one mm.
 2. **Add Example Bracket** adds a part that is made of nodes. **Add Moris Nodes** gives your own part a tree to start from.
 3. Change the nodes. More of them are in the node editor under Add, Moris.
-4. **Write Design File** says what is missing, or writes `design.json` and `part.obj`.
+4. **Run Moris**. Blender stays usable, and **Stop** ends the run. So does closing Blender.
+5. The result is an object of its own. Its modifier **Moris Result** has the settings of the picture.
 
 ## The nodes
 
@@ -32,6 +46,7 @@ This links the add-on from the checkout into Blender, so that a `git pull` updat
 | Pick Box | Faces inside an empty that you move in the 3D view |
 | Pick Marked | Faces that you selected in edit mode and marked in the panel |
 | Preview | Draws supports in red, loads in orange, and the cells of the grid |
+| Result | Colors a result by stress or movement, exaggerates the movement, draws cell edges and a legend |
 
 Any other node that gives a selection of faces works in place of a Pick node. Each Force and Pressure node is a load of its own, and
 all loads act together. A node that picks no face, and a face that two loads or two supports pick, are refused with a message.
@@ -54,15 +69,19 @@ The nodes write named attributes on the faces, so a tree without our groups can 
 
 - `moris_blender/` is the add-on. It uses only what Blender brings along. `read.py` takes the attributes from the evaluated mesh, and
   `setup.py` checks them and writes `design.json` and `part.obj`, like the other areas of `moris_cad`.
-- The order of the elements is under `options` in the design file. `moris_cad.cases` does not read it there, so pass it on as an option of
-  `build_case`.
-- The files are next to the .blend file in `moris/<part>/`, or in the temporary folder if it was never saved.
+- `worker.py` runs in the other Python. It checks that the surface is closed, writes the Moris input with `moris_cad.cases`, compares
+  volume and areas in the Moris mesh with the part, runs Moris, and writes the surface of the result.
+- The files of a run are next to the .blend file in `moris/<part>/`, or in the temporary folder if the file was never saved.
 - Coordinates are along the part's own axes, so a part that you move or turn gives the same result.
+- The legend lies flat in the corner. In the 3D view, `legend.py` draws it over the view, for the active result, and in the colors that
+  the view transform makes of the scale. In a render, the node Result pins it to the corner of the picture of the active camera. A
+  viewport render has none.
 - What the nodes draw as a preview is an instance, never a part of the mesh. So it cannot get into the analysis.
 - `nodes.py` builds the groups with Python. A change to a group needs a higher `VERSION`. Files with the old groups then get the new ones.
 
 ## Limits
 
 - One part with one material, linear elasticity. No assemblies.
-- The part has to be a closed surface without crossings.
+- The part has to be a closed surface without crossings. A message says what is wrong with it.
 - Scale has to be applied (Ctrl A) if it is not the same in all directions.
+- The stress is an average over each element, so it is a little below the peak at a hole.

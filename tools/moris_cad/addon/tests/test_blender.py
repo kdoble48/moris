@@ -9,7 +9,7 @@ bpy = pytest.importorskip("bpy")
 import bmesh  # noqa: E402
 from mathutils import Matrix  # noqa: E402
 
-from moris_cad.addon.moris_blender import nodes, read, starter  # noqa: E402
+from moris_cad.addon.moris_blender import legend, nodes, ops, read, result, starter  # noqa: E402
 from moris_cad.addon.moris_blender.setup import FORCE, PRESSURE, SetupError  # noqa: E402
 from moris_cad.export.checks import check_mesh  # noqa: E402
 
@@ -205,3 +205,108 @@ def test_a_stretched_part_is_refused():
     obj.scale = (2, 1, 1)
     with pytest.raises(SetupError, match="Apply its scale"):
         setup_of(obj)
+
+
+def add_result(folder, part):
+    """A result as the worker writes it: one square that moves up by 0.5 mm on one side."""
+    np.savez(folder / "result.npz", points=np.array([[0, 0, 0], [10, 0, 0], [10, 10, 0], [0, 10, 0]], np.float32),
+             loops=np.arange(4, dtype=np.int32), sizes=np.array([4], np.int32),
+             displacement=np.array([[0, 0, 0], [0, 0, 0.5], [0, 0, 0.5], [0, 0, 0]], np.float32), stress=np.array([80.0], np.float32))
+    report = {"result": "result.npz", "name": part.name, "compliance_J": 0.5, "volume_mm3": 4000.0, "largest_stress_MPa": 80.0,
+              "largest_displacement_mm": 0.5, "cell_size_mm": 2.0, "seconds": 12.0,
+              "regions": [{"id": "load_1", "kind": "force", "value": [0, 0, -1000.0]}]}
+    return result.show(part, read.placement(part), folder, report, 1.0)
+
+
+def test_result_is_colored_and_moved(tmp_path):
+    part = add_block()
+    shown = add_result(tmp_path, part)
+    modifier = shown.modifiers[0]
+    for name, value in (("Exaggerate", 10.0), ("Color Bar", False), ("Cell Edges", False)):
+        result.set_input(modifier, name, value)
+    shown.update_tag()
+    bpy.context.view_layer.update()
+    geometry = shown.evaluated_get(bpy.context.evaluated_depsgraph_get()).evaluated_geometry()
+    assert max(vertex.co.z for vertex in geometry.mesh.vertices) == pytest.approx(5.0)
+    assert "moris_color" in geometry.mesh.attributes
+    # A second run replaces the mesh and keeps the settings.
+    assert add_result(tmp_path, part) is shown
+    assert len([o for o in bpy.data.objects if o.name.endswith("result")]) == 1
+
+
+def test_title_says_what_the_result_is(tmp_path):
+    shown = add_result(tmp_path, add_block())
+    text = result.title(result.report_of(shown))
+    for expected in ("1,000 N along -Z", "0.5 J", "0.5 mm", "2 mm cells", "12 s"):
+        assert expected in text
+
+
+def test_legend_of_the_view_follows_the_nodes(tmp_path):
+    shown = add_result(tmp_path, add_block())
+
+    def look():
+        shown.update_tag()
+        bpy.context.view_layer.update()
+        return legend.legend_of(shown, bpy.context.evaluated_depsgraph_get())
+
+    stress = look()
+    assert stress.quantity == "von Mises stress, MPa" and stress.ticks == ("0.0", "20.0", "40.0", "60.0", "80.0")
+    assert "1,000 N along -Z" in stress.title[0] and stress.notes == ()
+    for name, value in (("Show", "Movement"), ("Exaggerate", 10.0), ("Highest", 1.0)):
+        result.set_input(shown.modifiers[0], name, value)
+    movement = look()
+    assert movement.quantity == "Movement, mm" and movement.ticks[-1] == "1.00"
+    assert movement.notes == ("Movement drawn 10 times as large",)
+    result.set_input(shown.modifiers[0], "Color Bar", False)
+    assert look() is None
+
+
+@pytest.mark.parametrize("lens", ("PERSP", "ORTHO"))
+def test_legend_of_a_render_is_in_the_corner(tmp_path, scene, lens):
+    """Wherever the camera is, the card covers the lower left of the picture and not the upper right."""
+    part = add_block()
+    shown = add_result(tmp_path, part)
+    part.hide_render = True
+    camera = bpy.data.objects.new("Camera", bpy.data.cameras.new("Camera"))
+    camera.data.type, camera.data.ortho_scale = lens, 60.0
+    camera.location, camera.rotation_euler = (60.0, -50.0, 40.0), (1.1, 0.1, 0.8)
+    scene.collection.objects.link(camera)
+    scene.camera = camera
+    scene.render.engine, scene.cycles.samples = "CYCLES", 1
+    scene.render.resolution_x, scene.render.resolution_y = 160, 90
+    scene.render.film_transparent = True
+    scene.render.filepath = str(tmp_path / "picture.png")
+
+    def covered() -> np.ndarray:
+        shown.update_tag()
+        bpy.ops.render.render(write_still=True)
+        image = bpy.data.images.load(scene.render.filepath, check_existing=False)
+        return np.array(image.pixels[:]).reshape(90, 160, 4)[..., 3]
+
+    with_legend = covered()
+    result.set_input(shown.modifiers[0], "Color Bar", False)
+    added = np.argwhere(with_legend - covered() > 0.5)  # row from below, column
+    assert added.min(axis=0) == pytest.approx([2, 2], abs=2)
+    assert added.max(axis=0)[0] <= 50 and added.max(axis=0)[1] <= 76
+
+
+def test_a_result_older_than_the_part_is_noticed(tmp_path):
+    part = add_block()
+    starter.add_setup(part, 1.0)
+    shown = add_result(tmp_path, part)
+    assert not ops.is_outdated(bpy.context, part, shown)  # unknown, such as in a file of another version
+    shown[result.SETUP] = setup_of(part).fingerprint()
+    ops.forget_parts()
+
+    def outdated() -> bool:
+        ops.note_changes(bpy.context.scene, bpy.context.evaluated_depsgraph_get())
+        return ops.is_outdated(bpy.context, part, shown)
+
+    assert not outdated()
+    force = next(node for node in part.modifiers[0].node_group.nodes if node.type == "GROUP" and node.node_tree.name == "Moris Force")
+    force.inputs["Force"].default_value = (0, 0, -500)
+    ops._CHANGED.add(part.name)  # Blender calls the handler only while the add-on is on
+    assert outdated()
+    force.inputs["Force"].default_value = (0, 0, -1000)
+    ops._CHANGED.add(part.name)
+    assert not outdated()

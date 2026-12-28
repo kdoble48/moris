@@ -8,8 +8,19 @@ from pathlib import Path
 
 import bpy
 
-from . import nodes, read, starter
+from . import nodes, read, result, run, starter
 from .setup import SetupError
+
+CURRENT: run.Run | None = None  # the last run, for the panel
+
+
+def part_of(obj):
+    """The part that ``obj`` is, or is the result of."""
+    return obj.get(result.PART) if obj is not None and result.PART in obj else obj
+
+
+def preferences(context):
+    return context.preferences.addons[__package__].preferences
 
 
 def run_folder(part) -> Path:
@@ -19,7 +30,7 @@ def run_folder(part) -> Path:
 
 
 def read_part(context, part):
-    """Read a part that may be hidden. Blender does not compute hidden objects."""
+    """Read a part that may be hidden behind its result. Blender does not compute hidden objects."""
     hidden, off = part.hide_get(), part.hide_viewport
     part.hide_viewport = False
     part.hide_set(False)
@@ -28,6 +39,13 @@ def read_part(context, part):
     finally:
         part.hide_set(hidden)
         part.hide_viewport = off
+
+
+def redraw(context) -> None:
+    for window in context.window_manager.windows:
+        for area in window.screen.areas:
+            if area.type == "VIEW_3D":
+                area.tag_redraw()
 
 
 class MORIS_OT_add_nodes(bpy.types.Operator):
@@ -103,16 +121,138 @@ class MORIS_OT_write(bpy.types.Operator):
 
     @classmethod
     def poll(cls, context):
-        return read.is_set_up(context.active_object)
+        return read.is_set_up(part_of(context.active_object))
 
     def execute(self, context):
-        part = context.active_object
+        part = part_of(context.active_object)
         try:
             path = read_part(context, part).write(run_folder(part))
         except SetupError as error:
             self.report({"ERROR"}, str(error))
             return {"CANCELLED"}
         self.report({"INFO"}, f"Written to {path.parent}")
+        return {"FINISHED"}
+
+
+class MORIS_OT_run(bpy.types.Operator):
+    bl_idname = "moris.run"
+    bl_label = "Run Moris"
+    bl_description = "Solve the part with what its nodes say, and show stress and movement"
+
+    @classmethod
+    def poll(cls, context):
+        return (CURRENT is None or not CURRENT.busy) and read.is_set_up(part_of(context.active_object))
+
+    def execute(self, context):
+        global CURRENT
+        part = part_of(context.active_object)
+        settings = preferences(context)
+        tools = settings.tools()
+        if tools is None:
+            self.report({"ERROR"}, "Set the Moris folder in the add-on's preferences.")
+            return {"CANCELLED"}
+        folder = run_folder(part)
+        try:
+            setup = read_part(context, part)
+            setup.write(folder)
+        except SetupError as error:
+            self.report({"ERROR"}, str(error))
+            return {"CANCELLED"}
+        CURRENT = run.Run(folder)
+        CURRENT.start(bpy.path.abspath(settings.python), tools, settings.worker_options())
+        # Names, because an undo during the run invalidates references to objects.
+        bpy.app.timers.register(_Follow(CURRENT, part.name, read.placement(part), context.scene.name, setup.fingerprint()), first_interval=0.2)
+        return {"FINISHED"}
+
+
+class _Follow:
+    """Listens to a run, and shows its result once it is done."""
+
+    def __init__(self, current: run.Run, part: str, placement, scene: str, setup: str):
+        self.current, self.part, self.placement, self.scene, self.setup = current, part, placement, scene, setup
+
+    def __call__(self) -> float | None:
+        self.current.update()
+        redraw(bpy.context)
+        if self.current.busy:
+            return 0.25
+        part, scene = bpy.data.objects.get(self.part), bpy.data.scenes.get(self.scene)
+        if self.current.done and part is not None and scene is not None:
+            obj = result.show(part, self.placement, self.current.folder, self.current.done, 1.0 / read.scene_to_mm(scene))
+            obj[result.SETUP] = self.setup
+            show_only(obj, part)
+        return None
+
+
+_SEEN: dict[str, str] = {}  # the last fingerprint of each part
+_CHANGED: set[str] = set()  # parts that may have another one now
+
+
+@bpy.app.handlers.persistent
+def note_changes(_scene, depsgraph) -> None:
+    _CHANGED.update(update.id.name for update in depsgraph.updates if update.is_updated_geometry or update.is_updated_transform)
+
+
+@bpy.app.handlers.persistent
+def forget_parts(*_) -> None:
+    """Another file may have other parts with the same names."""
+    _SEEN.clear()
+
+
+def is_outdated(context, part, shown) -> bool:
+    """Whether the part has changed since its result ``shown``. Blender does not compute a hidden part, so it counts as last seen."""
+    if result.SETUP not in shown:
+        return False
+    if (part.name in _CHANGED or part.name not in _SEEN) and part.visible_get():
+        _CHANGED.discard(part.name)
+        try:
+            _SEEN[part.name] = read.read(part, context.scene, context.evaluated_depsgraph_get()).fingerprint()
+        except SetupError:
+            _SEEN[part.name] = ""
+    return _SEEN.get(part.name, shown[result.SETUP]) != shown[result.SETUP]
+
+
+def show_only(shown, hidden) -> None:
+    """Show the result in place of the part, or the part in place of the result."""
+    layer = bpy.context.view_layer
+    layer.update()  # A result that was just added is not in the list of objects before this.
+    if shown.name not in layer.objects or hidden.name not in layer.objects:
+        return
+    shown.hide_set(False)
+    shown.hide_render = False
+    hidden.hide_set(True)
+    hidden.hide_render = True
+    if layer.objects.active is None or layer.objects.active.mode == "OBJECT":
+        for obj in layer.objects:
+            obj.select_set(obj == shown)
+        layer.objects.active = shown
+
+
+class MORIS_OT_stop(bpy.types.Operator):
+    bl_idname = "moris.stop"
+    bl_label = "Stop"
+    bl_description = "Stop Moris and keep the last result"
+
+    def execute(self, context):
+        if CURRENT is not None:
+            CURRENT.stop()
+        return {"FINISHED"}
+
+
+class MORIS_OT_swap(bpy.types.Operator):
+    bl_idname = "moris.swap"
+    bl_label = "Show Part or Result"
+    bl_description = "Switch between the part with its nodes and its result"
+    bl_options = {"REGISTER", "UNDO"}
+
+    def execute(self, context):
+        active = context.active_object
+        part = part_of(active)
+        other = part if part != active else next((o for o in bpy.data.objects if o.get(result.PART) == part), None)
+        if other is None:
+            self.report({"INFO"}, "This part has no result yet")
+            return {"CANCELLED"}
+        show_only(other, active)
         return {"FINISHED"}
 
 
@@ -135,4 +275,5 @@ class MORIS_OT_add_group(bpy.types.Operator):
             {"name": "node_tree", "value": f"bpy.data.node_groups[{tree.name!r}]"}])
 
 
-CLASSES = (MORIS_OT_add_nodes, MORIS_OT_add_example, MORIS_OT_use_mm, MORIS_OT_mark_faces, MORIS_OT_write, MORIS_OT_add_group)
+CLASSES = (MORIS_OT_add_nodes, MORIS_OT_add_example, MORIS_OT_use_mm, MORIS_OT_mark_faces, MORIS_OT_write, MORIS_OT_run, MORIS_OT_stop,
+           MORIS_OT_swap, MORIS_OT_add_group)

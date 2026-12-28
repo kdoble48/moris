@@ -3,7 +3,7 @@ schema_version = "1.0.0"
 id = "moris_blender"
 version = "0.1.0"
 name = "Moris"
-tagline = "Set up Moris analyses with geometry nodes"
+tagline = "Set up, run and show Moris analyses with geometry nodes"
 maintainer = "Moris"
 type = "add-on"
 tags = ["Physics", "Geometry Nodes"]
@@ -11,4 +11,4 @@ blender_version_min = "5.1.0"
 license = ["SPDX:MIT"]
 
 [permissions]
-files = "Write the design file"
+files = "Read and write the files of a Moris run"
