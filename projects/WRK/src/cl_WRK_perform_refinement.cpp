@@ -911,53 +911,53 @@ namespace moris::wrk
 
         // geometry-aware query points (feature_query_refine): points that the cut of the cell holding them would
         // represent on the wrong side, and the cells within their radius that have to be refined for them
-        Vector< hmr::Element* >    tQueryQueue;
-        uint                       tNumQueryWrong     = 0;
-        uint                       tNumQueryLocated   = 0;
-        uint                       tNumQueryPoints    = aPerformer->get_num_feature_query_refine_points( aFieldIndex );
-        Vector< Matrix< DDRMat > > tQueryPoints( tNumQueryPoints );
-        Vector< real >             tQueryRadii( tNumQueryPoints, 0.0 );
+        Vector< hmr::Element* > tQueryQueue;
+        uint                    tNumQueryWrong   = 0;
+        uint                    tNumQueryLocated = 0;
+        uint                    tNumQueryPoints  = aPerformer->get_num_feature_query_refine_points( aFieldIndex );
         for ( uint iPoint = 0; iPoint < tNumQueryPoints; iPoint++ )
         {
-            real tRadius = 0.0;
-            aPerformer->get_feature_query_point( aFieldIndex, iPoint, tQueryPoints( iPoint ), tRadius );
-            const Matrix< DDRMat >& tPoint = tQueryPoints( iPoint );
+            Matrix< DDRMat > tPoint;
+            real             tRadius = 0.0;
+            aPerformer->get_feature_query_point( aFieldIndex, iPoint, tPoint, tRadius );
 
-            // the active cell holding the point (on this processor)
-            hmr::Element*    tCell = nullptr;
-            Matrix< DDRMat > tCellCorners;
+            // the active cells of this processor holding the point (several for a point on an edge or a node). The point
+            // is right if the cut of one of them represents the expected side, on any processor: 0 = point not on this
+            // processor, 1 = wrong side, 2 = right
+            Vector< hmr::Element* > tCells;
+            uint                    tStatus      = 0;
+            sint                    tExpected    = 0;
+            sint                    tRepresented = 0;
             for ( hmr::Element* iElement : tCandidates )
             {
-                uint tOrder  = 1;
-                tCellCorners = element_corners( iElement, tOrder );
-                if ( gen::cell_contains_point( tCellCorners, tPoint ) )
+                uint             tOrder       = 1;
+                Matrix< DDRMat > tCellCorners = element_corners( iElement, tOrder );
+                if ( not gen::cell_contains_point( tCellCorners, tPoint ) )
                 {
-                    tCell = iElement;
+                    continue;
+                }
+                tCells.push_back( iElement );
+                aPerformer->get_feature_query_regions( aFieldIndex, iPoint, tCellCorners, tExpected, tRepresented );
+                tStatus = tExpected == 0 or tRepresented == tExpected ? 2 : 1;
+                if ( tStatus == 2 )
+                {
                     break;
                 }
             }
 
-            // its radius (default: one cell of the coarsest Lagrange level, from any active cell of this processor)
-            if ( tCell != nullptr )
+            uint tGlobalStatus = max_all( tStatus );
+            if ( tGlobalStatus == 0 )
             {
-                tQueryRadii( iPoint ) = query_point_radius( tRadius, tCellCorners, uint( tCell->get_level() ) );
-            }
-            else if ( tCandidates.size() > 0 )
-            {
-                uint tOrder           = 1;
-                tQueryRadii( iPoint ) = query_point_radius( tRadius, element_corners( tCandidates( 0 ), tOrder ), uint( tCandidates( 0 )->get_level() ) );
-            }
-
-            if ( tCell == nullptr )
-            {
+                MORIS_LOG_WARNING( "GEN feature query point - geometry %u, point %u at (%g, %g, %g) is outside the mesh.",
+                        aFieldIndex,
+                        iPoint,
+                        tPoint( 0 ),
+                        tPoint( 1 ),
+                        tPoint.numel() > 2 ? tPoint( 2 ) : 0.0 );
                 continue;
             }
             tNumQueryLocated++;
-
-            sint tExpected    = 0;
-            sint tRepresented = 0;
-            aPerformer->get_feature_query_regions( aFieldIndex, iPoint, tCellCorners, tExpected, tRepresented );
-            if ( tExpected == 0 or tRepresented == tExpected )
+            if ( tGlobalStatus == 2 )
             {
                 continue;
             }
@@ -965,42 +965,53 @@ namespace moris::wrk
 
             if ( aFinalCheck )
             {
-                MORIS_LOG_WARNING(
-                        "GEN feature query point - geometry %u, point %u at (%g, %g, %g): UNRESOLVED after %u passes "
-                        "(number_of_refinements reached). The cut of its cell (level %u) represents side %+d, "
-                        "expected %+d.",
-                        aFieldIndex,
-                        iPoint,
-                        tPoint( 0 ),
-                        tPoint( 1 ),
-                        tPoint.numel() > 2 ? tPoint( 2 ) : 0.0,
-                        tPassesRun,
-                        uint( tCell->get_level() ),
-                        tRepresented,
-                        tExpected );
+                if ( tStatus == 1 )
+                {
+                    MORIS_LOG_WARNING(
+                            "GEN feature query point - geometry %u, point %u at (%g, %g, %g): UNRESOLVED after %u passes "
+                            "(number_of_refinements reached). The cut of its cell (level %u) represents side %+d, "
+                            "expected %+d.",
+                            aFieldIndex,
+                            iPoint,
+                            tPoint( 0 ),
+                            tPoint( 1 ),
+                            tPoint.numel() > 2 ? tPoint( 2 ) : 0.0,
+                            tPassesRun,
+                            uint( tCells( tCells.size() - 1 )->get_level() ),
+                            tRepresented,
+                            tExpected );
+                }
+                continue;
+            }
+            if ( tCandidates.size() == 0 )
+            {
                 continue;
             }
 
-            // the cell holding the point, and the cells within the radius that hold a crossing (the depth tolerance
-            // does not apply: the user declared the feature real)
-            tQueryQueue.push_back( tCell );
+            // the cells holding the point, and on every processor the cells within the radius that hold a crossing (the
+            // depth tolerance does not apply: the user declared the feature real). Default radius: one cell of the
+            // coarsest Lagrange level, the same from any active cell
+            uint tOrder       = 1;
+            real tQueryRadius = query_point_radius( tRadius, element_corners( tCandidates( 0 ), tOrder ), uint( tCandidates( 0 )->get_level() ) );
+            for ( hmr::Element* iElement : tCells )
+            {
+                tQueryQueue.push_back( iElement );
+            }
             for ( hmr::Element* iElement : tQueue )
             {
-                uint tOrder = 1;
-                if ( iElement != tCell and gen::cell_distance_to_point( element_corners( iElement, tOrder ), tPoint ) <= tQueryRadii( iPoint ) )
+                if ( std::find( tCells.begin(), tCells.end(), iElement ) == tCells.end()
+                        and gen::cell_distance_to_point( element_corners( iElement, tOrder ), tPoint ) <= tQueryRadius )
                 {
                     tQueryQueue.push_back( iElement );
                 }
             }
         }
 
-        tNumCrossing       = sum_all( tNumCrossing );
-        tNumHidden         = sum_all( tNumHidden );
-        tNumInsignificant  = sum_all( tNumInsignificant );
-        tMinLevel          = min_all( tMinLevel );
-        tMaxLevel          = max_all( tMaxLevel );
-        tNumQueryWrong     = sum_all( tNumQueryWrong );
-        tNumQueryLocated   = sum_all( tNumQueryLocated );
+        tNumCrossing      = sum_all( tNumCrossing );
+        tNumHidden        = sum_all( tNumHidden );
+        tNumInsignificant = sum_all( tNumInsignificant );
+        tMinLevel         = min_all( tMinLevel );
+        tMaxLevel         = max_all( tMaxLevel );
 
         if ( tNumQueryPoints > 0 )
         {

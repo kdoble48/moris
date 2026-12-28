@@ -1322,51 +1322,74 @@ namespace moris::xtk
             uint        tLocated    = 0;
             uint        tMismatched = 0;
             std::string tFirstMismatch;
+            std::string tFirstOutside;
             for ( uint iPoint = 0; iPoint < tNumPoints; iPoint++ )
             {
                 const Matrix< DDRMat >& tPoint = tEngine->get_feature_query_point( iGeom, iPoint ).mCoordinates;
 
-                // the background cell holding the point, owned by this processor
-                moris_index tBgCell = -1;
-                for ( uint iCell = 0; iCell < tNumCells; iCell++ )
+                sint tExpected = tEngine->get_feature_query_expected_region( iGeom, iPoint );
+
+                // every background cell of this processor that holds the point (several for a point on an edge or a
+                // node). The point is right if one integration cell holding it represents the expected side, on any
+                // processor: 0 = point not on this processor, 1 = wrong side, 2 = right
+                uint tStatus      = 0;
+                sint tRepresented = 0;
+                uint tCellLevel   = 0;
+                bool tHasIgCell   = false;
+                auto tVisit       = [ & ]( const mtk::Cell& aCell ) {
+                    tHasIgCell   = true;
+                    tRepresented = tEngine->get_cell_geometric_region( iGeom, aCell );
+                    tStatus      = tExpected == 0 or tRepresented == tExpected ? 2 : 1;
+                };
+                for ( uint iCell = 0; iCell < tNumCells and tStatus < 2; iCell++ )
                 {
                     const mtk::Cell& tCell = aBackgroundMesh->get_mtk_cell( (moris_index)iCell );
-                    if ( gen::cell_contains_point( tCell.get_vertex_coords(), tPoint ) )
+                    if ( tCell.get_owner() != tParRank or not gen::cell_contains_point( tCell.get_vertex_coords(), tPoint ) )
                     {
-                        tBgCell = tCell.get_owner() == tParRank ? (moris_index)iCell : -1;
-                        break;
+                        continue;
                     }
-                }
-                if ( tBgCell < 0 )
-                {
-                    continue;
-                }
-                tLocated++;
+                    tStatus    = 1;
+                    tCellLevel = uint( tCell.get_level() );
 
-                // the integration cell holding the point: the background cell itself, or one of its children
-                const mtk::Cell* tIgCell = &aBackgroundMesh->get_mtk_cell( tBgCell );
-                if ( aCutIntegrationMesh->parent_cell_has_children( tBgCell ) )
-                {
-                    tIgCell = nullptr;
+                    // the integration cells holding the point: the background cell itself, or its children
+                    if ( not aCutIntegrationMesh->parent_cell_has_children( (moris_index)iCell ) )
+                    {
+                        tVisit( tCell );
+                        continue;
+                    }
                     std::shared_ptr< IG_Cell_Group > tGroup =
-                            aCutIntegrationMesh->get_ig_cell_group( aCutIntegrationMesh->get_parent_cell_group_index( tBgCell ) );
+                            aCutIntegrationMesh->get_ig_cell_group( aCutIntegrationMesh->get_parent_cell_group_index( (moris_index)iCell ) );
                     for ( mtk::Cell* iChild : tGroup->mIgCellGroup )
                     {
-                        if ( gen::simplex_contains_point( iChild->get_vertex_coords(), tPoint ) )
+                        if ( tStatus < 2 and gen::simplex_contains_point( iChild->get_vertex_coords(), tPoint ) )
                         {
-                            tIgCell = iChild;
-                            break;
+                            tVisit( *iChild );
                         }
                     }
                 }
 
-                sint tRepresented = tIgCell ? tEngine->get_cell_geometric_region( iGeom, *tIgCell ) : 0;
-                sint tExpected    = tEngine->get_feature_query_expected_region( iGeom, iPoint );
-                if ( tExpected == 0 or tRepresented == tExpected )
+                uint tGlobalStatus = max_all( tStatus );
+                if ( tGlobalStatus == 0 )
+                {
+                    char tLine[ 256 ];
+                    std::snprintf( tLine, sizeof( tLine ), "geometry %u, query point %u at (%g, %g, %g) is outside the mesh", iGeom, iPoint, tPoint( 0 ), tPoint( 1 ), tPoint.numel() > 2 ? tPoint( 2 ) : 0.0 );
+                    MORIS_LOG_WARNING( "XTK - feature query point: %s.", tLine );
+                    if ( tFirstOutside.empty() )
+                    {
+                        tFirstOutside = tLine;
+                    }
+                    continue;
+                }
+                tLocated++;
+                if ( tGlobalStatus == 2 )
                 {
                     continue;
                 }
                 tMismatched++;
+                if ( tStatus == 0 )
+                {
+                    continue;    // reported by the processor holding the point
+                }
 
                 char tLine[ 512 ];
                 std::snprintf( tLine, sizeof( tLine ),
@@ -1379,8 +1402,8 @@ namespace moris::xtk
                         tPoint.numel() > 2 ? tPoint( 2 ) : 0.0,
                         tRepresented,
                         tExpected,
-                        uint( aBackgroundMesh->get_mtk_cell( tBgCell ).get_level() ),
-                        tIgCell ? "" : "; no integration cell holds the point" );
+                        tCellLevel,
+                        tHasIgCell ? "" : "; no integration cell holds the point" );
                 MORIS_LOG_WARNING( "XTK - feature query point mismatch: %s.", tLine );
                 if ( tFirstMismatch.empty() )
                 {
@@ -1388,8 +1411,7 @@ namespace moris::xtk
                 }
             }
 
-            tLocated                                              = sum_all( tLocated );
-            tMismatched                                           = sum_all( tMismatched );
+            // both counts are the same on every processor
             aCutIntegrationMesh->mFeatureQueryLocated( iGeom )    = tLocated;
             aCutIntegrationMesh->mFeatureQueryMismatches( iGeom ) = tMismatched;
 
@@ -1412,6 +1434,7 @@ namespace moris::xtk
             MORIS_ERROR( tCheck < 2 or tMismatched == 0,
                     "XTK - feature query point mismatch (feature_query_check = 2): %s.",
                     tFirstMismatch.empty() ? "on another processor" : tFirstMismatch.c_str() );
+            MORIS_ERROR( tCheck < 2 or tFirstOutside.empty(), "XTK - feature query point cannot be checked (feature_query_check = 2): %s.", tFirstOutside.c_str() );
         }
     }
 
