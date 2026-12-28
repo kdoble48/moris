@@ -20,6 +20,7 @@ set(TEST_SOURCES
 	ut_GEN_CAD_Primitives.cpp
 	ut_GEN_Crisp_Edges.cpp
 	ut_GEN_Cell_Feature_Detector.cpp
+	ut_GEN_Initial_ADVs.cpp
 	ut_GEN_Intersection_Analytic.cpp
 	ut_GEN_Field_Evaluation_Log.cpp
 	ut_GEN_ADV_Filter.cpp
