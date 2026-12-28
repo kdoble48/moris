@@ -136,10 +136,10 @@ namespace moris::wrk
         }
 
         hmr::Parameters
-        hmr_parameters()
+        hmr_parameters( uint aBaseCells = 1 )
         {
             hmr::Parameters tParameters;
-            tParameters.set_number_of_elements_per_dimension( { 1, 1 } );
+            tParameters.set_number_of_elements_per_dimension( { aBaseCells, aBaseCells } );
             tParameters.set_domain_dimensions( { 1.0, 1.0 } );
             tParameters.set_domain_offset( { 0.0, 0.0 } );
             tParameters.set_bspline_truncation( true );
@@ -156,7 +156,7 @@ namespace moris::wrk
          * GEN feature refinement of the Lagrange mesh (WRK), then, if requested, the XTK cut and its query-point check.
          */
         Run_Result
-        refine_and_cut( const std::string& aPoints, bool aRefine, uint aCheck, uint aPasses, bool aCut )
+        refine_and_cut( const std::string& aPoints, bool aRefine, uint aCheck, uint aPasses, bool aCut, uint aBaseCells = 1 )
         {
             Run_Result tResult;
 
@@ -173,7 +173,7 @@ namespace moris::wrk
                     std::make_shared< gen::User_Defined_Field >( &plate_and_disk ), level_set_parameters( aPoints, aRefine, aCheck, aPasses ) ) };
             std::shared_ptr< gen::Geometry_Engine > tRefinementEngine = std::make_shared< gen::Geometry_Engine >( tCoarseMesh, tGenParameters );
 
-            hmr::Parameters             tParameters = hmr_parameters();
+            hmr::Parameters             tParameters = hmr_parameters( aBaseCells );
             std::shared_ptr< hmr::HMR > tHMR        = std::make_shared< hmr::HMR >( tParameters );
             tHMR->perform_initial_refinement();
             std::shared_ptr< Gen_Performer > tPerformer = std::make_shared< Gen_Performer >( tRefinementEngine );
@@ -183,10 +183,14 @@ namespace moris::wrk
             tHMR->finalize();
 
             hmr::Interpolation_Mesh_HMR* tMesh = tHMR->create_interpolation_mesh( 0 );
-            tResult.mNumCells                  = tMesh->get_num_elems();
-            for ( uint iCell = 0; iCell < tResult.mNumCells; iCell++ )
+            for ( uint iCell = 0; iCell < tMesh->get_num_elems(); iCell++ )
             {
-                const mtk::Cell& tCell   = tMesh->get_mtk_cell( (moris_index)iCell );
+                const mtk::Cell& tCell = tMesh->get_mtk_cell( (moris_index)iCell );
+                if ( tCell.get_owner() != par_rank() )
+                {
+                    continue;
+                }
+                tResult.mNumCells++;
                 Matrix< DDRMat > tCoords = tCell.get_vertex_coords();
                 real             tX      = 0.0;
                 real             tY      = 0.0;
@@ -202,6 +206,10 @@ namespace moris::wrk
                     tResult.mHiddenCells++;
                 }
             }
+            tResult.mNumCells    = sum_all( tResult.mNumCells );
+            tResult.mFingerprint = sum_all( tResult.mFingerprint );
+            tResult.mMaxLevel    = max_all( tResult.mMaxLevel );
+            tResult.mHiddenCells = sum_all( tResult.mHiddenCells );
 
             if ( aCut )
             {
@@ -307,8 +315,38 @@ namespace moris::wrk
             // error mode: a mismatch aborts the cut
             CHECK_THROWS( refine_and_cut( query_points(), false, 2, tPasses, true ) );
             CHECK_NOTHROW( refine_and_cut( query_points(), true, 2, tPasses, true ) );
+
+            // a point outside the mesh cannot be checked: not located, and an error in error mode
+            Run_Result tOutside = refine_and_cut( query_points() + "; 1.5,0.5:1", true, 1, tPasses, true );
+            CHECK( tOutside.mLocated == 2 );
+            CHECK( tOutside.mMismatches == 0 );
+            CHECK( tOutside.mUnresolved == 0 );
+            CHECK_THROWS( refine_and_cut( query_points() + "; 1.5,0.5:1", true, 2, tPasses, true ) );
         }
     }
+
+    TEST_CASE( "Feature query points: same result on any number of processors", "[WRK][FEATURE_QUERY]" )
+    {
+        // 2 x 2 base cells, so that the processors meet at x = 0.5 and / or y = 0.5. Points on these edges and on the
+        // node they share are held by cells of several processors and must be counted once, right or wrong
+        std::string tEdges   = "0.5,0.5:1; 0.5,0.45:1; 0.45,0.5:1;";
+        Run_Result  tCorrect = refine_and_cut( tEdges, false, 2, 6, true, 2 );
+        CHECK( tCorrect.mLocated == 3 );
+        CHECK( tCorrect.mMismatches == 0 );
+
+        Run_Result tWrong = refine_and_cut( "0.5,0.5:-1; 0.5,0.45:-1; 0.45,0.5:-1;", false, 1, 6, true, 2 );
+        CHECK( tWrong.mLocated == 3 );
+        CHECK( tWrong.mMismatches == 3 );
+
+        // refinement radius across the processor edges: the same mesh as on one processor
+        Run_Result tRefined = refine_and_cut( tip_points( 0.002, 0.35, false ), true, 1, 6, true, 2 );
+        CHECK( tRefined.mLocated == 2 );
+        CHECK( tRefined.mMismatches == 0 );
+        CHECK( tRefined.mUnresolved == 0 );
+        CHECK( tRefined.mNumCells == 0 );
+        CHECK( tRefined.mFingerprint == Approx( 0.0 ) );
+    }
+
     TEST_CASE( "Feature query points: crossing cells on several levels after query-only passes", "[WRK][FEATURE_QUERY]" )
     {
         if ( par_size() == 1 )
