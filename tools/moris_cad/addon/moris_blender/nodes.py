@@ -347,10 +347,13 @@ def _preview(g: Group) -> None:
         chosen = g.node("GeometryNodeSeparateGeometry", {"Geometry": geometry, "Selection": chosen}, domain="FACE").outputs[0]
         # A patch gets no points if it is smaller than the distance between them, such as the wall of a hole.
         patch = g.node("GeometryNodeInputMeshIsland").outputs[0]
+        # So the smallest patch sets it, up to about 100 points on all of them together. A tiny one would hang Blender otherwise.
         area = g.node("GeometryNodeInputMeshFaceArea").outputs[0]
+        whole = g.node("GeometryNodeAttributeStatistic", {"Geometry": chosen, "Attribute": area}, domain="FACE").outputs["Sum"]
         area = g.node("GeometryNodeAccumulateField", {0: area, "Group ID": patch}, data_type="FLOAT", domain="FACE").outputs["Total"]
         area = g.node("GeometryNodeAttributeStatistic", {"Geometry": chosen, "Attribute": area}, domain="FACE").outputs["Min"]
         apart = g.math("MINIMUM", g.math("MULTIPLY", length, 0.8), g.math("MULTIPLY", g.math("SQRT", area), 0.35))
+        apart = g.math("MAXIMUM", apart, g.math("SQRT", g.math("DIVIDE", whole, 100.0)))
         found = g.node("GeometryNodeDistributePointsOnFaces",
                        {"Mesh": chosen, "Distance Min": apart, "Density Max": g.math("DIVIDE", 19.0, g.math("MULTIPLY", apart, apart))},
                        distribute_method="POISSON")

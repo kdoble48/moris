@@ -116,6 +116,23 @@ def test_small_holes_get_marks(add):
         assert min(place.z for place in feet + arrows) > obj.modifiers[0].node_group.interface.items_tree["Thickness"].default_value
 
 
+@pytest.mark.parametrize("small", (5.0, 0.3, 0.03))
+@pytest.mark.parametrize("arrow_size", (1.0, 0.05))
+def test_a_tiny_patch_gives_no_flood_of_marks(small, arrow_size):
+    x, y, z = 100.0, 50.0, 50.0
+    corners = [(a, b, c) for a in (0, x) for b in (0, y) for c in (0, z)] + [(x, 20, 20), (x, 20 + small, 20), (x, 20, 20 + small)]
+    sides = [(0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3), (8, 9, 10)]
+    mesh = bpy.data.meshes.new("Block")
+    mesh.from_pydata(corners, [], sides)
+    obj = bpy.data.objects.new("Block", mesh)
+    bpy.context.collection.objects.link(obj)
+    starter.add_setup(obj, 1.0)
+    obj.modifiers[0].node_group.nodes["Drawing only"].inputs["Arrow Size"].default_value = arrow_size
+    bpy.context.view_layer.update()
+    drawn = [len(item.object.data.vertices) for item in bpy.context.evaluated_depsgraph_get().object_instances if item.is_instance]
+    assert 10 <= drawn.count(41) <= 200 and 10 <= drawn.count(5) <= 200
+
+
 def test_the_deck_of_a_plate_is_in_2d(tmp_path):
     setup_of(starter.add_plate(bpy.context, 1.0)).write(tmp_path)
     assert worker.main([str(tmp_path), "--deck"]) == 0
