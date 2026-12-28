@@ -86,12 +86,12 @@ def add_blocks(tree, groups: dict[str, bpy.types.NodeTree]) -> dict[str, bpy.typ
     return blocks_of(tree)
 
 
-def arrange(tree) -> None:
-    """Place the blocks below each other."""
+def arrange(tree, heights: dict[str, float] | None = None) -> None:
+    """Place the blocks below each other. ``heights`` is what stands next to them, by step."""
     y = 0.0
-    for node in blocks_of(tree).values():
+    for step, node in blocks_of(tree).items():
         node.location = (0, y)
-        y -= 80 + 22 * (len(node.inputs) + len(node.outputs)) + GAP
+        y -= max(80 + 22 * (len(node.inputs) + len(node.outputs)), (heights or {}).get(step, 0.0)) + GAP
     if "Start" in tree.nodes:
         start = tree.nodes["Start"]
         start.location = (0, 60 + 22 * len(start.outputs) + GAP)

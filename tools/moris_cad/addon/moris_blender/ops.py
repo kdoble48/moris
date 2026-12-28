@@ -9,7 +9,8 @@ from typing import NamedTuple
 
 import bpy
 
-from . import nodes, read, result, run, starter
+from . import deck, nodes, read, result, run, starter
+from .deck import preferences
 from .setup import SetupError
 
 CURRENT: run.Run | None = None  # the last run, for the panel
@@ -18,10 +19,6 @@ CURRENT: run.Run | None = None  # the last run, for the panel
 def part_of(obj):
     """The part that ``obj`` is, or is the result of."""
     return obj.get(result.PART) if obj is not None and result.PART in obj else obj
-
-
-def preferences(context):
-    return context.preferences.addons[__package__].preferences
 
 
 def run_folder(part) -> Path:
@@ -60,7 +57,10 @@ class MORIS_OT_add_nodes(bpy.types.Operator):
         return context.active_object is not None and context.active_object.type == "MESH"
 
     def execute(self, context):
-        starter.add_setup(context.active_object, read.scene_to_mm(context.scene))
+        part = context.active_object
+        tree = starter.add_setup(part, read.scene_to_mm(context.scene)).node_group
+        deck.add(tree)
+        deck.follow(tree)
         return {"FINISHED"}
 
 
@@ -71,7 +71,10 @@ class MORIS_OT_add_example(bpy.types.Operator):
     bl_options = {"REGISTER", "UNDO"}
 
     def execute(self, context):
-        starter.add_bracket(context, read.scene_to_mm(context.scene))
+        part = starter.add_bracket(context, read.scene_to_mm(context.scene))
+        tree = part.modifiers[starter.MODIFIER].node_group
+        deck.add(tree)
+        deck.follow(tree)
         return {"FINISHED"}
 
 
@@ -84,6 +87,7 @@ class MORIS_OT_use_mm(bpy.types.Operator):
     def execute(self, context):
         settings = context.scene.unit_settings
         settings.system, settings.scale_length, settings.length_unit = "METRIC", 0.001, "MILLIMETERS"
+        deck.follow_all()
         return {"FINISHED"}
 
 

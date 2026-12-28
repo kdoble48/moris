@@ -25,7 +25,7 @@ import numpy as np
 
 from moris_cad.cases import CaseError, build_case
 from moris_cad.core import run_moris
-from moris_cad.export.checks import check_mesh
+from moris_cad.export.checks import MeshReport, check_mesh
 from moris_cad.export.obj import read_obj
 
 from .surface import part_surface
@@ -105,8 +105,8 @@ def say(**line: object) -> None:
     print(json.dumps(line), flush=True)
 
 
-def analyse(folder: Path, place: Place) -> dict:
-    """Check the part, write the Moris input, run it, and write the result."""
+def write_input(folder: Path) -> tuple[dict, MeshReport, dict]:
+    """Check the part and write the Moris input. Returns the design, the report about the surface, and the case."""
     say(stage="Checking the part")
     design = json.loads((folder / "design.json").read_text(encoding="utf-8"))
     report = check_mesh(*read_obj(folder / "part.obj"))
@@ -119,7 +119,12 @@ def analyse(folder: Path, place: Place) -> dict:
     for warning in case["warnings"]:
         if "which the cut only approximates" not in warning:  # _compare measures those areas.
             say(warning=warning)
+    return design, report, case
 
+
+def analyse(folder: Path, place: Place) -> dict:
+    """Write the Moris input, run it, and write the result."""
+    design, report, case = write_input(folder)
     say(stage="Checking the mesh")
     source = folder / "case" / case["source"]
     try:
@@ -206,6 +211,7 @@ def main(arguments: list[str] | None = None) -> int:
     parser.add_argument("--image", default="")
     parser.add_argument("--distribution", default="")
     parser.add_argument("--processes", type=int, default=1)
+    parser.add_argument("--deck", action="store_true", help="only write the Moris input, and do not run it")
     parser.add_argument("--with-parent", action="store_true", help="end Moris and this program when the standard input closes")
     args = parser.parse_args(arguments)
     folder = args.folder.resolve()
@@ -215,7 +221,10 @@ def main(arguments: list[str] | None = None) -> int:
     place.clear(folder / "case")
     shutil.rmtree(folder / "case", ignore_errors=True)  # files of an earlier run would pass for those of this one
     try:
-        say(done=analyse(folder, place))
+        if args.deck:
+            say(done={"deck": str(folder / "case" / write_input(folder)[2]["source"])})
+        else:
+            say(done=analyse(folder, place))
     except WorkerError as error:
         say(error=str(error))
         return 1
