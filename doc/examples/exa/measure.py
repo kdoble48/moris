@@ -114,6 +114,20 @@ def levelset_cad_design(runs):
     return results
 
 
+def levelset_topological_derivative(runs):
+    """topological_derivative: as it is. The accepted designs, by step."""
+    results = {}
+    files = sorted((runs / "topological_derivative").glob("*.exo.e-s.*"))
+    values = [global_values(file) for file in files]
+    compliance = [2 * (value["EnergyMaterial"] + value["EnergyHoles"]) for value in values]
+    log = (runs / "topological_derivative/log").read_text()
+    for step, objective, angle in re.findall(r"TD_SLERP iter (\d+): J = (\S+) theta = (\S+) deg", log):
+        found = min(range(len(files)), key=lambda file: abs(compliance[file] + 0.5 * values[file]["Area"] - float(objective)))
+        results[f"step_{step}"] = {"file": found + 1, "objective": float(objective), "compliance": compliance[found],
+                                   "area": values[found]["Area"], "angle": float(angle)}
+    return results
+
+
 def stk_xtk_heatconduction(_runs):
     """No run: the size of the square in the mesh file."""
     mesh = netCDF4.Dataset(ROOT / "projects/EXA/thermal/diffusion/STK_XTK_HeatConduction/STK_XTK_HeatConduction.g")
@@ -171,6 +185,7 @@ MEASURE = {
     "Laplace_2D_Cell_Agglomeration": laplace_2d_cell_agglomeration,
     "LevelSet_ADV_Filter": levelset_adv_filter,
     "LevelSet_CAD_Design": levelset_cad_design,
+    "LevelSet_Topological_Derivative": levelset_topological_derivative,
     "STK_XTK_HeatConduction": stk_xtk_heatconduction,
     "Struc_Hertz_Contact": struc_hertz_contact,
 }
