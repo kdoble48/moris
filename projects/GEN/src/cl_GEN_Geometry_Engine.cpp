@@ -302,6 +302,60 @@ namespace moris::gen
 
     //--------------------------------------------------------------------------------------------------------------
 
+    real
+    Geometry_Engine::set_initial_primitive_advs( const Vector< real >& aADVs )
+    {
+        MORIS_ERROR( not mPrimitiveADVs,
+                "Geometry_Engine::set_initial_primitive_advs() - the ADVs have been distributed already; use set_advs()." );
+        MORIS_ERROR( aADVs.size() == mInitialPrimitiveADVs.size(),
+                "Geometry_Engine::set_initial_primitive_advs() - %zu values for %zu primitive ADVs.",
+                aADVs.size(),
+                mInitialPrimitiveADVs.size() );
+
+        // the designs look their ADVs up in mADVManager.mADVs until distribute_advs() points them to mPrimitiveADVs,
+        // so the values are replaced in place; distribute_advs() starts from mInitialPrimitiveADVs
+        real tMaxChange = 0.0;
+        for ( uint iADV = 0; iADV < aADVs.size(); iADV++ )
+        {
+            tMaxChange                = std::max( tMaxChange, std::abs( aADVs( iADV ) - mADVManager.mADVs( iADV ) ) );
+            mADVManager.mADVs( iADV ) = aADVs( iADV );
+        }
+        mInitialPrimitiveADVs = aADVs;
+
+        // fields that copy their variables (user-defined fields) refresh them from the ADV vector; before the
+        // distribution there is no distributed vector to import from
+        for ( const std::shared_ptr< Geometry >& iGeometry : mGeometries )
+        {
+            if ( std::dynamic_pointer_cast< Level_Set_Geometry >( iGeometry ) )
+            {
+                iGeometry->import_advs( nullptr );
+            }
+        }
+        for ( const std::shared_ptr< Property >& iProperty : mProperties )
+        {
+            iProperty->import_advs( nullptr );
+        }
+        return tMaxChange;
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    uint
+    Geometry_Engine::get_num_primitive_advs() const
+    {
+        return mInitialPrimitiveADVs.size();
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    bool
+    Geometry_Engine::advs_distributed() const
+    {
+        return mPrimitiveADVs != nullptr;
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
     // whether any design filters its B-spline coefficients
     bool
     Geometry_Engine::has_adv_filter() const
@@ -997,6 +1051,15 @@ namespace moris::gen
         }
         std::shared_ptr< Level_Set_Geometry > tLevelSet = std::dynamic_pointer_cast< Level_Set_Geometry >( mGeometries( aGeometryIndex ) );
         return tLevelSet and tLevelSet->can_change_region_inside_cell();
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    sint
+    Geometry_Engine::get_feature_refinement_redetect_edges( uint aGeometryIndex )
+    {
+        auto tLevelSet = std::dynamic_pointer_cast< Level_Set_Geometry >( mGeometries( aGeometryIndex ) );
+        return tLevelSet ? tLevelSet->get_feature_refinement_redetect_edges() : -1;
     }
 
     //--------------------------------------------------------------------------------------------------------------
