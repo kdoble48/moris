@@ -895,6 +895,7 @@ def test_another_blender_saves_the_clip(saving, tmp_path, scene):
     assert bpy.app.timers.is_registered(animate._follow)
     follow()
     assert saving.error == "" and saving.done == {"frames": 12} and not folder.exists()
+    assert saving._process.wait(20) == 0  # an abort at the end could bring up a message of the system
     film = bpy.data.movieclips.load(str(saving.path))
     assert (film.frame_duration, tuple(film.size)) == (12, (1080, 1080))
 

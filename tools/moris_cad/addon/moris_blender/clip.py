@@ -9,7 +9,6 @@ from __future__ import annotations
 import json
 import math
 import os
-import sys
 import threading
 from pathlib import Path
 
@@ -94,7 +93,10 @@ def _say(**message) -> None:
 
 
 def _end_with_parent() -> None:
-    sys.stdin.buffer.read()  # it closes when the clip is stopped, and when the other Blender ends
+    # The input closes when the clip is stopped, and when the other Blender ends. Not sys.stdin: Python crashes at its end if a
+    # thread still reads from that.
+    while os.read(0, 1):
+        pass
     os._exit(1)
 
 

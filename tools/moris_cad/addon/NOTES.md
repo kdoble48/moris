@@ -146,3 +146,5 @@ The nodes write named attributes on the faces, so a tree without our groups can 
 - The part has to be a closed surface without crossings. A message says what is wrong with it.
 - Scale has to be applied (Ctrl A) if it is not the same in all directions.
 - The stress is an average over each element, so it is a little below the peak at a hole.
+- A normal render (F12) of a result with its color bar runs next to the open window, which might crash Blender. Use Save Clip, or save
+  the file first.
