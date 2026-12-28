@@ -148,7 +148,8 @@ namespace moris
                           opt::Optimization_Algorithm_Type::SQP,
                           opt::Optimization_Algorithm_Type::SWEEP,
                           opt::Optimization_Algorithm_Type::ROL,
-                          opt::Optimization_Algorithm_Type::ADAM_PROJ } )
+                          opt::Optimization_Algorithm_Type::ADAM_PROJ,
+                          opt::Optimization_Algorithm_Type::TD_SLERP } )
             {
                 Parameter_List    tParameterList = prm::create_optimization_algorithm_parameter_list( iType );
                 const std::string tName          = tParameterList.get< std::string >( "algorithm" );
