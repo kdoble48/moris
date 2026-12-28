@@ -17,6 +17,7 @@ set(TEST_SOURCES
     UT_WRK_Parallel_Redistance.cpp
     UT_WRK_Machine_Readable.cpp
     UT_WRK_Feature_Redetect.cpp
+    UT_WRK_Reinitialize_User_Function.cpp
     UT_WRK_Parallel_Refinement_Redo.cpp )
 
 # List test dependencies
@@ -51,7 +52,7 @@ target_link_libraries(${WRK_TEST} ${TEST_DEPENDENCIES})
 set_target_properties(${WRK_TEST} PROPERTIES OUTPUT_NAME ${WRK_TEST}${EXE_EXT})
 
 ## create dynamically linked .so files
-set(WRK_TEST_INPUT_FILE_BASE WRK_Input_1 WRK_Input_3 WRK_Input_4)
+set(WRK_TEST_INPUT_FILE_BASE WRK_Input_1 WRK_Input_2 WRK_Input_3 WRK_Input_4)
 
 set(SO_TPLS
 "trilinos"
