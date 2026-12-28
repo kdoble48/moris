@@ -15,7 +15,8 @@ set(TEST_SOURCES
     UT_WRK_Remeshing_Mini_Performer.cpp
     UT_WRK_Reinitialize_Preserve.cpp
     UT_WRK_Parallel_Redistance.cpp
-    UT_WRK_Machine_Readable.cpp )
+    UT_WRK_Machine_Readable.cpp
+    UT_WRK_Feature_Query_Points.cpp )
 
 # List test dependencies
 set(TEST_DEPENDENCIES
