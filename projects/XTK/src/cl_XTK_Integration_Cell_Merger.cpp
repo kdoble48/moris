@@ -15,6 +15,7 @@
 #include <map>
 
 #include "cl_Communication_Tools.hpp"
+#include "cl_GEN_Geometry_Engine.hpp"
 #include "cl_MTK_Mesh_Core.hpp"
 #include "cl_Tracer.hpp"
 #include "cl_XTK_Cell_No_CM.hpp"
@@ -35,9 +36,11 @@ namespace moris::xtk
 
     Integration_Cell_Merger::Integration_Cell_Merger(
             Cut_Integration_Mesh* aCutIntegrationMesh,
-            mtk::Mesh*            aBackgroundMesh )
+            mtk::Mesh*            aBackgroundMesh,
+            gen::Geometry_Engine* aGeometryEngine )
             : mCutIntegrationMesh( aCutIntegrationMesh )
             , mBackgroundMesh( aBackgroundMesh )
+            , mGeometryEngine( aGeometryEngine )
     {
         MORIS_ERROR( aCutIntegrationMesh->get_spatial_dim() == 3, "Integration_Cell_Merger - Integration cells can only be merged in 3D." );
     }
@@ -213,6 +216,11 @@ namespace moris::xtk
 
             // a facet without an area has no direction, but its vertices are on an interface
             const bool tHasArea = tTwiceArea > 1.0e-10 * tSize * tSize;
+
+            // flat now, but bent by the next design
+            const bool tCanBend = std::any_of( tVertices.begin(), tVertices.end(), [ this ]( const mtk::Vertex* aVertex ) {
+                return mGeometryEngine->is_on_bending_interface( aVertex->get_index() );
+            } );
             if ( tHasArea )
             {
                 for ( uint iDim = 0; iDim < 3; iDim++ )
@@ -234,7 +242,7 @@ namespace moris::xtk
                 {
                     tPlanes.push_back( tPlane );
                 }
-                else if ( not tHasArea )
+                if ( not tHasArea or tCanBend )
                 {
                     mIsFixed( iVertex->get_index() ) = true;
                 }
@@ -389,7 +397,84 @@ namespace moris::xtk
             }
             tAnyRemains = true;
         }
-        return tAnyRemains;
+        return tAnyRemains and this->keeps_single_interface_facets( aFrom, aTo );
+    }
+
+    // ----------------------------------------------------------------------------------
+
+    bool
+    Integration_Cell_Merger::keeps_single_interface_facets( moris_index aFrom, moris_index aTo ) const
+    {
+        // the facets around the target are the only ones that can come to an interface
+        if ( mPlanes( aTo ).size() == 0 and not mIsFixed( aTo ) )
+        {
+            return true;
+        }
+
+        // tetrahedra around the target after the move, starting with the ones that change
+        Vector< std::pair< moris_index, std::array< moris_index, 4 > > > tTets;
+        for ( moris_index iTet : mTetsAtVertex( aFrom ) )
+        {
+            std::array< moris_index, 4 > tVertices = mTets( iTet ).mVertices;
+            if ( std::find( tVertices.begin(), tVertices.end(), aTo ) == tVertices.end() )
+            {
+                std::replace( tVertices.begin(), tVertices.end(), aFrom, aTo );
+                tTets.push_back( { iTet, tVertices } );
+            }
+        }
+        const uint tNumChanged = tTets.size();
+        for ( moris_index iTet : mTetsAtVertex( aTo ) )
+        {
+            const std::array< moris_index, 4 >& tVertices = mTets( iTet ).mVertices;
+            if ( std::find( tVertices.begin(), tVertices.end(), aFrom ) == tVertices.end() )
+            {
+                tTets.push_back( { iTet, tVertices } );
+            }
+        }
+
+        for ( uint iChanged = 0; iChanged < tNumChanged; iChanged++ )
+        {
+            const auto& [ tTet, tVertices ] = tTets( iChanged );
+
+            Vector< moris_index > tOtherPhases;
+            for ( uint iOpposite = 0; iOpposite < 4; iOpposite++ )
+            {
+                std::array< moris_index, 3 > tFacet;
+                std::copy_if( tVertices.begin(), tVertices.end(), tFacet.begin(), [ tOpposite = tVertices[ iOpposite ] ]( moris_index aVertex ) { return aVertex != tOpposite; } );
+
+                // phase on the other side of the facet
+                const auto tFindPhase = [ &, tIndex = tTet ]( moris_index aTet, const std::array< moris_index, 4 >& aVertices ) {
+                    const bool tIsNeighbor = aTet != tIndex and std::all_of( tFacet.begin(), tFacet.end(), [ &aVertices ]( moris_index aVertex ) {
+                        return std::find( aVertices.begin(), aVertices.end(), aVertex ) != aVertices.end();
+                    } );
+                    if ( tIsNeighbor and mTets( aTet ).mBulkPhase != mTets( tIndex ).mBulkPhase )
+                    {
+                        tOtherPhases.push_back( mTets( aTet ).mBulkPhase );
+                    }
+                };
+                if ( tVertices[ iOpposite ] == aTo )
+                {
+                    for ( moris_index iTet : mTetsAtVertex( tFacet[ 0 ] ) )
+                    {
+                        tFindPhase( iTet, mTets( iTet ).mVertices );
+                    }
+                }
+                else
+                {
+                    for ( const auto& [ iTet, iVertices ] : tTets )
+                    {
+                        tFindPhase( iTet, iVertices );
+                    }
+                }
+            }
+
+            std::sort( tOtherPhases.begin(), tOtherPhases.end() );
+            if ( std::adjacent_find( tOtherPhases.begin(), tOtherPhases.end() ) != tOtherPhases.end() )
+            {
+                return false;
+            }
+        }
+        return true;
     }
 
     // ----------------------------------------------------------------------------------

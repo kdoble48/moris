@@ -93,10 +93,16 @@ tetrahedra can be thin and long, which does not matter because they only carry i
 
 ![One cut grid cell before and after merging the integration cells](merged-integration-cells.png)
 
-Two things change with fewer and larger integration cells:
+Points on the surface also stay where design variables can bend it, as with a B-spline design field, because
+each of them carries a part of the shape derivatives. Flat faces of planes, cylinders and other primitives are
+merged even if design variables move them.
+
+Three things change with fewer and larger integration cells:
 
 - A load or support that a property function switches on by position, such as a disc on a flat face, is
   sampled by fewer points along its edge. Bound such a region with a geometry instead.
+- Integrals over the surface use fewer points, so a load or displacement that varies strongly within a grid cell
+  is integrated less exactly.
 - The output has fewer points on flat faces and inside cut cells, so plots of the stress look coarser there.
 
 ```cpp

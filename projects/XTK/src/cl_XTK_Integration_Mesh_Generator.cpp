@@ -1471,7 +1471,7 @@ namespace moris::xtk
         aCutIntegrationMesh->set_face_connectivity( tFacets );
         this->compute_ig_cell_bulk_phase( aCutIntegrationMesh );
 
-        Integration_Cell_Merger tMerger( aCutIntegrationMesh, aBackgroundMesh );
+        Integration_Cell_Merger tMerger( aCutIntegrationMesh, aBackgroundMesh, mGeometryEngine );
         tMerger.perform( *tFacets );
     }
 

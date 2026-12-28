@@ -56,6 +56,13 @@ namespace moris::gen
 
     //--------------------------------------------------------------------------------------------------------------
 
+    bool Scaled_Field::can_bend_flat_interface()
+    {
+        return mField->can_bend_flat_interface();
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
     bool Scaled_Field::interpolates_derived_node_values() const
     {
         return mField->interpolates_derived_node_values();

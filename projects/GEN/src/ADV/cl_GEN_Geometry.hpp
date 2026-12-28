@@ -73,6 +73,13 @@ namespace moris::gen
         virtual bool depends_on_advs() const = 0;
 
         /**
+         * Whether the ADVs can bend a flat part of the interface of this geometry. Default: true if it depends on ADVs.
+         *
+         * @return If flat parts of the interface can bend
+         */
+        virtual bool can_bend_flat_interface() const;
+
+        /**
          * Gets the geometric region of a node, based on this geometry.
          *
          * @param aNodeIndex Node index

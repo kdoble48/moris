@@ -179,6 +179,13 @@ namespace moris::gen
 
     //--------------------------------------------------------------------------------------------------------------
 
+    bool Level_Set_Geometry::can_bend_flat_interface() const
+    {
+        return mField->can_bend_flat_interface();
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
     Geometric_Region Level_Set_Geometry::get_geometric_region(
             uint                    aNodeIndex,
             const Matrix< DDRMat >& aNodeCoordinates )

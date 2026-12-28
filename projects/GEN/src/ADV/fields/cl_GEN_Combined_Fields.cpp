@@ -171,6 +171,13 @@ namespace moris::gen
 
     //--------------------------------------------------------------------------------------------------------------
 
+    bool Combined_Fields::can_bend_flat_interface()
+    {
+        return std::any_of( mFields.begin(), mFields.end(), []( const auto& aField ) { return aField->can_bend_flat_interface(); } );
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
     bool Combined_Fields::interpolates_derived_node_values() const
     {
         return mFields.size() == 1 and mFields( 0 )->interpolates_derived_node_values();

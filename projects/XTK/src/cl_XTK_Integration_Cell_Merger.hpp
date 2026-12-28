@@ -22,6 +22,11 @@ namespace moris::mtk
     class Mesh;
 }
 
+namespace moris::gen
+{
+    class Geometry_Engine;
+}
+
 namespace moris::xtk
 {
     class Cut_Integration_Mesh;
@@ -34,6 +39,9 @@ namespace moris::xtk
      *  - it stays on the faces and edges of the background cells it is on, so that every background cell stays filled and the
      *    tetrahedra of neighboring background cells still match,
      *  - it stays on the interfaces it is on, so only vertices in flat parts and on straight edges of an interface can move,
+     *  - no geometry can bend the interface there, because each vertex then carries its own share of the shape sensitivities,
+     *  - no tetrahedron gets a second facet on the interface to the same phase, because contact identifies a facet by its
+     *    tetrahedron,
      *  - no tetrahedron is turned inside out.
      *
      * The interfaces and the volume of each phase do not change. The shape of the tetrahedra is not limited, because they only
@@ -66,6 +74,7 @@ namespace moris::xtk
 
         Cut_Integration_Mesh* mCutIntegrationMesh;
         mtk::Mesh*            mBackgroundMesh;
+        gen::Geometry_Engine* mGeometryEngine;
 
         Vector< Tet >                   mTets;             // in the order of the controlled integration cells
         Vector< Point >                 mCoordinates;      // input: vertex index
@@ -78,7 +87,8 @@ namespace moris::xtk
       public:
         Integration_Cell_Merger(
                 Cut_Integration_Mesh* aCutIntegrationMesh,
-                mtk::Mesh*            aBackgroundMesh );
+                mtk::Mesh*            aBackgroundMesh,
+                gen::Geometry_Engine* aGeometryEngine );
 
         /**
          * Merges the integration cells. The bulk phases have to be known, the IDs of the integration cells must not be assigned yet.
@@ -107,6 +117,11 @@ namespace moris::xtk
         Vector< moris_index > get_neighbors( moris_index aVertex ) const;
 
         bool is_allowed( moris_index aFrom, moris_index aTo ) const;
+
+        /**
+         * Whether every tetrahedron still has at most one facet on the interface to each other phase after a vertex has moved.
+         */
+        bool keeps_single_interface_facets( moris_index aFrom, moris_index aTo ) const;
 
         void move_vertex( moris_index aFrom, moris_index aTo );
 

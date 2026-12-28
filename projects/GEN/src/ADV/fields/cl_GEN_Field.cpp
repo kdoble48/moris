@@ -259,6 +259,13 @@ namespace moris::gen
 
     //--------------------------------------------------------------------------------------------------------------
 
+    bool Field::can_bend_flat_interface()
+    {
+        return this->has_advs();
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
     void Field::update_dependencies( const Vector< std::shared_ptr< Field > >& aUpdatedFields )
     {
     }

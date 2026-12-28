@@ -92,6 +92,16 @@ namespace moris::gen
         void import_advs( sol::Dist_Vector* aOwnedADVs ) final;
 
         /**
+         * Nothing is known about the ADVs of a user-defined function, so they may bend flat parts of the interface.
+         *
+         * @return If there are ADVs
+         */
+        bool can_bend_flat_interface() override
+        {
+            return this->has_advs();
+        }
+
+        /**
          * Given a node coordinate, returns the field value.
          *
          * @param aCoordinates Coordinate values
