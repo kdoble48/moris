@@ -48,6 +48,15 @@ Both buttons give the same tree, with one node for each step from top to bottom:
 Press Tab on Geometry, Supports or Loads to open it, and add nodes from the menu Add, Moris. Tab closes it again. These three belong
 to the part, so a change does not reach other parts.
 
+## The input deck
+
+Next to each block are the lines of the Moris input deck that it writes. They are written again half a second after a change, by the
+same code as for a run. The lines that no block writes, such as the solver, are only in the whole deck, in the Text Editor.
+
+- It goes one way. A change of the text changes nothing, and the next change of the part overwrites it.
+- If the part cannot run, the titles say that the deck is out of date and why.
+- **Hide Input Deck** in the tab Moris takes the texts away, for example for a very large part, which Blender has to read each time.
+
 ## The nodes
 
 | Node | What it does |

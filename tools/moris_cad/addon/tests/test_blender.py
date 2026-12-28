@@ -1,7 +1,10 @@
 """The nodes in Blender."""
 
 import math
+import sys
+import time
 from itertools import pairwise
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -10,7 +13,9 @@ bpy = pytest.importorskip("bpy")
 import bmesh  # noqa: E402
 from mathutils import Matrix  # noqa: E402
 
-from moris_cad.addon.moris_blender import legend, nodes, ops, read, result, starter  # noqa: E402
+from moris_cad.addon import worker  # noqa: E402
+from moris_cad.addon.moris_blender import deck, legend, nodes, ops, read, result, starter  # noqa: E402
+from moris_cad.addon.moris_blender.run import tools_folder  # noqa: E402
 from moris_cad.addon.moris_blender.setup import FORCE, PRESSURE, SetupError  # noqa: E402
 from moris_cad.export.checks import check_mesh  # noqa: E402
 
@@ -393,3 +398,164 @@ def test_a_result_older_than_the_part_is_noticed(tmp_path):
     force.inputs["Force"].default_value = (0, 0, -1000)
     ops._CHANGED.add(part.name)
     assert not outdated()
+
+
+# --- the input deck next to the blocks ---------------------------------------------------------------------------
+
+
+@pytest.fixture
+def decks(monkeypatch):
+    """The add-on is not switched on in the tests, so there are no preferences, and nothing calls the timer."""
+    settings = SimpleNamespace(python=sys.executable, tools=tools_folder)
+    monkeypatch.setattr(deck, "preferences", lambda _: settings)
+    monkeypatch.setattr(deck, "_wait", 0.0)
+    deck.stop()
+    yield settings
+    deck.stop()
+
+
+def settle(*parts) -> None:
+    """What the timer does until nothing is left to do."""
+    bpy.context.view_layer.update()
+    deck.follow(*(part.name for part in parts))
+    end = time.monotonic() + 60
+    while (pause := deck.tick()) is not None:
+        assert time.monotonic() < end
+        time.sleep(min(pause, 0.05))
+
+
+def part_with_deck():
+    obj = add_block()
+    starter.add_setup(obj, 1.0)
+    tree = obj.modifiers[0].node_group
+    deck.add(tree)
+    return obj, tree
+
+
+def texts(tree) -> dict[str, str]:
+    return {step: tree.nodes[f"Deck {step}"].text.as_string() for step in starter.BLOCKS}
+
+
+def test_deck_stands_next_to_the_blocks(decks, tmp_path):
+    obj, tree = part_with_deck()
+    settle(obj)
+    whole, shown = tree[deck.MARK].as_string(), texts(tree)
+    assert "PropFixed_support_7" in shown["Supports"] and "0.0;0.0;-1000.0" in shown["Loads"]
+    assert ">PropYoungs<" in shown["Material"] and "number_of_elements_per_dimension" in shown["Grid"]
+    assert "surface_mesh" in shown["Geometry"]
+    for step in starter.BLOCKS:
+        frame = tree.nodes[f"Deck {step}"]
+        assert frame.location.y == tree.nodes[step].location.y and frame.location.x > starter.WIDTH
+        assert "OUT OF DATE" not in frame.label
+    # It is the input that a run would get.
+    setup_of(obj).write(tmp_path)
+    assert worker.main([str(tmp_path), "--deck"]) == 0
+    assert whole == (tmp_path / "case/part.xml").read_text(encoding="utf-8")
+
+
+def test_every_line_of_the_deck_is_somewhere(tmp_path):
+    def build(group):
+        group("Support", group("Pick Side", Side="-X"))
+        group("Support", group("Pick Side", Side="-Z"), Hold_X=False, Hold_Y=False)
+        group("Force", group("Pick Side", Side="+X"))
+        group("Pressure", group("Pick Side", Side="+Z"), Pressure=2.0)
+        group("Material")
+
+    obj = add_block()
+    add_nodes(obj, build)
+    setup_of(obj).write(tmp_path)
+    assert worker.main([str(tmp_path), "--deck"]) == 0
+    lines = (tmp_path / "case/part.xml").read_text(encoding="utf-8").splitlines()
+    found, others = deck.split("\n".join(lines))
+    shown = [line.strip() for step in found.values() for line in step if line.strip().startswith("<")]
+    assert len(shown) + others == len(lines) and set(shown) <= {line.strip() for line in lines}
+    supports, loads = "\n".join(found["Supports"]), "\n".join(found["Loads"])
+    assert "support_7" in supports and "support_4" in supports and "load_" not in supports
+    assert "load_1" in loads and "load_2" in loads and "support_" not in loads
+
+
+def test_deck_follows_the_part(decks):
+    obj, tree = part_with_deck()
+    settle(obj)
+    loads = tree.nodes["Loads"]
+    loads.inputs["Force"].default_value = (0.0, 250.0, 0.0)
+    obj.update_tag()
+    settle(obj)
+    assert "0.0;250.0;0.0" in texts(tree)["Loads"]
+
+    loads.inputs["Force"].default_value = (0.0, 0.0, 0.0)
+    obj.update_tag()
+    settle(obj)
+    assert "OUT OF DATE: Load 1 is zero" in tree.nodes["Deck Loads"].label
+    loads.inputs["Force"].default_value = (0.0, 250.0, 0.0)
+    obj.update_tag()
+    settle(obj)
+    assert "OUT OF DATE" not in tree.nodes["Deck Loads"].label
+
+
+def test_deck_is_written_only_after_a_change(decks, monkeypatch):
+    obj, _ = part_with_deck()
+    settle(obj)
+    monkeypatch.setattr(deck.run.Run, "start", lambda *_: pytest.fail("The part is the same"))
+    settle(obj)
+
+
+def test_deck_says_that_python_is_missing(decks):
+    decks.python = "/nothing/python"
+    obj, tree = part_with_deck()
+    settle(obj)
+    assert "OUT OF DATE: Cannot start" in tree.nodes["Deck Grid"].label
+
+
+def test_changes_are_noticed(decks, scene):
+    obj, _ = part_with_deck()
+    other = add_block()
+    bpy.app.handlers.depsgraph_update_post.append(deck.note_changes)
+    deck.stop()
+    try:
+        for changed in (obj, other):
+            changed.update_tag()
+        bpy.context.view_layer.update()
+        assert list(deck._CHANGED) == [obj.name]
+    finally:
+        bpy.app.handlers.depsgraph_update_post.remove(deck.note_changes)
+
+
+def test_deck_after_opening_a_file(decks, tmp_path):
+    obj, tree = part_with_deck()
+    settle(obj)
+    before, name, part = texts(tree), tree.name, obj.name
+    bpy.ops.wm.save_as_mainfile(filepath=str(tmp_path / "part.blend"))
+    bpy.ops.wm.open_mainfile(filepath=str(tmp_path / "part.blend"))
+    deck.restart()
+    assert list(deck._CHANGED) == [part]
+    obj, tree = bpy.data.objects[part], bpy.data.node_groups[name]
+    assert texts(tree) == before
+    tree.nodes["Grid"].inputs["Cell Size"].default_value = 5.0
+    obj.update_tag()
+    settle(obj)
+    cells = f">{', '.join(map(str, setup_of(obj).elements))}<"
+    assert cells in texts(tree)["Grid"] and cells not in before["Grid"]
+
+
+def test_a_copy_gets_texts_of_its_own(decks):
+    obj, tree = part_with_deck()
+    settle(obj)
+    before = texts(tree)
+    twin = obj.copy()
+    twin.data = obj.data.copy()
+    bpy.context.collection.objects.link(twin)
+    copy = twin.modifiers[0].node_group = tree.copy()
+    copy.nodes["Loads"].inputs["Force"].default_value = (77.0, 0.0, 0.0)
+    settle(twin)
+    assert "77.0;0.0;0.0" in texts(copy)["Loads"]
+    assert texts(tree) == before
+
+
+def test_hiding_the_deck_leaves_nothing(decks):
+    obj, tree = part_with_deck()
+    settle(obj)
+    deck.remove(tree)
+    assert not bpy.data.texts and not [node for node in tree.nodes if node.type == "FRAME"]
+    assert deck.tree_of(obj) is None and deck.tree_of(obj, shown=False) == tree
+    assert setup_of(obj).problems() == []
