@@ -66,12 +66,21 @@ def _lines(layout, text: str, icon: str = "NONE", width: int = 38) -> None:
             icon = "BLANK1" if icon != "NONE" else icon
 
 
+def lines(layout, text: str, context, icon: str = "NONE") -> None:
+    """Text over the whole width of the sidebar, for more than a few words."""
+    room = context.region.width / context.preferences.system.ui_scale - (55 if icon == "NONE" else 75)
+    column = layout.column(align=True)
+    column.scale_y = 0.8
+    _lines(column, text, icon, max(20, int(room / 6.0)))
+
+
 class MORIS_PT_panel(bpy.types.Panel):
     bl_label = "Moris"
     bl_idname = "MORIS_PT_panel"
     bl_space_type = "VIEW_3D"
     bl_region_type = "UI"
     bl_category = "Moris"
+    bl_order = 1
 
     def draw(self, context):
         layout, active = self.layout, context.active_object
@@ -98,6 +107,8 @@ class MORIS_PT_panel(bpy.types.Panel):
             layout.operator("moris.add_nodes", icon="GEOMETRY_NODES")
         layout.operator("moris.add_example", icon="MESH_CUBE")
         layout.operator("moris.add_plate", icon="MESH_PLANE")
+        if "moris_tutorial" not in context.scene:
+            layout.operator("moris.tutorial", icon="HELP")
         if not read.in_mm(context.scene):
             layout.operator("moris.use_mm", icon="DRIVER_DISTANCE")
 
