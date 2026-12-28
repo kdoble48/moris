@@ -491,6 +491,11 @@
          "default": false
         },
         {
+         "name": "feature_refinement_redetect_edges",
+         "type": "int",
+         "default": -1
+        },
+        {
          "name": "isocontour_tolerance",
          "type": "real",
          "default": 1e-12
@@ -661,6 +666,11 @@
          "default": false
         },
         {
+         "name": "feature_refinement_redetect_edges",
+         "type": "int",
+         "default": -1
+        },
+        {
          "name": "isocontour_tolerance",
          "type": "real",
          "default": 1e-12
@@ -826,6 +836,11 @@
          "name": "feature_query_refine",
          "type": "bool",
          "default": false
+        },
+        {
+         "name": "feature_refinement_redetect_edges",
+         "type": "int",
+         "default": -1
         },
         {
          "name": "isocontour_tolerance",
@@ -1005,6 +1020,11 @@
          "name": "feature_query_refine",
          "type": "bool",
          "default": false
+        },
+        {
+         "name": "feature_refinement_redetect_edges",
+         "type": "int",
+         "default": -1
         },
         {
          "name": "isocontour_tolerance",
@@ -1187,6 +1207,11 @@
          "default": false
         },
         {
+         "name": "feature_refinement_redetect_edges",
+         "type": "int",
+         "default": -1
+        },
+        {
          "name": "isocontour_tolerance",
          "type": "real",
          "default": 1e-12
@@ -1357,6 +1382,11 @@
          "name": "feature_query_refine",
          "type": "bool",
          "default": false
+        },
+        {
+         "name": "feature_refinement_redetect_edges",
+         "type": "int",
+         "default": -1
         },
         {
          "name": "isocontour_tolerance",
@@ -1550,6 +1580,11 @@
          "default": false
         },
         {
+         "name": "feature_refinement_redetect_edges",
+         "type": "int",
+         "default": -1
+        },
+        {
          "name": "isocontour_tolerance",
          "type": "real",
          "default": 1e-12
@@ -1708,6 +1743,11 @@
          "name": "feature_query_refine",
          "type": "bool",
          "default": false
+        },
+        {
+         "name": "feature_refinement_redetect_edges",
+         "type": "int",
+         "default": -1
         },
         {
          "name": "isocontour_tolerance",
@@ -1875,6 +1915,11 @@
          "name": "feature_query_refine",
          "type": "bool",
          "default": false
+        },
+        {
+         "name": "feature_refinement_redetect_edges",
+         "type": "int",
+         "default": -1
         },
         {
          "name": "isocontour_tolerance",
@@ -2051,6 +2096,11 @@
          "default": false
         },
         {
+         "name": "feature_refinement_redetect_edges",
+         "type": "int",
+         "default": -1
+        },
+        {
          "name": "isocontour_tolerance",
          "type": "real",
          "default": 1e-12
@@ -2214,6 +2264,11 @@
          "name": "feature_query_refine",
          "type": "bool",
          "default": false
+        },
+        {
+         "name": "feature_refinement_redetect_edges",
+         "type": "int",
+         "default": -1
         },
         {
          "name": "isocontour_tolerance",
@@ -2401,6 +2456,11 @@
          "default": false
         },
         {
+         "name": "feature_refinement_redetect_edges",
+         "type": "int",
+         "default": -1
+        },
+        {
          "name": "isocontour_tolerance",
          "type": "real",
          "default": 1e-12
@@ -2559,6 +2619,11 @@
          "name": "feature_query_refine",
          "type": "bool",
          "default": false
+        },
+        {
+         "name": "feature_refinement_redetect_edges",
+         "type": "int",
+         "default": -1
         },
         {
          "name": "isocontour_tolerance",
@@ -2767,6 +2832,11 @@
          "default": false
         },
         {
+         "name": "feature_refinement_redetect_edges",
+         "type": "int",
+         "default": -1
+        },
+        {
          "name": "isocontour_tolerance",
          "type": "real",
          "default": 1e-12
@@ -2961,6 +3031,11 @@
          "default": false
         },
         {
+         "name": "feature_refinement_redetect_edges",
+         "type": "int",
+         "default": -1
+        },
+        {
          "name": "isocontour_tolerance",
          "type": "real",
          "default": 1e-12
@@ -3153,6 +3228,11 @@
          "name": "feature_query_refine",
          "type": "bool",
          "default": false
+        },
+        {
+         "name": "feature_refinement_redetect_edges",
+         "type": "int",
+         "default": -1
         },
         {
          "name": "isocontour_tolerance",
@@ -3354,6 +3434,11 @@
          "default": false
         },
         {
+         "name": "feature_refinement_redetect_edges",
+         "type": "int",
+         "default": -1
+        },
+        {
          "name": "isocontour_tolerance",
          "type": "real",
          "default": 1e-12
@@ -3546,6 +3631,11 @@
          "name": "feature_query_refine",
          "type": "bool",
          "default": false
+        },
+        {
+         "name": "feature_refinement_redetect_edges",
+         "type": "int",
+         "default": -1
         },
         {
          "name": "isocontour_tolerance",
@@ -3965,6 +4055,11 @@
          "default": false
         },
         {
+         "name": "feature_refinement_redetect_edges",
+         "type": "int",
+         "default": -1
+        },
+        {
          "name": "isocontour_tolerance",
          "type": "real",
          "default": 1e-12
@@ -4210,6 +4305,11 @@
          "name": "feature_query_refine",
          "type": "bool",
          "default": false
+        },
+        {
+         "name": "feature_refinement_redetect_edges",
+         "type": "int",
+         "default": -1
         },
         {
          "name": "isocontour_tolerance",
@@ -4469,6 +4569,11 @@
          "name": "feature_query_refine",
          "type": "bool",
          "default": false
+        },
+        {
+         "name": "feature_refinement_redetect_edges",
+         "type": "int",
+         "default": -1
         },
         {
          "name": "isocontour_tolerance",
@@ -4731,6 +4836,11 @@
          "default": false
         },
         {
+         "name": "feature_refinement_redetect_edges",
+         "type": "int",
+         "default": -1
+        },
+        {
          "name": "isocontour_tolerance",
          "type": "real",
          "default": 1e-12
@@ -4981,6 +5091,11 @@
          "name": "feature_query_refine",
          "type": "bool",
          "default": false
+        },
+        {
+         "name": "feature_refinement_redetect_edges",
+         "type": "int",
+         "default": -1
         },
         {
          "name": "isocontour_tolerance",
@@ -5252,6 +5367,11 @@
          "name": "feature_query_refine",
          "type": "bool",
          "default": false
+        },
+        {
+         "name": "feature_refinement_redetect_edges",
+         "type": "int",
+         "default": -1
         },
         {
          "name": "isocontour_tolerance",

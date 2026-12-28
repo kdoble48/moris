@@ -46,6 +46,7 @@ namespace moris::gen
             , mFeatureQueryFunctionName( aParameterList.exists( "feature_query_function" ) ? aParameterList.get< std::string >( "feature_query_function" ) : "" )
             , mFeatureQueryCheck( aParameterList.exists( "feature_query_check" ) ? aParameterList.get< uint >( "feature_query_check" ) : 1 )
             , mFeatureQueryRefine( aParameterList.exists( "feature_query_refine" ) and aParameterList.get< bool >( "feature_query_refine" ) )
+            , mFeatureRefinementRedetectEdges( aParameterList.exists( "feature_refinement_redetect_edges" ) ? aParameterList.get< sint >( "feature_refinement_redetect_edges" ) : -1 )
     {
         MORIS_ERROR( mFeatureQueryCheck <= 2, "Level_Set_Parameters: feature_query_check must be 0 (off), 1 (log) or 2 (error)." );
     }
@@ -170,6 +171,13 @@ namespace moris::gen
     uint Level_Set_Geometry::get_feature_refinement_samples() const
     {
         return mParameters.mFeatureRefinementSamples;
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    sint Level_Set_Geometry::get_feature_refinement_redetect_edges() const
+    {
+        return mParameters.mFeatureRefinementSamples > 0 ? mParameters.mFeatureRefinementRedetectEdges : -1;
     }
 
     //--------------------------------------------------------------------------------------------------------------
