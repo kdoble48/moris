@@ -54,6 +54,8 @@ Next to each block are the lines of the Moris input deck that it writes. They ar
 same code as for a run. The lines that no block writes, such as the solver, are only in the whole deck, in the Text Editor.
 
 - It goes one way. A change of the text changes nothing, and the next change of the part overwrites it.
+- A copy of a part shares its nodes, and so the texts. They are about the copy that is active, or the last one that was. The titles
+  name it.
 - If the part cannot run, the titles say that the deck is out of date and why.
 - **Hide Input Deck** in the tab Moris takes the texts away, for example for a very large part, which Blender has to read each time.
 

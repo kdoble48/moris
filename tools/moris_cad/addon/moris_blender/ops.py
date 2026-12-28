@@ -58,8 +58,9 @@ class MORIS_OT_add_nodes(bpy.types.Operator):
 
     def execute(self, context):
         part = context.active_object
-        deck.add(starter.add_setup(part, read.scene_to_mm(context.scene)).node_group)
-        deck.follow(part.name)
+        tree = starter.add_setup(part, read.scene_to_mm(context.scene)).node_group
+        deck.add(tree)
+        deck.follow(tree)
         return {"FINISHED"}
 
 
@@ -71,8 +72,9 @@ class MORIS_OT_add_example(bpy.types.Operator):
 
     def execute(self, context):
         part = starter.add_bracket(context, read.scene_to_mm(context.scene))
-        deck.add(part.modifiers[starter.MODIFIER].node_group)
-        deck.follow(part.name)
+        tree = part.modifiers[starter.MODIFIER].node_group
+        deck.add(tree)
+        deck.follow(tree)
         return {"FINISHED"}
 
 
