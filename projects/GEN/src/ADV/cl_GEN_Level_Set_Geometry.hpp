@@ -32,6 +32,13 @@ namespace moris::gen
         uint mFeatureRefinementSamples;             // > 0: sub-cell feature refinement, lattice sub-intervals per direction (MB-084)
         real mFeatureRefinementLipschitz;           // bound on |grad phi| for certified gaps; 0 = off
         real mFeatureRefinementDepthTolerance;      // significance of a hidden feature, relative to the cell size
+        Vector< Feature_Query_Point > mFeatureQueryPoints;                   // geometry-aware query points (feature_query_points / _function)
+        std::string                   mFeatureQueryFunctionName;             // deck function adding query points (loaded by the design factory)
+        uint                          mFeatureQueryCheck;                    // 0 off, 1 log mismatches, 2 error on a mismatch (after the cut)
+        bool                          mFeatureQueryRefine;                   // refine near points the cut would represent on the wrong side
+        std::string                   mLogFieldEvaluations;                  // diagnostic CSV of every field evaluation (log_field_evaluations); "" = off
+        std::string                   mLogFieldEvaluationsBox;               // only evaluations inside "xmin,xmax,ymin,ymax[,zmin,zmax]" are written
+        sint mFeatureRefinementRedetectEdges;       // >= 0: redo the refinement during an optimization above this hidden-edge count (MB-089); -1 = off
 
         /**
          * Constructor with a given parameter list
@@ -71,6 +78,14 @@ namespace moris::gen
         void set_node_manager( Node_Manager& aNodeManager ) override;
 
         /**
+         * Attaches a Field_Evaluation_Log to the field if log_field_evaluations is set (analytic fields only; other
+         * fields are left alone with a warning). Called by the geometry engine with this geometry's index.
+         *
+         * @param aGeometryIndex Index of this geometry in the geometry engine
+         */
+        void start_field_evaluation_log( uint aGeometryIndex ) override;
+
+        /**
          * Accesses the isocontour level that determines the interface for this geometry
          *
          * @return the isocontour level that determines the geometry interface
@@ -92,6 +107,12 @@ namespace moris::gen
         uint get_feature_refinement_samples() const;
 
         /**
+         * Re-detection of sub-cell features during an optimization (MB-089): the hidden-edge count of the XTK geometry
+         * resolution check above which the workflow redoes the GEN refinement on the current design; -1 = off.
+         */
+        sint get_feature_refinement_redetect_edges() const;
+
+        /**
          * Detect sub-cell features of this geometry in one QUAD4 / HEX8 cell (see cl_GEN_Cell_Feature_Detector.hpp),
          * with this geometry's Lipschitz bound, depth tolerance and isocontour tolerance. Only for geometries that can
          * change region inside a cell (exact field values at any point).
@@ -104,6 +125,29 @@ namespace moris::gen
                 const Matrix< DDRMat >& aCorners,
                 uint                    aLagrangeOrder,
                 uint                    aSamples ) const;
+
+        /**
+         * Geometry-aware query points (feature_query_points, feature_query_function): the points, the check level
+         * (0 off, 1 log, 2 error) and whether GEN feature refinement also refines near points the cut gets wrong.
+         */
+        const Vector< Feature_Query_Point >& get_feature_query_points() const;
+        void                                 add_feature_query_points( const Vector< Feature_Query_Point >& aPoints );
+        const std::string&                   get_feature_query_function_name() const;
+        uint                                 get_feature_query_check() const;
+        bool                                 get_feature_query_refine() const;
+
+        /**
+         * Side of this level set expected at query point aPointIndex: its phase, or for phase 0 the sign of the exact
+         * field at the point (+1 / -1; 0 on the interface). Phase 0 needs an analytic field.
+         */
+        sint get_feature_query_expected_region( uint aPointIndex ) const;
+
+        /**
+         * Side of this level set that XTK's cut of the QUAD4 / HEX8 cell aCorners represents at query point
+         * aPointIndex (represented_region_at_point(), with exact edge roots when use_analytic_intersection is on).
+         * Analytic fields only.
+         */
+        sint get_feature_query_represented_region( uint aPointIndex, const Matrix< DDRMat >& aCorners ) const;
 
         /**
          * Field value, ADV sensitivities, determining ADV IDs and spatial gradient (central difference) of the

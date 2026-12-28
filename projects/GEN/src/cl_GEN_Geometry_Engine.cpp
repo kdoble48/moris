@@ -84,6 +84,10 @@ namespace moris::gen
 
         // Tell each geometry its position in the decomposition order
         this->reset_decomposition_order();
+        for ( uint iGeometryIndex = 0; iGeometryIndex < mGeometries.size(); iGeometryIndex++ )
+        {
+            mGeometries( iGeometryIndex )->start_field_evaluation_log( iGeometryIndex );
+        }
 
         // Set requested PDVs
         Vector< std::string > tRequestedPDVNames = aParameterLists( 0 )( 0 ).get_vector< std::string >( "PDV_types" );
@@ -126,6 +130,10 @@ namespace moris::gen
 
         // Tell each geometry its position in the decomposition order
         this->reset_decomposition_order();
+        for ( uint iGeometryIndex = 0; iGeometryIndex < mGeometries.size(); iGeometryIndex++ )
+        {
+            mGeometries( iGeometryIndex )->start_field_evaluation_log( iGeometryIndex );
+        }
 
         // Create integration mesh
         mtk::Integration_Mesh* tIntegrationMesh = create_integration_mesh_from_interpolation_mesh(
@@ -296,6 +304,60 @@ namespace moris::gen
         }
 
         return mADVManager.mADVs;
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    real
+    Geometry_Engine::set_initial_primitive_advs( const Vector< real >& aADVs )
+    {
+        MORIS_ERROR( not mPrimitiveADVs,
+                "Geometry_Engine::set_initial_primitive_advs() - the ADVs have been distributed already; use set_advs()." );
+        MORIS_ERROR( aADVs.size() == mInitialPrimitiveADVs.size(),
+                "Geometry_Engine::set_initial_primitive_advs() - %zu values for %zu primitive ADVs.",
+                aADVs.size(),
+                mInitialPrimitiveADVs.size() );
+
+        // the designs look their ADVs up in mADVManager.mADVs until distribute_advs() points them to mPrimitiveADVs,
+        // so the values are replaced in place; distribute_advs() starts from mInitialPrimitiveADVs
+        real tMaxChange = 0.0;
+        for ( uint iADV = 0; iADV < aADVs.size(); iADV++ )
+        {
+            tMaxChange                = std::max( tMaxChange, std::abs( aADVs( iADV ) - mADVManager.mADVs( iADV ) ) );
+            mADVManager.mADVs( iADV ) = aADVs( iADV );
+        }
+        mInitialPrimitiveADVs = aADVs;
+
+        // fields that copy their variables (user-defined fields) refresh them from the ADV vector; before the
+        // distribution there is no distributed vector to import from
+        for ( const std::shared_ptr< Geometry >& iGeometry : mGeometries )
+        {
+            if ( std::dynamic_pointer_cast< Level_Set_Geometry >( iGeometry ) )
+            {
+                iGeometry->import_advs( nullptr );
+            }
+        }
+        for ( const std::shared_ptr< Property >& iProperty : mProperties )
+        {
+            iProperty->import_advs( nullptr );
+        }
+        return tMaxChange;
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    uint
+    Geometry_Engine::get_num_primitive_advs() const
+    {
+        return mInitialPrimitiveADVs.size();
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    bool
+    Geometry_Engine::advs_distributed() const
+    {
+        return mPrimitiveADVs != nullptr;
     }
 
     //--------------------------------------------------------------------------------------------------------------
@@ -777,6 +839,15 @@ namespace moris::gen
 
     //--------------------------------------------------------------------------------------------------------------
 
+    sint
+    Geometry_Engine::get_feature_refinement_redetect_edges( uint aGeometryIndex )
+    {
+        auto tLevelSet = std::dynamic_pointer_cast< Level_Set_Geometry >( mGeometries( aGeometryIndex ) );
+        return tLevelSet ? tLevelSet->get_feature_refinement_redetect_edges() : -1;
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
     Cell_Feature_Report
     Geometry_Engine::detect_cell_features(
             uint                    aGeometryIndex,
@@ -789,6 +860,89 @@ namespace moris::gen
             return {};
         }
         return std::dynamic_pointer_cast< Level_Set_Geometry >( mGeometries( aGeometryIndex ) )->detect_cell_features( aCorners, aLagrangeOrder, aSamples );
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    uint
+    Geometry_Engine::get_num_feature_query_points( uint aGeometryIndex )
+    {
+        std::shared_ptr< Level_Set_Geometry > tLevelSet = std::dynamic_pointer_cast< Level_Set_Geometry >( mGeometries( aGeometryIndex ) );
+        return tLevelSet ? tLevelSet->get_feature_query_points().size() : 0;
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    const Feature_Query_Point&
+    Geometry_Engine::get_feature_query_point( uint aGeometryIndex, uint aPointIndex )
+    {
+        std::shared_ptr< Level_Set_Geometry > tLevelSet = std::dynamic_pointer_cast< Level_Set_Geometry >( mGeometries( aGeometryIndex ) );
+        MORIS_ERROR( tLevelSet, "Geometry_Engine::get_feature_query_point() - geometry %u is not a level set.", aGeometryIndex );
+        return tLevelSet->get_feature_query_points()( aPointIndex );
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    uint
+    Geometry_Engine::get_feature_query_check( uint aGeometryIndex )
+    {
+        std::shared_ptr< Level_Set_Geometry > tLevelSet = std::dynamic_pointer_cast< Level_Set_Geometry >( mGeometries( aGeometryIndex ) );
+        return tLevelSet ? tLevelSet->get_feature_query_check() : 0;
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    bool
+    Geometry_Engine::get_feature_query_refine( uint aGeometryIndex )
+    {
+        std::shared_ptr< Level_Set_Geometry > tLevelSet = std::dynamic_pointer_cast< Level_Set_Geometry >( mGeometries( aGeometryIndex ) );
+        return tLevelSet and tLevelSet->get_feature_query_refine();
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    sint
+    Geometry_Engine::get_feature_query_expected_region( uint aGeometryIndex, uint aPointIndex )
+    {
+        std::shared_ptr< Level_Set_Geometry > tLevelSet = std::dynamic_pointer_cast< Level_Set_Geometry >( mGeometries( aGeometryIndex ) );
+        MORIS_ERROR( tLevelSet, "Geometry_Engine::get_feature_query_expected_region() - geometry %u is not a level set.", aGeometryIndex );
+        return tLevelSet->get_feature_query_expected_region( aPointIndex );
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    sint
+    Geometry_Engine::get_feature_query_represented_region(
+            uint                    aGeometryIndex,
+            uint                    aPointIndex,
+            const Matrix< DDRMat >& aCorners )
+    {
+        std::shared_ptr< Level_Set_Geometry > tLevelSet = std::dynamic_pointer_cast< Level_Set_Geometry >( mGeometries( aGeometryIndex ) );
+        MORIS_ERROR( tLevelSet and tLevelSet->can_change_region_inside_cell(),
+                "Geometry_Engine::get_feature_query_represented_region() - geometry %u is not an analytic level set.",
+                aGeometryIndex );
+        return tLevelSet->get_feature_query_represented_region( aPointIndex, aCorners );
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    sint
+    Geometry_Engine::get_cell_geometric_region( uint aGeometryIndex, const mtk::Cell& aCell )
+    {
+        Vector< mtk::Vertex* > tVertices = aCell.get_vertex_pointers();
+        for ( mtk::Vertex* iVertex : tVertices )
+        {
+            Geometric_Region tRegion = mGeometries( aGeometryIndex )->get_geometric_region( iVertex->get_index(), iVertex->get_coords() );
+            if ( tRegion == Geometric_Region::NEGATIVE )
+            {
+                return -1;
+            }
+            if ( tRegion == Geometric_Region::POSITIVE )
+            {
+                return 1;
+            }
+        }
+        return 0;
     }
 
     //--------------------------------------------------------------------------------------------------------------
