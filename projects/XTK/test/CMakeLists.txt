@@ -21,7 +21,6 @@ set(TEST_SOURCES
     xtk/UT_XTK_Cut_Mesh_Modification.cpp
     xtk/UT_XTK_Cut_Mesh_RegSub.cpp
     xtk/UT_XTK_Cut_Mesh.cpp
-    xtk/UT_XTK_Coarse_Subdivision.cpp
     xtk/UT_XTK_Cut_Mesh_Global_Ids.cpp
     xtk/UT_XTK_Downward_Inheritance.cpp
     xtk/UT_XTK_Enrichment_2D.cpp
@@ -45,6 +44,7 @@ set(TEST_SOURCES
     xtk/UT_XTK_Geometry_Resolution.cpp
     xtk/UT_XTK_Cut_Pathologies.cpp
     xtk/UT_XTK_Cut_Pathologies_MPI.cpp
+    xtk/UT_XTK_Integration_Cell_Merger.cpp
     xtk/UT_XTK_Crisp_Edges.cpp
     xtk/UT_XTK_Multilevel_Cut.cpp
     xtk/UT_XTK_Connectivity_Pathologies.cpp

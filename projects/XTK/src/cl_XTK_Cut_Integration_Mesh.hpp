@@ -751,6 +751,7 @@ namespace moris::xtk
     {
         friend class Integration_Mesh_Generator;
         friend class Integration_Mesh_Cleanup;
+        friend class Integration_Cell_Merger;
         friend class Model;
 
       protected:
@@ -768,9 +769,6 @@ namespace moris::xtk
         Vector< uint > mResolutionTopologyCells;
         Vector< real > mResolutionSampledMeasure;
         Vector< real > mResolutionTemplateMeasure;
-
-        // cells where the coarse subdivision misses a geometry at the center of a face, over all processors
-        uint mNumCellsMissedAtFaceCenters = 0;
 
       protected:
         // integration cells

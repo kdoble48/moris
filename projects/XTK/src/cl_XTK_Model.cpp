@@ -643,16 +643,6 @@ namespace moris::xtk
             MORIS_ERROR( 0, "Invalid decomposition_type provided. Recognized Options: Conformal and Non-conformal" );
         }
 
-        // template that splits the cut cells before the geometry cuts them
-        const std::string& tTemplateStr = mParameterList.get< std::string >( "subdivision_template" );
-        MORIS_ERROR( tTemplateStr == "fine" or tTemplateStr == "coarse",
-                "Invalid subdivision_template \"%s\" provided. Recognized options: fine, coarse",
-                tTemplateStr.c_str() );
-        MORIS_ERROR( tTemplateStr == "fine" or tOctreeRefLevel < 0,
-                "subdivision_template \"coarse\" cannot be combined with an octree refinement (octree_refinement_level)." );
-        const Subdivision_Method tHexMethod =
-                tTemplateStr == "fine" ? Subdivision_Method::NC_REGULAR_SUBDIVISION_HEX8 : Subdivision_Method::NC_COARSE_SUBDIVISION_HEX8;
-
         if ( tSpatialDimension == 2 )
         {
             if ( tBGCellTopo == mtk::Geometry_Type::QUAD && tConformal )
@@ -670,12 +660,12 @@ namespace moris::xtk
         {
             if ( tBGCellTopo == mtk::Geometry_Type::HEX && tConformal )
             {
-                Vector< enum Subdivision_Method > tMethods = { tHexMethod, Subdivision_Method::C_HIERARCHY_TET4 };
+                Vector< enum Subdivision_Method > tMethods = { Subdivision_Method::NC_REGULAR_SUBDIVISION_HEX8, Subdivision_Method::C_HIERARCHY_TET4 };
                 tSubdivisionMethods.append( tMethods );
             }
             else if ( tBGCellTopo == mtk::Geometry_Type::HEX && !tConformal )
             {
-                Vector< enum Subdivision_Method > tMethods = { tHexMethod };
+                Vector< enum Subdivision_Method > tMethods = { Subdivision_Method::NC_REGULAR_SUBDIVISION_HEX8 };
                 tSubdivisionMethods.append( tMethods );
             }
             else if ( tBGCellTopo == mtk::Geometry_Type::HEX && tConformal )

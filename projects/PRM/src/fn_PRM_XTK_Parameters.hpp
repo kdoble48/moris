@@ -27,13 +27,6 @@ namespace moris::prm
         tParameterList.insert( "decompose", true );
         tParameterList.insert( "decomposition_type", "conformal" );
         tParameterList.insert( "octree_refinement_level", "-1" );
-
-        // how a cut cell in 3D is split before the geometry cuts it; cells in 2D are always split into 4 triangles
-        // "fine": 24 tetrahedra, with vertices at the center of the cell and of its faces
-        // "coarse": 12 tetrahedra, with a vertex at the center of the cell only. Fewer integration cells and points, for parts
-        //           with walls thicker than a cell. Logs a warning if the geometry reaches the center of a face, but none of its corners
-        tParameterList.insert( "subdivision_template", "fine" );
-
         tParameterList.insert( "triangulate_all", false );    // NOTE: this option does fail if the Lagrange mesh is not uniformly refined
         tParameterList.insert( "ig_element_order", moris::uint( 1 ) );
 
@@ -52,6 +45,9 @@ namespace moris::prm
         // refines them until they do. If on, the cut cells keep the levels they were refined to. A coarse cut cell takes over
         // the hanging nodes on its sides, so that both sides of a level change are cut at the same points.
         tParameterList.insert( "multilevel_cut_cells", false );
+
+        // merge the tetrahedra of the cut cells where the interface does not need them (3D only)
+        tParameterList.insert( "merge_ig_cells", false );
 
         // ghost stabilization and ghost related parameters
         tParameterList.insert( "ghost_stab", false );         // Perform ghost stabilization

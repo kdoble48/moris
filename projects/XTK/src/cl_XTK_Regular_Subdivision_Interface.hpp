@@ -370,139 +370,6 @@ namespace moris::xtk
     };
 
     // -------------------------------------------------------------------------
-
-    // Two tetrahedra from each face to a vertex at the center of the cell. All background cells number their vertices in the
-    // same directions, so that the diagonals which split two opposite faces are parallel, and neighboring cells share the
-    // triangles of their common face.
-
-    class Regular_Subdivision_12_TETS : public Regular_Subdivision_Template
-    {
-      public:
-        Regular_Subdivision_12_TETS() {}
-
-        moris_index
-        get_num_new_nodes() const override
-        {
-            return 1;
-        }
-
-        moris_index
-        get_total_ig_verts() const override
-        {
-            return 9;
-        }
-
-        moris_index
-        get_num_ig_cells() const override
-        {
-            return 12;
-        }
-
-        moris_index
-        get_num_verts_per_cell() const override
-        {
-            return 4;
-        }
-
-        Matrix< IndexMat >
-        get_new_node_on_parent_edge() const override
-        {
-            return { {} };
-        }
-
-        Matrix< IndexMat >
-        get_new_node_on_parent_edge_edge_ordinal() const override
-        {
-            return { {} };
-        }
-
-        Matrix< IndexMat >
-        get_new_node_on_parent_face() const override
-        {
-            return { {} };
-        }
-
-        Matrix< IndexMat >
-        get_new_node_on_parent_face_face_ordinal() const override
-        {
-            return { {} };
-        }
-
-        Matrix< IndexMat >
-        get_new_node_in_parent_cell() const override
-        {
-            return { { 0 } };
-        }
-
-        Matrix< IndexMat >
-        get_new_node_on_parent_cell_cell_ordinal() const override
-        {
-            return { { 0 } };
-        }
-
-        Vertex_Ancestry
-        get_vertex_ancestry() const override
-        {
-            Vector< mtk::EntityRank > tRanks( 9, mtk::EntityRank::NODE );
-            tRanks( 8 ) = mtk::EntityRank::ELEMENT;
-            return Vertex_Ancestry( { 0, 1, 2, 3, 4, 5, 6, 7, 0 }, tRanks );
-        }
-
-        Vector< Matrix< DDRMat > >
-        get_new_vertex_parametric_coordinates_wrt_parent() const override
-        {
-            return { { { 0.0, 0.0, 0.0 } } };
-        }
-
-        Vector< Vector< moris_index > >
-        get_ig_cell_to_vertex_connectivity() const override
-        {
-            return {
-                { { 0, 1, 2, 8 } },
-                { { 0, 2, 3, 8 } },
-                { { 1, 6, 2, 8 } },
-                { { 1, 5, 6, 8 } },
-                { { 0, 5, 1, 8 } },
-                { { 0, 4, 5, 8 } },
-                { { 2, 6, 3, 8 } },
-                { { 3, 6, 7, 8 } },
-                { { 0, 3, 7, 8 } },
-                { { 0, 7, 4, 8 } },
-                { { 4, 6, 5, 8 } },
-                { { 4, 7, 6, 8 } }
-            };
-        }
-
-        moris_index
-        get_parametric_dimension() const override
-        {
-            return 3;
-        }
-
-        moris_index
-        get_signature() const override
-        {
-            return 10001;
-        }
-
-        mtk::CellTopology
-        get_ig_cell_topology() const override
-        {
-            return mtk::CellTopology::TET4;
-        }
-    };
-
-    // -------------------------------------------------------------------------
-
-    /**
-     * Creates the template that a decomposition method splits cut background cells with
-     *
-     * @param aSubdivisionMethod Decomposition method
-     * @return Subdivision template, nullptr if the method does not use one
-     */
-    std::shared_ptr< Regular_Subdivision_Template >
-    create_regular_subdivision_template( Subdivision_Method aSubdivisionMethod );
-
     // -------------------------------------------------------------------------
 
     class Generated_Regular_Subdivision_Template
@@ -575,7 +442,7 @@ namespace moris::xtk
         moris::uint                       mNumTotalCells = 0;
 
       public:
-        Regular_Subdivision_Interface( Parameter_List& aParameterList, Subdivision_Method aSubdivisionMethod );
+        Regular_Subdivision_Interface( Parameter_List& aParameterList, mtk::CellTopology aCellTopology );
 
         ~Regular_Subdivision_Interface() override {}
 

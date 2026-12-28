@@ -41,7 +41,6 @@ enum class Subdivision_Method
     // T  - specifies a Test method
     NC_REGULAR_SUBDIVISION_QUAD4,    // Non-conforming and a regular subdivision template will be used
     NC_REGULAR_SUBDIVISION_HEX8,
-    NC_COARSE_SUBDIVISION_HEX8,    // Same, with half as many tetrahedra and without vertices on the faces
     C_HIERARCHY_TRI3,                // Conformal and a hierarchy template will be used
     C_HIERARCHY_TET4,
     C_TRI3,                          // Conformal tri 3 mesh  will be constructed
@@ -61,8 +60,6 @@ inline std::string get_enum_str( enum Subdivision_Method aSubdivisionEnum )
             return "NC_REGULAR_SUBDIVISION_QUAD4";
         case Subdivision_Method::NC_REGULAR_SUBDIVISION_HEX8:
             return "NC_REGULAR_SUBDIVISION_HEX8";
-        case Subdivision_Method::NC_COARSE_SUBDIVISION_HEX8:
-            return "NC_COARSE_SUBDIVISION_HEX8";
         case Subdivision_Method::C_HIERARCHY_TRI3:
             return "C_HIERARCHY_TRI3";
         case Subdivision_Method::C_HIERARCHY_TET4:

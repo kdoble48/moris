@@ -14,6 +14,7 @@
 #include <set>
 #include <unordered_map>
 #include "cl_XTK_Integration_Mesh_Generator.hpp"
+#include "cl_XTK_Integration_Cell_Merger.hpp"
 #include "cl_GEN_Cell_Feature_Detector.hpp"
 #include "cl_GEN_Geometry_Engine.hpp"
 #include "cl_XTK_Decomposition_Algorithm_Factory.hpp"
@@ -89,6 +90,9 @@ namespace moris::xtk
 
         mMultilevelCutCells = mXTKModel->mParameterList.exists( "multilevel_cut_cells" )
                           and mXTKModel->mParameterList.get< bool >( "multilevel_cut_cells" );
+
+        mMergeIgCells = mXTKModel->mParameterList.exists( "merge_ig_cells" )
+                    and mXTKModel->mParameterList.get< bool >( "merge_ig_cells" );
     }
     // ----------------------------------------------------------------------------------
 
@@ -159,6 +163,12 @@ namespace moris::xtk
             tDecompositionAlgorithm->perform( &tGenerationData, &tDecompositionData, tCutIntegrationMesh.get(), tBackgroundMesh, this );
         }
 
+        // merge the tetrahedra where the interface does not need them
+        if ( mMergeIgCells )
+        {
+            this->merge_ig_cells( tCutIntegrationMesh.get(), tBackgroundMesh );
+        }
+
         tCutIntegrationMesh->finalize_cut_mesh_construction();
 
         // pick out the cell groups
@@ -170,25 +180,13 @@ namespace moris::xtk
         // create facet connectivity in the mesh
         std::shared_ptr< Facet_Based_Connectivity > tFaceConnectivity = std::make_shared< Facet_Based_Connectivity >();
         this->create_facet_from_element_to_node( tActiveIgCells, tFaceConnectivity, tCutIntegrationMesh.get() );
-
-        // TODO: MESH-CLEANUP
-        // this->create_vertex_facet_connectivity(tFaceConnectivity, tCutIntegrationMesh.get() );
-
         tCutIntegrationMesh->set_face_connectivity( tFaceConnectivity );
 
-        // TODO: MESH-CLEANUP
-        // initialize MESH-GEN map
-        // Vector<moris_index> tGenMeshMap( tCutIntegrationMesh->get_num_nodes() );
-        // std::iota(tGenMeshMap.begin(), tGenMeshMap.end(), 0);
-        // mGeometryEngine->get_pdv_host_manager()->set_GenMeshMap(tGenMeshMap);
-
-        // TODO: MESH-CLEANUP
-        // perform mesh cleanup
-        // Integration_Mesh_Cleanup* MeshCleanup = new Integration_Mesh_Cleanup( tCutIntegrationMesh.get(), tFaceConnectivity.get() );
-        // MeshCleanup->perform( tActiveIgCells, mGeometryEngine );
-
-        // set the bulk phase of each cell
-        this->compute_ig_cell_bulk_phase( tCutIntegrationMesh.get() );
+        // set the bulk phase of each cell, merged cells already have one
+        if ( not mMergeIgCells )
+        {
+            this->compute_ig_cell_bulk_phase( tCutIntegrationMesh.get() );
+        }
 
         // create facet ancestry
         Vector< mtk::Cell* > tBGCellForFacet;
@@ -386,15 +384,19 @@ namespace moris::xtk
     enum Subdivision_Method
     Integration_Mesh_Generator::determine_reg_subdivision_template()
     {
-        for ( const Subdivision_Method& iMethod : mSubdivisionMethods )
+        if ( this->get_spatial_dim() == 2 )
         {
-            if ( create_regular_subdivision_template( iMethod ) != nullptr )
-            {
-                return iMethod;
-            }
+            return Subdivision_Method::NC_REGULAR_SUBDIVISION_QUAD4;
         }
-
-        return this->get_spatial_dim() == 2 ? Subdivision_Method::NC_REGULAR_SUBDIVISION_QUAD4 : Subdivision_Method::NC_REGULAR_SUBDIVISION_HEX8;
+        else if ( this->get_spatial_dim() == 3 )
+        {
+            return Subdivision_Method::NC_REGULAR_SUBDIVISION_HEX8;
+        }
+        else
+        {
+            MORIS_ERROR( false, "Integration_Mesh_Generator::determine_reg_subdivision_template() - Spatial dimension is not 2 or 3." );
+            return Subdivision_Method::NO_METHOD;
+        }
     }
 
     // ----------------------------------------------------------------------------------
@@ -466,22 +468,30 @@ namespace moris::xtk
     Vector< Matrix< DDRMat > >
     Integration_Mesh_Generator::get_regular_subdivision_vertex_parametric_coordinates()
     {
-        Vector< Matrix< DDRMat > > tParametricCoordinates;
+        bool tHasOctree    = false;
+        bool tHasRegSubQ4  = false;
+        bool tHasRegSubHX8 = false;
         for ( const Subdivision_Method& iMethod : mSubdivisionMethods )
         {
-            // with an octree the subdivision vertices are only known after the refinement: not handled here
-            if ( iMethod == Subdivision_Method::NC_OCTREE )
-            {
-                return {};
-            }
-
-            std::shared_ptr< Regular_Subdivision_Template > tTemplate = create_regular_subdivision_template( iMethod );
-            if ( tTemplate != nullptr )
-            {
-                tParametricCoordinates = tTemplate->get_new_vertex_parametric_coordinates_wrt_parent();
-            }
+            tHasOctree    = tHasOctree or iMethod == Subdivision_Method::NC_OCTREE;
+            tHasRegSubQ4  = tHasRegSubQ4 or iMethod == Subdivision_Method::NC_REGULAR_SUBDIVISION_QUAD4;
+            tHasRegSubHX8 = tHasRegSubHX8 or iMethod == Subdivision_Method::NC_REGULAR_SUBDIVISION_HEX8;
         }
-        return tParametricCoordinates;
+
+        // with an octree the subdivision vertices are only known after the refinement: not handled here
+        if ( tHasOctree )
+        {
+            return {};
+        }
+        if ( tHasRegSubQ4 )
+        {
+            return Regular_Subdivision_4_TRIS().get_new_vertex_parametric_coordinates_wrt_parent();
+        }
+        if ( tHasRegSubHX8 )
+        {
+            return Regular_Subdivision_24_TETS().get_new_vertex_parametric_coordinates_wrt_parent();
+        }
+        return {};
     }
 
     // ----------------------------------------------------------------------------------
@@ -1057,12 +1067,6 @@ namespace moris::xtk
 
         unique( aMeshGenerationData.mAllIntersectedBgCellInds );
 
-        // the coarse subdivision has no vertices on the faces, and loses walls that only a vertex there would find
-        if ( this->determine_reg_subdivision_template() == Subdivision_Method::NC_COARSE_SUBDIVISION_HEX8 )
-        {
-            this->warn_about_geometry_at_face_centers( aCutIntegrationMesh, aBackgroundMesh );
-        }
-
         // sharp edges: find the creases to cut before the geometries, and the cells that only a sharp edge reaches into
         if ( mGeometryEngine->has_crisp_edges() )
         {
@@ -1147,67 +1151,6 @@ namespace moris::xtk
         }
 
         return true;
-    }
-
-    // ----------------------------------------------------------------------------------
-
-    void
-    Integration_Mesh_Generator::warn_about_geometry_at_face_centers(
-            Cut_Integration_Mesh* aCutIntegrationMesh,
-            mtk::Mesh*            aBackgroundMesh )
-    {
-        // the corners come first in the vertices of all hexahedra, so the faces of the HEX8 can be used for higher orders
-        const Matrix< IdMat > tFaceToCorner = mtk::Cell_Info_Factory().create_cell_info_sp( mtk::CellTopology::HEX8 )->get_node_to_face_map();
-        const uint            tNumFaces     = tFaceToCorner.n_rows();
-        const uint            tNumCorners   = tFaceToCorner.n_cols();
-
-        // the centers of the faces are the first new vertices of the fine subdivision, in the order of the faces
-        Vector< Matrix< DDRMat > > tFaceCenters = Regular_Subdivision_24_TETS().get_new_vertex_parametric_coordinates_wrt_parent();
-        tFaceCenters.resize( tNumFaces );
-
-        uint                       tNumMissed = 0;
-        Vector< Matrix< DDRMat > > tPoints;
-        for ( uint iCell = 0; iCell < aBackgroundMesh->get_num_elems(); iCell++ )
-        {
-            // every cell is counted by its owner only
-            const mtk::Cell& tCell = aBackgroundMesh->get_mtk_cell( (moris_index)iCell );
-            if ( tCell.get_owner() != (moris_id)par_rank() )
-            {
-                continue;
-            }
-
-            this->compute_interior_sample_points( tCell, tFaceCenters, tPoints );
-            const Matrix< IndexMat > tVertexIndices = tCell.get_vertex_inds();
-
-            bool tIsMissed = false;
-            for ( uint iFace = 0; iFace < tNumFaces and not tIsMissed; iFace++ )
-            {
-                Matrix< IndexMat > tCorners( 1, tNumCorners );
-                for ( uint iCorner = 0; iCorner < tNumCorners; iCorner++ )
-                {
-                    tCorners( iCorner ) = tVertexIndices( tFaceToCorner( iFace, iCorner ) );
-                }
-
-                for ( uint iGeom = 0; iGeom < mGeometryEngine->get_number_of_geometries() and not tIsMissed; iGeom++ )
-                {
-                    tIsMissed = mGeometryEngine->can_change_region_inside_cell( iGeom )
-                            and not mGeometryEngine->is_intersected( iGeom, tCorners, &aCutIntegrationMesh->mVertexCoordinates )
-                            and mGeometryEngine->is_intersected( iGeom, tCorners, &aCutIntegrationMesh->mVertexCoordinates, { tPoints( iFace ) } );
-                }
-            }
-            tNumMissed += tIsMissed;
-        }
-        tNumMissed = sum_all( tNumMissed );
-
-        aCutIntegrationMesh->mNumCellsMissedAtFaceCenters = tNumMissed;
-
-        if ( tNumMissed > 0 )
-        {
-            MORIS_LOG_WARNING(
-                    "XTK - In %u background cells, the geometry reaches the center of a face but none of its corners. The coarse "
-                    "subdivision does not see it there, which can open holes in thin walls. Use smaller cells or subdivision_template \"fine\".",
-                    tNumMissed );
-        }
     }
 
     // ----------------------------------------------------------------------------------
@@ -1508,6 +1451,28 @@ namespace moris::xtk
         {
             aCellsInGroups.append( aCellGroups( i )->mIgCellGroup );
         }
+    }
+
+    // ----------------------------------------------------------------------------------
+
+    void
+    Integration_Mesh_Generator::merge_ig_cells(
+            Cut_Integration_Mesh* aCutIntegrationMesh,
+            mtk::Mesh*            aBackgroundMesh )
+    {
+        MORIS_ERROR( not mXTKModel->mTriangulateAllInPost,
+                "Integration_Mesh_Generator::merge_ig_cells() - merge_ig_cells cannot be combined with triangulate_all_in_post." );
+
+        // the interfaces are the facets between two bulk phases
+        Vector< mtk::Cell* > tCells;
+        extract_cells_from_cell_groups( aCutIntegrationMesh->get_all_cell_groups(), tCells );
+        std::shared_ptr< Facet_Based_Connectivity > tFacets = std::make_shared< Facet_Based_Connectivity >();
+        this->create_facet_from_element_to_node( tCells, tFacets, aCutIntegrationMesh );
+        aCutIntegrationMesh->set_face_connectivity( tFacets );
+        this->compute_ig_cell_bulk_phase( aCutIntegrationMesh );
+
+        Integration_Cell_Merger tMerger( aCutIntegrationMesh, aBackgroundMesh );
+        tMerger.perform( *tFacets );
     }
 
     // ----------------------------------------------------------------------------------

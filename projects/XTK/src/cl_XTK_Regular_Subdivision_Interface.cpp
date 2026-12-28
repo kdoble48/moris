@@ -18,30 +18,21 @@
 
 namespace moris::xtk
 {
-    std::shared_ptr< Regular_Subdivision_Template >
-    create_regular_subdivision_template( Subdivision_Method aSubdivisionMethod )
+    Regular_Subdivision_Interface::Regular_Subdivision_Interface( Parameter_List& aParameterList, mtk::CellTopology aCellTopology )
     {
-        switch ( aSubdivisionMethod )
+        // get number of spatial dimensions and decide on subdivision template
+        if ( aCellTopology == mtk::CellTopology::QUAD4 )
         {
-            case Subdivision_Method::NC_REGULAR_SUBDIVISION_QUAD4:
-                return std::make_shared< Regular_Subdivision_4_TRIS >();
-            case Subdivision_Method::NC_REGULAR_SUBDIVISION_HEX8:
-                return std::make_shared< Regular_Subdivision_24_TETS >();
-            case Subdivision_Method::NC_COARSE_SUBDIVISION_HEX8:
-                return std::make_shared< Regular_Subdivision_12_TETS >();
-            default:
-                return nullptr;
+            mRegularSubdivisionTemplate = std::make_shared< Regular_Subdivision_4_TRIS >();
         }
-    }
-
-    //--------------------------------------------------------------------------------------------------
-
-    Regular_Subdivision_Interface::Regular_Subdivision_Interface( Parameter_List& aParameterList, Subdivision_Method aSubdivisionMethod )
-            : mRegularSubdivisionTemplate( create_regular_subdivision_template( aSubdivisionMethod ) )
-    {
-        MORIS_ERROR( mRegularSubdivisionTemplate != nullptr,
-                "Regular_Subdivision_Interface::Regular_Subdivision_Interface() - no subdivision template for method %s",
-                get_enum_str( aSubdivisionMethod ).c_str() );
+        else if ( aCellTopology == mtk::CellTopology::HEX8 )
+        {
+            mRegularSubdivisionTemplate = std::make_shared< Regular_Subdivision_24_TETS >();
+        }
+        else
+        {
+            MORIS_ERROR( false, "Regular_Subdivision_Interface::Regular_Subdivision_Interface() - subdivision routine for BG element type unknown" );
+        }
     }
 
     bool
@@ -66,6 +57,20 @@ namespace moris::xtk
         mCutIntegrationMesh = aCutIntegrationMesh;
         mBackgroundMesh     = aBackgroundMesh;
         mGenerator          = aMeshGenerator;
+
+        // get number of spatial dimensions and decide on subdivision template
+        if ( aMeshGenerator->get_spatial_dim() == 2 )
+        {
+            mRegularSubdivisionTemplate = std::make_shared< Regular_Subdivision_4_TRIS >();
+        }
+        else if ( aMeshGenerator->get_spatial_dim() == 3 )
+        {
+            mRegularSubdivisionTemplate = std::make_shared< Regular_Subdivision_24_TETS >();
+        }
+        else
+        {
+            MORIS_ERROR( false, "Regular_Subdivision_Interface() - spatial dimension not 2 or 3" );
+        }
 
         aDecompositionData->mDecompId = this->get_signature();
 

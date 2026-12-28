@@ -285,6 +285,9 @@ namespace moris::xtk
         // allow cut cells on different refinement levels
         bool mMultilevelCutCells = false;
 
+        // merge the integration cells where the interface does not need them
+        bool mMergeIgCells = false;
+
         // hanging vertices on the sides of each background cell, sorted by side and position (only with multilevel cut cells)
         std::unordered_map< moris_index, Vector< Hanging_Vertex > > mHangingVertices;
 
@@ -361,21 +364,6 @@ namespace moris::xtk
                 Integration_Mesh_Generation_Data* aMeshGenerationData,
                 Cut_Integration_Mesh*             aCutIntegrationMesh,
                 uint                              aGeometryIndex );
-
-        // ----------------------------------------------------------------------------------
-
-        /**
-         * @brief Counts the background cells with a face where a geometry has the same side at all corners but another one at the
-         * center, on all processors, and logs a warning if there are any. Only the fine subdivision has a vertex there.
-         * Geometries that are interpolated from the corners cannot do this and are skipped.
-         *
-         * @param aCutIntegrationMesh Cut integration mesh, which holds the coordinates of the background vertices and stores the count
-         * @param aBackgroundMesh Background mesh
-         */
-        void
-        warn_about_geometry_at_face_centers(
-                Cut_Integration_Mesh* aCutIntegrationMesh,
-                mtk::Mesh*            aBackgroundMesh );
 
         // ----------------------------------------------------------------------------------
 
@@ -1000,6 +988,16 @@ namespace moris::xtk
         extract_cells_from_cell_groups(
                 Vector< std::shared_ptr< IG_Cell_Group > > const & aCellGroups,
                 Vector< moris::mtk::Cell* >&                       aCellsInGroups );
+
+        // ----------------------------------------------------------------------------------
+
+        /**
+         * Reduces the number of integration cells in the cut background cells and sets their bulk phases.
+         */
+        void
+        merge_ig_cells(
+                Cut_Integration_Mesh* aCutIntegrationMesh,
+                mtk::Mesh*            aBackgroundMesh );
 
         // ----------------------------------------------------------------------------------
 
