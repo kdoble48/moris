@@ -225,11 +225,11 @@ namespace moris::prm
         // ADV whose steps stay inside its move box, so a period-2 cycle inside the box (e.g. with the asymptotes on their
         // 0.01 * range floor, which caps the step at 0.009 * range before the box does) is never damped. With
         // move_adapt_oscillation, each ADV the gate leaves out is adapted when both of its last two increments are
-        // significant, |d| >= move_adapt_oscillation_tol * m_i * range_i: a sign flip sets m_i = move_adapt_shrink * m_i,
+        // significant, |d| >= move_adapt_oscillation_tol * min( m_i, 0.009 ) * range_i: a sign flip sets m_i = move_adapt_shrink * m_i,
         // two increments of the same sign m_i = move_adapt_grow * m_i, then the clamp. Smaller increments (round-off, a
         // converged ADV) leave m_i unchanged. With restart_keep_state the last increment is kept across restarts.
         tParameterList.insert( "move_adapt_oscillation", false );      // also adapt ADVs that oscillate inside the box
-        tParameterList.insert( "move_adapt_oscillation_tol", 0.25 );    // significant increment, fraction of m_i * range
+        tParameterList.insert( "move_adapt_oscillation_tol", 0.25 );    // significant increment, fraction of min( m_i, 0.009 ) * range
 
         // Rise guard (off by default): when the current design is feasible (every constraint <= move_guard_feas) and
         // a trial step raises the objective by more than move_guard_rise * |f0|, the step is rejected and the move

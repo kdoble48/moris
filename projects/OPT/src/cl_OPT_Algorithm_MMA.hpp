@@ -105,7 +105,7 @@ namespace moris::opt
         std::vector< int >    mMoveHit;   ///< 1 if the accepted step of this ADV sat on its move bound
         std::vector< int >    mMoveHitPrev;   ///< same for the previous accepted step
         bool                  mMoveOsc    = false;    ///< move_adapt_oscillation: also adapt ADVs the gate leaves out
-        real                  mMoveOscTol = 0.25;     ///< significant increment, fraction of the ADV's move limit
+        real                  mMoveOscTol = 0.25;     ///< significant increment, fraction of min( move limit, 0.009 )
         std::vector< double > mOscPrevStep;           ///< increment before the first one of this solve (kept across a restart)
 
         // ---- rise guard (move_guard_*) ----
@@ -402,7 +402,8 @@ namespace moris::opt
         /**
          * Oscillation move-limit update (move_adapt_oscillation) for the ADVs the move-bound gate leaves out
          * (aSkip[i] == 0). With the last increment d1 = aStep[i], the one before d0 = aPrevStep[i] and the move limit
-         * L_i = aMove[i] * aRange[i] before the update, if |d1| >= aTol * L_i and |d0| >= aTol * L_i:
+         * L_i = min( aMove[i], 0.009 ) * aRange[i] before the update (0.009: the largest step with the asymptotes on
+         * their floor), if |d1| >= aTol * L_i and |d0| >= aTol * L_i:
          *   d1 * d0 < 0 (sign flip)  => aMove[i] = aShrink * aMove[i]
          *   d1 * d0 > 0 (agreement)  => aMove[i] = aGrow * aMove[i]
          * then clamped to [aMin, aMax]. Smaller increments and skipped ADVs leave aMove[i] unchanged.

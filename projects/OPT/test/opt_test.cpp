@@ -3231,8 +3231,8 @@ namespace moris::opt
         // ADV 7: zero increment: unchanged
         // ADV 8: range 10: a flip of 0.05 on a limit of 0.01 (0.1 in ADV units): 0.5 of the limit, significant
         std::vector< double > tMove  = { 0.01, 0.01, 0.01, 0.01, 0.01, 1.0e-4, 0.014, 0.01, 0.01 };
-        std::vector< double > tStep  = { -0.005, 0.004, -0.0009, -0.006, -0.006, -1.0e-4, 0.01, 0.0, -0.05 };
-        std::vector< double > tPrev  = { 0.006, 0.006, 0.006, 0.0009, 0.006, 1.0e-4, 0.01, 0.006, 0.05 };
+        std::vector< double > tStep  = { -0.005, 0.004, -0.0008, -0.006, -0.006, -1.0e-4, 0.01, 0.0, -0.05 };
+        std::vector< double > tPrev  = { 0.006, 0.006, 0.006, 0.0008, 0.006, 1.0e-4, 0.01, 0.006, 0.05 };
         std::vector< double > tRange = { 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 10.0 };
         std::vector< int >    tSkip  = { 0, 0, 0, 0, 1, 0, 0, 0, 0 };
 
@@ -3306,6 +3306,16 @@ namespace moris::opt
         for ( uint i = 0; i < 4; i++ )
         {
             CHECK( std::abs( tOn.back()[ i ] - oscillation::target( i ) ) < 1.0e-5 );
+        }
+
+        // the same flips under wider move limits: the asymptote floor caps the step, not the move limit
+        for ( real iStepSize : { 0.03, 0.05, 0.1 } )
+        {
+            const real tWideOffTail = oscillation::max_step( oscillation::run( false, 0.01, iStepSize, 80 ), 61 );
+            const real tWideOnTail  = oscillation::max_step( oscillation::run( true, 0.01, iStepSize, 80 ), 61 );
+            MORIS_LOG_INFO( "oscillation test: step_size %.3f, tail max step off %.4e, on %.4e", iStepSize, tWideOffTail, tWideOnTail );
+            CHECK( tWideOffTail > 0.004 );
+            CHECK( tWideOnTail < 1.0e-3 * tWideOffTail );
         }
 
         // both start alike: the rule needs two increments, so the first two iterations are the same

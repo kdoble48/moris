@@ -130,7 +130,7 @@ namespace moris::opt
         {
             MORIS_LOG_INFO(
                     "Native MMA: oscillation shrink ON (ADVs inside their move box: x%.3g on a sign flip, x%.3g on "
-                    "agreement of increments >= %.3g of the move limit)",
+                    "agreement of increments >= %.3g of the move limit, at most of 0.009 of the range)",
                     mMoveShrink,
                     mMoveGrow,
                     mMoveOscTol );
@@ -648,6 +648,12 @@ namespace moris::opt
 
     //------------------------------------------------------------------------------
 
+    namespace
+    {
+        // largest step (fraction of the range) with the asymptotes on their floor: 0.9 of the asymptote distance 0.01
+        const double gFloorStep = 0.009;
+    }    // namespace
+
     int
     Algorithm_MMA::adapt_move_limits_oscillation(
             std::vector< double >&       aMove,
@@ -671,8 +677,9 @@ namespace moris::opt
                 continue;
             }
 
-            // increments that use only a small part of the move box (round-off, a converged ADV) say nothing about it
-            const double tSignificant = aTol * aMove[ i ] * aRange[ i ];
+            // small increments (round-off, a converged ADV) say nothing about the move limit. With the asymptotes on
+            // their floor a step cannot exceed gFloorStep, so a flip there counts also under a much wider move limit
+            const double tSignificant = aTol * std::min( aMove[ i ], gFloorStep ) * aRange[ i ];
             if ( std::abs( aStep[ i ] ) < tSignificant || std::abs( aPrevStep[ i ] ) < tSignificant )
             {
                 continue;
