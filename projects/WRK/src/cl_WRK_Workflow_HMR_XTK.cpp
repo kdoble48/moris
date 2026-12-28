@@ -16,6 +16,9 @@
 #include "cl_MTK_Mesh_Checker.hpp"
 #include "cl_GEN_Geometry_Engine.hpp"
 #include "cl_XTK_Model.hpp"
+#include "cl_XTK_Cut_Integration_Mesh.hpp"
+#include "cl_MTK_Cell.hpp"
+#include "fn_WRK_Feature_Redetect.hpp"
 #include "cl_MDL_Model.hpp"
 #include "cl_WRK_GEN_Performer.hpp"
 
@@ -33,9 +36,46 @@
 
 #include "cl_WRK_Reinitialize_Performer.hpp"
 #include "cl_WRK_TD_Design_Operator.hpp"
+#include "HDF5_Tools.hpp"
 
 namespace moris::wrk
 {
+    namespace
+    {
+        // MB-089: whether two ADV vectors hold the same design (bit for bit)
+        bool
+        same_advs( const Vector< real >& aFirst, const Vector< real >& aSecond )
+        {
+            if ( aFirst.size() != aSecond.size() )
+            {
+                return false;
+            }
+            for ( uint iADV = 0; iADV < aFirst.size(); iADV++ )
+            {
+                if ( aFirst( iADV ) != aSecond( iADV ) )
+                {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        // MB-097: processor 0's ADVs on every processor. The full ADV vector exists on processor 0 only: the optimizer
+        // runs there, the other processors evaluate through opt::Algorithm::dummy_solve() with an empty vector, and
+        // GEN's get_advs() is empty on them. Collective: every processor calls it.
+        void
+        broadcast_advs( Vector< real >& aADVs )
+        {
+            if ( par_size() == 1 )
+            {
+                return;
+            }
+            uint tNumADVs = aADVs.size();
+            broadcast( tNumADVs );
+            aADVs.resize( tNumADVs );
+            MPI_Bcast( aADVs.memptr(), (int)tNumADVs, MPI_DOUBLE, 0, moris::get_comm() );
+        }
+    }    // namespace
 
     //--------------------------------------------------------------------------------------------------------------
 
@@ -112,6 +152,181 @@ namespace moris::wrk
 
         // Additive discretization (field + B-spline correction) cannot be remapped by remeshing or reinitialization
         this->check_additive_discretization_compatibility();
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    bool
+    Workflow_HMR_XTK::gen_refines_mesh()
+    {
+        std::shared_ptr< gen::Geometry_Engine > tGEN = mPerformerManager->mGENPerformer( 0 );
+        for ( uint iField = 0; iField < tGEN->get_num_refinement_fields(); iField++ )
+        {
+            for ( uint iNum : tGEN->get_num_refinements( iField ) )
+            {
+                if ( iNum > 0 )
+                {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    void
+    Workflow_HMR_XTK::refine_hmr_on_current_design()
+    {
+        Tracer tTracer( "WRK", "HMR-XTK Workflow", "Rebuild HMR with GEN refinement on current ADVs" );
+
+        // a new background mesh from the parameter list, so that cells refined for the earlier design are coarse again
+        Module_Parameter_Lists tHMRParameterList = mPerformerManager->mLibrary->get_parameters_for_module( Module_Type::HMR );
+        mPerformerManager->mHMRPerformer( 0 ) = std::make_shared< hmr::HMR >( tHMRParameterList, mPerformerManager->mLibrary );
+        mPerformerManager->mMTKPerformer( 0 ) = std::make_shared< mtk::Mesh_Manager >();
+        mPerformerManager->mHMRPerformer( 0 )->set_performer( mPerformerManager->mMTKPerformer( 0 ) );
+
+        // a new GEN from its parameter list, at the current ADVs: after the first distribution, fields stored on the old
+        // mesh (discretization_mesh_index = -1, e.g. fixed pads) can no longer be evaluated on the new mesh, and the
+        // MB-085 equalisation only sees fields that are still analytic; a new GEN is in the state of the first refinement.
+        // Every processor refines with the full ADV vector (MB-097)
+        Vector< real >                          tCurrentADVs      = this->get_current_advs_on_all_procs();
+        Module_Parameter_Lists tGENParameterList = mPerformerManager->mLibrary->get_parameters_for_module( Module_Type::GEN );
+        std::shared_ptr< gen::Geometry_Engine > tNewGEN = std::make_shared< gen::Geometry_Engine >( tGENParameterList, mPerformerManager->mLibrary );
+        MORIS_ERROR( tCurrentADVs.size() == tNewGEN->get_num_primitive_advs(),
+                "Workflow_HMR_XTK::refine_hmr_on_current_design() - %zu ADVs, %u primitive ADVs: designs discretized on the "
+                "remeshed B-spline mesh need a remeshing performer.",
+                tCurrentADVs.size(),
+                tNewGEN->get_num_primitive_advs() );
+        tNewGEN->set_initial_primitive_advs( tCurrentADVs );
+        mPerformerManager->mGENPerformer( 0 ) = tNewGEN;
+
+        // uniform initial refinement, then the GEN-driven refinement with GEN's current ADVs
+        mPerformerManager->mHMRPerformer( 0 )->perform_initial_refinement();
+
+        Refinement_Mini_Performer tRefinementPerformer;
+        std::shared_ptr< Performer > tGenInterfacePerformer = std::make_shared< wrk::Gen_Performer >( mPerformerManager->mGENPerformer( 0 ) );
+        tRefinementPerformer.perform_refinement_old( mPerformerManager->mHMRPerformer( 0 ), { tGenInterfacePerformer } );
+
+        mPerformerManager->mHMRPerformer( 0 )->perform();
+
+        // the MDL fields belong to the replaced mesh
+        mMDLFieldsOnCurrentMesh = false;
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    void
+    Workflow_HMR_XTK::apply_restart_advs_before_refinement()
+    {
+        std::shared_ptr< gen::Geometry_Engine > tGEN = mPerformerManager->mGENPerformer( 0 );
+        if ( tGEN->advs_distributed() or tGEN->get_num_primitive_advs() == 0 or not this->gen_refines_mesh() )
+        {
+            return;
+        }
+
+        Module_Parameter_Lists tOPTParameterList = mPerformerManager->mLibrary->get_parameters_for_module( Module_Type::OPT );
+        if ( tOPTParameterList.size() == 0 or tOPTParameterList( 0 ).size() == 0
+                or not tOPTParameterList( 0 )( 0 ).get< bool >( "is_optimization_problem" ) )
+        {
+            return;
+        }
+        std::string tRestartFile = tOPTParameterList( 0 )( 0 ).get< std::string >( "restart_file" );
+        if ( tRestartFile.empty() )
+        {
+            return;
+        }
+
+        // every rank reads the file (read only, no parallel extension), as GEN refines on every rank
+        hid_t          tFileID = open_hdf5_file( tRestartFile, false, true );
+        Vector< real > tRestartADVs;
+        herr_t         tStatus = 0;
+        load_vector_from_hdf5_file( tFileID, "ADVs", tRestartADVs.data(), tStatus );
+        close_hdf5_file( tFileID );
+
+        // the restart file holds the full ADV vector; the primitive ADVs come first. ADVs on a B-spline mesh do not
+        // exist before the refinement (their designs are refined on the initial field, unchanged here)
+        uint tNumPrimitive = tGEN->get_num_primitive_advs();
+        MORIS_ERROR( tRestartADVs.size() >= tNumPrimitive,
+                "Workflow_HMR_XTK - restart file %s holds %zu ADVs, the deck %u primitive ADVs.",
+                tRestartFile.c_str(),
+                tRestartADVs.size(),
+                tNumPrimitive );
+
+        Vector< real > tPrimitive( tNumPrimitive );
+        for ( uint iADV = 0; iADV < tNumPrimitive; iADV++ )
+        {
+            tPrimitive( iADV ) = tRestartADVs( iADV );
+        }
+        real tMaxChange = tGEN->set_initial_primitive_advs( tPrimitive );
+
+        MORIS_LOG_INFO( "Workflow_HMR_XTK - GEN refinement of the initial mesh uses the %u primitive ADVs of the restart file "
+                        "%s (max change from the deck's initial values %g; MB-086)",
+                tNumPrimitive,
+                tRestartFile.c_str(),
+                tMaxChange );
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    Vector< sint >
+    Workflow_HMR_XTK::get_feature_redetect_thresholds( uint aNumADVs )
+    {
+        std::shared_ptr< gen::Geometry_Engine > tGEN = mPerformerManager->mGENPerformer( 0 );
+
+        Vector< sint > tThresholds( tGEN->get_number_of_geometries(), -1 );
+        if ( mPerformerManager->mRemeshingMiniPerformer( 0 ) or not this->gen_refines_mesh()
+                or tGEN->get_num_primitive_advs() != aNumADVs )
+        {
+            return tThresholds;
+        }
+        for ( uint iGeom = 0; iGeom < tThresholds.size(); iGeom++ )
+        {
+            tThresholds( iGeom ) = tGEN->get_feature_refinement_redetect_edges( iGeom );
+        }
+        return tThresholds;
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    uint
+    Workflow_HMR_XTK::get_num_advs_on_all_procs( const Vector< real >& aADVs ) const
+    {
+        uint tNumADVs = aADVs.size();
+        broadcast( tNumADVs );
+        return tNumADVs;
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    Vector< real >
+    Workflow_HMR_XTK::get_current_advs_on_all_procs()
+    {
+        Vector< real > tADVs = mPerformerManager->mGENPerformer( 0 )->get_advs();
+        broadcast_advs( tADVs );
+        return tADVs;
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    std::pair< uint, uint >
+    Workflow_HMR_XTK::count_refined_background_cells()
+    {
+        mtk::Interpolation_Mesh* tMesh = mPerformerManager->mMTKPerformer( 0 )->get_interpolation_mesh( 0 );
+
+        uint tRefined = 0;
+        uint tTotal   = 0;
+        for ( uint iCell = 0; iCell < tMesh->get_num_elems(); iCell++ )
+        {
+            const mtk::Cell& tCell = tMesh->get_mtk_cell( (moris_index)iCell );
+            if ( tCell.get_owner() != (moris_id)par_rank() )
+            {
+                continue;
+            }
+            tTotal++;
+            tRefined += tCell.get_level() > 0 ? 1 : 0;
+        }
+        return { sum_all( tRefined ), sum_all( tTotal ) };
     }
 
     //--------------------------------------------------------------------------------------------------------------
@@ -210,6 +425,30 @@ namespace moris::wrk
         // Clear SDF reinit pending flag (coefficients now applied above)
         mSDFReinitPending = false;
 
+        // sdf_reinit_mode "user_function": this restart was requested by the reinitialization schedule (perform()). GEN still
+        // holds the ADVs of the last evaluated design (the trial point that triggered the restart was never set); replace the
+        // targeted design's ADVs by the deck function's result BEFORE the mesh and GEN are rebuilt below, so that the GEN
+        // refinement, distribute_advs() and the ADVs handed to the optimizer all belong to the new design. The optimizer then
+        // re-initializes its state at it (asymptotes at the bounds, move limits at their initial value, objective scale
+        // re-derived) and evaluates it as its first iterate, so criteria and sensitivities are those of the new design.
+        if ( mUserReinitPending )
+        {
+            mUserReinitPending = false;
+
+            MORIS_ERROR( mPerformerManager->mReinitializePerformer.size() > 0
+                                 and mPerformerManager->mReinitializePerformer( 0 )->get_reinit_mode() == ReinitMode::USER_FUNCTION,
+                    "Workflow_HMR_XTK::initialize() - user_function reinitialization pending without a user_function performer." );
+
+            mPerformerManager->mReinitializePerformer( 0 )->apply_user_function( mPerformerManager->mGENPerformer, mUserReinitIteration );
+
+            mUserReinitCount++;
+            MORIS_LOG_INFO(
+                    "Workflow_HMR_XTK::initialize() - user_function reinitialization %u applied (optimization iteration %u); "
+                    "the optimizer restarts at the new design",
+                    mUserReinitCount,
+                    mUserReinitIteration );
+        }
+
         mIter = 0;
 
         Vector< std::shared_ptr< mtk::Field > > tFieldsIn;
@@ -227,6 +466,9 @@ namespace moris::wrk
             {
                 // uniform initial refinement
                 mPerformerManager->mHMRPerformer( 0 )->perform_initial_refinement();
+
+                // MB-086: refine around the restart design, not the deck's initial ADVs
+                this->apply_restart_advs_before_refinement();
 
                 // HMR refined by GE
                 Refinement_Mini_Performer tRefinementPerformer;
@@ -250,6 +492,34 @@ namespace moris::wrk
 
             // switch flag for first solve in optimization process
             tIsFirstOptSolve = false;
+        }
+        // after first solve in optimization process, no remeshing performer, GEN-driven refinement: rebuild the mesh with
+        // the GEN refinement of the current ADVs (e.g. after an XTK failure because the design left the refined band).
+        // MB-097: the ADV count of processor 0 (the only one holding the full vector), so that every processor takes the
+        // same branch of these collective rebuilds
+        else if ( not mPerformerManager->mRemeshingMiniPerformer( 0 ) and this->gen_refines_mesh()
+                  and mPerformerManager->mGENPerformer( 0 )->get_num_primitive_advs()
+                              == this->get_num_advs_on_all_procs( mPerformerManager->mGENPerformer( 0 )->get_advs() ) )
+        {
+            this->refine_hmr_on_current_design();
+        }
+        // after the first solve, no remeshing performer and no GEN refinement, primitive ADVs only: the background mesh does
+        // not depend on the design, so it is kept; GEN is rebuilt at the current ADVs as in refine_hmr_on_current_design()
+        // (without the HMR rebuild). Any optimizer restart of such a deck (reinitialize_interface_iter, a user_function
+        // reinitialization, an XTK failure, a non-finite MMA step) used to stop here: "remeshing performer has not been built".
+        else if ( not mPerformerManager->mRemeshingMiniPerformer( 0 )
+                  and mPerformerManager->mGENPerformer( 0 )->get_num_primitive_advs()
+                              == this->get_num_advs_on_all_procs( mPerformerManager->mGENPerformer( 0 )->get_advs() ) )
+        {
+            Tracer tRebuildTracer( "WRK", "HMR-XTK Workflow", "Rebuild GEN on current ADVs" );
+
+            Vector< real >         tCurrentADVs      = this->get_current_advs_on_all_procs();
+            Module_Parameter_Lists tGENParameterList = mPerformerManager->mLibrary->get_parameters_for_module( Module_Type::GEN );
+
+            std::shared_ptr< gen::Geometry_Engine > tNewGEN =
+                    std::make_shared< gen::Geometry_Engine >( tGENParameterList, mPerformerManager->mLibrary );
+            tNewGEN->set_initial_primitive_advs( tCurrentADVs );
+            mPerformerManager->mGENPerformer( 0 ) = tNewGEN;
         }
         // after first solve in optimization process
         else
@@ -312,6 +582,10 @@ namespace moris::wrk
             aIjklIDs     = tGeometryEngine->get_IjklIDs();
         }
 
+        // MB-089: the mesh is refined for these ADVs; the first cut of this design gives the resolution baseline
+        mRefinedForADVs = aADVs;
+        mRedetectBaselineEdges.clear();
+
     }    // end function: Workflow_HMR_XTK::initialize()
 
     //--------------------------------------------------------------------------------------------------------------
@@ -342,6 +616,20 @@ namespace moris::wrk
         if ( !tIsInterfaceSDFMode && ( mIter >= mReinitializeIterInterval or ( uint ) tOptIter == mReinitializeIterFirst ) )
         {
             mInitializeOptimizationRestart = true;
+
+            // user_function mode: initialize() applies the deck function on this restart (to the last evaluated design)
+            if ( mPerformerManager->mReinitializePerformer.size() > 0
+                    and mPerformerManager->mReinitializePerformer( 0 )->get_reinit_mode() == ReinitMode::USER_FUNCTION )
+            {
+                mUserReinitPending   = true;
+                mUserReinitIteration = gLogger.get_opt_iteration();
+                MORIS_LOG_INFO(
+                        "Workflow_HMR_XTK::perform() - user_function reinitialization requested after %u evaluations "
+                        "since the last (re)initialization (optimization iteration %u); returning NaN criteria to "
+                        "restart the optimizer",
+                        mIter,
+                        mUserReinitIteration );
+            }
 
             Vector< real > tVector( mNumCriteria, std::numeric_limits< real >::quiet_NaN() );
 
@@ -475,6 +763,133 @@ namespace moris::wrk
         bool tDeleteXTK = tXTKPerformer->delete_xtk_after_generation();
         // XTK perform - decompose - enrich - ghost - multigrid
         bool tFlag = tXTKPerformer->perform_decomposition();
+
+        // MB-089: re-detection of sub-cell features. The GEN refinement (MB-084) was computed for an earlier design; when
+        // the XTK geometry resolution check of this cut counts more hidden edges than the deck threshold
+        // (feature_refinement_redetect_edges) and than the first cut after the last refinement, redo the refinement on
+        // the current ADVs through the MB-087 path below, as if the decomposition had failed. The counts are those of
+        // the check that already ran in this decomposition (no extra field evaluations).
+        // MB-097: the redo below is collective (HMR and GEN are rebuilt on every processor), so every input of the
+        // decision is the same on every processor: aNewADVs is complete on processor 0 only (the other processors
+        // evaluate through opt::Algorithm::dummy_solve() with an empty vector), hence processor 0's ADV count and its
+        // comparison with the design the mesh was refined for; tFlag and the hidden-edge counts are global already
+        uint                      tNumADVs            = this->get_num_advs_on_all_procs( aNewADVs );
+        Vector< sint >            tRedetectThresholds = this->get_feature_redetect_thresholds( tNumADVs );
+        Vector< uint >            tHiddenEdges;
+        uint                      tRefinedForThisDesignMsg = same_advs( aNewADVs, mRefinedForADVs ) ? 1 : 0;
+        broadcast( tRefinedForThisDesignMsg );
+        bool                      tMeshRefinedForThisDesign = tRefinedForThisDesignMsg == 1;
+        Feature_Redetect_Decision tRedetect;
+        if ( tFlag and tXTKPerformer->get_cut_integration_mesh() )
+        {
+            tHiddenEdges = tXTKPerformer->get_cut_integration_mesh()->mResolutionHiddenEdges;
+            tRedetect    = decide_feature_redetect( tRedetectThresholds, tHiddenEdges, mRedetectBaselineEdges, tMeshRefinedForThisDesign );
+        }
+
+        // The design left the band GEN refined for an earlier design: cut cells on several levels, decomposition fails.
+        // Without a remeshing performer, redo the GEN refinement (incl. the MB-084 sub-cell feature refinement) on the
+        // current ADVs and cut again, in this evaluation. The number of ADVs does not change for designs that are not
+        // discretized on the remeshed B-spline mesh, so the optimizer is not restarted.
+        // MB-097: processor 0 decides, every processor follows (the inputs agree; this keeps any future rank-local input
+        // from splitting the processors at the collectives of the redo)
+        bool tRedo = ( not tFlag or tRedetect.mRedo ) and not mPerformerManager->mRemeshingMiniPerformer( 0 ) and this->gen_refines_mesh()
+                 and mPerformerManager->mGENPerformer( 0 )->get_num_primitive_advs() == tNumADVs;
+        uint tRedoMsg = tRedo ? 1 : 0;
+        broadcast( tRedoMsg );
+        if ( tRedoMsg == 1 )
+        {
+            Tracer tRefineTracer( "WRK", "HMR-XTK Workflow", "Refine on current design" );
+
+            mNumRefinementRedos++;
+
+            std::pair< uint, uint > tCellsBefore = this->count_refined_background_cells();
+
+            if ( not tFlag )
+            {
+                MORIS_LOG_INFO( "Workflow_HMR_XTK::perform() - decomposition failed on the mesh refined for an earlier design; "
+                                "redoing the GEN refinement on the current ADVs and cutting again" );
+            }
+            else
+            {
+                std::string tBaseline = tRedetect.mGeometry < mRedetectBaselineEdges.size()
+                                              ? std::to_string( mRedetectBaselineEdges( tRedetect.mGeometry ) )
+                                              : std::string( "none yet" );
+                MORIS_LOG_INFO( "Workflow_HMR_XTK::perform() - optimization iteration %d: geometry %u under-resolved on the mesh "
+                                "refined for an earlier design (MB-089): %u background edges cross the interface more often "
+                                "than the cut, threshold %u (feature_refinement_redetect_edges %d; first cut after the last "
+                                "refinement: %s); redoing the GEN refinement on the current ADVs and cutting again",
+                        (int)tOptIter,
+                        tRedetect.mGeometry,
+                        tRedetect.mHiddenEdges,
+                        tRedetect.mThreshold,
+                        (int)tRedetectThresholds( tRedetect.mGeometry ),
+                        tBaseline.c_str() );
+            }
+
+            delete tXTKPerformer;
+
+            Vector< real >  tADVs;
+            Vector< real >  tLowerBounds;
+            Vector< real >  tUpperBounds;
+            Matrix< IdMat > tIjklIDs;
+
+            // initialize() restarts the count of evaluations since the last re-initialization (mIter). Neither a
+            // re-detection (MB-089) nor a redo after a failed decomposition (MB-087) re-initializes the optimization, so
+            // both keep the count: resetting it on the MB-087 path postponed the OPT reinitialization schedule
+            // (reinitialize_interface_iter) indefinitely while decompositions kept failing, e.g. as topology forms (MB-093)
+            uint tIterBeforeRedo = mIter;
+            this->initialize( tADVs, tLowerBounds, tUpperBounds, tIjklIDs );
+            mIter           = tIterBeforeRedo;
+            mRefinedForADVs = aNewADVs;
+
+            std::pair< uint, uint > tCellsAfter = this->count_refined_background_cells();
+            MORIS_LOG_INFO( "Workflow_HMR_XTK::perform() - optimization iteration %d: GEN refinement redone on the current "
+                            "ADVs: %u of %u background (leaf) cells on a refined level, before %u of %u",
+                    (int)tOptIter,
+                    tCellsAfter.first,
+                    tCellsAfter.second,
+                    tCellsBefore.first,
+                    tCellsBefore.second );
+
+            mPerformerManager->mGENPerformer( 0 )->set_advs( aNewADVs );
+
+            tXTKPerformer = new xtk::Model( tXTKParameterList( 0 )( 0 ) );
+            tMTKPerformer = std::make_shared< mtk::Mesh_Manager >();
+
+            tXTKPerformer->set_geometry_engine( mPerformerManager->mGENPerformer( 0 ).get() );
+            tXTKPerformer->set_input_performer( mPerformerManager->mMTKPerformer( 0 ) );
+            tXTKPerformer->set_output_performer( tMTKPerformer );
+
+            mPerformerManager->mGENPerformer( 0 )->reset_mesh_information(
+                    mPerformerManager->mMTKPerformer( 0 )->get_interpolation_mesh( 0 ) );
+
+            mPerformerManager->mGENPerformer( 0 )->output_fields(
+                    mPerformerManager->mMTKPerformer( 0 )->get_interpolation_mesh( 0 ) );
+
+            tDeleteXTK = tXTKPerformer->delete_xtk_after_generation();
+            tFlag      = tXTKPerformer->perform_decomposition();
+
+            if ( tFlag and tXTKPerformer->get_cut_integration_mesh() )
+            {
+                tHiddenEdges = tXTKPerformer->get_cut_integration_mesh()->mResolutionHiddenEdges;
+                if ( tRedetect.mRedo and tRedetect.mGeometry < tHiddenEdges.size() )
+                {
+                    MORIS_LOG_INFO( "Workflow_HMR_XTK::perform() - optimization iteration %d: geometry %u after the redo "
+                                    "(MB-089): %u background edges cross the interface more often than the cut (%u before)",
+                            (int)tOptIter,
+                            tRedetect.mGeometry,
+                            tHiddenEdges( tRedetect.mGeometry ),
+                            tRedetect.mHiddenEdges );
+                }
+            }
+            tMeshRefinedForThisDesign = true;
+        }
+
+        // MB-089: the first cut on a mesh refined for the design it cuts sets the resolution baseline
+        if ( tFlag and tMeshRefinedForThisDesign and mRedetectBaselineEdges.size() == 0 )
+        {
+            mRedetectBaselineEdges = tHiddenEdges;
+        }
 
         if ( not tFlag )
         {
