@@ -193,7 +193,7 @@ namespace moris::xtk
     {
         for ( uint iVertex = 0; iVertex < mTetsAtVertex.size(); iVertex++ )
         {
-            // Cells that are not cut have no interface on their sides, because vertices on an interface count as a region of their own
+            // only cut cells matter, because no interface is made between a cut and an uncut cell
             const Vector< moris_index >& tTets = mTetsAtVertex( iVertex );
             mIsFixed( iVertex )                = mIsFixed( iVertex ) or std::any_of( tTets.begin(), tTets.end(), [ & ]( moris_index aTet ) {
                 return mTets( aTet ).mBulkPhase != mTets( tTets( 0 ) ).mBulkPhase;
