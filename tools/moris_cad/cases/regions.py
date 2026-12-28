@@ -19,7 +19,7 @@ from .design import Design, vector
 from .errors import CaseError
 from .geometry import SOLID, VOID, Geometry, Mesh, Point, identifier, read_mesh, unit
 
-KINDS = ("fixed", "force", "traction", "pressure", "temperature", "heat_flux", "convection")
+KINDS = ("fixed", "force", "traction", "pressure", "temperature", "heat_flux", "convection", "keep")
 # What the value of a load is. A total is divided by the area that Moris measures, for every design again.
 LOAD_TYPES = {"force": "total force", "traction": "force per area", "pressure": "force per area",
               "heat_flux": "heat per area"}
@@ -100,11 +100,15 @@ def _region(design: Design, geometry: Geometry, data: dict) -> Region:
     if selector["type"] == "plane":
         _check_plane_hits_surface(design, geometry, name, selector, side is not None)
     key = identifier(name)
-    code = f"""{found.data}real
+    distance = f"""{found.data}real
 Distance_{key}( const Matrix< DDRMat >& x )
 {{
 {found.code}
-}}
+}}"""
+    if kind == "keep":
+        # Only says where material has to stay.
+        return Region(name, kind, data.get("value"), data, (), None, found.distance, distance)
+    code = f"""{distance}
 
 bool
 Inside_{key}( fem::Field_Interpolator_Manager* aFIManager )
