@@ -31,6 +31,7 @@ set(HEADERS
     fn_WRK_Parameter_Schema.hpp
     fn_WRK_Geometry_Check.hpp
     fn_WRK_Wall_Thickness.hpp
+    cl_WRK_TD_Design_Operator.hpp
     )
  
 set(GEN_INCLUDES
@@ -67,6 +68,7 @@ set(LIB_SOURCES
     fn_WRK_Parameter_Schema.cpp
     fn_WRK_Geometry_Check.cpp
     fn_WRK_Wall_Thickness.cpp
+    cl_WRK_TD_Design_Operator.cpp
     )
 
 # List library dependencies
