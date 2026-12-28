@@ -31,6 +31,7 @@
 #include "cl_GEN_Cell_Feature_Detector.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <limits>
 
 namespace moris::wrk
@@ -85,6 +86,26 @@ namespace moris::wrk
                 tMax = std::max( tMax, iEntry );
             }
             return tMax;
+        }
+
+        /**
+         * Radius of a geometry-aware query point: its own, or (radius 0) one cell of the coarsest Lagrange level,
+         * computed from any active Lagrange cell (its corners, exodus order, and its refinement level).
+         */
+        real
+        query_point_radius( real aRadius, const Matrix< DDRMat >& aCellCorners, uint aCellLevel )
+        {
+            if ( aRadius > 0.0 )
+            {
+                return aRadius;
+            }
+            uint tUpperCorner = aCellCorners.n_cols() == 2 ? 2 : 6;    // exodus order: corner 2 / 6 is opposite corner 0
+            real tExtent      = 0.0;
+            for ( uint iDim = 0; iDim < aCellCorners.n_cols(); iDim++ )
+            {
+                tExtent = std::max( tExtent, std::abs( aCellCorners( tUpperCorner, iDim ) - aCellCorners( 0, iDim ) ) );
+            }
+            return tExtent * std::pow( 2.0, real( aCellLevel ) );
         }
     }    // namespace
 
@@ -573,6 +594,8 @@ namespace moris::wrk
 
         // sub-cell feature refinement (MB-084) starts unresolved for every field
         mResolvedFeatureFields.clear();
+        mFeatureQueryWrong.clear();
+        mFeaturePasses.clear();
 
         // get the maximum number of refinements that need to be performed and therefore refinement iterations
         moris::sint tMaxNumRefinements = this->get_max_refinement_level( aPerformers );
@@ -845,6 +868,9 @@ namespace moris::wrk
     {
         uint tSamples = aPerformer->get_feature_refinement_samples( aFieldIndex );
 
+        // refinement passes this field has run (the final check reports them; aPass is then number_of_refinements)
+        uint tPassesRun = mFeaturePasses.count( { aPerformer.get(), aFieldIndex } ) ? mFeaturePasses[ { aPerformer.get(), aFieldIndex } ] : 0;
+
         // the active (leaf) cells of the Lagrange mesh
         Vector< hmr::Element* > tCandidates;
         aHMR->get_active_candidates_for_refinement( tCandidates, aMeshIndex );
@@ -875,11 +901,134 @@ namespace moris::wrk
             tNumInsignificant += ( tFlags & gen::CELL_FEATURE_INSIGNIFICANT ) ? 1 : 0;
         }
 
+        // geometry-aware query points (feature_query_refine): points that the cut of the cell holding them would
+        // represent on the wrong side, and the cells within their radius that have to be refined for them
+        Vector< hmr::Element* > tQueryQueue;
+        uint                    tNumQueryWrong   = 0;
+        uint                    tNumQueryLocated = 0;
+        uint                    tNumQueryPoints  = aPerformer->get_num_feature_query_refine_points( aFieldIndex );
+        for ( uint iPoint = 0; iPoint < tNumQueryPoints; iPoint++ )
+        {
+            Matrix< DDRMat > tPoint;
+            real             tRadius = 0.0;
+            aPerformer->get_feature_query_point( aFieldIndex, iPoint, tPoint, tRadius );
+
+            // the active cells of this processor holding the point (several for a point on an edge or a node). The point
+            // is right if the cut of one of them represents the expected side, on any processor: 0 = point not on this
+            // processor, 1 = wrong side, 2 = right
+            Vector< hmr::Element* > tCells;
+            uint                    tStatus      = 0;
+            sint                    tExpected    = 0;
+            sint                    tRepresented = 0;
+            for ( hmr::Element* iElement : tCandidates )
+            {
+                uint             tOrder       = 1;
+                Matrix< DDRMat > tCellCorners = element_corners( iElement, tOrder );
+                if ( not gen::cell_contains_point( tCellCorners, tPoint ) )
+                {
+                    continue;
+                }
+                tCells.push_back( iElement );
+                aPerformer->get_feature_query_regions( aFieldIndex, iPoint, tCellCorners, tExpected, tRepresented );
+                tStatus = tExpected == 0 or tRepresented == tExpected ? 2 : 1;
+                if ( tStatus == 2 )
+                {
+                    break;
+                }
+            }
+
+            uint tGlobalStatus = max_all( tStatus );
+            if ( tGlobalStatus == 0 )
+            {
+                MORIS_LOG_WARNING( "GEN feature query point - geometry %u, point %u at (%g, %g, %g) is outside the mesh.",
+                        aFieldIndex,
+                        iPoint,
+                        tPoint( 0 ),
+                        tPoint( 1 ),
+                        tPoint.numel() > 2 ? tPoint( 2 ) : 0.0 );
+                continue;
+            }
+            tNumQueryLocated++;
+            if ( tGlobalStatus == 2 )
+            {
+                continue;
+            }
+            tNumQueryWrong++;
+
+            if ( aFinalCheck )
+            {
+                if ( tStatus == 1 )
+                {
+                    MORIS_LOG_WARNING(
+                            "GEN feature query point - geometry %u, point %u at (%g, %g, %g): UNRESOLVED after %u passes "
+                            "(number_of_refinements reached). The cut of its cell (level %u) represents side %+d, "
+                            "expected %+d.",
+                            aFieldIndex,
+                            iPoint,
+                            tPoint( 0 ),
+                            tPoint( 1 ),
+                            tPoint.numel() > 2 ? tPoint( 2 ) : 0.0,
+                            tPassesRun,
+                            uint( tCells( tCells.size() - 1 )->get_level() ),
+                            tRepresented,
+                            tExpected );
+                }
+                continue;
+            }
+            if ( tCandidates.size() == 0 )
+            {
+                continue;
+            }
+
+            // the cells holding the point, and on every processor the cells within the radius that hold a crossing (the
+            // depth tolerance does not apply: the user declared the feature real). Default radius: one cell of the
+            // coarsest Lagrange level, the same from any active cell
+            uint tOrder       = 1;
+            real tQueryRadius = query_point_radius( tRadius, element_corners( tCandidates( 0 ), tOrder ), uint( tCandidates( 0 )->get_level() ) );
+            for ( hmr::Element* iElement : tCells )
+            {
+                tQueryQueue.push_back( iElement );
+            }
+            for ( hmr::Element* iElement : tQueue )
+            {
+                if ( std::find( tCells.begin(), tCells.end(), iElement ) == tCells.end()
+                        and gen::cell_distance_to_point( element_corners( iElement, tOrder ), tPoint ) <= tQueryRadius )
+                {
+                    tQueryQueue.push_back( iElement );
+                }
+            }
+        }
+
         tNumCrossing      = sum_all( tNumCrossing );
         tNumHidden        = sum_all( tNumHidden );
         tNumInsignificant = sum_all( tNumInsignificant );
         tMinLevel         = min_all( tMinLevel );
         tMaxLevel         = max_all( tMaxLevel );
+
+        if ( tNumQueryPoints > 0 )
+        {
+            mFeatureQueryWrong[ { aPerformer.get(), aFieldIndex } ] = tNumQueryWrong;
+            if ( aFinalCheck )
+            {
+                MORIS_LOG_INFO(
+                        "GEN feature query points - geometry %u, final mesh (after %u refinement passes): %u of %u points "
+                        "located, %u represented on the wrong side.",
+                        aFieldIndex,
+                        tPassesRun,
+                        tNumQueryLocated,
+                        tNumQueryPoints,
+                        tNumQueryWrong );
+            }
+            else
+            {
+                MORIS_LOG_INFO( "GEN feature query points - geometry %u, pass %u: %u of %u points located, %u represented on the wrong side.",
+                        aFieldIndex,
+                        aPass,
+                        tNumQueryLocated,
+                        tNumQueryPoints,
+                        tNumQueryWrong );
+            }
+        }
 
         if ( aFinalCheck )
         {
@@ -926,15 +1075,35 @@ namespace moris::wrk
                 tNumHidden,
                 tNumInsignificant );
 
-        if ( tNumHidden == 0 )
+        if ( tNumHidden == 0 and tNumQueryWrong == 0 )
         {
             mResolvedFeatureFields.insert( { aPerformer.get(), aFieldIndex } );
+            mFeaturePasses[ { aPerformer.get(), aFieldIndex } ] = aPass;
             MORIS_LOG_INFO( "GEN feature refinement - geometry %u: resolved after %u passes.", aFieldIndex, aPass );
             return 0;
         }
 
-        aHMR->put_elements_on_refinement_queue( tQueue );
-        return tNumHidden;
+        mFeaturePasses[ { aPerformer.get(), aFieldIndex } ] = aPass + 1;
+
+        if ( tNumHidden > 0 )
+        {
+            aHMR->put_elements_on_refinement_queue( tQueue );
+            aHMR->put_elements_on_refinement_queue( tQueryQueue );
+        }
+        else
+        {
+            // only query points are wrong: refine the cells within their radius; the other cut cells follow at the end
+            // (equalize_cut_cell_levels)
+            aHMR->put_elements_on_refinement_queue( tQueryQueue );
+            MORIS_LOG_INFO(
+                    "GEN feature query points - geometry %u, pass %u: refining %u cells within the radius of the %u "
+                    "points on the wrong side (depth tolerance overridden).",
+                    aFieldIndex,
+                    aPass,
+                    sum_all( uint( tQueryQueue.size() ) ),
+                    tNumQueryWrong );
+        }
+        return tNumHidden + tNumQueryWrong;
     }
 
     //--------------------------------------------------------------------------------------------------------------

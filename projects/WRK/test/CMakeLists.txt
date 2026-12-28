@@ -16,6 +16,7 @@ set(TEST_SOURCES
     UT_WRK_Reinitialize_Preserve.cpp
     UT_WRK_Parallel_Redistance.cpp
     UT_WRK_Machine_Readable.cpp
+    UT_WRK_Feature_Query_Points.cpp
     UT_WRK_Feature_Redetect.cpp
     UT_WRK_Reinitialize_User_Function.cpp
     UT_WRK_Parallel_Refinement_Redo.cpp )
