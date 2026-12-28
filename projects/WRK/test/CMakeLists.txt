@@ -12,11 +12,11 @@
 set(TEST_SOURCES 
     test_main.cpp
     UT_WRK_Workflow.cpp
+    UT_WRK_TD_Field.cpp
     UT_WRK_Remeshing_Mini_Performer.cpp
     UT_WRK_Reinitialize_Preserve.cpp
     UT_WRK_Parallel_Redistance.cpp
     UT_WRK_Machine_Readable.cpp
-    UT_WRK_TD_Field.cpp
     UT_WRK_Feature_Redetect.cpp
     UT_WRK_Reinitialize_User_Function.cpp
     UT_WRK_Parallel_Refinement_Redo.cpp )
