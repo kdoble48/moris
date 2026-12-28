@@ -150,6 +150,7 @@ def analyse(folder: Path, place: Place) -> dict:
     criteria = dict(zip(case["criteria"], run["criteria"]))
     return {
         "result": RESULT,
+        "deck": source.relative_to(folder).as_posix(),
         "name": design["title"],
         # N mm to J. The compliance is the work of the loads, twice the strain energy.
         "compliance_J": 2 * criteria["IQIStrainEnergy"] / 1000,

@@ -14,7 +14,7 @@ import bmesh  # noqa: E402
 from mathutils import Matrix  # noqa: E402
 
 from moris_cad.addon import worker  # noqa: E402
-from moris_cad.addon.moris_blender import deck, legend, nodes, ops, read, result, starter  # noqa: E402
+from moris_cad.addon.moris_blender import deck, legend, nodes, ops, outcome, read, result, starter  # noqa: E402
 from moris_cad.addon.moris_blender.run import tools_folder  # noqa: E402
 from moris_cad.addon.moris_blender.setup import FORCE, PRESSURE, SetupError  # noqa: E402
 from moris_cad.export.checks import check_mesh  # noqa: E402
@@ -68,7 +68,7 @@ def add_nodes(obj, build):
 
 def test_every_node_builds():
     nodes.ensure_all()
-    for name in nodes.GROUPS:
+    for name in (*nodes.GROUPS, *nodes.INNER):
         tree = nodes.ensure(name)
         assert tree.links and all(link.is_valid for link in tree.links), name
         assert nodes.ensure(name) is tree
@@ -295,14 +295,14 @@ def test_a_stretched_part_is_refused():
         setup_of(obj)
 
 
-def add_result(folder, part):
+def add_result(folder, part, **more):
     """A result as the worker writes it: one square that moves up by 0.5 mm on one side."""
     np.savez(folder / "result.npz", points=np.array([[0, 0, 0], [10, 0, 0], [10, 10, 0], [0, 10, 0]], np.float32),
              loops=np.arange(4, dtype=np.int32), sizes=np.array([4], np.int32),
              displacement=np.array([[0, 0, 0], [0, 0, 0.5], [0, 0, 0.5], [0, 0, 0]], np.float32), stress=np.array([80.0], np.float32))
     report = {"result": "result.npz", "name": part.name, "compliance_J": 0.5, "volume_mm3": 4000.0, "largest_stress_MPa": 80.0,
               "largest_displacement_mm": 0.5, "cell_size_mm": 2.0, "seconds": 12.0,
-              "regions": [{"id": "load_1", "kind": "force", "value": [0, 0, -1000.0]}]}
+              "regions": [{"id": "load_1", "kind": "force", "value": [0, 0, -1000.0]}], **more}
     return result.show(part, read.placement(part), folder, report, 1.0)
 
 
@@ -320,6 +320,74 @@ def test_result_is_colored_and_moved(tmp_path):
     # A second run replaces the mesh and keeps the settings.
     assert add_result(tmp_path, part) is shown
     assert len([o for o in bpy.data.objects if o.name.endswith("result")]) == 1
+
+
+def test_blocks_of_a_result_stand_next_to_their_deck(tmp_path):
+    part = add_block()
+    starter.add_setup(part, 1.0)
+    setup_of(part).write(tmp_path)
+    assert worker.main([str(tmp_path), "--deck"]) == 0
+    shown = add_result(tmp_path, part, deck="case/part.xml")
+    tree = shown.modifiers[0].node_group
+    blocks = outcome.blocks_of(tree)
+    assert list(blocks) == ["Output file", "Movement", "Colors", "Totals", "Drawing only"]
+    heights = [node.location.y for node in blocks.values()]
+    assert heights == sorted(heights, reverse=True) and {node.location.x for node in blocks.values()} == {0.0}
+    for above, below in pairwise(blocks.values()):
+        assert below.inputs["Geometry"].links[0].from_node == above
+
+    frames = {block: tree.nodes[f"Deck Result {block}"] for block in blocks}
+    lines = {block: frame.text.as_string() for block, frame in frames.items()}
+    for block, expected in {"Output file": ("part.exo", "VON_MISES"), "Movement": ("IQIUX<", "IQIUY<", "IQIUZ<"), "Colors": ("IQIVonMises<",),
+                            "Totals": ("IQIStrainEnergy<", "IQIVolume<", "PropUnit<")}.items():
+        assert all(words in lines[block] for words in expected), block
+        assert part.name in frames[block].label
+    # Each text ends above the next one. The part does not show its deck because of this.
+    for above, below in pairwise(frames.values()):
+        assert above.location.y - above.height >= below.location.y
+    assert deck.tree_of(shown) is None and deck.tree_of(shown, shown=False) is None
+
+
+def test_results_have_settings_and_texts_of_their_own(tmp_path):
+    (tmp_path / "one.xml").write_text(DECK.format("one.exo"))
+    (tmp_path / "two.xml").write_text(DECK.format("two.exo"))
+    first, second = (add_result(tmp_path, add_block(), deck=name) for name in ("one.xml", "two.xml"))
+    result.set_input(first.modifiers[0], "Highest", 50.0)
+    assert result.get_input(second.modifiers[0], "Highest") == 0.0
+    one, two = (obj.modifiers[0].node_group.nodes["Deck Result Output file"].text.as_string() for obj in (first, second))
+    assert "one.exo" in one and "two.exo" in two
+
+
+DECK = """<ParameterLists>
+  <VIS>
+    <General>
+      <OutputMesh>
+        <File_Name>./ | {}</File_Name>
+      </OutputMesh>
+    </General>
+  </VIS>
+</ParameterLists>
+"""
+
+
+def test_a_result_of_an_older_version_gets_the_blocks(tmp_path):
+    part = add_block()
+    shown = add_result(tmp_path, part)
+    old = nodes.Group("Result", "All nodes in one group")
+    old.input("Geometry", "geometry")
+    old.menu("Show", {"Stress": 0.0, "Movement": 1.0}, "Stress", "FLOAT")
+    for name, kind, value in (("Exaggerate", "float", 0.0), ("Lowest", "float", 0.0), ("Highest", "float", 0.0), ("Smooth Colors", "bool", True),
+                              ("Cell Edges", "bool", True), ("Color Bar", "bool", True), ("Title", "string", ""), ("Units per mm", "float", 1.0)):
+        old.input(name, kind, value)
+    modifier = shown.modifiers[0]
+    modifier.node_group = old.tree
+    for name, value in (("Show", "Movement"), ("Highest", 7.0), ("Cell Edges", False), ("Color Bar", False)):
+        result.set_input(modifier, name, value)
+    assert add_result(tmp_path, part) is shown
+    assert outcome.is_ours(modifier.node_group)
+    assert [result.get_input(modifier, name) for name in ("Show", "Highest", "Cell Edges", "Color Bar", "Smooth Colors")] == [
+        "Movement", 7.0, False, False, True]
+    assert "1,000 N" in result.get_input(modifier, "Title")
 
 
 def test_title_says_what_the_result_is(tmp_path):

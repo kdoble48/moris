@@ -1,6 +1,6 @@
 """The legend of a result in the 3D view. It lies flat in the corner of the view, whatever the view shows.
 
-In a render, the node group Moris Result draws the same legend and pins it to the corner of the picture.
+In a render, the block Drawing only draws the same legend and pins it to the corner of the picture.
 """
 
 from __future__ import annotations

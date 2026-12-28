@@ -94,7 +94,17 @@ class Group:
         socket.default_value = default  # the entries are only known once the socket is linked
         return switch.outputs["Output"]
 
+    def pass_menu(self, name: str, target, default: str) -> None:
+        """Add a menu input with the entries of the menu socket ``target``."""
+        socket = self.tree.interface.new_socket(name, in_out="INPUT", socket_type=_SOCKETS["menu"])
+        self.link(self._in.outputs[name], target)
+        socket.default_value = default
+
     # --- the inside
+
+    def inner(self, name: str, inputs: dict):
+        """Add one of the Moris groups. Returns its first output."""
+        return self.node("GeometryNodeGroup", inputs, node_tree=ensure(name), label=name, width=180).outputs[0]
 
     def link(self, source, target) -> None:
         self.tree.links.new(source, target)
@@ -159,8 +169,13 @@ class Group:
         columns: dict[int, list] = {}
         for node in self.tree.nodes:
             columns.setdefault(column(node), []).append(node)
-        for index, nodes in columns.items():
+        rows: dict = {}
+        for index, nodes in sorted(columns.items()):
+            # Next to what they read, so that fewer links cross.
+            above = {node: [rows[link.from_node] for socket in node.inputs for link in socket.links] for node in nodes}
+            nodes.sort(key=lambda node: sum(above[node]) / len(above[node]) if above[node] else 0.0)
             for row, node in enumerate(nodes):
+                rows[node] = row
                 node.location = (260 * index, -230 * row)
 
 
@@ -468,8 +483,173 @@ def legend_material(name: str, color=None) -> bpy.types.Material:
     return material
 
 
-def _pin_to_picture(g: Group, legend, middle, size):
+# --- a result: one group for each block, from top to bottom ------------------------------------------------------
+#
+# A block tells those below it what it did with attributes, so that only the geometry has to be linked.
+
+
+def _result_movement(g: Group) -> None:
+    geometry = g.input("Geometry", "geometry")
+    warp = g.input("Exaggerate", "float", 0.0, description="The part moves by this many times its real movement")
+    unit = g.input("Units per mm", "float", 1.0, description="Length of a mm in the scene. The add-on sets it")
+    offset = g.scale(g.attribute("displacement", "FLOAT_VECTOR"), g.math("MULTIPLY", warp, unit))  # the attribute is in mm
+    moved = g.node("GeometryNodeSetPosition", {"Geometry": geometry, "Offset": offset}).outputs[0]
+    g.output("Geometry", "geometry", g.node("GeometryNodeStoreNamedAttribute", {
+        "Geometry": moved, "Name": "moris_warp", "Value": warp}, data_type="FLOAT", domain="POINT").outputs[0])
+
+
+def _result_colors(g: Group) -> None:
+    geometry = g.input("Geometry", "geometry")
+    is_movement = g.menu("Show", {"Stress": 0.0, "Movement": 1.0}, "Stress", "FLOAT",
+                         "Stress is the von Mises stress in MPa, Movement is in mm")
+    low = g.input("Lowest", "float", 0.0, description="Value of the first color")
+    high = g.input("Highest", "float", 0.0, description="Value of the last color. 0 takes the largest value")
+    smooth = g.input("Smooth Colors", "bool", True, description="Blend the values of neighboring cells")
+
+    length = g.vector("LENGTH", g.attribute("displacement", "FLOAT_VECTOR"))
+    value = g.switch("FLOAT", is_movement, g.attribute("stress", "FLOAT"), length)
+    largest = g.node("GeometryNodeAttributeStatistic", {"Geometry": geometry, "Attribute": value}, domain="FACE").outputs["Max"]
+    # Stress is known per cell. The mean of the cells around a point is the smooth value there.
+    averaged = g.node("GeometryNodeFieldOnDomain", {0: value}, data_type="FLOAT", domain="POINT").outputs[0]
+    value = g.switch("FLOAT", smooth, value, averaged)
+    top = g.switch("FLOAT", g.math("GREATER_THAN", high, 0.0), largest, high)
+    share = g.math("DIVIDE", g.math("SUBTRACT", value, low), g.math("MAXIMUM", g.math("SUBTRACT", top, low), 1e-12))
+    colored = g.node("GeometryNodeStoreNamedAttribute", {"Geometry": geometry, "Name": "moris_color", "Value": _color_of(g, share)},
+                     data_type="FLOAT_COLOR", domain="CORNER").outputs[0]
+    colored = g.node("GeometryNodeSetMaterial", {"Geometry": colored, "Material": field_material()}).outputs[0]
+    # The legends read here what they have to say, the one of the 3D view and the one of a render.
+    scale = g.node("ShaderNodeCombineXYZ", {0: low, 1: top, 2: g.attribute("moris_warp", "FLOAT")}).outputs[0]
+    for name, kind, entry in (("moris_scale", "FLOAT_VECTOR", scale), ("moris_is_movement", "FLOAT", is_movement)):
+        colored = g.node("GeometryNodeStoreNamedAttribute", {"Geometry": colored, "Name": name, "Value": entry},
+                         data_type=kind, domain="POINT").outputs[0]
+    g.output("Geometry", "geometry", colored)
+
+
+def _result_totals(g: Group) -> None:
+    geometry = g.input("Geometry", "geometry")
+    title = g.input("Title", "string", "", description="Text above the color bar. The add-on writes the values from Moris into it")
+    g.output("Geometry", "geometry", geometry)
+    g.output("Title", "string", title)
+
+
+def _result_drawing(g: Group) -> None:
+    geometry = g.input("Geometry", "geometry")
+    title = g.input("Title", "string", "", description="Text above the color bar")
+    edges = g.input("Cell Edges", "bool", True, description="Draw the edges of the cells faintly")
+    bar = g.input("Color Bar", "bool", True, description="Show the scale in the corner of the 3D view, and in that of a render")
+
+    box = g.node("GeometryNodeBoundBox", {"Geometry": geometry})
+    size = g.vector("DISTANCE", box.outputs["Max"], box.outputs["Min"])
+    middle = g.scale(g.vector("ADD", box.outputs["Max"], box.outputs["Min"]), 0.5)
+    wires = g.inner("Result Edges", {"Geometry": geometry, "Size": size})
+
+    def told(name: str, kind: str):
+        return g.node("GeometryNodeSampleIndex", {"Geometry": geometry, "Value": g.attribute(name, kind), "Index": 0},
+                      data_type=kind, domain="POINT").outputs[0]
+
+    low, top, warp = g.node("ShaderNodeSeparateXYZ", {0: told("moris_scale", "FLOAT_VECTOR")}).outputs
+    scale = g.inner("Legend Scale", {"Lowest": low, "Highest": top})
+    words = g.inner("Legend Words", {"Title": title, "Is Movement": told("moris_is_movement", "FLOAT"), "Exaggerate": warp})
+    legend = g.inner("Legend Card", {"Scale": scale, "Words": words})
+    legend = g.inner("Legend Place", {"Geometry": legend, "Middle": middle, "Size": size})
+    # The add-on draws the legend of the 3D view.
+    in_view = g.node("GeometryNodeIsViewport").outputs[0]
+    bar = g.both(bar, g.node("FunctionNodeBooleanMath", {0: in_view}, operation="NOT").outputs[0])
+    whole = g.node("GeometryNodeJoinGeometry")
+    for item in (g.switch("GEOMETRY", bar, None, legend), g.switch("GEOMETRY", edges, None, wires), geometry):
+        g.link(item, whole.inputs[0])
+    g.output("Geometry", "geometry", whole.outputs[0])
+
+
+def _result_edges(g: Group) -> None:
+    geometry, size = g.input("Geometry", "geometry"), g.input("Size", "float", 1.0, description="Size of the part")
+    wires = g.node("GeometryNodeMeshToCurve", {"Mesh": geometry}).outputs[0]
+    profile = g.node("GeometryNodeCurvePrimitiveCircle", {"Resolution": 3, "Radius": g.math("MULTIPLY", size, 0.00035)}).outputs[0]
+    wires = g.node("GeometryNodeCurveToMesh", {"Curve": wires, "Profile Curve": profile}).outputs[0]
+    material = flat_material("Moris Edge", (0.12, 0.12, 0.12, 1))
+    g.output("Geometry", "geometry", g.node("GeometryNodeSetMaterial", {"Geometry": wires, "Material": material}).outputs[0])
+
+
+def _legend_line(g: Group) -> None:
+    text, size, place = g.input("Text", "string", ""), g.input("Size", "float", 0.1), g.input("Place", "vector")
+    letters = g.node("GeometryNodeStringToCurves", {"String": text, "Size": size})
+    g.pass_menu("Align", letters.inputs["Align Y"], "Middle")
+    letters = g.node("GeometryNodeRealizeInstances", {0: letters.outputs[0]}).outputs[0]
+    letters = g.node("GeometryNodeFillCurve", {0: letters}).outputs[0]
+    letters = g.node("GeometryNodeTransform", {"Geometry": letters, "Translation": place}).outputs[0]
+    material = legend_material("Moris Legend Text", (0.02, 0.02, 0.02, 1))
+    g.output("Geometry", "geometry", g.node("GeometryNodeSetMaterial", {"Geometry": letters, "Material": material}).outputs[0])
+
+
+def _lines(g: Group, lines, first=()):
+    """Several lines of text as one geometry. Each line is a text, its size, its place and its alignment."""
+    whole = g.node("GeometryNodeJoinGeometry")
+    for item in first:
+        g.link(item, whole.inputs[0])
+    for text, size, place, align in lines:
+        g.link(g.inner("Legend Line", {"Text": text, "Size": size, "Place": place, "Align": align}), whole.inputs[0])
+    return whole.outputs[0]
+
+
+def _legend_scale(g: Group) -> None:
+    """The color bar is one unit high."""
+    low, top = g.input("Lowest", "float", 0.0), g.input("Highest", "float", 1.0)
+    strip = g.node("GeometryNodeMeshGrid", {"Size X": 0.09, "Size Y": 1.0, "Vertices X": 2, "Vertices Y": 65}).outputs[0]
+    height = g.node("ShaderNodeSeparateXYZ", {0: g.node("GeometryNodeInputPosition").outputs[0]}).outputs[1]
+    strip = g.node("GeometryNodeStoreNamedAttribute", {
+        "Geometry": strip, "Name": "moris_color", "Value": _color_of(g, g.math("ADD", height, 0.5))},
+        data_type="FLOAT_COLOR", domain="CORNER").outputs[0]
+    strip = g.node("GeometryNodeSetMaterial", {"Geometry": strip, "Material": legend_material("Moris Legend")}).outputs[0]
+    # Three digits are enough for a scale: no decimals from 100 on, and up to four for a small movement.
+    digits = g.math("SUBTRACT", 2.0, g.math("FLOOR", g.math("LOGARITHM", g.math("MAXIMUM", top, 1e-3), 10.0)))
+    digits = g.math("MAXIMUM", 0.0, g.math("MINIMUM", digits, 4.0))
+    span, lines, ticks = g.math("SUBTRACT", top, low), [], 5
+    for tick in range(ticks):
+        part = tick / (ticks - 1)
+        number = g.math("MULTIPLY_ADD", span, part, low)
+        text = g.node("FunctionNodeValueToString", {"Value": number, "Decimals": digits}).outputs[0]
+        lines.append((text, 0.11, (0.07, part - 0.5, 0.0), "Middle"))
+    g.output("Geometry", "geometry", _lines(g, lines, [strip]))
+
+
+def _legend_words(g: Group) -> None:
+    title, is_movement = g.input("Title", "string", ""), g.input("Is Movement", "float", 0.0)
+    warp = g.input("Exaggerate", "float", 0.0)
+    quantity = g.switch("STRING", is_movement, "von Mises stress, MPa", "Movement, mm")
+    # A movement that is drawn larger than it is has to say so.
+    times = g.node("FunctionNodeValueToString", {"Value": warp, "Decimals": g.math("GREATER_THAN", g.math("FRACT", warp), 0.05)}).outputs[0]
+    note = g.node("GeometryNodeStringJoin", {"Delimiter": ""})
+    for part in (g.node("FunctionNodeInputString", string=" times as large").outputs[0], times,
+                 g.node("FunctionNodeInputString", string="Movement drawn ").outputs[0]):
+        g.link(part, note.inputs["Strings"])  # the last link is the first string
+    note = g.switch("STRING", g.math("GREATER_THAN", warp, 0.0), "", note.outputs[0])
+    g.output("Geometry", "geometry", _lines(g, (
+        (title, 0.09, (-0.045, 0.75, 0.0), "Bottom Baseline"), (quantity, 0.11, (-0.045, 0.59, 0.0), "Bottom Baseline"),
+        (note, 0.09, (-0.045, -0.64, 0.0), "Middle"))))
+
+
+def _legend_card(g: Group) -> None:
+    """A white card behind the text keeps it readable on any background."""
+    legend = g.node("GeometryNodeJoinGeometry")
+    for name in ("Scale", "Words"):
+        g.link(g.input(name, "geometry"), legend.inputs[0])
+    card = g.node("GeometryNodeBoundBox", {"Geometry": legend.outputs[0]}).outputs
+    span = g.node("ShaderNodeSeparateXYZ", {0: g.vector("SUBTRACT", card["Max"], card["Min"])}).outputs
+    middle = g.scale(g.vector("ADD", card["Max"], card["Min"]), 0.5)
+    sheet = g.node("GeometryNodeMeshGrid", {"Size X": g.math("ADD", span[0], 0.1), "Size Y": g.math("ADD", span[1], 0.1),
+                                            "Vertices X": 2, "Vertices Y": 2}).outputs[0]
+    sheet = g.node("GeometryNodeTransform", {"Geometry": sheet, "Translation": g.vector("ADD", middle, (0.0, 0.0, -0.005))}).outputs[0]
+    sheet = g.node("GeometryNodeSetMaterial", {"Geometry": sheet, "Material": legend_material("Moris Legend Card", (0.9, 0.9, 0.9, 1))}).outputs[0]
+    both = g.node("GeometryNodeJoinGeometry")
+    g.link(sheet, both.inputs[0])
+    g.link(legend.outputs[0], both.inputs[0])
+    g.output("Geometry", "geometry", both.outputs[0])
+
+
+def _legend_place(g: Group) -> None:
     """Put a flat piece of geometry into the lower left corner of what the active camera sees."""
+    legend = g.input("Geometry", "geometry")
+    middle, size = g.input("Middle", "vector", description="Middle of the part"), g.input("Size", "float", 1.0, description="Size of the part")
     active = g.node("GeometryNodeInputActiveCamera").outputs[0]
     placed = g.node("GeometryNodeObjectInfo", {"Object": active}, transform_space="RELATIVE").outputs["Transform"]
     lens = g.node("GeometryNodeCameraInfo", {"Camera": active}).outputs
@@ -500,113 +680,7 @@ def _pin_to_picture(g: Group, legend, middle, size):
     turned = g.node("GeometryNodeTransform", {"Geometry": legend})
     turned.inputs["Mode"].default_value = "Matrix"
     g.link(placed, turned.inputs["Transform"])
-    return turned.outputs[0]
-
-
-def _result(g: Group) -> None:
-    geometry = g.input("Geometry", "geometry")
-    is_movement = g.menu("Show", {"Stress": 0.0, "Movement": 1.0}, "Stress", "FLOAT",
-                         "Stress is the von Mises stress in MPa, Movement is in mm")
-    warp = g.input("Exaggerate", "float", 0.0, description="The part moves by this many times its real movement")
-    low = g.input("Lowest", "float", 0.0, description="Value of the first color")
-    high = g.input("Highest", "float", 0.0, description="Value of the last color. 0 takes the largest value")
-    smooth = g.input("Smooth Colors", "bool", True, description="Blend the values of neighboring cells")
-    edges = g.input("Cell Edges", "bool", True, description="Draw the edges of the cells faintly")
-    bar = g.input("Color Bar", "bool", True, description="Show the scale in the corner of the 3D view, and in that of a render")
-    title = g.input("Title", "string", "", description="Text above the color bar")
-
-    movement = g.attribute("displacement", "FLOAT_VECTOR")  # in mm
-    stress = g.attribute("stress", "FLOAT")
-    value = g.switch("FLOAT", is_movement, stress, g.vector("LENGTH", movement))
-    # Stress is known per cell. The mean of the cells around a point is the smooth value there.
-    averaged = g.node("GeometryNodeFieldOnDomain", {0: value}, data_type="FLOAT", domain="POINT").outputs[0]
-    value = g.switch("FLOAT", smooth, value, averaged)
-    largest = g.node("GeometryNodeAttributeStatistic", {
-        "Geometry": geometry, "Attribute": g.switch("FLOAT", is_movement, stress, g.vector("LENGTH", movement))},
-        domain="FACE").outputs["Max"]
-    top = g.switch("FLOAT", g.math("GREATER_THAN", high, 0.0), largest, high)
-    share = g.math("DIVIDE", g.math("SUBTRACT", value, low), g.math("MAXIMUM", g.math("SUBTRACT", top, low), 1e-12))
-    colored = g.node("GeometryNodeStoreNamedAttribute", {"Geometry": geometry, "Name": "moris_color", "Value": _color_of(g, share)},
-                     data_type="FLOAT_COLOR", domain="CORNER").outputs[0]
-    colored = g.node("GeometryNodeSetMaterial", {"Geometry": colored, "Material": field_material()}).outputs[0]
-    unit = g.input("Units per mm", "float", 1.0, description="Length of a mm in the scene. The add-on sets it")
-    offset = g.scale(movement, g.math("MULTIPLY", warp, unit))
-    moved = g.node("GeometryNodeSetPosition", {"Geometry": colored, "Offset": offset}).outputs[0]
-
-    box = g.node("GeometryNodeBoundBox", {"Geometry": geometry})
-    span = g.vector("SUBTRACT", box.outputs["Max"], box.outputs["Min"])
-    size = g.vector("LENGTH", span)
-
-    wires = g.node("GeometryNodeMeshToCurve", {"Mesh": moved}).outputs[0]
-    profile = g.node("GeometryNodeCurvePrimitiveCircle", {"Resolution": 3, "Radius": g.math("MULTIPLY", size, 0.00035)}).outputs[0]
-    wires = g.node("GeometryNodeCurveToMesh", {"Curve": wires, "Profile Curve": profile}).outputs[0]
-    wires = g.node("GeometryNodeSetMaterial", {"Geometry": wires, "Material": flat_material("Moris Edge", (0.12, 0.12, 0.12, 1))}).outputs[0]
-
-    # The add-on draws the legend of the 3D view, and reads here what it has to say.
-    scale = g.node("ShaderNodeCombineXYZ", {0: low, 1: top, 2: warp}).outputs[0]
-    for name, kind, entry in (("moris_scale", "FLOAT_VECTOR", scale), ("moris_is_movement", "FLOAT", is_movement)):
-        moved = g.node("GeometryNodeStoreNamedAttribute", {"Geometry": moved, "Name": name, "Value": entry},
-                       data_type=kind, domain="POINT").outputs[0]
-
-    # The legend of a render. The color bar is one unit high.
-    strip = g.node("GeometryNodeMeshGrid", {"Size X": 0.09, "Size Y": 1.0, "Vertices X": 2, "Vertices Y": 65}).outputs[0]
-    height = g.node("ShaderNodeSeparateXYZ", {0: g.node("GeometryNodeInputPosition").outputs[0]}).outputs[1]
-    strip = g.node("GeometryNodeStoreNamedAttribute", {
-        "Geometry": strip, "Name": "moris_color", "Value": _color_of(g, g.math("ADD", height, 0.5))},
-        data_type="FLOAT_COLOR", domain="CORNER").outputs[0]
-    strip = g.node("GeometryNodeSetMaterial", {"Geometry": strip, "Material": legend_material("Moris Legend")}).outputs[0]
-    legend = g.node("GeometryNodeJoinGeometry")
-    g.link(strip, legend.inputs[0])
-
-    def write(text, scale: float, place, align: str = "Middle"):
-        letters = g.node("GeometryNodeStringToCurves", {"String": text, "Size": scale, "Align Y": align})
-        letters = g.node("GeometryNodeRealizeInstances", {0: letters.outputs[0]}).outputs[0]
-        letters = g.node("GeometryNodeFillCurve", {0: letters}).outputs[0]
-        letters = g.node("GeometryNodeTransform", {"Geometry": letters, "Translation": place}).outputs[0]
-        g.link(g.node("GeometryNodeSetMaterial", {
-            "Geometry": letters, "Material": legend_material("Moris Legend Text", (0.02, 0.02, 0.02, 1))}).outputs[0], legend.inputs[0])
-
-    ticks = 5
-    # Three digits are enough for a scale: no decimals from 100 on, and up to four for a small movement.
-    digits = g.math("SUBTRACT", 2.0, g.math("FLOOR", g.math("LOGARITHM", g.math("MAXIMUM", top, 1e-3), 10.0)))
-    digits = g.math("MAXIMUM", 0.0, g.math("MINIMUM", digits, 4.0))
-    for tick in range(ticks):
-        part = tick / (ticks - 1)
-        number = g.math("ADD", low, g.math("MULTIPLY", g.math("SUBTRACT", top, low), part))
-        text = g.node("FunctionNodeValueToString", {"Value": number, "Decimals": digits}).outputs[0]
-        write(text, 0.11, (0.07, part - 0.5, 0.0))
-    write(g.switch("STRING", is_movement, "von Mises stress, MPa", "Movement, mm"), 0.11, (-0.045, 0.59, 0.0), "Bottom Baseline")
-    # A movement that is drawn larger than it is has to say so.
-    times = g.node("FunctionNodeValueToString", {"Value": warp, "Decimals": g.math("GREATER_THAN", g.math("FRACT", warp), 0.05)}).outputs[0]
-    note = g.node("GeometryNodeStringJoin", {"Delimiter": ""})
-    for part in (g.node("FunctionNodeInputString", string=" times as large").outputs[0], times,
-                 g.node("FunctionNodeInputString", string="Movement drawn ").outputs[0]):
-        g.link(part, note.inputs["Strings"])  # the last link is the first string
-    write(g.switch("STRING", g.math("GREATER_THAN", warp, 0.0), "", note.outputs[0]), 0.09, (-0.045, -0.64, 0.0))
-    write(title, 0.09, (-0.045, 0.75, 0.0), "Bottom Baseline")
-
-    # A white card behind the text keeps it readable on any background.
-    card = g.node("GeometryNodeBoundBox", {"Geometry": legend.outputs[0]})
-    card_span = g.node("ShaderNodeSeparateXYZ", {0: g.vector("SUBTRACT", card.outputs["Max"], card.outputs["Min"])}).outputs
-    card_middle = g.scale(g.vector("ADD", card.outputs["Max"], card.outputs["Min"]), 0.5)
-    sheet = g.node("GeometryNodeMeshGrid", {"Size X": g.math("ADD", card_span[0], 0.1), "Size Y": g.math("ADD", card_span[1], 0.1),
-                                            "Vertices X": 2, "Vertices Y": 2}).outputs[0]
-    sheet = g.node("GeometryNodeTransform", {"Geometry": sheet, "Translation": g.vector("ADD", card_middle, (0.0, 0.0, -0.005))}).outputs[0]
-    sheet = g.node("GeometryNodeSetMaterial", {"Geometry": sheet, "Material": legend_material("Moris Legend Card", (0.9, 0.9, 0.9, 1))}).outputs[0]
-    both = g.node("GeometryNodeJoinGeometry")
-    g.link(sheet, both.inputs[0])
-    g.link(legend.outputs[0], both.inputs[0])
-    legend = both
-
-    middle = g.scale(g.vector("ADD", box.outputs["Max"], box.outputs["Min"]), 0.5)
-    legend = _pin_to_picture(g, legend.outputs[0], middle, size)
-    in_view = g.node("GeometryNodeIsViewport").outputs[0]
-    bar = g.both(bar, g.node("FunctionNodeBooleanMath", {0: in_view}, operation="NOT").outputs[0])
-
-    whole = g.node("GeometryNodeJoinGeometry")
-    for item in (g.switch("GEOMETRY", bar, None, legend), g.switch("GEOMETRY", edges, None, wires), moved):
-        g.link(item, whole.inputs[0])
-    g.output("Geometry", "geometry", whole.outputs[0])
+    g.output("Geometry", "geometry", turned.outputs[0])
 
 
 # Name, what it does (the tooltip in Blender), and the function that builds it.
@@ -621,7 +695,19 @@ GROUPS: dict[str, tuple[str, Callable[[Group], None]]] = {
     "Pick Box": ("Faces inside an empty that you can move", _pick_box),
     "Pick Marked": ("Faces marked by hand in edit mode", _pick_marked),
     "Preview": ("Draws supports, loads and cells. Put it last", _preview),
-    "Result": ("Colors and moves a result of Moris", _result),
+}
+# The same for the blocks of a result and what is inside them. They are not in the menu.
+INNER: dict[str, tuple[str, Callable[[Group], None]]] = {
+    "Result Movement": ("Moves the part as Moris calculated it", _result_movement),
+    "Result Colors": ("Colors the part by stress or movement", _result_colors),
+    "Result Totals": ("Hands the title with the values for the whole part to the legend", _result_totals),
+    "Result Drawing": ("Draws the edges of the cells, and the legend of a render", _result_drawing),
+    "Result Edges": ("The edges of the cells as thin wires", _result_edges),
+    "Legend Line": ("One line of text", _legend_line),
+    "Legend Scale": ("The color bar with its numbers", _legend_scale),
+    "Legend Words": ("The title, the quantity, and how much the movement is exaggerated", _legend_words),
+    "Legend Card": ("The legend on a white card", _legend_card),
+    "Legend Place": ("Pins the legend to the corner of the picture", _legend_place),
 }
 
 
@@ -632,7 +718,7 @@ def ensure(name: str) -> bpy.types.NodeTree:
         return old
     if old is not None:
         old.name += " (old)"
-    description, build = GROUPS[name]
+    description, build = (GROUPS | INNER)[name]
     group = Group(name, description)
     build(group)
     group.arrange()
@@ -643,5 +729,5 @@ def ensure(name: str) -> bpy.types.NodeTree:
 
 
 def ensure_all() -> None:
-    for name in GROUPS:
+    for name in (*GROUPS, *INNER):
         ensure(name)

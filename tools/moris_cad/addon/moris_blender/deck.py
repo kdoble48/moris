@@ -40,11 +40,11 @@ def _step(section: str, item: str) -> str | None:
     return "Material" if re.search(r">(PropYoungs|PropPoisson|CMElastic)</(property|constitutive)_name>", item) else None
 
 
-def split(deck: str) -> tuple[dict[str, list[str]], int]:
-    """The lines of the deck by block, and how many lines belong to none.
+def split(deck: str, step_of=_step, steps=STEPS) -> tuple[dict[str, list[str]], int]:
+    """The lines of the deck by block, and how many lines belong to none. ``step_of`` gives the block of an item in a section.
 
     `moris_cad.cases` writes one tag per line. The items, such as a property, are in a list in a section: FEM, PROPERTIES, Property."""
-    found: dict[str, list[str]] = {step: [] for step in STEPS}
+    found: dict[str, list[str]] = {step: [] for step in steps}
     others, path, item = 0, [], []
     for line in deck.splitlines():
         tag = re.fullmatch(r"\s*<(/?)(\w+)(.*)>", line)
@@ -62,7 +62,7 @@ def split(deck: str) -> tuple[dict[str, list[str]], int]:
         if not closes and not rest.endswith(("/", f"</{name}")):
             path.append(name)
         if item and len(path) == 3:
-            step = _step(place[0], "\n".join(item))
+            step = step_of(place[0], "\n".join(item))
             if step is None:
                 others += len(item)
             else:
@@ -104,15 +104,37 @@ def _frames(tree) -> dict[str, bpy.types.Node]:
     return {step: tree.nodes[name] for step, name in names.items() if name in tree.nodes}
 
 
+def new_frame(tree, name: str, color, text: str) -> bpy.types.Node:
+    """A box with a text, in a darker shade of the color of its block."""
+    frame = tree.nodes.new("NodeFrame")
+    frame.name, frame.label, frame.label_size, frame.shrink = name, "Input deck, not written yet", FONT, False
+    frame.use_custom_color, frame.color = True, tuple(0.45 * share for share in color)
+    frame.text = bpy.data.texts.new(text)
+    return frame
+
+
+def height_of(frame) -> float:
+    """Some room for the title, and for long lines that wrap."""
+    return LINE * (len(frame.text.lines) + 7 if frame.text else 7)
+
+
+def place(frame, block, height: float) -> None:
+    frame.width, frame.height = WIDTH, height
+    frame.location = (starter.WIDTH + 120, block.location.y)
+
+
+def fill(tree, frame, name: str, content: str) -> None:
+    """Write into the text of ``frame``, or into a new one if another tree has the same."""
+    frame.text = _own(tree, frame.text, name)
+    _write(frame.text, content)
+
+
 def add(tree) -> None:
     """Put an empty text to the right of each block. `follow` fills them."""
     remove(tree)
     tree[MARK] = bpy.data.texts.new(f"{tree.name} deck.xml")
     for step in starter.blocks_of(tree):
-        frame = tree.nodes.new("NodeFrame")
-        frame.name, frame.label, frame.label_size, frame.shrink = f"Deck {step}", "Input deck, not written yet", FONT, False
-        frame.use_custom_color, frame.color = True, tuple(0.45 * share for share in starter.BLOCKS[step])
-        frame.text = bpy.data.texts.new(f"{tree.name} deck, {step}")
+        new_frame(tree, f"Deck {step}", starter.BLOCKS[step], f"{tree.name} deck, {step}")
     _arrange(tree)
 
 
@@ -133,8 +155,8 @@ def remove(tree) -> None:
 
 def _used_by_others(tree, text) -> bool:
     """A copy of a tree has the texts of the first one."""
-    return any(text == other.get(MARK) or any(text == frame.text for frame in _frames(other).values())
-               for other in bpy.data.node_groups if other != tree and MARK in other)
+    return any(text == other.get(MARK) or any(text == node.text for node in other.nodes if node.type == "FRAME")
+               for other in bpy.data.node_groups if other != tree)
 
 
 def _own(tree, text, name: str):
@@ -144,17 +166,15 @@ def _own(tree, text, name: str):
 def _arrange(tree) -> None:
     """Make room for the texts. Nodes that the user moved stay there until a text gets longer or shorter."""
     frames = _frames(tree)
-    # Some room for the title, and for long lines that wrap.
-    heights = {step: LINE * (len(frame.text.lines) + 7 if frame.text else 7) for step, frame in frames.items()}
+    heights = {step: height_of(frame) for step, frame in frames.items()}
     if tree.get(_ROWS) == str(heights):
         return
     tree[_ROWS] = str(heights)
     starter.arrange(tree, heights)
     blocks = starter.blocks_of(tree)
     for step, frame in frames.items():
-        frame.width, frame.height = WIDTH, heights[step]
         if step in blocks:
-            frame.location = (starter.WIDTH + 120, blocks[step].location.y)
+            place(frame, blocks[step], heights[step])
 
 
 def _write(text, content: str) -> None:
@@ -172,8 +192,7 @@ def show(tree, name: str, deck: str) -> None:
                              f"No block writes the other {others} lines of the deck, such as the solver and the output.",
                              "The whole deck is in the Text Editor:", whole.name]
     for step, frame in _frames(tree).items():
-        frame.text = _own(tree, frame.text, f"{tree.name} deck, {step}")
-        _write(frame.text, "\n".join(found[step]))
+        fill(tree, frame, f"{tree.name} deck, {step}", "\n".join(found[step]))
         frame.label = f"Input deck, {step.lower() if step in STEPS else 'the rest'}: {name}"
     _arrange(tree)
 
