@@ -142,7 +142,7 @@ namespace moris::xtk
         {
             for ( uint iPhase = 0; iPhase < aBefore.mPhaseVolumes.size(); iPhase++ )
             {
-                CHECK( aAfter.mPhaseVolumes( iPhase ) == Approx( aBefore.mPhaseVolumes( iPhase ) ).epsilon( 1.0e-8 ) );
+                CHECK( aAfter.mPhaseVolumes( iPhase ) == Approx( aBefore.mPhaseVolumes( iPhase ) ).epsilon( 1.0e-12 ) );
             }
             CHECK( aAfter.mCounts.mSubphases == aBefore.mCounts.mSubphases );
             CHECK( aAfter.mCounts.mEnrichedBases == aBefore.mCounts.mEnrichedBases );
@@ -191,6 +191,17 @@ namespace moris::xtk
             const Merged_Mesh tAfter  = cut_and_merge( tBox, 1, true );
             check_same_volume( tBefore, tAfter );
             CHECK( tAfter.mNumCells < ( par_size() == 1 ? 0.7 : 0.9 ) * tBefore.mNumCells );
+        }
+
+        SECTION( "almost flat sphere" )
+        {
+            // the facets in a cell are in one plane up to 1e-8 of the size of the cell, which is more than round-off
+            const real tRadius = 1.0e6;
+            gShapes[ 0 ]       = sphere( { 0.52 - 0.6 * tRadius, 0.5 - 0.64 * tRadius, 0.5 - 0.48 * tRadius }, tRadius );
+
+            const Merged_Mesh tBefore = cut_and_merge( tBox, 1, false );
+            const Merged_Mesh tAfter  = cut_and_merge( tBox, 1, true );
+            check_same_volume( tBefore, tAfter );
         }
 
         SECTION( "flat interface with design variables" )

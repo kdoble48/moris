@@ -25,8 +25,8 @@ namespace moris::xtk
 {
     namespace
     {
-        // distance to a plane that counts as on the plane, relative to the size of the background cell
-        constexpr real gRoundOff = 1.0e-7;
+        // round-off in the distance to a plane, relative to the size of the background cell, and in the direction of a plane
+        constexpr real gRoundOff = 1.0e-10;
 
         // smallest tetrahedron created by a merge, relative to the volume of the background cell
         constexpr real gSmallestVolume = 1.0e-9;
@@ -236,7 +236,9 @@ namespace moris::xtk
 
                 // planes through the same vertex are the same if they have the same direction
                 const bool tIsKnown = std::any_of( tPlanes.begin(), tPlanes.end(), [ &tPlane ]( const Plane& aPlane ) {
-                    return std::abs( std::abs( aPlane[ 0 ] * tPlane[ 0 ] + aPlane[ 1 ] * tPlane[ 1 ] + aPlane[ 2 ] * tPlane[ 2 ] ) - 1.0 ) < 1.0e-12;
+                    // compare the directions themselves, because their cosine does not change to first order in the angle
+                    const real tSign = aPlane[ 0 ] * tPlane[ 0 ] + aPlane[ 1 ] * tPlane[ 1 ] + aPlane[ 2 ] * tPlane[ 2 ] < 0.0 ? -1.0 : 1.0;
+                    return std::hypot( aPlane[ 0 ] - tSign * tPlane[ 0 ], aPlane[ 1 ] - tSign * tPlane[ 1 ], aPlane[ 2 ] - tSign * tPlane[ 2 ] ) < gRoundOff;
                 } );
                 if ( tHasArea and not tIsKnown )
                 {
