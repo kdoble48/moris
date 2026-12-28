@@ -12,7 +12,10 @@ of the mesh, so the cut along the surface does not have to turn a corner inside 
 A crease only splits cells. Phases, side sets and geometry numbers stay the same.
 
 A surface mesh can also give every named group of its facets a side set of its own, see `named_faces` in the example
-`Named_CAD_Faces`. With crisp edges, these sets end exactly at the edges of the faces.
+`Named_CAD_Faces`. With crisp edges, these sets end exactly at the borders of the faces, also where the border runs across a
+flat side of the shape without a sharp edge.
+
+![Named face on a flat side before and after its border is cut](images/named_face_border.png)
 
 ## How to switch it on
 
@@ -56,6 +59,8 @@ nodes on its sharp edges have no shape derivatives and the gradients would be wr
   is f_i - f_j = 0. It is an exact field with derivatives, so the vertices on it move correctly with the design.
 - For a surface mesh, the crease is the difference of the two facet planes at the closest sharp edge, blended where the
   closest edge changes.
+- With `named_faces`, the border between two named faces on a flat or smooth side also gets a crease, perpendicular to the
+  side. It is divided where the border turns by more than `crisp_edge_angle`, so the corners of a named face stay in the mesh.
 - A crease is only cut in the background cells that its sharp edge passes through. For a surface mesh, these are also the
   cells within one cell size of the edge that both of its faces reach into. In the cells around them, only the edges they
   share with those cells are cut, so that the mesh stays conforming. This also works across processors.

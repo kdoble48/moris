@@ -42,7 +42,8 @@ aParameterLists.set( "named_faces", true );
 
 - Every cut face is assigned to the closest facet of the file.
 - `crisp_edges` cuts the mesh along the edges between the faces, so each set ends exactly at the edge of
-  its face. Without it, faces of the mesh that run across an edge go to one side or the other.
+  its face. This also holds for the border between two named faces on one flat side, such as a patch with a
+  load. Without `crisp_edges`, faces of the mesh that run across an edge go to one side or the other.
 - The sets exist for every pair of phases that a named face separates, in both directions.
 - Facets before the first group, or after a `g` without a name, are only in the set of the whole surface.
 - Words in a group name are joined with underscores.
