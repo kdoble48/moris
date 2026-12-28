@@ -1,4 +1,4 @@
-"""Puts a result into the scene, with the node group Moris Result on it."""
+"""Puts a result into the scene, with the blocks of `outcome` on it."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ import bpy
 import numpy as np
 from mathutils import Matrix
 
-from . import nodes
+from . import nodes, outcome
 from .setup import Setup
 
 MODIFIER = "Moris Result"
@@ -100,7 +100,11 @@ def _identifier(modifier, name: str) -> str:
 
 
 def set_input(modifier, name: str, value) -> None:
-    """Set an input of a node modifier by its name."""
+    """Set an input of a node modifier by its name. For a result, it can also be on a block."""
+    socket = outcome.block_with(modifier.node_group, name)
+    if socket is not None:
+        socket.default_value = value
+        return
     # Blender 5.3 moved these inputs from custom properties to modifier.properties.
     properties = getattr(modifier, "properties", None)
     if properties is not None:
@@ -115,16 +119,35 @@ def set_input(modifier, name: str, value) -> None:
 
 
 def get_input(modifier, name: str):
-    """The value of an input of a node modifier."""
+    """The value of an input of a node modifier. For a result, it can also be on a block."""
+    socket = outcome.block_with(modifier.node_group, name)
+    if socket is not None:
+        return socket.default_value
     properties = getattr(modifier, "properties", None)
     if properties is not None:
         return getattr(properties.inputs, _identifier(modifier, name)).value
-    return modifier[_identifier(modifier, name)]
+    identifier = _identifier(modifier, name)
+    choices = modifier.id_properties_ui(identifier).as_dict().get("items") or ()  # those of a menu, which is stored as a number
+    return next((choice[1] for choice in choices if choice[-1] == modifier[identifier]), modifier[identifier])
+
+
+SETTINGS = ("Show", "Exaggerate", "Lowest", "Highest", "Smooth Colors", "Cell Edges", "Color Bar", "Title", "Units per mm")
+
+
+def use_blocks(modifier, name: str) -> None:
+    """Give a result of an older version, which had all nodes in one group, the blocks. It keeps its settings."""
+    if modifier.node_group is None or not modifier.node_group.name.startswith("Moris Result"):
+        return
+    settings = {key: get_input(modifier, key) for key in SETTINGS}
+    modifier.node_group = outcome.new_tree(f"{name} Moris result")
+    for key, value in settings.items():
+        set_input(modifier, key, value)
 
 
 def find(part, role: str):
     """The object that shows ``role`` of ``part``, or None."""
-    return next((obj for obj in bpy.data.objects if obj.get(PART) == part and obj.get(ROLE) == role), None)
+    # Before there were optimizations, a result had no role.
+    return next((obj for obj in bpy.data.objects if obj.get(PART) == part and obj.get(ROLE, RESULT) == role), None)
 
 
 def _object(part, role: str, placement: Matrix, mesh) -> bpy.types.Object:
@@ -136,7 +159,7 @@ def _object(part, role: str, placement: Matrix, mesh) -> bpy.types.Object:
         if role == DESIGNS:
             obj.modifiers.new("Moris Designs", "NODES").node_group = nodes.ensure("Designs")
         modifier = obj.modifiers.new(MODIFIER, "NODES")
-        modifier.node_group = nodes.ensure("Result")
+        modifier.node_group = outcome.new_tree(f"{part.name} Moris {role}", has_deck=role != DESIGNS)
         if role == DESIGNS:  # they have no stress
             set_input(modifier, "Show", "Movement")
         obj[PART], obj[ROLE] = part, role
@@ -144,6 +167,8 @@ def _object(part, role: str, placement: Matrix, mesh) -> bpy.types.Object:
         old, obj.data = obj.data, mesh
         if not old.users:
             bpy.data.meshes.remove(old)
+        if MODIFIER in obj.modifiers:
+            use_blocks(obj.modifiers[MODIFIER], part.name)
     obj.matrix_world = placement
     return obj
 
@@ -154,6 +179,12 @@ def _describe(obj, text: str, mm: float) -> None:
         set_input(modifier, "Title", text)
         set_input(modifier, "Units per mm", mm)
     obj.update_tag()
+
+
+def _show_deck(obj, part, file: Path) -> None:
+    modifier = obj.modifiers.get(MODIFIER)
+    if modifier is not None and outcome.is_ours(modifier.node_group) and file.is_file():
+        outcome.show_deck(modifier.node_group, part.name, file.read_text(encoding="utf-8"))
 
 
 def show(part, placement: Matrix, folder: Path, report: dict, mm: float) -> bpy.types.Object:
@@ -167,6 +198,7 @@ def show(part, placement: Matrix, folder: Path, report: dict, mm: float) -> bpy.
         obj = _object(part, role, placement, mesh)
         obj[REPORT] = json.dumps(report)
         _describe(obj, text(report), mm)
+        _show_deck(obj, part, folder / entry.get("deck", ""))
     return obj
 
 

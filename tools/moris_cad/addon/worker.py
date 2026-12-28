@@ -106,23 +106,34 @@ def say(**line: object) -> None:
     print(json.dumps(line), flush=True)
 
 
-def analyse(folder: Path, place: Place) -> dict:
-    """Check the part of ``folder``, write the Moris input, run it, and write the result."""
+def check(folder: Path) -> float:
+    """Check the part of ``folder``, and return its volume."""
     say(stage="Checking the part")
     report = check_mesh(*read_obj(folder / "part.obj"))
     if not report.ok:
         raise WorkerError("Moris needs a closed surface. The part has " + "; ".join(report.messages()))
-    return _solve(folder, folder / "design.json", "case", report.volume, place, RESULT)
+    return report.volume
 
 
-def _solve(folder: Path, design_file: Path, case_name: str, volume: float, place: Place, result: str) -> dict:
-    """Analyse one design in ``folder/case_name``, and return its numbers. ``volume`` is what the mesh should have."""
+def write_input(folder: Path, design_file: Path, case_name: str) -> tuple[dict, dict]:
+    """Write the Moris input of a design into ``folder/case_name``. Returns the design and the case."""
     design = json.loads(design_file.read_text(encoding="utf-8"))
     try:
         case = build_case("linear_elasticity", design_file, folder / case_name, design["options"], xml=True)
     except CaseError as error:
         raise WorkerError(str(error)) from error
     _warn(case["warnings"])
+    return design, case
+
+
+def analyse(folder: Path, place: Place) -> dict:
+    """Check the part of ``folder``, write the Moris input, run it, and write the result."""
+    return _solve(folder, folder / "design.json", "case", check(folder), place, RESULT)
+
+
+def _solve(folder: Path, design_file: Path, case_name: str, volume: float, place: Place, result: str) -> dict:
+    """Analyse one design in ``folder/case_name``, and return its numbers. ``volume`` is what the mesh should have."""
+    design, case = write_input(folder, design_file, case_name)
 
     say(stage="Checking the mesh")
     source = folder / case_name / case["source"]
@@ -149,6 +160,7 @@ def _solve(folder: Path, design_file: Path, case_name: str, volume: float, place
     criteria = dict(zip(case["criteria"], run["criteria"]))
     return {
         "result": result,
+        "deck": source.relative_to(folder).as_posix(),
         "name": design["title"],
         # N mm to J. The compliance is the work of the loads, twice the strain energy.
         "compliance_J": 2 * criteria["IQIStrainEnergy"] / 1000,
@@ -252,6 +264,7 @@ def main(arguments: list[str] | None = None) -> int:
     parser.add_argument("--distribution", default="")
     parser.add_argument("--processes", type=int, default=1)
     parser.add_argument("--optimize", action="store_true", help="also look for a stiffer shape, as the design file says")
+    parser.add_argument("--deck", action="store_true", help="only write the Moris input, and do not run it")
     parser.add_argument("--with-parent", action="store_true", help="end Moris and this program when the standard input closes")
     args = parser.parse_args(arguments)
     folder = args.folder.resolve()
@@ -267,7 +280,11 @@ def main(arguments: list[str] | None = None) -> int:
     for name in ("case", "shape", "clean", "optimized"):
         shutil.rmtree(folder / name, ignore_errors=True)  # files of an earlier run would pass for those of this one
     try:
-        say(done=(optimize if args.optimize else analyse)(folder, place))
+        if args.deck:
+            check(folder)
+            say(done={"deck": str(folder / "case" / write_input(folder, folder / "design.json", "case")[1]["source"])})
+        else:
+            say(done=(optimize if args.optimize else analyse)(folder, place))
     except WorkerError as error:
         say(error=str(error))
         return 1

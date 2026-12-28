@@ -17,26 +17,28 @@ bl_info = {
 def register():
     import bpy
 
-    from . import legend, ops, panel
+    from . import deck, legend, ops, panel
 
-    for cls in (*ops.CLASSES, *panel.CLASSES):
+    for cls in (*deck.CLASSES, *ops.CLASSES, *panel.CLASSES):
         bpy.utils.register_class(cls)
     bpy.types.NODE_MT_add.append(panel.add_menu)
     bpy.app.handlers.depsgraph_update_post.append(ops.note_changes)
     bpy.app.handlers.load_post.append(ops.forget_parts)
     legend.register()
+    deck.register()
 
 
 def unregister():
     import bpy
 
-    from . import legend, ops, panel
+    from . import deck, legend, ops, panel
 
+    deck.unregister()
     legend.unregister()
     bpy.app.handlers.depsgraph_update_post.remove(ops.note_changes)
     bpy.app.handlers.load_post.remove(ops.forget_parts)
     if ops.CURRENT is not None:
         ops.CURRENT.stop()
     bpy.types.NODE_MT_add.remove(panel.add_menu)
-    for cls in reversed((*ops.CLASSES, *panel.CLASSES)):
+    for cls in reversed((*deck.CLASSES, *ops.CLASSES, *panel.CLASSES)):
         bpy.utils.unregister_class(cls)

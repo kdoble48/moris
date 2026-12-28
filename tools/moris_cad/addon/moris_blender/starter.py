@@ -1,4 +1,7 @@
-"""Node trees to start from: one for the user's own part, and an example bracket that is made of nodes itself."""
+"""Node trees to start from: one for the user's own part, and an example bracket that is made of nodes itself.
+
+Both have the same blocks from top to bottom, one for each step of the setup. Material, Grid and Drawing only are Moris nodes. The
+others are groups that belong to the part, with Moris nodes inside."""
 
 from __future__ import annotations
 
@@ -9,36 +12,100 @@ from . import nodes
 MODIFIER = "Moris"
 
 
-class Sheet:
-    """Places nodes in a tree from left to right."""
+# The steps of a setup, from top to bottom, with the color of their nodes. Optimize is only there if a shape is looked for. The last one
+# is not a part of the analysis.
+BLOCKS = {
+    "Geometry": (0.10, 0.30, 0.16),
+    "Supports": (0.35, 0.10, 0.10),
+    "Loads": (0.40, 0.22, 0.05),
+    "Material": (0.12, 0.20, 0.32),
+    "Grid": (0.22, 0.16, 0.36),
+    "Optimize": (0.05, 0.28, 0.32),
+    "Drawing only": (0.16, 0.16, 0.16),
+}
+WIDTH, GAP = 300, 60
 
-    def __init__(self, name: str):
-        self.tree = bpy.data.node_groups.new(name, "GeometryNodeTree")
-        self.tree.is_modifier = True
-        self.tree.interface.new_socket("Geometry", in_out="INPUT", socket_type="NodeSocketGeometry")
-        self.tree.interface.new_socket("Geometry", in_out="OUTPUT", socket_type="NodeSocketGeometry")
-        self.source = self.tree.nodes.new("NodeGroupInput")
-        self.target = self.tree.nodes.new("NodeGroupOutput")
 
-    def group(self, name: str, place: tuple[float, float], inputs: dict | None = None, label: str = ""):
-        """Add one of the Moris groups. ``inputs`` are values or links by name."""
-        node = self.tree.nodes.new("GeometryNodeGroup")
-        node.node_tree = nodes.ensure(name)
-        node.label = label or nodes.PREFIX + name
-        node.width = 190
-        node.location = place
-        for key, value in (inputs or {}).items():
-            if isinstance(value, bpy.types.NodeSocket):
-                self.tree.links.new(value, node.inputs[key])
-            else:
-                node.inputs[key].default_value = value
-        return node
+class Block(nodes.Group):
+    """A step of one part, as a group of its own that the user can open and change."""
 
-    def chain(self, first, *following) -> None:
-        """Link the geometry through some nodes and to the output of the tree."""
-        for node in (*following, self.target):
-            self.tree.links.new(first, node.inputs["Geometry"])
-            first = node.outputs["Geometry"] if node is not self.target else None
+    def __init__(self, part: str, step: str, description: str):
+        super().__init__(f"{part} {step}", description, shared=False)
+        self.geometry = self.input("Geometry", "geometry")
+
+    def add(self, name: str, inputs: dict, label: str = ""):
+        """Add one of the Moris nodes."""
+        return self.node("GeometryNodeGroup", inputs, node_tree=nodes.ensure(name), label=label, width=190)
+
+    def side(self, geometry, default: str, depth: float, label: str):
+        """Pick one side of the part, with a menu on the outside of the block. Returns the selection."""
+        socket = self.tree.interface.new_socket("Side", in_out="INPUT", socket_type="NodeSocketMenu")
+        socket.description = "The side of the part. Open the block with Tab to pick faces in another way"
+        pick = self.add("Pick Side", {"Geometry": geometry, "Side": self._in.outputs["Side"], "Depth": depth}, label)
+        socket.default_value = default  # the entries are only known once the socket is linked
+        return pick.outputs["Selection"]
+
+    def held(self) -> dict:
+        """Inputs for the directions, for the nodes Support."""
+        return {f"Hold {axis}": self.input(f"Hold {axis}", "bool", True, description=f"Stops movement along {axis}") for axis in "XYZ"}
+
+    def finish(self, geometry) -> bpy.types.NodeTree:
+        self.output("Geometry", "geometry", geometry)
+        self.arrange()
+        return self.tree
+
+
+def blocks_of(tree) -> dict[str, bpy.types.Node]:
+    """The blocks by step, without those that the user removed."""
+    return {step: tree.nodes[step] for step in BLOCKS if step in tree.nodes and tree.nodes[step].type == "GROUP"}
+
+
+def new_tree(name: str) -> bpy.types.NodeTree:
+    """A tree for a modifier, with nothing but its ends."""
+    tree = bpy.data.node_groups.new(name, "GeometryNodeTree")
+    tree.is_modifier = True
+    tree.interface.new_socket("Geometry", in_out="INPUT", socket_type="NodeSocketGeometry")
+    tree.interface.new_socket("Geometry", in_out="OUTPUT", socket_type="NodeSocketGeometry")
+    tree.nodes.new("NodeGroupInput").name = "Start"
+    tree.nodes.new("NodeGroupOutput").name = "End"
+    return tree
+
+
+def add_blocks(tree, groups: dict[str, bpy.types.NodeTree]) -> dict[str, bpy.types.Node]:
+    """Add one node for each step and link them from top to bottom. Returns them by step. ``Optimize`` may be missing."""
+    groups = groups | {"Material": nodes.ensure("Material"), "Grid": nodes.ensure("Grid"), "Drawing only": nodes.ensure("Preview")}
+    geometry = tree.nodes["Start"].outputs["Geometry"]
+    for number, step in enumerate((step for step in BLOCKS if step in groups), 1):
+        node = tree.nodes.new("GeometryNodeGroup")
+        node.node_tree, node.name, node.width = groups[step], step, WIDTH
+        node.label = f"{number}  {step}" if step != "Drawing only" else step
+        node.use_custom_color, node.color = True, BLOCKS[step]
+        if "Geometry" in node.inputs:
+            tree.links.new(geometry, node.inputs["Geometry"])
+        geometry = node.outputs["Geometry"]
+    tree.links.new(geometry, tree.nodes["End"].inputs["Geometry"])
+    arrange(tree)
+    return blocks_of(tree)
+
+
+def stack(blocks: dict[str, bpy.types.Node], heights: dict[str, float]) -> float:
+    """Place nodes below each other, and return where the next one would be."""
+    y = 0.0
+    for name, node in blocks.items():
+        node.location = (0, y)
+        sockets = sum(not socket.hide for socket in (*node.inputs, *node.outputs))
+        y -= max(80 + 22 * sockets, heights.get(name, 0.0)) + GAP
+    return y
+
+
+def arrange(tree, heights: dict[str, float] | None = None) -> None:
+    """Place the blocks below each other. ``heights`` is what stands next to them, by step."""
+    y = stack(blocks_of(tree), heights or {})
+    if "Start" in tree.nodes:
+        start = tree.nodes["Start"]
+        start.location = (0, 60 + 22 * len(start.outputs) + GAP)
+    if "End" in tree.nodes:
+        tree.nodes["End"].location = (0, y)
 
 
 def _fit(obj, tree) -> bpy.types.Modifier:
@@ -48,18 +115,23 @@ def _fit(obj, tree) -> bpy.types.Modifier:
 
 
 def add_setup(obj, scene_to_mm: float) -> bpy.types.Modifier:
-    """Give ``obj`` a tree that holds its -X side and pulls its +X side down."""
-    sheet = Sheet(f"{obj.name} Moris")
-    part = sheet.source.outputs["Geometry"]
+    """Give ``obj`` a tree that holds its -X side and pushes its +X side down."""
     depth = 0.1 / scene_to_mm
-    left = sheet.group("Pick Side", (0, -260), {"Geometry": part, "Side": "-X", "Depth": depth}, "Pick Side: held")
-    right = sheet.group("Pick Side", (240, -260), {"Geometry": part, "Side": "+X", "Depth": depth}, "Pick Side: pushed")
-    chain = [sheet.group("Support", (240, 0), {"Selection": left.outputs["Selection"]}),
-             sheet.group("Force", (480, 0), {"Selection": right.outputs["Selection"]}),
-             sheet.group("Material", (720, 0)), sheet.group("Grid", (960, 0)), sheet.group("Preview", (1200, 0))]
-    sheet.source.location, sheet.target.location = (-240, 0), (1440, 0)
-    sheet.chain(part, *chain)
-    return _fit(obj, sheet.tree)
+    shape = Block(obj.name, "Geometry", "Room for nodes that change the shape. The steps below follow it")
+
+    supports = Block(obj.name, "Supports", "Where and how the part is held")
+    side = supports.side(supports.geometry, "-X", depth, "Pick Side: held")
+    held = supports.add("Support", {"Geometry": supports.geometry, "Selection": side, **supports.held()})
+
+    loads = Block(obj.name, "Loads", "Where and how the part is loaded")
+    side = loads.side(loads.geometry, "+X", depth, "Pick Side: pushed")
+    force = loads.input("Force", "vector", (0.0, 0.0, -1000.0), description="Total force on this side, in N")
+    pushed = loads.add("Force", {"Geometry": loads.geometry, "Selection": side, "Force": force})
+
+    tree = new_tree(f"{obj.name} Moris")
+    add_blocks(tree, {"Geometry": shape.finish(shape.geometry), "Supports": supports.finish(held.outputs["Geometry"]),
+                      "Loads": loads.finish(pushed.outputs["Geometry"])})
+    return _fit(obj, tree)
 
 
 # Name, value in mm and tooltip of the dimensions of the example.
@@ -127,36 +199,58 @@ nodes.GROUPS["Example Bracket"] = ("An L bracket with two bolt holes in its wall
 
 def bracket_tree(scene_to_mm: float) -> bpy.types.NodeTree:
     """The example: held at the two bolt holes of its wall and pushed down by a bolt in its foot. Its dimensions are inputs of the modifier."""
-    sheet = Sheet("Bracket Moris")
+    tree = new_tree("Bracket Moris")
     for name, (value, text) in _BRACKET.items():
-        socket = sheet.tree.interface.new_socket(name, in_out="INPUT", socket_type="NodeSocketFloat")
+        socket = tree.interface.new_socket(name, in_out="INPUT", socket_type="NodeSocketFloat")
         socket.subtype, socket.min_value, socket.description = "DISTANCE", 0.0, text
         socket.default_value = value / scene_to_mm
-    force = sheet.tree.interface.new_socket("Force", in_out="INPUT", socket_type="NodeSocketVector")
+    force = tree.interface.new_socket("Force", in_out="INPUT", socket_type="NodeSocketVector")
     force.default_value, force.description = (0.0, 0.0, -1000.0), "Total force of the bolt on the hole in the foot, in N"
-    given = sheet.source.outputs
 
-    shape = sheet.group("Example Bracket", (0, 0), {name: given[name] for name in _BRACKET})
-    chain = []
-    ring = sheet.tree.nodes.new("ShaderNodeMath")
-    ring.operation, ring.label, ring.location = "MULTIPLY", "Twice the radius", (240, -740)
-    ring.inputs[1].default_value = 2.0
-    sheet.tree.links.new(given["Hole Radius"], ring.inputs[0])
-    for row, axis in enumerate(((1.0, 0.0, 0.0), (1.0, 0.0, 0.0), (0.0, 0.0, 1.0))):
-        hole = sheet.group("Pick Hole", (240, -80 - 220 * row), {
-            "Center": shape.outputs[f"Hole {row + 1}"], "Axis": axis, "Radius": given["Hole Radius"]}, f"Pick Hole: bolt {row + 1}")
-        inputs = {"Selection": hole.outputs[0]}
-        if row < 2:
-            chain.append(sheet.group("Support", (480 + 480 * row, 0), inputs, f"Support: bolt {row + 1}"))
-        else:
-            chain.append(sheet.group("Force", (480 + 480 * row, 0), inputs | {"Force": given["Force"]}, f"Force: bolt {row + 1}"))
-        # Rings of three hole diameters.
-        chain.append(sheet.group("Keep", (720 + 480 * row, 0), inputs | {"Depth": ring.outputs[0]}, f"Keep: ring {row + 1}"))
-    chain += [sheet.group("Material", (1920, 0)), sheet.group("Grid", (2160, 0), {"Cell Size": 2.5 / scene_to_mm}),
-              sheet.group("Optimize", (2400, 0)), sheet.group("Preview", (2640, 0))]
-    sheet.source.location, sheet.target.location = (-240, 0), (2880, 0)
-    sheet.chain(shape.outputs[0], *chain)
-    return sheet.tree
+    def radius_of(block):
+        return block.input("Hole Radius", "float", 2.75 / scene_to_mm, subtype="DISTANCE", min_value=0.0)
+
+    def wall_of(block, number: int, radius):
+        """Pick the wall of a bolt hole. Returns the selection."""
+        middle = block.input(f"Hole {number}", "vector", hide_value=True, description="Middle of the hole")
+        axis = (1.0, 0.0, 0.0) if number < 3 else (0.0, 0.0, 1.0)
+        return block.add("Pick Hole", {"Center": middle, "Axis": axis, "Radius": radius}, f"Pick Hole: bolt {number}").outputs["Selection"]
+
+    supports = Block("Bracket", "Supports", "Holds the walls of the two bolt holes in the wall")
+    radius = radius_of(supports)
+    held, part = supports.held(), supports.geometry
+    for number in (1, 2):
+        part = supports.add("Support", {"Geometry": part, "Selection": wall_of(supports, number, radius), **held},
+                            f"Support: bolt {number}").outputs["Geometry"]
+
+    loads = Block("Bracket", "Loads", "Pushes on the wall of the bolt hole in the foot")
+    radius = radius_of(loads)
+    push = loads.input("Force", "vector", (0.0, 0.0, -1000.0), description="Total force of the bolt, in N")
+    pushed = loads.add("Force", {"Geometry": loads.geometry, "Selection": wall_of(loads, 3, radius), "Force": push}, "Force: bolt 3")
+
+    blocks = add_blocks(tree, {"Geometry": nodes.ensure("Example Bracket"), "Supports": supports.finish(part),
+                               "Loads": loads.finish(pushed.outputs["Geometry"]), "Optimize": _bracket_optimize(radius_of, wall_of)})
+    given = tree.nodes["Start"].outputs
+    for step, names in (("Geometry", _BRACKET), ("Supports", ["Hole Radius"]), ("Loads", ["Hole Radius", "Force"]), ("Optimize", ["Hole Radius"])):
+        for name in names:
+            tree.links.new(given[name], blocks[step].inputs[name])
+    for step, numbers in (("Supports", (1, 2)), ("Loads", (3,)), ("Optimize", (1, 2, 3))):
+        for number in numbers:
+            tree.links.new(blocks["Geometry"].outputs[f"Hole {number}"], blocks[step].inputs[f"Hole {number}"])
+    blocks["Grid"].inputs["Cell Size"].default_value = 2.5 / scene_to_mm
+    return tree
+
+
+def _bracket_optimize(radius_of, wall_of) -> bpy.types.NodeTree:
+    block = Block("Bracket", "Optimize", "What the button Optimize may change. It leaves a ring of material around each bolt hole")
+    radius, part = radius_of(block), block.geometry
+    share = block.input("Material to Keep", "float", 0.6, min_value=0.05, max_value=0.99, subtype="FACTOR",
+                        description="Share of the material that may stay. Moris looks for the stiffest shape with it")
+    ring = block.math("MULTIPLY", radius, 2.0)  # that makes the rings three hole diameters wide
+    for number in (1, 2, 3):
+        part = block.add("Keep", {"Geometry": part, "Selection": wall_of(block, number, radius), "Depth": ring},
+                         f"Keep: ring {number}").outputs["Geometry"]
+    return block.finish(block.add("Optimize", {"Geometry": part, "Material to Keep": share}).outputs["Geometry"])
 
 
 def add_bracket(context, scene_to_mm: float) -> bpy.types.Object:

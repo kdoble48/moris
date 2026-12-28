@@ -7,7 +7,7 @@ from pathlib import Path
 
 import bpy
 
-from . import nodes, ops, read, result, run
+from . import deck, nodes, ops, read, result, run
 
 
 class MorisPreferences(bpy.types.AddonPreferences):
@@ -85,6 +85,9 @@ class MORIS_PT_panel(bpy.types.Panel):
             self._start(layout, context, part)
             return
         _lines(layout, "Loads, supports, material and grid are in the nodes of this part.", "GEOMETRY_NODES")
+        if deck.tree_of(active, shown=False) is not None:
+            shown = deck.tree_of(active) is not None
+            layout.operator("moris.deck", text="Hide Input Deck" if shown else "Show Input Deck", icon="TEXT")
         if part.mode == "EDIT":
             self._marks(layout)
         self._run(layout, context, part)

@@ -28,17 +28,59 @@ For shape optimization, also install `-r tools/moris_cad/run/requirements.txt`. 
 ## Use
 
 1. In the 3D view, press N and open the tab **Moris**. **Work in mm** makes one unit one mm.
-2. **Add Example Bracket** adds a part that is made of nodes. **Add Moris Nodes** gives your own part a tree to start from.
-3. Change the nodes. More of them are in the node editor under Add, Moris.
+2. **Add Example Bracket** adds a part that is made of nodes. **Add Moris Nodes** gives your own part the same blocks.
+3. Change the values on the blocks. The section below says how to add more.
 4. **Solve This Part** runs Moris on the selected part only. The lines above the button say what is held and loaded.
    Blender stays usable, and **Stop** ends the run. So does closing Blender.
-5. The result is an object of its own. Its modifier **Moris Result** has the settings of the picture.
+5. The result is an object of its own. The settings of the picture are on its blocks, as described below.
+
+## The blocks
+
+Both buttons give the same tree, with one node for each step from top to bottom:
+
+| Block | What it does at first |
+|---|---|
+| Geometry | Nothing on your own part. It is the place for nodes that change the shape |
+| Supports | Holds the side -X. The example is held at the two bolt holes in its wall |
+| Loads | Pushes the side +X down with 1000 N. In the example, a bolt in the foot does |
+| Material, Grid | The Moris nodes of these names |
+| Optimize | Only in the example: the material that may stay, and a kept ring around each bolt hole |
+| Drawing only | Draws supports, loads and cells. It is the Moris node Preview |
+
+Press Tab on Geometry, Supports, Loads or Optimize to open it, and add nodes from the menu Add, Moris. Tab closes it again. These
+belong to the part, so a change does not reach other parts.
+
+## The input deck
+
+Next to each block are the lines of the Moris input deck that it writes. They are written again half a second after a change, by the
+same code as for a run. The lines that no block writes, such as the solver, are only in the whole deck, in the Text Editor.
+
+- It goes one way. A change of the text changes nothing, and the next change of the part overwrites it.
+- A copy of a part shares its nodes, and so the texts. They are about the copy that is active, or the last one that was. The titles
+  name it.
+- If the part cannot run, the titles say that the deck is out of date and why.
+- **Hide Input Deck** in the tab Moris takes the texts away, for example for a very large part, which Blender has to read each time.
+
+## The blocks of a result
+
+Select a result to see its nodes. Next to each block are the lines of the deck that ask Moris for what it shows, from the last run:
+
+| Block | What it does | Lines of the deck |
+|---|---|---|
+| Result from Moris | The surface of the part in the output file | The output file and its fields |
+| Movement | Exaggerates the movement | The movement along x, y and z |
+| Colors | Colors by stress or movement, with the range of the scale | The von Mises stress |
+| Totals | Hands the title with the compliance to the color bar | The strain energy and the volume |
+| Drawing only | Draws the edges of the cells, the outline of the part and the color bar | None |
+
+Each result has blocks of its own, so the settings of one do not reach another. **Color Bar** and the title are on the modifier.
+A result of an older version gets the blocks with the next run, and keeps its settings.
 
 ## Shape optimization
 
-Put a **Moris Optimize** node into the tree, and a **Moris Keep** node for each bolt hole. The example has them. **Optimize** in the panel
-then does the steps of `moris_cad.run`: it analyses the part, optimizes it, makes a clean solid of the last design, and analyses that one
-with the same settings. `run/NOTES.md` explains the method and its limits.
+The example has a block **Optimize**. For your own part, put a **Moris Optimize** node after Grid, and a **Moris Keep** node for each
+bolt hole before it. **Optimize** in the panel then does the steps of `moris_cad.run`: it analyses the part, optimizes it, makes a
+clean solid of the last design, and analyses that one with the same settings. `run/NOTES.md` explains the method and its limits.
 
 - The object **designs** has all designs. Its modifier **Moris Designs** picks one by number, also while Moris is still running. Switch on
   **Play** to see one per frame of the timeline.
@@ -63,7 +105,6 @@ with the same settings. `run/NOTES.md` explains the method and its limits.
 | Pick Box | Faces inside an empty that you move in the 3D view |
 | Pick Marked | Faces that you selected in edit mode and marked in the panel |
 | Preview | Draws supports in red, loads in orange, and the cells of the grid |
-| Result | Colors a result by stress or movement, exaggerates the movement, draws the cells, the outline of the part and a legend |
 | Designs | Shows one design of an optimization |
 
 Any other node that gives a selection of faces works in place of a Pick node. Each Force and Pressure node is a load of its own, and
@@ -97,9 +138,11 @@ The nodes write named attributes on the faces, so a tree without our groups can 
 - The files of a run are next to the .blend file in `moris/<part>/`, or in the temporary folder if the file was never saved.
 - Coordinates are along the part's own axes, so a part that you move or turn gives the same result.
 - The legend lies flat in the corner. In the 3D view, `legend.py` draws it over the view, for the active result, and in the colors that
-  the view transform makes of the scale. In a render, the node Result pins it to the corner of the picture of the active camera. A
+  the view transform makes of the scale. In a render, the block Drawing only pins it to the corner of the picture of the active camera. A
   viewport render has none.
 - What the nodes draw as a preview is an instance, never a part of the mesh. So it cannot get into the analysis.
+- `outcome.py` puts the blocks of a result together. They tell each other their values with attributes on the mesh, so only the geometry
+  and the title are linked.
 - `nodes.py` builds the groups with Python. A change to a group needs a higher `VERSION`. Files with the old groups then get the new ones.
 
 ## Limits
