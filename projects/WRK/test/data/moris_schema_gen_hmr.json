@@ -489,6 +489,16 @@
          "name": "adv_filter_radius",
          "type": "real",
          "default": 0.0
+        },
+        {
+         "name": "fixed_inside",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "fixed_value",
+         "type": "real",
+         "default": 0.0
         }
        ]
       },
@@ -644,6 +654,16 @@
          "name": "adv_filter_radius",
          "type": "real",
          "default": 0.0
+        },
+        {
+         "name": "fixed_inside",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "fixed_value",
+         "type": "real",
+         "default": 0.0
         }
        ]
       },
@@ -794,6 +814,16 @@
         },
         {
          "name": "adv_filter_radius",
+         "type": "real",
+         "default": 0.0
+        },
+        {
+         "name": "fixed_inside",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "fixed_value",
          "type": "real",
          "default": 0.0
         }
@@ -958,6 +988,16 @@
         },
         {
          "name": "adv_filter_radius",
+         "type": "real",
+         "default": 0.0
+        },
+        {
+         "name": "fixed_inside",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "fixed_value",
          "type": "real",
          "default": 0.0
         }
@@ -1125,6 +1165,16 @@
          "name": "adv_filter_radius",
          "type": "real",
          "default": 0.0
+        },
+        {
+         "name": "fixed_inside",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "fixed_value",
+         "type": "real",
+         "default": 0.0
         }
        ]
       },
@@ -1280,6 +1330,16 @@
         },
         {
          "name": "adv_filter_radius",
+         "type": "real",
+         "default": 0.0
+        },
+        {
+         "name": "fixed_inside",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "fixed_value",
          "type": "real",
          "default": 0.0
         }
@@ -1458,6 +1518,16 @@
          "name": "adv_filter_radius",
          "type": "real",
          "default": 0.0
+        },
+        {
+         "name": "fixed_inside",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "fixed_value",
+         "type": "real",
+         "default": 0.0
         }
        ]
       },
@@ -1601,6 +1671,16 @@
         },
         {
          "name": "adv_filter_radius",
+         "type": "real",
+         "default": 0.0
+        },
+        {
+         "name": "fixed_inside",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "fixed_value",
          "type": "real",
          "default": 0.0
         }
@@ -1753,6 +1833,16 @@
         },
         {
          "name": "adv_filter_radius",
+         "type": "real",
+         "default": 0.0
+        },
+        {
+         "name": "fixed_inside",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "fixed_value",
          "type": "real",
          "default": 0.0
         }
@@ -1914,6 +2004,16 @@
          "name": "adv_filter_radius",
          "type": "real",
          "default": 0.0
+        },
+        {
+         "name": "fixed_inside",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "fixed_value",
+         "type": "real",
+         "default": 0.0
         }
        ]
       },
@@ -1977,6 +2077,16 @@
         },
         {
          "name": "sdf_shift",
+         "type": "real",
+         "default": 0.0
+        },
+        {
+         "name": "sdf_faces",
+         "type": "string_list",
+         "default": []
+        },
+        {
+         "name": "sdf_band",
          "type": "real",
          "default": 0.0
         },
@@ -2062,6 +2172,16 @@
         },
         {
          "name": "adv_filter_radius",
+         "type": "real",
+         "default": 0.0
+        },
+        {
+         "name": "fixed_inside",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "fixed_value",
          "type": "real",
          "default": 0.0
         }
@@ -2234,6 +2354,16 @@
          "name": "adv_filter_radius",
          "type": "real",
          "default": 0.0
+        },
+        {
+         "name": "fixed_inside",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "fixed_value",
+         "type": "real",
+         "default": 0.0
         }
        ]
       },
@@ -2377,6 +2507,16 @@
         },
         {
          "name": "adv_filter_radius",
+         "type": "real",
+         "default": 0.0
+        },
+        {
+         "name": "fixed_inside",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "fixed_value",
          "type": "real",
          "default": 0.0
         }
@@ -2570,6 +2710,16 @@
          "name": "adv_filter_radius",
          "type": "real",
          "default": 0.0
+        },
+        {
+         "name": "fixed_inside",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "fixed_value",
+         "type": "real",
+         "default": 0.0
         }
        ]
       },
@@ -2749,6 +2899,16 @@
          "name": "adv_filter_radius",
          "type": "real",
          "default": 0.0
+        },
+        {
+         "name": "fixed_inside",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "fixed_value",
+         "type": "real",
+         "default": 0.0
         }
        ]
       },
@@ -2926,6 +3086,16 @@
         },
         {
          "name": "adv_filter_radius",
+         "type": "real",
+         "default": 0.0
+        },
+        {
+         "name": "fixed_inside",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "fixed_value",
          "type": "real",
          "default": 0.0
         }
@@ -3112,6 +3282,16 @@
          "name": "adv_filter_radius",
          "type": "real",
          "default": 0.0
+        },
+        {
+         "name": "fixed_inside",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "fixed_value",
+         "type": "real",
+         "default": 0.0
         }
        ]
       },
@@ -3289,6 +3469,16 @@
         },
         {
          "name": "adv_filter_radius",
+         "type": "real",
+         "default": 0.0
+        },
+        {
+         "name": "fixed_inside",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "fixed_value",
          "type": "real",
          "default": 0.0
         }
@@ -3695,6 +3885,16 @@
          "default": 0.0
         },
         {
+         "name": "fixed_inside",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "fixed_value",
+         "type": "real",
+         "default": 0.0
+        },
+        {
          "name": "lower_bound_x",
          "type": "real",
          "default": 0.0
@@ -3923,6 +4123,16 @@
         },
         {
          "name": "adv_filter_radius",
+         "type": "real",
+         "default": 0.0
+        },
+        {
+         "name": "fixed_inside",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "fixed_value",
          "type": "real",
          "default": 0.0
         },
@@ -4167,6 +4377,16 @@
         },
         {
          "name": "adv_filter_radius",
+         "type": "real",
+         "default": 0.0
+        },
+        {
+         "name": "fixed_inside",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "fixed_value",
          "type": "real",
          "default": 0.0
         },
@@ -4416,6 +4636,16 @@
          "default": 0.0
         },
         {
+         "name": "fixed_inside",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "fixed_value",
+         "type": "real",
+         "default": 0.0
+        },
+        {
          "name": "lower_bound_x",
          "type": "real",
          "default": 0.0
@@ -4649,6 +4879,16 @@
         },
         {
          "name": "adv_filter_radius",
+         "type": "real",
+         "default": 0.0
+        },
+        {
+         "name": "fixed_inside",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "fixed_value",
          "type": "real",
          "default": 0.0
         },
@@ -4905,6 +5145,16 @@
         },
         {
          "name": "adv_filter_radius",
+         "type": "real",
+         "default": 0.0
+        },
+        {
+         "name": "fixed_inside",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "fixed_value",
          "type": "real",
          "default": 0.0
         },
@@ -6206,6 +6456,16 @@
         },
         {
          "name": "sdf_shift",
+         "type": "real",
+         "default": 0.0
+        },
+        {
+         "name": "sdf_faces",
+         "type": "string_list",
+         "default": []
+        },
+        {
+         "name": "sdf_band",
          "type": "real",
          "default": 0.0
         },

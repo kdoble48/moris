@@ -1004,26 +1004,54 @@ namespace moris::sdf
         Matrix< DDRMat > tPoint = { { aPoint( 0 ) }, { aPoint( 1 ) }, { aPoint( 2 ) } };
 
         real tDistance = MORIS_REAL_MAX;
-
         for ( const std::shared_ptr< Facet >& iFacet : mFacets )
         {
-            // distance to the bounding box, which is a cheap lower bound for the distance to the facet
-            real tSquaredBoxDistance = 0.0;
-            for ( uint iAxis = 0; iAxis < mDimension; iAxis++ )
-            {
-                real tGap = std::max( { iFacet->get_min_coord( iAxis ) - tPoint( iAxis ),
-                        tPoint( iAxis ) - iFacet->get_max_coord( iAxis ),
-                        0.0 } );
-                tSquaredBoxDistance += tGap * tGap;
-            }
-
-            if ( std::sqrt( tSquaredBoxDistance ) < tDistance )
-            {
-                tDistance = std::min( tDistance, iFacet->get_distance_to_point( tPoint ) );
-            }
+            tDistance = std::min( tDistance, this->compute_closer_distance( *iFacet, tPoint, tDistance ) );
         }
 
         return raycast_point( *this, tPoint ) == Object_Region::INSIDE ? -tDistance : tDistance;
+    }
+
+    //-------------------------------------------------------------------------------
+
+    real
+    Object::compute_distance_to_groups(
+            const Matrix< DDRMat >& aPoint,
+            const Vector< uint >&   aGroups ) const
+    {
+        MORIS_ERROR( mDimension == 3 and aPoint.numel() == 3, "SDF_Object::compute_distance_to_groups() - Only implemented for 3D objects and points." );
+
+        Matrix< DDRMat > tPoint = { { aPoint( 0 ) }, { aPoint( 1 ) }, { aPoint( 2 ) } };
+
+        real tDistance = MORIS_REAL_MAX;
+        for ( uint iFacet = 0; iFacet < mFacets.size(); iFacet++ )
+        {
+            if ( std::find( aGroups.begin(), aGroups.end(), this->get_facet_group( iFacet ) ) != aGroups.end() )
+            {
+                tDistance = std::min( tDistance, this->compute_closer_distance( *mFacets( iFacet ), tPoint, tDistance ) );
+            }
+        }
+        return tDistance;
+    }
+
+    //-------------------------------------------------------------------------------
+
+    real
+    Object::compute_closer_distance(
+            Facet&                  aFacet,
+            const Matrix< DDRMat >& aPoint,
+            real                    aDistance ) const
+    {
+        // distance to the bounding box, which is a cheap lower bound for the distance to the facet
+        real tSquaredBoxDistance = 0.0;
+        for ( uint iAxis = 0; iAxis < mDimension; iAxis++ )
+        {
+            real tGap = std::max( { aFacet.get_min_coord( iAxis ) - aPoint( iAxis ),
+                    aPoint( iAxis ) - aFacet.get_max_coord( iAxis ),
+                    0.0 } );
+            tSquaredBoxDistance += tGap * tGap;
+        }
+        return std::sqrt( tSquaredBoxDistance ) < aDistance ? aFacet.get_distance_to_point( aPoint ) : MORIS_REAL_MAX;
     }
 
     //-------------------------------------------------------------------------------

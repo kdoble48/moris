@@ -70,6 +70,18 @@ namespace moris::gen
               Vector< sint >&   aADVIds );
 
       /**
+       * Maps another field to the B-splines of this field. Collective.
+       *
+       * @param aField Field to map
+       * @param aValues Coefficients of the other field that this processor owns, one per row
+       * @param aADVIds Global ID that the ADV of this field has for the same coefficient
+       */
+      void map_other_field(
+              const std::shared_ptr< Field >& aField,
+              Matrix< DDRMat >&               aValues,
+              Vector< sint >&                 aADVIds );
+
+      /**
        * Given a node index, returns the field value.
        *
        * @param aNodeIndex Node index

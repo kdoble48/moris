@@ -377,6 +377,100 @@ namespace moris::gen
                 }
             }
 
+            SECTION( "Coefficients inside of another geometry keep their value" )
+            {
+                // the design is fixed inside of a small circle, with and without a filter
+                for ( const real tRadius : { 0.0, 1.5 * tSpacing } )
+                {
+                    Submodule_Parameter_Lists tFieldParameterLists = create_level_set_parameters( false, tRadius );
+                    tFieldParameterLists.set( "name", "material" );
+                    tFieldParameterLists.set( "fixed_inside", "pad" );
+                    tFieldParameterLists.set( "fixed_value", -0.7 );
+                    tFieldParameterLists.add_parameter_list( prm::create_level_set_geometry_parameter_list( gen::Field_Type::CIRCLE ) );
+                    tFieldParameterLists.set( "name", "pad" );
+                    tFieldParameterLists.set( "center_x", 0.5 );
+                    tFieldParameterLists.set( "center_y", 0.5 );
+                    tFieldParameterLists.set( "radius", 0.4 );
+
+                    Geometry_Engine_Parameters tGeometryEngineParameters;
+                    ADV_Manager                tADVManager;
+                    Design_Factory             tDesignFactory( tFieldParameterLists, tADVManager );
+                    tGeometryEngineParameters.mGeometries = tDesignFactory.get_geometries();
+                    Geometry_Engine_Test tGeometryEngine( tMesh, tGeometryEngineParameters );
+                    REQUIRE( tGeometryEngine.has_adv_filter() );
+
+                    // coordinates of the coefficients, from a field without a filter whose coefficients they are
+                    Vector< Vector< real > > tCoordinates( 2 );
+                    for ( uint iDimension = 0; iDimension < 2; iDimension++ )
+                    {
+                        Submodule_Parameter_Lists  tLineParameterLists = create_level_set_parameters( true, 0.0, iDimension );
+                        Geometry_Engine_Parameters tLineParameters;
+                        ADV_Manager                tLineADVManager;
+                        Design_Factory             tLineDesignFactory( tLineParameterLists, tLineADVManager );
+                        tLineParameters.mGeometries = tLineDesignFactory.get_geometries();
+                        Geometry_Engine_Test tLineEngine( tMesh, tLineParameters );
+                        tCoordinates( iDimension ) = tLineEngine.get_advs();
+                    }
+
+                    // without an effect of its own, a variable is one of the fixed ones
+                    const uint     tNumADVs  = tGeometryEngine.get_advs().size();
+                    Vector< real > tGradient = tGeometryEngine.apply_adv_filter_transpose( Vector< real >( tNumADVs, 1.0 ) );
+                    Vector< real > tA        = random_vector( tNumADVs, 6 );
+                    Vector< real > tB        = tA;
+                    uint           tNumFixed = 0;
+                    for ( uint iADV = 0; iADV < tNumADVs; iADV++ )
+                    {
+                        const real tDistance = std::hypot( tCoordinates( 0 )( iADV ) + 0.1 - 0.5, tCoordinates( 1 )( iADV ) + 0.1 - 0.5 );
+                        if ( tGradient( iADV ) == 0.0 )
+                        {
+                            tNumFixed++;
+                            tB( iADV ) = 0.3;
+                            CHECK( tDistance < 0.4 + 0.5 * tSpacing );
+                        }
+                        else
+                        {
+                            CHECK( tDistance > 0.4 - 0.5 * tSpacing );
+                        }
+                    }
+                    if ( par_rank() == 0 )
+                    {
+                        CHECK( tNumFixed > 4 );
+                    }
+
+                    // the fixed variables change nothing
+                    const Vector< real > tFilteredA = tGeometryEngine.apply_adv_filter( tA );
+                    const Vector< real > tFilteredB = tGeometryEngine.apply_adv_filter( tB );
+                    for ( uint iADV = 0; iADV < tNumADVs; iADV++ )
+                    {
+                        CHECK( tFilteredA( iADV ) == tFilteredB( iADV ) );
+                        if ( tRadius == 0.0 )
+                        {
+                            CHECK( tFilteredA( iADV ) == ( tGradient( iADV ) == 0.0 ? -0.7 : tA( iADV ) ) );
+                        }
+                    }
+
+                    // the transposed filter is the derivative: compare with a step of all variables
+                    const Vector< real > tDirection = random_vector( tNumADVs, 7 );
+                    const Vector< real > tWeights   = random_vector( tNumADVs, 8 );
+                    Vector< real >       tStepped   = tA;
+                    for ( uint iADV = 0; iADV < tNumADVs; iADV++ )
+                    {
+                        tStepped( iADV ) += tDirection( iADV );
+                    }
+                    const real tChange = dot( tGeometryEngine.apply_adv_filter( tStepped ), tWeights ) - dot( tFilteredA, tWeights );
+                    CHECK( tChange == Approx( dot( tGeometryEngine.apply_adv_filter_transpose( tWeights ), tDirection ) ).margin( 1e-12 ) );
+                }
+
+                // the name has to be that of another design
+                Submodule_Parameter_Lists tFieldParameterLists = create_level_set_parameters( false, 0.0 );
+                tFieldParameterLists.set( "fixed_inside", "nothing" );
+                Geometry_Engine_Parameters tGeometryEngineParameters;
+                ADV_Manager                tADVManager;
+                Design_Factory             tDesignFactory( tFieldParameterLists, tADVManager );
+                tGeometryEngineParameters.mGeometries = tDesignFactory.get_geometries();
+                CHECK_THROWS( Geometry_Engine_Test( tMesh, tGeometryEngineParameters ) );
+            }
+
             delete tMesh;
         }
     }

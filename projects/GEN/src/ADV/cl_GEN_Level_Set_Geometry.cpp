@@ -1211,6 +1211,22 @@ namespace moris::gen
 
     //--------------------------------------------------------------------------------------------------------------
 
+    std::string
+    Level_Set_Geometry::get_fixed_inside()
+    {
+        return mParameters.mFixedInside;
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    real
+    Level_Set_Geometry::get_fixed_value()
+    {
+        return mParameters.mFixedValue;
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
     real
     Level_Set_Geometry::get_discretization_upper_bound()
     {
@@ -1221,11 +1237,14 @@ namespace moris::gen
 
     void Level_Set_Geometry::update_dependencies( const Vector< std::shared_ptr< Design > >& aAllUpdatedDesigns )
     {
-        // Get fields from designs
-        Vector< std::shared_ptr< Field > > tUpdatedFields( aAllUpdatedDesigns.size() );
-        for ( uint iFieldIndex = 0; iFieldIndex < tUpdatedFields.size(); iFieldIndex++ )
+        // Get fields from designs. Some, such as surface meshes, have none.
+        Vector< std::shared_ptr< Field > > tUpdatedFields;
+        for ( const std::shared_ptr< Design >& iDesign : aAllUpdatedDesigns )
         {
-            tUpdatedFields( iFieldIndex ) = aAllUpdatedDesigns( iFieldIndex )->get_field();
+            if ( std::shared_ptr< Field > tField = iDesign->get_field() )
+            {
+                tUpdatedFields.push_back( tField );
+            }
         }
 
         // Update fields

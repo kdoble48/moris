@@ -234,7 +234,10 @@ namespace moris::gen
                 tField = std::make_shared< gen::Signed_Distance_Field >(
                         tObjectPath,
                         tObjectOffset,
-                        tSDFShift );
+                        tSDFShift,
+                        aFieldParameterList.get_vector< std::string >( "sdf_faces" ),
+                        aFieldParameterList.get< real >( "sdf_band" ),
+                        tName );
                 break;
             }
             case Field_Type::SIGNED_DISTANCE_IMAGE:

@@ -27,22 +27,32 @@ namespace moris::gen
         std::string    mObjectPath;
         Vector< real > mObjectOffset = { 0, 0, 0 };
         real           mShift        = 0;
+        Vector< std::string > mFaces;           // groups of facets to measure from, all facets with a sign if empty
+        real                  mBand = 0.0;      // limit on the size of the values, 0 = none
 
         Matrix< DDRMat > mValues;
 
-        // Object for evaluating the field before there are nodal values, only loaded if needed
+        // Object for evaluating the field at a point, only loaded if needed, and the positions of mFaces in its groups
         std::unique_ptr< sdf::Object > mObject;
+        Vector< uint >                 mGroups;
 
       public:
         /**
          * Constructor
          *
-         * @param aMesh Mesh with the level set fields
-         * @param aFieldNames Names of the fields
+         * @param aObjectPath Path to the object file
+         * @param aObjectOffset Offset of the object
+         * @param aSDFShift Value to add to the distance
+         * @param aFaces Names of groups of facets. If there are any, the field is the distance to them, positive on both sides.
+         * @param aBand Values are limited to this size, 0 for no limit
+         * @param aName Name of this field, by default the path to the object file
          */
         Signed_Distance_Field( const std::string& aObjectPath,
                 Vector< real >                    aObjectOffset,
-                real                              aSDFShift = 0 );
+                real                              aSDFShift = 0,
+                Vector< std::string >             aFaces    = {},
+                real                              aBand     = 0.0,
+                std::string                       aName     = "" );
 
         /**
          * Given a node index, returns the field value.
@@ -77,6 +87,11 @@ namespace moris::gen
         get_dfield_dadvs( uint aNodeIndex ) override;
 
       private:
+        /**
+         * Computes the value of the field at a point from the object.
+         */
+        real compute_value( const Matrix< DDRMat >& aCoordinates );
+
         /**
          * Given a node index, evaluates the sensitivity of the field with respect to all of the
          * field variables. This is currently not implemented for a signed distance field.

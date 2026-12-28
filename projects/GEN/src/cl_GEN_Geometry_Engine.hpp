@@ -26,6 +26,7 @@
 
 namespace moris::gen
 {
+    class BSpline_Field;
     class Geometry;
     class Property;
 }
@@ -91,6 +92,7 @@ namespace moris::gen
         using ADV_Position_Map  = std::unordered_map< sint, uint >;
         bool                     mHasADVFilter = false;    // same value on every processor
         Vector< ADV_Filter_Row > mADVFilterRows;
+        std::map< uint, real >   mFixedADVs;         // values of the ADVs that no longer are design variables (fixed_inside), by position; the filter uses them instead of the optimizer's ADVs
         Vector< real >           mUnfilteredADVs;    // the optimizer's ADVs last passed to set_advs() (processor 0)
 
         // IQIs
@@ -175,7 +177,7 @@ namespace moris::gen
         bool advs_distributed() const;
 
         /**
-         * Whether any design filters its B-spline coefficients (adv_filter_radius > 0). With a filter, set_advs() and
+         * Whether any design filters its B-spline coefficients (adv_filter_radius > 0) or fixes some of them (fixed_inside). With a filter, set_advs() and
          * get_advs() exchange the optimizer's variables psi, the fields use F * psi, and get_dcriteria_dadv() returns
          * F^T times the coefficient sensitivities.
          *
@@ -772,6 +774,18 @@ namespace moris::gen
          * are built on processor 0 from the coefficients of all processors, so F does not depend on the partition.
          */
         void build_adv_filter();
+
+        /**
+         * Finds the B-spline coefficients of a field that are inside of another design, for mFixedADVs. Collective.
+         *
+         * @param aGeometry Geometry with the parameters fixed_inside and fixed_value
+         * @param aField B-spline field of this geometry
+         * @param aPositionOfId Positions in the full ADV vector
+         */
+        void fix_advs(
+                Geometry&               aGeometry,
+                BSpline_Field&          aField,
+                const ADV_Position_Map& aPositionOfId );
 
         /**
          * Gathers the coefficient coordinates and ADV IDs of all processors on processor 0. Each processor passes the

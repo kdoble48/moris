@@ -29,6 +29,8 @@ namespace moris::gen
         bool mUseMultilinearInterpolation;    // Whether to use multilinear interpolation for all derived node field values
         bool mUseCellOrderIntersection;       // Multilinear path, but on the background cell's own-order interpolant (no linear override)
         real mADVFilterRadius;                // Radius of the Kreissl-Maute linear filter of the B-spline coefficients (0 = off)
+        std::string mFixedInside;             // Design with the B-spline coefficients that the optimizer cannot change, where it is negative (empty = none)
+        real mFixedValue;                     // Value of these coefficients
         std::string mDiscretizationMode;      // "replace" (B-spline field replaces the field) or "additive" (field + B-spline correction)
 
         /**

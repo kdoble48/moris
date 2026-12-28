@@ -420,6 +420,20 @@ namespace moris::gen
         real get_adv_filter_radius() override;
 
         /**
+         * Gets the name of the design that fixes B-spline coefficients of this level set.
+         *
+         * @return Name of a geometry or property, empty if no coefficients are fixed
+         */
+        std::string get_fixed_inside() override;
+
+        /**
+         * Gets the value of the fixed B-spline coefficients.
+         *
+         * @return Value before the filter
+         */
+        real get_fixed_value() override;
+
+        /**
          * Get the upper bound for a discretized field.
          *
          * @return Upper bound
