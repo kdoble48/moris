@@ -486,6 +486,16 @@
          "default": 1
         },
         {
+         "name": "log_field_evaluations",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "log_field_evaluations_box",
+         "type": "string",
+         "default": ""
+        },
+        {
          "name": "feature_query_refine",
          "type": "bool",
          "default": false
@@ -661,6 +671,16 @@
          "default": 1
         },
         {
+         "name": "log_field_evaluations",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "log_field_evaluations_box",
+         "type": "string",
+         "default": ""
+        },
+        {
          "name": "feature_query_refine",
          "type": "bool",
          "default": false
@@ -831,6 +851,16 @@
          "name": "feature_query_check",
          "type": "uint",
          "default": 1
+        },
+        {
+         "name": "log_field_evaluations",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "log_field_evaluations_box",
+         "type": "string",
+         "default": ""
         },
         {
          "name": "feature_query_refine",
@@ -1015,6 +1045,16 @@
          "name": "feature_query_check",
          "type": "uint",
          "default": 1
+        },
+        {
+         "name": "log_field_evaluations",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "log_field_evaluations_box",
+         "type": "string",
+         "default": ""
         },
         {
          "name": "feature_query_refine",
@@ -1202,6 +1242,16 @@
          "default": 1
         },
         {
+         "name": "log_field_evaluations",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "log_field_evaluations_box",
+         "type": "string",
+         "default": ""
+        },
+        {
          "name": "feature_query_refine",
          "type": "bool",
          "default": false
@@ -1377,6 +1427,16 @@
          "name": "feature_query_check",
          "type": "uint",
          "default": 1
+        },
+        {
+         "name": "log_field_evaluations",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "log_field_evaluations_box",
+         "type": "string",
+         "default": ""
         },
         {
          "name": "feature_query_refine",
@@ -1575,6 +1635,16 @@
          "default": 1
         },
         {
+         "name": "log_field_evaluations",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "log_field_evaluations_box",
+         "type": "string",
+         "default": ""
+        },
+        {
          "name": "feature_query_refine",
          "type": "bool",
          "default": false
@@ -1738,6 +1808,16 @@
          "name": "feature_query_check",
          "type": "uint",
          "default": 1
+        },
+        {
+         "name": "log_field_evaluations",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "log_field_evaluations_box",
+         "type": "string",
+         "default": ""
         },
         {
          "name": "feature_query_refine",
@@ -1910,6 +1990,16 @@
          "name": "feature_query_check",
          "type": "uint",
          "default": 1
+        },
+        {
+         "name": "log_field_evaluations",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "log_field_evaluations_box",
+         "type": "string",
+         "default": ""
         },
         {
          "name": "feature_query_refine",
@@ -2091,6 +2181,16 @@
          "default": 1
         },
         {
+         "name": "log_field_evaluations",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "log_field_evaluations_box",
+         "type": "string",
+         "default": ""
+        },
+        {
          "name": "feature_query_refine",
          "type": "bool",
          "default": false
@@ -2259,6 +2359,16 @@
          "name": "feature_query_check",
          "type": "uint",
          "default": 1
+        },
+        {
+         "name": "log_field_evaluations",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "log_field_evaluations_box",
+         "type": "string",
+         "default": ""
         },
         {
          "name": "feature_query_refine",
@@ -2451,6 +2561,16 @@
          "default": 1
         },
         {
+         "name": "log_field_evaluations",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "log_field_evaluations_box",
+         "type": "string",
+         "default": ""
+        },
+        {
          "name": "feature_query_refine",
          "type": "bool",
          "default": false
@@ -2614,6 +2734,16 @@
          "name": "feature_query_check",
          "type": "uint",
          "default": 1
+        },
+        {
+         "name": "log_field_evaluations",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "log_field_evaluations_box",
+         "type": "string",
+         "default": ""
         },
         {
          "name": "feature_query_refine",
@@ -2827,6 +2957,16 @@
          "default": 1
         },
         {
+         "name": "log_field_evaluations",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "log_field_evaluations_box",
+         "type": "string",
+         "default": ""
+        },
+        {
          "name": "feature_query_refine",
          "type": "bool",
          "default": false
@@ -3026,6 +3166,16 @@
          "default": 1
         },
         {
+         "name": "log_field_evaluations",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "log_field_evaluations_box",
+         "type": "string",
+         "default": ""
+        },
+        {
          "name": "feature_query_refine",
          "type": "bool",
          "default": false
@@ -3223,6 +3373,16 @@
          "name": "feature_query_check",
          "type": "uint",
          "default": 1
+        },
+        {
+         "name": "log_field_evaluations",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "log_field_evaluations_box",
+         "type": "string",
+         "default": ""
         },
         {
          "name": "feature_query_refine",
@@ -3429,6 +3589,16 @@
          "default": 1
         },
         {
+         "name": "log_field_evaluations",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "log_field_evaluations_box",
+         "type": "string",
+         "default": ""
+        },
+        {
          "name": "feature_query_refine",
          "type": "bool",
          "default": false
@@ -3626,6 +3796,16 @@
          "name": "feature_query_check",
          "type": "uint",
          "default": 1
+        },
+        {
+         "name": "log_field_evaluations",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "log_field_evaluations_box",
+         "type": "string",
+         "default": ""
         },
         {
          "name": "feature_query_refine",
@@ -4050,6 +4230,16 @@
          "default": 1
         },
         {
+         "name": "log_field_evaluations",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "log_field_evaluations_box",
+         "type": "string",
+         "default": ""
+        },
+        {
          "name": "feature_query_refine",
          "type": "bool",
          "default": false
@@ -4300,6 +4490,16 @@
          "name": "feature_query_check",
          "type": "uint",
          "default": 1
+        },
+        {
+         "name": "log_field_evaluations",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "log_field_evaluations_box",
+         "type": "string",
+         "default": ""
         },
         {
          "name": "feature_query_refine",
@@ -4564,6 +4764,16 @@
          "name": "feature_query_check",
          "type": "uint",
          "default": 1
+        },
+        {
+         "name": "log_field_evaluations",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "log_field_evaluations_box",
+         "type": "string",
+         "default": ""
         },
         {
          "name": "feature_query_refine",
@@ -4831,6 +5041,16 @@
          "default": 1
         },
         {
+         "name": "log_field_evaluations",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "log_field_evaluations_box",
+         "type": "string",
+         "default": ""
+        },
+        {
          "name": "feature_query_refine",
          "type": "bool",
          "default": false
@@ -5086,6 +5306,16 @@
          "name": "feature_query_check",
          "type": "uint",
          "default": 1
+        },
+        {
+         "name": "log_field_evaluations",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "log_field_evaluations_box",
+         "type": "string",
+         "default": ""
         },
         {
          "name": "feature_query_refine",
@@ -5362,6 +5592,16 @@
          "name": "feature_query_check",
          "type": "uint",
          "default": 1
+        },
+        {
+         "name": "log_field_evaluations",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "log_field_evaluations_box",
+         "type": "string",
+         "default": ""
         },
         {
          "name": "feature_query_refine",
