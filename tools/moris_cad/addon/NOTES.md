@@ -31,7 +31,7 @@ Then choose in Blender under Edit, Preferences, Add-ons, Moris:
 3. Change the values on the blocks. The section below says how to add more.
 4. **Solve This Part** runs Moris on the selected part only. The lines above the button say what is held and loaded.
    Blender stays usable, and **Stop** ends the run. So does closing Blender.
-5. The result is an object of its own. Its modifier **Moris Result** has the settings of the picture.
+5. The result is an object of its own. The settings of the picture are on its blocks, as described below.
 
 ## The blocks
 
@@ -59,6 +59,21 @@ same code as for a run. The lines that no block writes, such as the solver, are 
 - If the part cannot run, the titles say that the deck is out of date and why.
 - **Hide Input Deck** in the tab Moris takes the texts away, for example for a very large part, which Blender has to read each time.
 
+## The blocks of a result
+
+Select a result to see its nodes. Next to each block are the lines of the deck that ask Moris for what it shows, from the last run:
+
+| Block | What it does | Lines of the deck |
+|---|---|---|
+| Result from Moris | The surface of the part in the output file | The output file and its fields |
+| Movement | Exaggerates the movement | The movement along x, y and z |
+| Colors | Colors by stress or movement, with the range of the scale | The von Mises stress |
+| Totals | Hands the title with the compliance to the color bar | The strain energy and the volume |
+| Drawing only | Draws the edges of the cells and the color bar | None |
+
+Each result has blocks of its own, so the settings of one do not reach another. **Color Bar** and the title are on the modifier.
+A result of an older version gets the blocks with the next run, and keeps its settings.
+
 ## The nodes
 
 | Node | What it does |
@@ -73,7 +88,6 @@ same code as for a run. The lines that no block writes, such as the solver, are 
 | Pick Box | Faces inside an empty that you move in the 3D view |
 | Pick Marked | Faces that you selected in edit mode and marked in the panel |
 | Preview | Draws supports in red, loads in orange, and the cells of the grid |
-| Result | Colors a result by stress or movement, exaggerates the movement, draws cell edges and a legend |
 
 Any other node that gives a selection of faces works in place of a Pick node. Each Force and Pressure node is a load of its own, and
 all loads act together. A node that picks no face, and a face that two loads or two supports pick, are refused with a message.
@@ -101,9 +115,11 @@ The nodes write named attributes on the faces, so a tree without our groups can 
 - The files of a run are next to the .blend file in `moris/<part>/`, or in the temporary folder if the file was never saved.
 - Coordinates are along the part's own axes, so a part that you move or turn gives the same result.
 - The legend lies flat in the corner. In the 3D view, `legend.py` draws it over the view, for the active result, and in the colors that
-  the view transform makes of the scale. In a render, the node Result pins it to the corner of the picture of the active camera. A
+  the view transform makes of the scale. In a render, the block Drawing only pins it to the corner of the picture of the active camera. A
   viewport render has none.
 - What the nodes draw as a preview is an instance, never a part of the mesh. So it cannot get into the analysis.
+- `outcome.py` puts the blocks of a result together. They tell each other their values with attributes on the mesh, so only the geometry
+  and the title are linked.
 - `nodes.py` builds the groups with Python. A change to a group needs a higher `VERSION`. Files with the old groups then get the new ones.
 
 ## Limits
