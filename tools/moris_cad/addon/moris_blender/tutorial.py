@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import time
+import traceback
 from collections.abc import Callable
 from dataclasses import dataclass
 
@@ -77,6 +78,15 @@ class Lesson:
         return [report["largest_displacement_mm"], report["volume_mm3"]] if report is not None else None
 
 
+def missing(lesson: Lesson, step: Step) -> str:
+    """Why a step can't be done, if the user has deleted what it is about. Empty if everything is there."""
+    if step.on == "result" and result.report_of(lesson.shown) is None:
+        return "The result is gone. Go Back to solve the part again, or Skip this step."
+    if step.node and step.node not in getattr(lesson.tree(step.on), "nodes", ()):
+        return f"The block {step.node.removeprefix('Result ')} is gone. Bring it back with Ctrl Z, or Start Over."
+    return ""
+
+
 def _is_bracket(obj) -> bool:
     modifier = obj.modifiers.get(starter.MODIFIER)
     if modifier is None or modifier.type != "NODES" or modifier.node_group is None:
@@ -123,6 +133,15 @@ def _solved_again(lesson: Lesson, before) -> str:
             f"The price is material: {volume} mm³ instead of {result.number(before[1])} mm³.")
 
 
+def _new_force(lesson: Lesson, _) -> str:
+    seen = ops.look(bpy.context, lesson.part)
+    if seen is None:
+        return "It is the total over all orange faces together."
+    if not seen.fingerprint:
+        return f"The force is set, but the part can't be solved as it is: {seen.lines[0]}"
+    return f"{seen.lines[1]}. It is the total over all orange faces together."
+
+
 def _chosen_material(lesson: Lesson, _) -> str:
     name = lesson.value("Material", "Material")
     modulus = nodes.MATERIALS[name][0] if name in nodes.MATERIALS else lesson.value("Young's Modulus", "Material")
@@ -148,8 +167,7 @@ STEPS = (
          lambda lesson: lesson.value("Hold Y", "Supports"), lambda now, before: now is True,
          do=lambda lesson: lesson.set("Hold Y", True, "Supports"), node="Supports"),
     Step("force", "Change the load", "At the far right, set the Z value of Force to -1500. It is in N, and minus means down.",
-         lambda lesson, _: f"{ops.look(bpy.context, lesson.part).lines[1]}. It is the total over all orange faces together.",
-         lambda lesson: lesson.value("Force"), lambda now, before: now != before and any(now),
+         _new_force, lambda lesson: lesson.value("Force"), lambda now, before: now != before and any(now),
          do=lambda lesson: lesson.set("Force", (0.0, 0.0, -1500.0)), node="Loads"),
     Step("deck", "Read the input deck", "The text beside Loads is what this block writes into the Moris input deck. Find your force in it.",
          lambda lesson, _: "Each block has such a text. It only shows the deck, so change the block and not the text.",
@@ -238,7 +256,12 @@ def finish_step(scene) -> None:
     """Open the next step, and say what the last one has shown."""
     state, lesson = state_of(scene), Lesson(scene)
     step = _BY_KEY[state["step"]]
-    enter(scene, following(step.key, lesson), step.learned(lesson, state["before"]), step.title)
+    try:
+        learned = step.learned(lesson, state["before"])
+    except Exception:  # a text is not worth stopping the tutorial
+        traceback.print_exc()
+        learned = ""
+    enter(scene, following(step.key, lesson), learned, step.title)
 
 
 # --- where to look -----------------------------------------------------------------------------------------------
@@ -308,10 +331,23 @@ def _look_at(scene, obj) -> None:
 # --- watching ----------------------------------------------------------------------------------------------------
 
 _seen: tuple[str, object, float] | None = None  # the step, the value that would finish it, and since when it is there
+_failed = ""  # the last error of a look, to print it only once
 
 
 def tick() -> float | None:
-    """Look whether the step is done. Returns the seconds until the next look, or None if no scene has a tutorial."""
+    """Look whether the step is done, and again after an error, because Blender drops a timer that raises one."""
+    global _failed
+    try:
+        return _look()
+    except Exception as error:
+        if repr(error) != _failed:
+            _failed = repr(error)
+            traceback.print_exc()
+        return 1.0
+
+
+def _look() -> float | None:
+    """Returns the seconds until the next look, or None if no scene has a tutorial."""
     global _seen
     if not any(_STATE in scene for scene in bpy.data.scenes):
         return None
@@ -461,6 +497,9 @@ class MORIS_OT_tutorial_do(_InTutorial, bpy.types.Operator):
         lesson = Lesson(context.scene)
         if step is None or step.do is None or lesson.part is None:
             return {"CANCELLED"}
+        if reason := missing(lesson, step):
+            self.report({"WARNING"}, reason)
+            return {"CANCELLED"}
         step.do(lesson)
         context.view_layer.update()
         finish_step(context.scene)
@@ -572,9 +611,13 @@ class MORIS_PT_tutorial(bpy.types.Panel):
             return
         box.label(text=f"{number + 1}. {step.title}", icon="PLAY")
         lines(box, step.task, context)
+        gone = missing(lesson, step) if number else ""
+        if gone:
+            lines(box, gone, context, "ERROR")
+            box.operator("moris.tutorial_go", text="Start Over", icon="FILE_REFRESH").to = "OVER"
         if step.watch is Lesson.report and ops.CURRENT is not None and ops.CURRENT.error:
             lines(box, "Moris gave no result. The reason is below. Python and Moris are set under Edit, Preferences, Add-ons, Moris.", context, "ERROR")
-        if step.do is not None:
+        if step.do is not None and not gone:
             box.operator("moris.tutorial_do", text=step.confirm or None, icon="CHECKMARK" if step.confirm else "AUTO")
         row = layout.row(align=True)
         for to, icon in (("BACK", "BACK"), ("FIND", "VIEWZOOM"), ("SKIP", "FORWARD")):

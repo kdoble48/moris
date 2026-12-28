@@ -1,5 +1,6 @@
 """The tutorial in Blender, without a window and without Moris."""
 
+import dataclasses
 import json
 
 import numpy as np
@@ -184,6 +185,50 @@ def test_a_deleted_bracket_does_no_harm(lesson, tmp_path):
     for to in ("FIND", "BACK", "SKIP", "OVER"):
         bpy.ops.moris_test.tutorial_go(to=to)
     assert step() == "part"
+
+
+def test_a_part_that_cannot_be_read_gets_an_answer(lesson, tmp_path):
+    go_to("force", tmp_path, lesson)
+    nodes = lesson().tree("part").nodes
+    nodes.remove(nodes["Supports"])
+    ops._CHANGED.add(lesson().part.name)
+    lesson().set("Force", (0.0, 0.0, -1500.0))
+    watch()
+    learned = state_of(bpy.context.scene)["learned"]
+    assert step() == "deck" and "can't be solved as it is" in learned and ops.look(bpy.context, lesson().part).lines[0] in learned
+
+
+@pytest.mark.parametrize("key", [entry.key for entry in STEPS if entry.node and not entry.confirm])
+def test_a_deleted_block_is_named(lesson, tmp_path, key):
+    go_to(key, tmp_path, lesson)
+    entry = tutorial._BY_KEY[key]
+    nodes = lesson().tree(entry.on).nodes
+    assert not tutorial.missing(lesson(), entry)
+    nodes.remove(nodes[entry.node])
+    watch()
+    assert step() == key and "is gone" in tutorial.missing(lesson(), entry)
+    assert bpy.ops.moris_test.tutorial_do() == {"CANCELLED"}
+    assert step() == key
+
+
+@pytest.mark.parametrize("key", [entry.key for entry in STEPS if entry.on == "result"])
+def test_a_deleted_result_is_named(lesson, tmp_path, key):
+    go_to(key, tmp_path, lesson)
+    bpy.data.objects.remove(lesson().shown)
+    watch()
+    assert step() == key and "The result is gone" in tutorial.missing(lesson(), tutorial._BY_KEY[key])
+    bpy.ops.moris_test.tutorial_go(to="SKIP")
+    assert step() == "thicker"
+
+
+def test_an_error_does_not_stop_the_tutorial(lesson, tmp_path, monkeypatch, capsys):
+    go_to("length", tmp_path, lesson)
+    broken = dataclasses.replace(tutorial._BY_KEY["length"], learned=lambda lesson, before: [][0], watch=lambda lesson: 1 / 0)
+    monkeypatch.setitem(tutorial._BY_KEY, "length", broken)
+    assert [tutorial.tick(), tutorial.tick()] == [1.0, 1.0]
+    assert capsys.readouterr().err.count("ZeroDivisionError") == 1
+    tutorial.finish_step(bpy.context.scene)
+    assert step() == "loose" and not state_of(bpy.context.scene)["learned"]
 
 
 def test_the_users_scene_stays_as_it_is(lesson, tmp_path):
