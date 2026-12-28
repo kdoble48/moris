@@ -7,7 +7,7 @@ from pathlib import Path
 
 import bpy
 
-from . import deck, nodes, ops, read, result, run
+from . import animate, deck, nodes, ops, read, result, run
 
 
 class MorisPreferences(bpy.types.AddonPreferences):
@@ -152,6 +152,7 @@ class MORIS_PT_panel(bpy.types.Panel):
             row.label(text=name)
             row.label(text=value)
         box.operator("moris.swap", text="Show Part" if context.active_object == shown else "Show Result", icon="FILE_REFRESH")
+        animate.draw(layout, context, shown)
 
 
 class MORIS_MT_nodes(bpy.types.Menu):

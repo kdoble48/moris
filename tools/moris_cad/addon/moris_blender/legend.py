@@ -51,6 +51,8 @@ def legend_of(obj, depsgraph) -> Legend | None:
     movement = attributes["moris_is_movement"].data[0].value > 0.5
     digits = min(max(2 - math.floor(math.log10(max(top, 1e-3))), 0), 4)
     notes = [f"Movement drawn {warp:.{int(warp % 1 > 0.05)}f} times as large"] if warp > 0 else []
+    if "moris_says_share" in attributes and attributes["moris_says_share"].data[0].value > 0.5:
+        notes.append(f"Shown at {100 * attributes['moris_share'].data[0].value:.0f}% of the load")
     return Legend(
         tuple(result.get_input(modifier, "Title").splitlines()),
         "Movement, mm" if movement else "von Mises stress, MPa",

@@ -12,7 +12,7 @@ from collections.abc import Callable
 import bpy
 
 PREFIX = "Moris "
-VERSION = 1  # raise it when a group changes, so that files with older groups get the new ones
+VERSION = 2  # raise it when a group changes, so that files with older groups get the new ones
 
 # Attribute, type, meaning. All of them are on faces.
 CONTRACT = {
@@ -488,11 +488,28 @@ def legend_material(name: str, color=None) -> bpy.types.Material:
 # A block tells those below it what it did with attributes, so that only the geometry has to be linked.
 
 
+def _result_load(g: Group) -> None:
+    geometry = g.input("Geometry", "geometry")
+    share = g.input("Share of Load", "float", 1.0, subtype="FACTOR", min_value=0.0, max_value=1.0,
+                    description="Movement and stress are drawn at this share of the load. The analysis is linear, so they grow with it")
+    says = g.input("Name the Load", "bool", False, description="Write the share of the load under the color bar")
+    for name, value in (("moris_share", share), ("moris_says_share", says)):
+        geometry = g.node("GeometryNodeStoreNamedAttribute", {"Geometry": geometry, "Name": name, "Value": value},
+                          data_type="FLOAT", domain="POINT").outputs[0]
+    g.output("Geometry", "geometry", geometry)
+
+
+def _share(g: Group):
+    """The share of the load, or all of it if the block Load was taken out."""
+    found = g.node("GeometryNodeInputNamedAttribute", {"Name": "moris_share"}, data_type="FLOAT").outputs
+    return g.switch("FLOAT", found["Exists"], 1.0, found["Attribute"])
+
+
 def _result_movement(g: Group) -> None:
     geometry = g.input("Geometry", "geometry")
     warp = g.input("Exaggerate", "float", 0.0, description="The part moves by this many times its real movement")
     unit = g.input("Units per mm", "float", 1.0, description="Length of a mm in the scene. The add-on sets it")
-    offset = g.scale(g.attribute("displacement", "FLOAT_VECTOR"), g.math("MULTIPLY", warp, unit))  # the attribute is in mm
+    offset = g.scale(g.attribute("displacement", "FLOAT_VECTOR"), g.math("MULTIPLY", g.math("MULTIPLY", warp, unit), _share(g)))  # in mm
     moved = g.node("GeometryNodeSetPosition", {"Geometry": geometry, "Offset": offset}).outputs[0]
     g.output("Geometry", "geometry", g.node("GeometryNodeStoreNamedAttribute", {
         "Geometry": moved, "Name": "moris_warp", "Value": warp}, data_type="FLOAT", domain="POINT").outputs[0])
@@ -511,7 +528,8 @@ def _result_colors(g: Group) -> None:
     largest = g.node("GeometryNodeAttributeStatistic", {"Geometry": geometry, "Attribute": value}, domain="FACE").outputs["Max"]
     # Stress is known per cell. The mean of the cells around a point is the smooth value there.
     averaged = g.node("GeometryNodeFieldOnDomain", {0: value}, data_type="FLOAT", domain="POINT").outputs[0]
-    value = g.switch("FLOAT", smooth, value, averaged)
+    # The range is that of the full load, so that the colors of an animation stay comparable.
+    value = g.math("MULTIPLY", g.switch("FLOAT", smooth, value, averaged), _share(g))
     top = g.switch("FLOAT", g.math("GREATER_THAN", high, 0.0), largest, high)
     share = g.math("DIVIDE", g.math("SUBTRACT", value, low), g.math("MAXIMUM", g.math("SUBTRACT", top, low), 1e-12))
     colored = g.node("GeometryNodeStoreNamedAttribute", {"Geometry": geometry, "Name": "moris_color", "Value": _color_of(g, share)},
@@ -549,7 +567,8 @@ def _result_drawing(g: Group) -> None:
 
     low, top, warp = g.node("ShaderNodeSeparateXYZ", {0: told("moris_scale", "FLOAT_VECTOR")}).outputs
     scale = g.inner("Legend Scale", {"Lowest": low, "Highest": top})
-    words = g.inner("Legend Words", {"Title": title, "Is Movement": told("moris_is_movement", "FLOAT"), "Exaggerate": warp})
+    words = g.inner("Legend Words", {"Title": title, "Is Movement": told("moris_is_movement", "FLOAT"), "Exaggerate": warp,
+                                      "Share": told("moris_share", "FLOAT"), "Name the Load": told("moris_says_share", "FLOAT")})
     legend = g.inner("Legend Card", {"Scale": scale, "Words": words})
     legend = g.inner("Legend Place", {"Geometry": legend, "Middle": middle, "Size": size})
     # The add-on draws the legend of the 3D view.
@@ -614,7 +633,7 @@ def _legend_scale(g: Group) -> None:
 
 def _legend_words(g: Group) -> None:
     title, is_movement = g.input("Title", "string", ""), g.input("Is Movement", "float", 0.0)
-    warp = g.input("Exaggerate", "float", 0.0)
+    warp, share, says = (g.input(name, "float", 0.0) for name in ("Exaggerate", "Share", "Name the Load"))
     quantity = g.switch("STRING", is_movement, "von Mises stress, MPa", "Movement, mm")
     # A movement that is drawn larger than it is has to say so.
     times = g.node("FunctionNodeValueToString", {"Value": warp, "Decimals": g.math("GREATER_THAN", g.math("FRACT", warp), 0.05)}).outputs[0]
@@ -623,7 +642,14 @@ def _legend_words(g: Group) -> None:
                  g.node("FunctionNodeInputString", string="Movement drawn ").outputs[0]):
         g.link(part, note.inputs["Strings"])  # the last link is the first string
     note = g.switch("STRING", g.math("GREATER_THAN", warp, 0.0), "", note.outputs[0])
+    percent = g.node("FunctionNodeValueToString", {"Value": g.math("MULTIPLY", share, 100.0), "Decimals": 0}).outputs[0]
+    load = g.node("GeometryNodeStringJoin", {"Delimiter": ""})
+    for part in (g.node("FunctionNodeInputString", string="% of the load").outputs[0], percent,
+                 g.node("FunctionNodeInputString", string="Shown at ").outputs[0]):
+        g.link(part, load.inputs["Strings"])
+    load = g.switch("STRING", says, "", load.outputs[0])
     g.output("Geometry", "geometry", _lines(g, (
+        (load, 0.09, (-0.045, -0.76, 0.0), "Middle"),
         (title, 0.09, (-0.045, 0.75, 0.0), "Bottom Baseline"), (quantity, 0.11, (-0.045, 0.59, 0.0), "Bottom Baseline"),
         (note, 0.09, (-0.045, -0.64, 0.0), "Middle"))))
 
@@ -698,6 +724,7 @@ GROUPS: dict[str, tuple[str, Callable[[Group], None]]] = {
 }
 # The same for the blocks of a result and what is inside them. They are not in the menu.
 INNER: dict[str, tuple[str, Callable[[Group], None]]] = {
+    "Result Load": ("Draws the result at a share of the load", _result_load),
     "Result Movement": ("Moves the part as Moris calculated it", _result_movement),
     "Result Colors": ("Colors the part by stress or movement", _result_colors),
     "Result Totals": ("Hands the title with the values for the whole part to the legend", _result_totals),

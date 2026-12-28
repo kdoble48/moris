@@ -11,10 +11,11 @@ import pytest
 
 bpy = pytest.importorskip("bpy")
 import bmesh  # noqa: E402
-from mathutils import Matrix  # noqa: E402
+from bpy_extras.object_utils import world_to_camera_view  # noqa: E402
+from mathutils import Euler, Matrix, Vector  # noqa: E402
 
 from moris_cad.addon import worker  # noqa: E402
-from moris_cad.addon.moris_blender import deck, legend, nodes, ops, outcome, read, result, starter  # noqa: E402
+from moris_cad.addon.moris_blender import animate, deck, legend, nodes, ops, outcome, read, result, starter  # noqa: E402
 from moris_cad.addon.moris_blender.run import tools_folder  # noqa: E402
 from moris_cad.addon.moris_blender.setup import FORCE, PRESSURE, SetupError  # noqa: E402
 from moris_cad.export.checks import check_mesh  # noqa: E402
@@ -330,7 +331,7 @@ def test_blocks_of_a_result_stand_next_to_their_deck(tmp_path):
     shown = add_result(tmp_path, part, deck="case/part.xml")
     tree = shown.modifiers[0].node_group
     blocks = outcome.blocks_of(tree)
-    assert list(blocks) == ["Output file", "Movement", "Colors", "Totals", "Drawing only"]
+    assert list(blocks) == ["Output file", "Load", "Movement", "Colors", "Totals", "Drawing only"]
     heights = [node.location.y for node in blocks.values()]
     assert heights == sorted(heights, reverse=True) and {node.location.x for node in blocks.values()} == {0.0}
     for above, below in pairwise(blocks.values()):
@@ -338,9 +339,10 @@ def test_blocks_of_a_result_stand_next_to_their_deck(tmp_path):
 
     frames = {block: tree.nodes[f"Deck Result {block}"] for block in blocks}
     lines = {block: frame.text.as_string() for block, frame in frames.items()}
-    for block, expected in {"Output file": ("part.exo", "VON_MISES"), "Movement": ("IQIUX<", "IQIUY<", "IQIUZ<"), "Colors": ("IQIVonMises<",),
+    for block, expected in {"Output file": ("part.exo", "VON_MISES"), "Load": ("PropTraction_load_1<", "-1000.0"),
+                            "Movement": ("IQIUX<", "IQIUY<", "IQIUZ<"), "Colors": ("IQIVonMises<",),
                             "Totals": ("IQIStrainEnergy<", "IQIVolume<", "PropUnit<")}.items():
-        assert all(words in lines[block] for words in expected), block
+        assert all(words in lines[block] for words in expected) and "PropArea" not in lines[block], block
         assert part.name in frames[block].label
     # Each text ends above the next one. The part does not show its deck because of this.
     for above, below in pairwise(frames.values()):
@@ -388,6 +390,118 @@ def test_a_result_of_an_older_version_gets_the_blocks(tmp_path):
     assert [result.get_input(modifier, name) for name in ("Show", "Highest", "Cell Edges", "Color Bar", "Smooth Colors")] == [
         "Movement", 7.0, False, False, True]
     assert "1,000 N" in result.get_input(modifier, "Title")
+
+
+def drawn(shown) -> tuple[float, float, legend.Legend | None]:
+    """The largest movement along z and the brightest red as drawn now, and the legend."""
+    depsgraph = bpy.context.evaluated_depsgraph_get()
+    geometry = shown.evaluated_get(depsgraph).evaluated_geometry()  # the mesh lives as long as this does
+    mesh = geometry.mesh
+    return (max(vertex.co.z for vertex in mesh.vertices), max(entry.color[0] for entry in mesh.attributes["moris_color"].data),
+            legend.legend_of(shown, depsgraph))
+
+
+@pytest.fixture
+def animated(tmp_path, scene):
+    """A result with an animation over 48 frames, without wires, which would be higher than the part."""
+    scene.frame_start, scene.frame_end, scene.render.fps = 1, 48, 24
+    part = add_block()
+    shown = add_result(tmp_path, part)
+    result.set_input(shown.modifiers[0], "Cell Edges", False)
+    bpy.context.view_layer.objects.active = part
+    assert bpy.ops.moris_test.animate() == {"FINISHED"}
+    return shown
+
+
+@pytest.fixture(autouse=True, scope="module")
+def buttons():
+    """The operators under other names, because the add-on is not switched on in the tests."""
+    made = [type(f"MORIS_TEST_OT_{name}", (cls,), {"bl_idname": f"moris_test.{name}"}) for name, cls in (
+        ("animate", animate.MORIS_OT_animate), ("animate_remove", animate.MORIS_OT_animate_remove))]
+    for cls in made:
+        bpy.utils.register_class(cls)
+    yield
+    for cls in made:
+        bpy.utils.unregister_class(cls)
+
+
+def test_the_load_builds_up_and_goes_back(animated, scene):
+    assert animate.is_animated(animated) and scene.frame_current == 1
+    assert (scene.frame_start, scene.frame_end) == (1, 48)
+    warp = result.get_input(animated.modifiers[0], "Exaggerate")
+    assert warp == 1.0  # 0.5 mm on a part of 14 mm
+    red = {}
+    for frame, share in ((1, 0.0), (1 + 0.3 * 48, 0.5), (1 + 0.6 * 48, 1.0), (1 + 0.7 * 48, 1.0), (49, 0.0)):
+        scene.frame_set(int(frame), subframe=frame % 1)
+        height, red[share], shown = drawn(animated)
+        assert height == pytest.approx(0.5 * warp * share, abs=1e-4)
+        assert f"Shown at {100 * share:.0f}% of the load" in shown.notes
+        assert shown.ticks[-1] == "80.0"  # the scale is that of the full load all the time
+    assert red[0.0] < red[1.0]
+
+
+def test_a_result_without_the_block_load_gets_it(tmp_path, scene):
+    part = add_block()
+    shown = add_result(tmp_path, part)
+    modifier = shown.modifiers[0]
+    result.set_input(modifier, "Exaggerate", 7.0)
+    result.set_input(modifier, "Color Bar", False)
+    name, texts = modifier.node_group.name, len(bpy.data.texts)
+    modifier.node_group.nodes.remove(outcome.blocks_of(modifier.node_group)["Load"])
+    bpy.context.view_layer.objects.active = shown
+    assert bpy.ops.moris_test.animate() == {"FINISHED"}
+    assert "Load" in outcome.blocks_of(modifier.node_group) and animate.is_animated(shown)
+    assert (modifier.node_group.name, len(bpy.data.texts)) == (name, texts)
+    assert (result.get_input(modifier, "Exaggerate"), result.get_input(modifier, "Color Bar")) == (7.0, False)
+
+
+def test_long_scenes_get_loops(animated, scene):
+    scene.frame_start, scene.frame_end = 10, 249  # 10 s
+    animate.add(animated, scene)
+    for loop in range(3):
+        scene.frame_set(10 + 80 * loop)
+        assert drawn(animated)[0] == pytest.approx(0.0, abs=1e-5)
+        scene.frame_set(10 + 80 * loop + 50)
+        assert drawn(animated)[0] == pytest.approx(0.5, abs=1e-4)
+
+
+def test_removing_the_animation_leaves_the_result_as_it_was(animated, scene):
+    scene.frame_set(1)
+    assert bpy.ops.moris_test.animate_remove() == {"FINISHED"}
+    bpy.context.view_layer.update()
+    assert not animate.is_animated(animated)
+    modifier = animated.modifiers[0]
+    assert [result.get_input(modifier, name) for name in ("Share of Load", "Name the Load", "Exaggerate")] == [1.0, False, 0.0]
+    assert drawn(animated)[2].notes == ()
+
+
+def test_a_new_run_keeps_the_animation(animated, tmp_path, scene):
+    assert add_result(tmp_path, animated[result.PART]) is animated
+    scene.frame_set(1 + 12)
+    assert animate.is_animated(animated) and 0.0 < drawn(animated)[0] < 0.5
+
+
+@pytest.mark.parametrize("size, movement, expected", ((167.0, 0.32, 20.0), (100.0, 0.001, 5000.0), (10.0, 3.0, 1.0), (10.0, 0.0, 1.0)))
+def test_the_exaggeration_fits_the_part(size, movement, expected):
+    assert animate.fitting_exaggeration(size, movement) == pytest.approx(expected)
+
+
+@pytest.mark.parametrize("flat", (True, False))
+def test_a_clip_has_a_scene_of_its_own(animated, tmp_path, scene, flat):
+    before = {name: len(getattr(bpy.data, name)) for name in ("scenes", "objects", "cameras", "lights", "worlds")}
+    rotation = Euler((0.9, 0.2, 0.5)).to_quaternion()
+    clip = animate.Clip(animated, scene, tmp_path / "clip.mp4", rotation, flat)
+    picture = bpy.data.scenes[clip.scene]
+    assert clip.total == 48 and picture.render.fps == 24
+    layer = picture.view_layers[0]
+    layer.update()
+    # The part is in the picture at the full load, and above the legend.
+    for corner in animated.data.vertices:
+        for height in (0.0, 0.5):
+            x, y, _ = world_to_camera_view(picture, picture.camera, animated.matrix_world @ (corner.co + Vector((0.0, 0.0, height))))
+            assert 0.0 < x < 1.0 and 0.49 < y < 1.0
+    clip.close()
+    assert {name: len(getattr(bpy.data, name)) for name in before} == before and animated.name in scene.objects
 
 
 def test_title_says_what_the_result_is(tmp_path):

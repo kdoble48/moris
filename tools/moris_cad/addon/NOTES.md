@@ -66,6 +66,7 @@ Select a result to see its nodes. Next to each block are the lines of the deck t
 | Block | What it does | Lines of the deck |
 |---|---|---|
 | Result from Moris | The surface of the part in the output file | The output file and its fields |
+| Load | Draws the result at a share of the load. The buttons for the animation move it | The loads |
 | Movement | Exaggerates the movement | The movement along x, y and z |
 | Colors | Colors by stress or movement, with the range of the scale | The von Mises stress |
 | Totals | Hands the title with the compliance to the color bar | The strain energy and the volume |
@@ -73,6 +74,19 @@ Select a result to see its nodes. Next to each block are the lines of the deck t
 
 Each result has blocks of its own, so the settings of one do not reach another. **Color Bar** and the title are on the modifier.
 A result of an older version gets the blocks with the next run, and keeps its settings.
+
+## Animation
+
+**Animate ... result** in the tab Moris builds the load up from zero to full and back, over the frames of the scene, and plays it. The
+button names the result that it works on.
+
+- Movement and stress grow with the load, and the color scale stays that of the full load. Moris does not run again: the analysis is
+  linear, so at half the load everything is half as large.
+- If **Exaggerate** is 0, it is set so that the movement can be seen. The legend says how much.
+- **Save Clip** writes a square MP4 next to the files of the run, seen from the direction of the 3D view. Esc stops it.
+- The keyframes are on **Share of Load** in the block Load, so you can move them. After a change of the length of the scene, remove the
+  animation and add it again.
+- **Remove Animation** shows the full load again.
 
 ## The nodes
 
@@ -120,6 +134,8 @@ The nodes write named attributes on the faces, so a tree without our groups can 
 - What the nodes draw as a preview is an instance, never a part of the mesh. So it cannot get into the analysis.
 - `outcome.py` puts the blocks of a result together. They tell each other their values with attributes on the mesh, so only the geometry
   and the title are linked.
+- `animate.py` renders a clip from a scene of its own that is deleted afterwards, so the user's camera, lights and output stay as they
+  are.
 - `nodes.py` builds the groups with Python. A change to a group needs a higher `VERSION`. Files with the old groups then get the new ones.
 
 ## Limits

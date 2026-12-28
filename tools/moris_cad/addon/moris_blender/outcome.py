@@ -11,13 +11,15 @@ from . import deck, nodes, starter
 # Block, its color, and what its lines of the deck are about.
 BLOCKS = {
     "Output file": ((0.06, 0.24, 0.24), "output file"),
+    "Load": ((0.40, 0.22, 0.05), "loads"),
     "Movement": ((0.12, 0.20, 0.32), "movement"),
     "Colors": ((0.30, 0.12, 0.28), "stress"),
-    "Totals": ((0.40, 0.22, 0.05), "strain energy and volume"),
+    "Totals": ((0.26, 0.26, 0.06), "strain energy and volume"),
     "Drawing only": ((0.16, 0.16, 0.16), ""),
 }
 FIRST = "Output file"  # not a block, but where the geometry comes in
-_GROUPS = {"Movement": "Result Movement", "Colors": "Result Colors", "Totals": "Result Totals", "Drawing only": "Result Drawing"}
+_GROUPS = {"Load": "Result Load", "Movement": "Result Movement", "Colors": "Result Colors", "Totals": "Result Totals",
+           "Drawing only": "Result Drawing"}
 # What the add-on sets or reads stays on the modifier, and goes from there to a block.
 _GIVEN = {"Movement": "Units per mm", "Totals": "Title", "Drawing only": "Color Bar"}
 _NAME = "Result "  # before the name of a node, so that nobody takes it for one of the setup
@@ -108,6 +110,8 @@ def _block(section: str, item: str) -> str | None:
     if section == "VIS":
         return "Output file"
     asked = re.search(r"<(?:IQI|property)_name>(\w+)<", item)
+    if asked and re.match(r"Prop(?!Area)\w*_load_\d", asked[1]):
+        return "Load"
     return {"IQIUX": "Movement", "IQIUY": "Movement", "IQIUZ": "Movement", "IQIVonMises": "Colors",
             "IQIStrainEnergy": "Totals", "IQIVolume": "Totals", "PropUnit": "Totals"}.get(asked[1]) if asked else None
 

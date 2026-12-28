@@ -113,14 +113,24 @@ def get_input(modifier, name: str):
 SETTINGS = ("Show", "Exaggerate", "Lowest", "Highest", "Smooth Colors", "Cell Edges", "Color Bar", "Title", "Units per mm")
 
 
-def use_blocks(modifier, name: str) -> None:
-    """Give a result of an older version, which had all nodes in one group, the blocks. It keeps its settings."""
-    if modifier.node_group is None or not modifier.node_group.name.startswith("Moris Result"):
-        return
+def use_blocks(modifier, name: str) -> bool:
+    """Give a result of an older version, without all of the blocks, new ones. It keeps its settings. Returns whether it did."""
+    tree = modifier.node_group
+    if tree is None or not (tree.name.startswith("Moris Result") or (outcome.is_ours(tree) and "Load" not in outcome.blocks_of(tree))):
+        return False
     settings = {key: get_input(modifier, key) for key in SETTINGS}
+    texts = [node.text for node in tree.nodes if node.type == "FRAME" and node.text is not None]
+    modifier.node_group = None
+    # A node editor that shows the tree counts as a user, but is not in the map.
+    if not tree.use_fake_user and not bpy.data.user_map(subset={tree})[tree]:  # else its name is taken, and the new one gets ".001"
+        bpy.data.node_groups.remove(tree)
+        for text in texts:
+            if text.users == text.use_fake_user:  # Blender gives every text a user of its own
+                bpy.data.texts.remove(text)
     modifier.node_group = outcome.new_tree(f"{name} Moris result")
     for key, value in settings.items():
         set_input(modifier, key, value)
+    return True
 
 
 def show(part, placement: Matrix, folder: Path, report: dict, mm: float) -> bpy.types.Object:
