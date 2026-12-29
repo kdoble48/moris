@@ -60,6 +60,23 @@ namespace moris::sdf
     //-------------------------------------------------------------------------------
 
     /**
+     * Finds the thinnest wall or gap that a line passes through completely: two crossings, one after the other, with facets
+     * that face away from each other or towards each other.
+     *
+     * @param aObject closed collection of facets
+     * @param aStart start of the line
+     * @param aEnd end of the line
+     * @return Distance between the two crossings along the line, or MORIS_REAL_MAX if there is no such wall or gap
+     */
+    real
+    find_thinnest_feature(
+            Object&                 aObject,
+            const Matrix< DDRMat >& aStart,
+            const Matrix< DDRMat >& aEnd );
+
+    //-------------------------------------------------------------------------------
+
+    /**
      * Legacy version of raycast_point(): tests every facet, casts along the coordinate axes and rotates the whole
      * object by random angles until a cast succeeds, which may take arbitrarily long. Kept as reference for tests.
      */

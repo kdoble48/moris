@@ -21,6 +21,7 @@
 #include <fstream>
 #include <iterator>
 #include <map>
+#include <set>
 #include <unordered_map>
 #include <utility>
 
@@ -339,6 +340,42 @@ namespace moris::sdf
             Point tNormal      = cross_product( tFirstEdge, tSecondEdge );
             real  tLongestEdge = std::max( { dot_product( tFirstEdge, tFirstEdge ), dot_product( tSecondEdge, tSecondEdge ), dot_product( tThirdEdge, tThirdEdge ) } );
             return std::sqrt( dot_product( tNormal, tNormal ) ) <= 1e-14 * tLongestEdge;
+        }
+
+        //-------------------------------------------------------------------------------
+
+        /**
+         * Finds the body of every facet. Facets that share a vertex belong to the same body, which is named after one of its vertices.
+         */
+        Vector< moris_index >
+        find_bodies( const Vector< std::shared_ptr< Facet > >& aFacets )
+        {
+            std::unordered_map< moris_index, moris_index > tParents;
+
+            auto tFindBody = [ &tParents ]( moris_index aVertex ) {
+                tParents.emplace( aVertex, aVertex );
+                while ( tParents[ aVertex ] != aVertex )
+                {
+                    tParents[ aVertex ] = tParents[ tParents[ aVertex ] ];
+                    aVertex             = tParents[ aVertex ];
+                }
+                return aVertex;
+            };
+            for ( const std::shared_ptr< Facet >& iFacet : aFacets )
+            {
+                Matrix< IndexMat > tVertices = iFacet->get_vertex_inds();
+                for ( uint iVertex = 1; iVertex < tVertices.numel(); iVertex++ )
+                {
+                    moris_index tBody                             = tFindBody( tVertices( 0 ) );
+                    tParents[ tFindBody( tVertices( iVertex ) ) ] = tBody;
+                }
+            }
+            Vector< moris_index > tBodies( aFacets.size() );
+            for ( uint iFacet = 0; iFacet < aFacets.size(); iFacet++ )
+            {
+                tBodies( iFacet ) = tFindBody( aFacets( iFacet )->get_vertex_inds()( 0 ) );
+            }
+            return tBodies;
         }
     }    // namespace
 
@@ -866,6 +903,8 @@ namespace moris::sdf
                 tVolume += dot_product( tCorners[ 2 ], cross_product( tCorners[ 0 ], tCorners[ 1 ] ) );
             }
             mImportReport.mIsInverted = tVolume < 0.0;
+
+            this->check_overlap( aFilePath );
         }
 
         // report
@@ -887,6 +926,111 @@ namespace moris::sdf
         if ( mImportReport.mIsInverted )
         {
             MORIS_LOG_WARNING( "%s: normals point inwards.", aFilePath.c_str() );
+        }
+    }
+
+    //-------------------------------------------------------------------------------
+
+    void
+    Object::check_overlap( const std::string& aFilePath )
+    {
+        Vector< moris_index > tBodies = find_bodies( mFacets );
+
+        // A search tree for each body. Points closer to its surface than the tolerance are neither inside nor outside, so bodies
+        // that only touch do not overlap by round-off.
+        const BVH&                                             tTree = get_bvh( *this );
+        std::unordered_map< moris_index, std::vector< real > > tBodyCoordinates;
+        for ( uint iFacet = 0; iFacet < mFacets.size(); iFacet++ )
+        {
+            std::vector< real >& tCoordinates = tBodyCoordinates[ tBodies( iFacet ) ];
+            const real*          tFirst       = tTree.get_vertex( iFacet, 0 );
+            tCoordinates.insert( tCoordinates.end(), tFirst, tFirst + mDimension * mDimension );
+        }
+        if ( tBodyCoordinates.size() < 2 )
+        {
+            return;
+        }
+        std::unordered_map< moris_index, BVH > tBodyTrees;
+        for ( const auto& [ tBody, tCoordinates ] : tBodyCoordinates )
+        {
+            tBodyTrees.emplace( tBody, BVH( mDimension, tCoordinates ) );
+            tBodyTrees.at( tBody ).set_surface_tolerance( 1e-6 * tTree.get_diagonal() );
+        }
+
+        // follow every edge through the other bodies that it meets
+        std::vector< BVH_Hit > tHits;
+        std::vector< BVH_Hit > tBodyHits;
+        Point                  tLocation = {};
+        for ( uint iFacet = 0; iFacet < mFacets.size(); iFacet++ )
+        {
+            Matrix< IndexMat > tVertices = mFacets( iFacet )->get_vertex_inds();
+            for ( uint iEdge = 0; iEdge < ( mDimension == 2 ? 1 : 3 ); iEdge++ )
+            {
+                // the other facet at this edge has it in the opposite direction
+                uint iNext = ( iEdge + 1 ) % mDimension;
+                if ( mDimension == 3 and tVertices( iEdge ) > tVertices( iNext ) )
+                {
+                    continue;
+                }
+                Point tStart     = {};
+                Point tDirection = {};
+                for ( uint iAxis = 0; iAxis < mDimension; iAxis++ )
+                {
+                    tStart[ iAxis ]     = tTree.get_vertex( iFacet, iEdge )[ iAxis ];
+                    tDirection[ iAxis ] = tTree.get_vertex( iFacet, iNext )[ iAxis ] - tStart[ iAxis ];
+                }
+                tTree.intersect_line( tStart.data(), tDirection.data(), 0.0, 1.0, tHits );
+                std::set< moris_index > tOtherBodies;
+                for ( const BVH_Hit& iHit : tHits )
+                {
+                    tOtherBodies.insert( tBodies( iHit.mFacet ) );
+                }
+                tOtherBodies.erase( tBodies( iFacet ) );
+
+                for ( moris_index iBody : tOtherBodies )
+                {
+                    // look at the middle of each piece of the edge between two crossings
+                    const BVH& tBodyTree = tBodyTrees.at( iBody );
+                    tBodyTree.intersect_line( tStart.data(), tDirection.data(), 0.0, 1.0, tBodyHits );
+                    bool tIsInside   = false;
+                    bool tIsOutside  = false;
+                    real tPieceStart = 0.0;
+                    for ( uint iPiece = 0; iPiece <= tBodyHits.size(); iPiece++ )
+                    {
+                        real  tPieceEnd = iPiece < tBodyHits.size() ? tBodyHits[ iPiece ].mParameter : 1.0;
+                        Point tMiddle   = {};
+                        for ( uint iAxis = 0; iAxis < mDimension; iAxis++ )
+                        {
+                            tMiddle[ iAxis ] = tStart[ iAxis ] + 0.5 * ( tPieceStart + tPieceEnd ) * tDirection[ iAxis ];
+                        }
+                        tPieceStart        = tPieceEnd;
+                        BVH_Region tRegion = tBodyTree.get_region( tMiddle.data() );
+                        tIsOutside         = tIsOutside or tRegion == BVH_Region::OUTSIDE;
+                        if ( tRegion == BVH_Region::INSIDE )
+                        {
+                            tIsInside = true;
+                            tLocation = tMiddle;
+                        }
+                    }
+                    if ( tIsInside and tIsOutside )
+                    {
+                        mImportReport.mNumOverlappingEdges++;
+                        break;
+                    }
+                }
+            }
+        }
+
+        if ( mImportReport.mNumOverlappingEdges > 0 )
+        {
+            MORIS_LOG_WARNING(
+                    "%s: bodies overlap, for example at ( %g, %g, %g ), and %u edges pass through another body. "
+                    "The overlap becomes a hole. Join the bodies into one before exporting them.",
+                    aFilePath.c_str(),
+                    tLocation[ 0 ],
+                    tLocation[ 1 ],
+                    tLocation[ 2 ],
+                    mImportReport.mNumOverlappingEdges );
         }
     }
 

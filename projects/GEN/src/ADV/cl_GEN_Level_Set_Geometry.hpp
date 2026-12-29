@@ -179,6 +179,10 @@ namespace moris::gen
          */
         bool has_crisp_edges() const override;
 
+        real get_thinnest_feature(
+                const Matrix< DDRMat >& aStart,
+                const Matrix< DDRMat >& aEnd ) override;
+
         /**
          * Gets the number of creases this geometry could have.
          *

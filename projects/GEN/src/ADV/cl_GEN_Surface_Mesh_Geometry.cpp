@@ -504,6 +504,15 @@ namespace moris::gen
 
     //--------------------------------------------------------------------------------------------------------------
 
+    real Surface_Mesh_Geometry::get_thinnest_feature(
+            const Matrix< DDRMat >& aStart,
+            const Matrix< DDRMat >& aEnd )
+    {
+        return sdf::find_thinnest_feature( *this, aStart, aEnd );
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
     bool Surface_Mesh_Geometry::has_crisp_edges() const
     {
         return mParameters.mCrispEdges;

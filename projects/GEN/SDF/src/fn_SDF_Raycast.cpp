@@ -53,6 +53,52 @@ namespace moris::sdf
 
     //-------------------------------------------------------------------------------
 
+    real
+    find_thinnest_feature(
+            Object&                 aObject,
+            const Matrix< DDRMat >& aStart,
+            const Matrix< DDRMat >& aEnd )
+    {
+        real tStart[ 3 ]     = { 0.0, 0.0, 0.0 };
+        real tDirection[ 3 ] = { 0.0, 0.0, 0.0 };
+        real tLength         = 0.0;
+        for ( uint iAxis = 0; iAxis < aObject.get_dimension(); iAxis++ )
+        {
+            tStart[ iAxis ]     = aStart( iAxis );
+            tDirection[ iAxis ] = aEnd( iAxis ) - aStart( iAxis );
+            tLength             = std::hypot( tLength, tDirection[ iAxis ] );
+        }
+        std::vector< BVH_Hit > tHits;
+        get_bvh( aObject ).intersect_line( tStart, tDirection, 0.0, 1.0, tHits );
+
+        real tThinnest = MORIS_REAL_MAX;
+        for ( uint iHit = 1; iHit < tHits.size(); iHit++ )
+        {
+            // a line that touches a sharp edge crosses two facets at one place, and a feature as long as the line has both ends on its surface
+            real tThickness = tHits[ iHit ].mParameter - tHits[ iHit - 1 ].mParameter;
+            if ( tThickness < 1e-6 or tThickness > 1.0 - 1e-6 )
+            {
+                continue;
+            }
+
+            // at the tip of a corner, the angle between the normals is less than 120 degrees
+            Matrix< DDRMat > tFirstNormal  = aObject.get_facet( tHits[ iHit - 1 ].mFacet ).get_normal();
+            Matrix< DDRMat > tSecondNormal = aObject.get_facet( tHits[ iHit ].mFacet ).get_normal();
+            real             tCosine       = 0.0;
+            for ( uint iAxis = 0; iAxis < aObject.get_dimension(); iAxis++ )
+            {
+                tCosine += tFirstNormal( iAxis ) * tSecondNormal( iAxis );
+            }
+            if ( tCosine < -0.5 )
+            {
+                tThinnest = std::min( tThinnest, tThickness * tLength );
+            }
+        }
+        return tThinnest;
+    }
+
+    //-------------------------------------------------------------------------------
+
     Object_Region
     raycast_point(
             Object&                 aObject,

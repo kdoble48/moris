@@ -576,6 +576,19 @@ namespace moris::gen
         size_t get_number_of_geometries();
 
         /**
+         * Gets the thickness of the thinnest wall or gap of a geometry that a line passes through completely.
+         *
+         * @param aGeometryIndex Geometry index
+         * @param aStart Coordinates of the start of the line
+         * @param aEnd Coordinates of the end of the line
+         * @return Thickness along the line, or MORIS_REAL_MAX if there is none
+         */
+        real get_thinnest_feature(
+                uint                    aGeometryIndex,
+                const Matrix< DDRMat >& aStart,
+                const Matrix< DDRMat >& aEnd );
+
+        /**
          * Gets whether any geometry needs its sharp edges to be resolved.
          *
          * @return If there are geometries with crisp edges

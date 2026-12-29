@@ -135,6 +135,10 @@ namespace moris::gen
          */
         Geometric_Region get_geometric_region_at_point( const Matrix< DDRMat >& aCoordinates ) override;
 
+        real get_thinnest_feature(
+                const Matrix< DDRMat >& aStart,
+                const Matrix< DDRMat >& aEnd ) override;
+
         /**
          * Gets whether the sharp edges of this geometry have to be resolved.
          *

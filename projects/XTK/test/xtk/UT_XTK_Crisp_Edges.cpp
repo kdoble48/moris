@@ -11,6 +11,7 @@
  *
  */
 
+#include <array>
 #include <cmath>
 #include <filesystem>
 #include <fstream>
@@ -19,6 +20,7 @@
 
 #include "cl_GEN_ADV_Manager.hpp"
 #include "cl_GEN_Combined_Fields.hpp"
+#include "cl_GEN_Signed_Distance_Field.hpp"
 #include "cl_GEN_Surface_Mesh_Geometry.hpp"
 #include "fn_GEN_create_field.hpp"
 #include "cl_XTK_Cut_Pathology_Harness.hpp"
@@ -244,6 +246,69 @@ namespace moris::xtk
             }
             std::filesystem::remove( tFileName );
         }
+    }
+
+    // ----------------------------------------------------------------------------------
+
+    TEST_CASE( "XTK walls and gaps thinner than a cell are counted", "[XTK][XTK_Thin_Features]" )
+    {
+        if ( par_size() > 1 )
+        {
+            return;
+        }
+
+        // The cells are 0.25 wide. A plate from 0.1 to 0.9 contains nine cell edges in its thickness direction.
+        Crisp_Edge_Mesh tMesh( 4 );
+        const bool      tIsDistanceField = GENERATE( true, false );
+        auto            tDecompose       = [ & ]( const Vector< std::pair< real, real > >& aPlates ) {
+            const std::string tFileName = "thin_features.obj";
+            std::ofstream     tFile( tFileName );
+            for ( uint iPlate = 0; iPlate < aPlates.size(); iPlate++ )
+            {
+                for ( uint iCorner = 0; iCorner < 8; iCorner++ )
+                {
+                    tFile << "v " << ( iCorner & 1 ? aPlates( iPlate ).second : aPlates( iPlate ).first ) << ( iCorner & 2 ? " 0.9" : " 0.1" ) << ( iCorner & 4 ? " 0.9" : " 0.1" ) << "\n";
+                }
+                for ( const std::array< int, 4 >& iSide : { std::array< int, 4 >{ 1, 3, 4, 2 }, { 5, 6, 8, 7 }, { 1, 2, 6, 5 }, { 3, 7, 8, 4 }, { 1, 5, 7, 3 }, { 2, 4, 8, 6 } } )
+                {
+                    int tShift = 8 * iPlate;
+                    tFile << "f " << iSide[ 0 ] + tShift << " " << iSide[ 1 ] + tShift << " " << iSide[ 2 ] + tShift << " " << iSide[ 3 ] + tShift << "\n";
+                }
+            }
+            tFile.close();
+            std::shared_ptr< gen::Geometry > tGeometry;
+            if ( tIsDistanceField )
+            {
+                tGeometry = create_level_set( std::make_shared< gen::Signed_Distance_Field >( "./" + tFileName, Vector< real >{ 0.0, 0.0, 0.0 } ), false );
+            }
+            else
+            {
+                Parameter_List tParameterList = prm::create_surface_mesh_geometry_parameter_list();
+                tParameterList.set( "file_path", "./" + tFileName );
+                tGeometry = std::make_shared< gen::Surface_Mesh_Geometry >( gen::Surface_Mesh_Parameters( tParameterList ) );
+            }
+            Case_Result tResult = decompose_case( tMesh.mMesh.get(), { tGeometry } );
+            std::filesystem::remove( tFileName );
+            INFO( tResult.mMessage );
+            REQUIRE_FALSE( tResult.mThrew );
+            return tResult;
+        };
+
+        // a plate that all cells find, and the same with a thin wall or gap that no node is in
+        Case_Result tThickPlate = tDecompose( { { 0.6, 0.9 } } );
+        Case_Result tThinWall   = tDecompose( { { 0.6, 0.9 }, { 0.3, 0.4 } } );
+        CHECK( tThickPlate.mThinFeatureEdges( 0 ) == 0 );
+        CHECK( tThinWall.mThinFeatureEdges( 0 ) == 9 );
+        CHECK( tDecompose( { { 0.15, 0.3 }, { 0.4, 0.6 } } ).mThinFeatureEdges( 0 ) == 9 );
+
+        // the wall disappears. In a distance field, it still moves the cut next to it.
+        if ( not tIsDistanceField )
+        {
+            CHECK( tThinWall.mNegativeVolume( 0 ) == Approx( tThickPlate.mNegativeVolume( 0 ) ) );
+        }
+
+        // a wall with a layer of nodes inside of it is as thin, but kept
+        CHECK( tDecompose( { { 0.45, 0.55 } } ).mThinFeatureEdges( 0 ) == 0 );
     }
 
     // ----------------------------------------------------------------------------------

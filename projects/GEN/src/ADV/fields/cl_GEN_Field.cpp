@@ -324,6 +324,15 @@ namespace moris::gen
 
     //--------------------------------------------------------------------------------------------------------------
 
+    real Field::get_thinnest_feature(
+            const Matrix< DDRMat >& aStart,
+            const Matrix< DDRMat >& aEnd )
+    {
+        return MORIS_REAL_MAX;
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
     uint Field::get_num_faces() const
     {
         return 1;

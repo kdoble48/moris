@@ -112,6 +112,17 @@ namespace moris::gen
         virtual Geometric_Region get_geometric_region_at_point( const Matrix< DDRMat >& aCoordinates );
 
         /**
+         * Gets the thickness of the thinnest wall or gap that a line passes through completely. Default: nothing is found.
+         *
+         * @param aStart Coordinates of the start of the line
+         * @param aEnd Coordinates of the end of the line
+         * @return Length of the line between both sides of the wall or gap, or MORIS_REAL_MAX if there is none
+         */
+        virtual real get_thinnest_feature(
+                const Matrix< DDRMat >& aStart,
+                const Matrix< DDRMat >& aEnd );
+
+        /**
          * Gets the names of the faces of this geometry that get their own side sets. Default: none.
          *
          * @return Face names

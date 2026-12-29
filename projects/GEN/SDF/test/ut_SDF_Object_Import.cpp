@@ -10,10 +10,12 @@
 
 #include <catch.hpp>
 #include <array>
+#include <cmath>
 #include <cstdint>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <sstream>
 #include <string>
 #include <unistd.h>
 
@@ -494,6 +496,72 @@ namespace moris::sdf
             CHECK( tSliver.get_import_report().mNumDegenerateFacets == 1 );
             CHECK( tSliver.get_import_report().is_watertight() );
         }
+    }
+
+    //-------------------------------------------------------------------------------
+
+    TEST_CASE( "SDF::Object import: overlapping bodies are reported", "[gen],[sdf],[object import]" )
+    {
+        // unit cube and a second cube, scaled and then moved along each axis
+        auto tNumOverlappingEdges = []( real aScale, real aX, real aY, real aZ ) {
+            std::ostringstream tVertices;
+            for ( real tZ : { 0.0, 1.0 } )
+            {
+                tVertices << "v " << aX << " " << aY << " " << aZ + aScale * tZ << "\n"
+                          << "v " << aX + aScale << " " << aY << " " << aZ + aScale * tZ << "\n"
+                          << "v " << aX + aScale << " " << aY + aScale << " " << aZ + aScale * tZ << "\n"
+                          << "v " << aX << " " << aY + aScale << " " << aZ + aScale * tZ << "\n";
+            }
+            Object tObject = load( "two_cubes.obj", gCubeVertices + tVertices.str() + cube_triangles() + cube_triangles( "", 8 ) );
+            REQUIRE( tObject.get_num_facets() == 24 );
+            REQUIRE( tObject.get_import_report().is_watertight() );
+            return tObject.get_import_report().mNumOverlappingEdges;
+        };
+
+        // moved along the diagonal of the first cube
+        CHECK( tNumOverlappingEdges( 1.0, 0.3, 0.4, 0.45 ) > 0 );
+
+        // passes through one side
+        CHECK( tNumOverlappingEdges( 0.5, 0.2, 0.3, 0.75 ) > 0 );
+
+        // separate, on top of the first, on top of it with round-off, and a cube inside of the first
+        CHECK( tNumOverlappingEdges( 1.0, 0.3, 0.4, 1.2 ) == 0 );
+        CHECK( tNumOverlappingEdges( 0.5, 0.2, 0.3, 1.0 ) == 0 );
+        CHECK( tNumOverlappingEdges( 0.5, 0.2, 0.3, 1.0 - 1e-7 ) == 0 );
+        CHECK( tNumOverlappingEdges( 0.5, 0.2, 0.3, 0.25 ) == 0 );
+
+        // 2D: a square with a second one that overlaps it, and one that does not
+        const std::string tSquare = "v 0 0\nv 1 0\nv 1 1\nv 0 1\nf 1 2\nf 2 3\nf 3 4\nf 4 1\n";
+        const std::string tSecond = "f 5 6\nf 6 7\nf 7 8\nf 8 5\n";
+        CHECK( load( "squares.obj", tSquare + "v 0.5 0.4\nv 1.5 0.4\nv 1.5 1.4\nv 0.5 1.4\n" + tSecond ).get_import_report().mNumOverlappingEdges == 4 );
+        CHECK( load( "squares.obj", tSquare + "v 1.5 0.4\nv 2.5 0.4\nv 2.5 1.4\nv 1.5 1.4\n" + tSecond ).get_import_report().mNumOverlappingEdges == 0 );
+    }
+
+    //-------------------------------------------------------------------------------
+
+    TEST_CASE( "SDF::Object: thinnest wall or gap along a line", "[gen],[sdf],[object import]" )
+    {
+        Object tObject   = load( "cube.obj", gCubeVertices + cube_triangles() );
+        auto   tThinnest = [ &tObject ]( const Vector< real >& aStart, const Vector< real >& aEnd ) {
+            Matrix< DDRMat > tStart( 1, 3 );
+            Matrix< DDRMat > tEnd( 1, 3 );
+            for ( uint iAxis = 0; iAxis < 3; iAxis++ )
+            {
+                tStart( iAxis ) = aStart( iAxis );
+                tEnd( iAxis )   = aEnd( iAxis );
+            }
+            return find_thinnest_feature( tObject, tStart, tEnd );
+        };
+
+        // straight through the cube, and through two opposite sides at an angle
+        CHECK( tThinnest( { -0.5, 0.3, 0.4 }, { 2.0, 0.3, 0.4 } ) == Approx( 1.0 ) );
+        CHECK( tThinnest( { -0.5, 0.1, 0.4 }, { 1.5, 0.9, 0.4 } ) == Approx( std::hypot( 1.0, 0.4 ) ) );
+
+        // ends inside, passes the cube, cuts off a corner, and has both ends on the surface
+        CHECK( tThinnest( { -0.5, 0.3, 0.4 }, { 0.5, 0.3, 0.4 } ) == MORIS_REAL_MAX );
+        CHECK( tThinnest( { -0.5, 1.3, 0.4 }, { 2.0, 1.3, 0.4 } ) == MORIS_REAL_MAX );
+        CHECK( tThinnest( { -0.4, 0.5, 0.4 }, { 0.6, 1.5, 0.4 } ) == MORIS_REAL_MAX );
+        CHECK( tThinnest( { 0.0, 0.3, 0.4 }, { 1.0, 0.3, 0.4 } ) == MORIS_REAL_MAX );
     }
 
     //-------------------------------------------------------------------------------

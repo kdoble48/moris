@@ -760,6 +760,9 @@ namespace moris::xtk
         bool mSameLevelChildMeshes = true;
 
       public:
+        // number of background edges that pass through a complete wall or gap, per geometry
+        Vector< uint > mThinFeatureEdges;
+
         // geometry resolution check of analytic geometries (MB-084), per geometry: background edges the interface crosses
         // more often than the cut, cells with crossings the cut does not see, cells where the cut changes the topology,
         // and the sampled / template positive-region measures of the checked cells (filled by the integration mesh

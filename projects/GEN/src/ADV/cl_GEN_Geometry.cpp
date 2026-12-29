@@ -53,6 +53,15 @@ namespace moris::gen
 
     //--------------------------------------------------------------------------------------------------------------
 
+    real Geometry::get_thinnest_feature(
+            const Matrix< DDRMat >& aStart,
+            const Matrix< DDRMat >& aEnd )
+    {
+        return MORIS_REAL_MAX;
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
     Vector< std::string > Geometry::get_face_names() const
     {
         return {};

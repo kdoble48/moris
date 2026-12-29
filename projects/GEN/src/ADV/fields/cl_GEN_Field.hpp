@@ -256,6 +256,17 @@ namespace moris::gen
         virtual real get_field_value_at_point( const Matrix< DDRMat >& aCoordinates );
 
         /**
+         * Gets the thickness of the thinnest wall or gap that a line passes through completely. Default: nothing is found.
+         *
+         * @param aStart Coordinates of the start of the line
+         * @param aEnd Coordinates of the end of the line
+         * @return Length of the line between both sides of the wall or gap, or MORIS_REAL_MAX if there is none
+         */
+        virtual real get_thinnest_feature(
+                const Matrix< DDRMat >& aStart,
+                const Matrix< DDRMat >& aEnd );
+
+        /**
          * Gets the number of smooth faces of this field. The zero isocontour of a field like the minimum of two others, or the
          * distance to a box, consists of several smooth faces that meet in sharp edges. Away from those edges, the field
          * follows one face. A field with just one face (the default) has no sharp edges.

@@ -73,6 +73,8 @@ namespace moris::xtk
             uint mNumSlivers      = 0;    // cells with volume < gSliverVolume
             uint mNumUndetermined = 0;    // cells with every vertex on the interface of some geometry
 
+            Vector< uint > mThinFeatureEdges;    // see Cut_Integration_Mesh
+
             real mTotalVolume   = 0.0;
             real mMinCellVolume = MORIS_REAL_MAX;
 
@@ -179,7 +181,8 @@ namespace moris::xtk
                 moris_index           tNumPhases   = (moris_index)tGeometryEngine.get_num_bulk_phase();
                 uint                  tNumSubphase = tCutMesh->get_num_subphases();
 
-                tResult.mNumSubphases = tNumSubphase;
+                tResult.mNumSubphases     = tNumSubphase;
+                tResult.mThinFeatureEdges = tCutMesh->mThinFeatureEdges;
                 for ( uint iSP = 0; iSP < tNumSubphase; iSP++ )
                 {
                     real tSubphaseVolume = 0.0;

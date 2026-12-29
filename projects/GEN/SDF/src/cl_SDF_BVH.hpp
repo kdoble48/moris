@@ -112,6 +112,17 @@ namespace moris::sdf
         //-------------------------------------------------------------------------------
 
         /**
+         * Coordinates of a vertex. Those of the other vertices of the facet follow.
+         */
+        const real*
+        get_vertex( uint aFacet, uint aVertex ) const
+        {
+            return &mCoordinates[ ( aFacet * mDimension + aVertex ) * mDimension ];
+        }
+
+        //-------------------------------------------------------------------------------
+
+        /**
          * Length of the diagonal of the bounding box of all facets
          */
         real
@@ -277,14 +288,6 @@ namespace moris::sdf
 
         real mDiagonal         = 0.0;
         real mSurfaceTolerance = 0.0;
-
-        //-------------------------------------------------------------------------------
-
-        const real*
-        get_vertex( uint aFacet, uint aVertex ) const
-        {
-            return &mCoordinates[ ( aFacet * mDimension + aVertex ) * mDimension ];
-        }
 
         //-------------------------------------------------------------------------------
 
