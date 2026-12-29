@@ -265,6 +265,11 @@ namespace moris::gen
         {
             check_primitive( Field_Type::TORUS, tilted( { { "major_radius", 1.5 }, { "minor_radius", 0.6 } } ) );
         }
+        SECTION( "Strut" )
+        {
+            check_primitive( Field_Type::STRUT,
+                    { { "start_x", 0.3 }, { "start_y", -0.2 }, { "start_z", 0.5 }, { "end_x", 1.4 }, { "end_y", -1.0 }, { "end_z", 1.9 }, { "radius", 0.8 } } );
+        }
     }
 
     //--------------------------------------------------------------------------------------------------------------
@@ -318,6 +323,20 @@ namespace moris::gen
             CHECK( tCone.value( 0.0, 0.0, -3.0 ) == Approx( 1.0 ) );
             CHECK( tCone.value( 6.0, 0.0, -6.0 ) == Approx( 5.0 ) );
             CHECK( tCone.value( 5.5, 0.0, 3.0 ) == Approx( 5.0 ) );
+        }
+        SECTION( "Strut is a capsule between two points" )
+        {
+            // The center line runs from (1,0,0) to (1,4,0), so the solid reaches from y=-1 to y=5
+            Test_Field tStrut( Field_Type::STRUT, { { "start_x", 1.0 }, { "end_x", 1.0 }, { "end_y", 4.0 }, { "end_z", 0.0 }, { "radius", 1.0 } } );
+            CHECK( tStrut.value( 1.0, 2.0, 0.0 ) == Approx( -1.0 ) );
+            CHECK( tStrut.value( 1.0, 5.0, 0.0 ) == Approx( 0.0 ).margin( 1.0e-12 ) );
+            CHECK( tStrut.value( 1.0, 1.0, 3.0 ) == Approx( 2.0 ) );
+            CHECK( tStrut.value( 4.0, 8.0, 0.0 ) == Approx( 4.0 ) );
+
+            // Without a length, a sphere is left
+            Test_Field tSphere( Field_Type::STRUT, { { "end_z", 0.0 }, { "radius", 1.0 } } );
+            CHECK( tSphere.value( 0.0, 3.0, 4.0 ) == Approx( 4.0 ) );
+            check_finite( tSphere, 0.0, 0.0, 0.0 );
         }
         SECTION( "Cone with equal radii is a cylinder" )
         {

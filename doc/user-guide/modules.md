@@ -34,13 +34,24 @@ XTK **produces** the mesh-set names that FEM consumes; see coupling C5 in {doc}`
 
 - **Geometry types:** `LEVEL_SET`, `SURFACE_MESH`, `VOXEL`.
 - **Field types:** `CONSTANT`, `LINE`, `CIRCLE`, `SUPERELLIPSE`, `PLANE`, `SPHERE`,
-  `SUPERELLIPSOID`, `BOX`, `CYLINDER`, `CAPSULE`, `CONE`, `TORUS`, `SCALED_FIELD`, `COMBINED_FIELDS`, `NODAL_FROM_FILE`,
+  `SUPERELLIPSOID`, `BOX`, `CYLINDER`, `CAPSULE`, `CONE`, `TORUS`, `STRUT`, `SCALED_FIELD`, `COMBINED_FIELDS`, `NODAL_FROM_FILE`,
   `SIGNED_DISTANCE_OBJECT`, `SIGNED_DISTANCE_IMAGE`, `USER_DEFINED`.
 - **CAD primitives** (`BOX` to `TORUS`) are exact signed distances with an arbitrary axis, and
   every dimension can be a design variable. The center is halfway along the height, a
   cone's axis points from base to top, and a capsule's height includes both round ends.
   `Design_Variable( lower, initial, upper, "name" )` gives a dimension a name in the results. See
   {doc}`Radius of a cylindrical hole <../examples/exa/optimization/CAD_Cylinder_Hole_Radius>`.
+- **Struts:** `STRUT` is a round bar between two points, with round ends that reach past them by the radius. It is the same solid as
+  a `CAPSULE`, but `start_*`, `end_*` and `radius` are its parameters. An optimization can move the two ends, and the limits of
+  each end keep it inside the material that the strut joins.
+
+  ```{figure} img/strut-shape.png
+  :alt: A strut between a wall and a foot, before and after both of its ends move and its radius doubles
+  :width: 60%
+
+  The parameters of a strut: `start_*`, `end_*` and `radius`.
+  ```
+
 - **Crisp edges:** `crisp_edges` makes the mesh follow the sharp edges of a level set with exact
   fields (boxes, cylinders, cones and their combinations) or of a `SURFACE_MESH`. Limits and
   mesh sizes are in `projects/GEN/doc/Crisp_Edges_NOTES.md`.

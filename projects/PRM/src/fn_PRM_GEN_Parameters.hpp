@@ -67,7 +67,7 @@ namespace moris::prm
         if ( aFieldType != gen::Field_Type::NONE )
         {
             // Set field type
-            aParameterList.insert( "field_type", gen::Field_Type::NONE, gen::Field_Type::CONSTANT, gen::Field_Type::TORUS );
+            aParameterList.insert( "field_type", gen::Field_Type::NONE, gen::Field_Type::CONSTANT, gen::Field_Type::STRUT );
             aParameterList.set( "field_type", aFieldType );
 
             // Field name
@@ -199,6 +199,17 @@ namespace moris::prm
                     aParameterList.insert< Design_Variable >( "axis_z", 1.0 );
                     aParameterList.insert< Design_Variable >( "major_radius", 1.0, 0.0, MORIS_REAL_MAX );
                     aParameterList.insert< Design_Variable >( "minor_radius", 0.25, 0.0, MORIS_REAL_MAX );
+                    break;
+                }
+                case gen::Field_Type::STRUT:
+                {
+                    aParameterList.insert< Design_Variable >( "start_x", 0.0 );    // ends of the center line; the round ends reach past them by the radius
+                    aParameterList.insert< Design_Variable >( "start_y", 0.0 );
+                    aParameterList.insert< Design_Variable >( "start_z", 0.0 );
+                    aParameterList.insert< Design_Variable >( "end_x", 0.0 );
+                    aParameterList.insert< Design_Variable >( "end_y", 0.0 );
+                    aParameterList.insert< Design_Variable >( "end_z", 1.0 );
+                    aParameterList.insert< Design_Variable >( "radius", 1.0, 0.0, MORIS_REAL_MAX );
                     break;
                 }
                 case gen::Field_Type::SCALED_FIELD:
