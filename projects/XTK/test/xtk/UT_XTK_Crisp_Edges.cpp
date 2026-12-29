@@ -11,6 +11,7 @@
  *
  */
 
+#include <cmath>
 #include <filesystem>
 #include <fstream>
 
@@ -193,6 +194,54 @@ namespace moris::xtk
             CHECK_NOTHROW( gen::Surface_Mesh_Geometry( gen::Surface_Mesh_Parameters( tVariableParameterList ), tADVManager ) );
             tVariableParameterList.set( "crisp_edges", true );
             CHECK_THROWS( gen::Surface_Mesh_Geometry( gen::Surface_Mesh_Parameters( tVariableParameterList ), tADVManager ) );
+            std::filesystem::remove( tFileName );
+        }
+
+        SECTION( "Border between named faces on a flat side" )
+        {
+            // The side with the first three vertices has two named faces. One is a triangle in its middle, or half of the side.
+            const bool        tIsInMiddle = GENERATE( true, false );
+            const std::string tFileName   = "crisp_edges_named_faces.obj";
+            std::ofstream     tFile( tFileName );
+            tFile << "v 0.1 0.1 0.15\nv 0.9 0.2 0.1\nv 0.2 0.9 0.2\nv 0.3 0.35 0.9\n";
+            if ( tIsInMiddle )
+            {
+                tFile << "v 0.19 0.19 0.15\nv 0.75 0.26 0.115\nv 0.26 0.75 0.185\n"
+                      << "g loaded\nf 5 7 6\ng sides\nf 1 6 2\nf 1 5 6\nf 2 7 3\nf 2 6 7\nf 3 5 1\nf 3 7 5\nf 2 3 4\n";
+            }
+            else
+            {
+                tFile << "v 0.55 0.55 0.15\ng loaded\nf 1 3 5\ng sides\nf 1 5 2\nf 2 5 4\nf 5 3 4\n";
+            }
+            tFile << "f 1 2 4\nf 3 1 4\n";
+            tFile.close();
+            const real tSideArea   = 0.5 * std::sqrt( 0.045 * 0.045 + 0.045 * 0.045 + 0.63 * 0.63 );
+            const real tLoadedArea = ( tIsInMiddle ? 0.49 : 0.5 ) * tSideArea;
+
+            // Different positions in the cells. The shape does not cut all cells, so the number of cells at a facet is not checked here.
+            real tVolume = 0.0;
+            for ( uint iPosition = 0; iPosition < 6; iPosition++ )
+            {
+                CAPTURE( tIsInMiddle, iPosition );
+                Parameter_List tParameterList = prm::create_surface_mesh_geometry_parameter_list();
+                tParameterList.set( "file_path", "./" + tFileName );
+                tParameterList.set( "crisp_edges", true );
+                tParameterList.set( "named_faces", true );
+                tParameterList.set( "translation_x", 0.013 * iPosition );
+                tParameterList.set( "translation_y", -0.011 * iPosition );
+                tParameterList.set( "translation_z", 0.007 * iPosition );
+                Case_Result tResult = decompose_case( tMesh.mMesh.get(), { std::make_shared< gen::Surface_Mesh_Geometry >( gen::Surface_Mesh_Parameters( tParameterList ) ) } );
+                INFO( tResult.mMessage );
+                REQUIRE_FALSE( tResult.mThrew );
+                CHECK( tResult.mTotalVolume == Approx( 1.0 ) );
+                CHECK( tResult.mNumNonPositive == 0 );
+                CHECK( tResult.mNumMixedSign == 0 );
+                REQUIRE( tResult.mFaceAreas.size() == 2 );
+                CHECK( tResult.mFaceAreas( 0 ) == Approx( tLoadedArea ).epsilon( 1.0e-7 ) );
+
+                tVolume = iPosition == 0 ? tResult.mNegativeVolume( 0 ) : tVolume;
+                CHECK( tResult.mNegativeVolume( 0 ) == Approx( tVolume ).epsilon( 1.0e-7 ) );
+            }
             std::filesystem::remove( tFileName );
         }
     }

@@ -17,19 +17,20 @@
 namespace moris::gen
 {
     /**
-     * Sharp edge of a surface mesh between two facets. In 2D, this is a vertex between two line segments, with equal end points.
+     * Sharp edge of a surface mesh between two facets, or border between two named faces. In 2D, this is a vertex between two line
+     * segments, with equal end points. The crease through the edge is perpendicular to the difference of the two directions.
      */
     struct Sharp_Edge
     {
         std::array< real, 3 > mFirstPoint;
         std::array< real, 3 > mSecondPoint;
-        std::array< real, 3 > mFirstNormal;     // unit normal of the facet on one side
-        std::array< real, 3 > mSecondNormal;    // unit normal of the facet on the other side
+        std::array< real, 3 > mFirstDirection;     // unit normal of the facet on one side. At a border: unit vector in the facet, away from the edge
+        std::array< real, 3 > mSecondDirection;    // the same for the facet on the other side
     };
 
     /**
-     * Field whose zero isocontour contains a chain of sharp edges of a surface mesh, and halves the angle between the facets on
-     * both sides. Cutting the mesh along this crease before it is cut along the surface puts mesh edges on the sharp edges.
+     * Field whose zero isocontour contains a chain of these edges of a surface mesh, and halves the angle between the facets on
+     * both sides. Cutting the mesh along this crease before it is cut along the surface puts mesh edges on them.
      */
     class Surface_Mesh_Crease_Field : public Field
     {
@@ -40,7 +41,7 @@ namespace moris::gen
         /**
          * Constructor
          *
-         * @param aEdges Connected sharp edges. The first normals all have to belong to the same side of the chain.
+         * @param aEdges Connected sharp edges. The first directions all have to belong to the same side of the chain.
          * @param aName Name of this field
          */
         Surface_Mesh_Crease_Field(

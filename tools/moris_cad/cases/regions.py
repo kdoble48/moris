@@ -100,6 +100,14 @@ def _region(design: Design, geometry: Geometry, data: dict) -> Region:
     if selector["type"] == "plane":
         _check_plane_hits_surface(design, geometry, name, selector, side is not None)
     key = identifier(name)
+    if selector["type"] == "face_ids" and design.dimension == 2:
+        # There is no function that finds lines by position, so Moris has to know them by their name.
+        if _near_sides(design, found) or not _name_face(geometry, data, selector, key):
+            raise CaseError(f"region {name!r}: a line of an outline can be in one region only, and must be inside the grid. "
+                            "This also needs a Moris that has named_faces.")
+        exact = _ends_at_sharp_edges(geometry.crisp_meshes[data["solid"]], set(selector["ids"]))
+        return Region(name, kind, data.get("value"), data, (f"iside_b0_{SOLID}_b1_{VOID}_{key}",), None, found.distance, None,
+                      found.area, exact)
     code = f"""{found.data}real
 Distance_{key}( const Matrix< DDRMat >& x )
 {{
@@ -311,8 +319,8 @@ def _sphere(design: Design, data: dict, selector: dict, _: Mesh | None) -> _Sele
 
 def _face_ids(design: Design, data: dict, selector: dict, crisp: Mesh | None) -> _Selector:
     solid = design.solids.get(data.get("solid"))
-    if design.dimension != 3 or solid is None or solid["kind"] != "mesh":
-        raise CaseError(f"region {data['id']!r}: face_ids need a mesh solid in a 3D design")
+    if solid is None or solid["kind"] != "mesh":
+        raise CaseError(f"region {data['id']!r}: face_ids need a mesh solid")
     path = design.folder / solid["file"]
     if not path.is_file():
         raise CaseError(f"solid {solid['id']!r}: mesh file {path} does not exist")
@@ -323,6 +331,9 @@ def _face_ids(design: Design, data: dict, selector: dict, crisp: Mesh | None) ->
         raise CaseError(f"region {data['id']!r} has {len(ids)} faces; the limit is {MAX_TRIANGLES}. "
                         "Use a plane, box or sphere selector.")
     chosen = [mesh.corners(index) for index in ids]
+    if design.dimension == 2:
+        return _Selector(lambda x: min(line_distance(x, line) for line in chosen), "", 1e-6 * max(design.domain.size), "",
+                         area=sum(math.dist(*line) for line in chosen), corners=tuple(corner for line in chosen for corner in line))
     rows = ",\n".join("    { " + _coordinates(tuple(v for corner in triangle for v in corner)) + " }"
                       for triangle in chosen)
     name = f"Triangles_{identifier(data['id'])}"
@@ -362,11 +373,24 @@ def triangle_area(triangle: tuple[Point, Point, Point]) -> float:
     return math.hypot(*_cross(triangle)) / 2
 
 
-def triangle_normal(triangle: tuple[Point, Point, Point]) -> Point:
-    """Unit normal of a triangle, zero for one without area."""
-    normal = _cross(triangle)
+def triangle_normal(triangle: tuple[Point, ...]) -> Point:
+    """Unit normal of a triangle, or of a line in 2D, zero for one without area."""
+    if len(triangle) == 2:
+        (x, y), (to_x, to_y) = triangle
+        normal = (to_y - y, x - to_x)
+    else:
+        normal = _cross(triangle)
     length = math.hypot(*normal)
     return tuple(value / length for value in normal) if length else (0.0, 0.0, 0.0)
+
+
+def line_distance(x: Point, line: tuple[Point, Point]) -> float:
+    """Distance from a point to a line between two points, in any dimension."""
+    start, end = line
+    edge = tuple(b - a for a, b in zip(start, end))
+    length = sum(e * e for e in edge)
+    s = min(max(sum((v - a) * e for v, a, e in zip(x, start, edge)) / length, 0.0), 1.0) if length > 0 else 0.0
+    return math.dist(x, tuple(a + s * e for a, e in zip(start, edge)))
 
 
 def triangle_distance(x: Point, triangle: tuple[Point, Point, Point]) -> float:
@@ -391,11 +415,8 @@ def triangle_distance(x: Point, triangle: tuple[Point, Point, Point]) -> float:
         if v >= 0 and w >= 0 and v + w <= 1:
             return abs(dot(offset, normal)) / math.sqrt(area)
     best = math.inf
-    for start, end in ((a, b), (b, c), (c, a)):
-        edge, offset = minus(end, start), minus(x, start)
-        length = dot(edge, edge)
-        s = min(max(dot(offset, edge) / length, 0.0), 1.0) if length > 0 else 0.0
-        best = min(best, math.dist(offset, tuple(s * e for e in edge)))
+    for line in ((a, b), (b, c), (c, a)):
+        best = min(best, line_distance(x, line))
     return best
 
 
