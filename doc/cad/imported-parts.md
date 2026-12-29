@@ -94,7 +94,8 @@ entering the part, and MORIS does not count it as a crossing.
 
 This only works for a closed surface. A gap or a missing facet lets the ray leave the part unnoticed. Bodies that overlap in one
 file are closed, but a ray inside both of them crosses an even number of facets, so the overlap becomes a hole. MORIS warns about
-both when it reads the file.
+both when it reads the file. A body completely inside another one becomes a hole as well. There is no warning if its normals point
+inwards, because then it is meant as a cavity.
 
 ## Use your own part
 

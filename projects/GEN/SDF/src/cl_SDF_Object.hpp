@@ -36,7 +36,7 @@ namespace moris::sdf
         uint mNumNonManifoldEdges  = 0;        // edges (3D) or vertices (2D) that belong to more than two facets
         uint mNumInconsistentEdges = 0;        // edges (3D) or vertices (2D) whose two facets have opposite orientations
         bool mIsInverted           = false;    // closed and consistent surface, but the normals point inwards
-        uint mNumOverlappingEdges  = 0;        // edges (3D) or facets (2D) that pass through the surface of another body
+        uint mNumOverlappingFacets = 0;        // facets that are partly or completely inside of another body
 
         /**
          * @return Whether the facets enclose a volume without gaps or branches, all oriented the same way
@@ -340,7 +340,7 @@ namespace moris::sdf
         //-------------------------------------------------------------------------------
 
         /**
-         * Counts the edges that pass through the surface of another closed body, and logs a warning if there are any.
+         * Counts the facets of a closed surface that are partly or completely inside of another body, and logs a warning if there are any.
          * Points inside of two bodies are outside for raycast_point(), because it crosses an even number of facets.
          */
         void

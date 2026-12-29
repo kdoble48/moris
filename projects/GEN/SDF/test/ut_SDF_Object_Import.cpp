@@ -502,39 +502,54 @@ namespace moris::sdf
 
     TEST_CASE( "SDF::Object import: overlapping bodies are reported", "[gen],[sdf],[object import]" )
     {
-        // unit cube and a second cube, scaled and then moved along each axis
-        auto tNumOverlappingEdges = []( real aScale, real aX, real aY, real aZ ) {
+        // two boxes, given by their lowest and highest corners
+        auto tNumOverlappingFacets = []( const Vector< real >& aLow, const Vector< real >& aHigh, const Vector< real >& aOtherLow, const Vector< real >& aOtherHigh, bool aIsCavity = false ) {
             std::ostringstream tVertices;
-            for ( real tZ : { 0.0, 1.0 } )
+            for ( const auto& [ tLow, tHigh ] : { std::make_pair( aLow, aHigh ), std::make_pair( aOtherLow, aOtherHigh ) } )
             {
-                tVertices << "v " << aX << " " << aY << " " << aZ + aScale * tZ << "\n"
-                          << "v " << aX + aScale << " " << aY << " " << aZ + aScale * tZ << "\n"
-                          << "v " << aX + aScale << " " << aY + aScale << " " << aZ + aScale * tZ << "\n"
-                          << "v " << aX << " " << aY + aScale << " " << aZ + aScale * tZ << "\n";
+                for ( real tZ : { tLow( 2 ), tHigh( 2 ) } )
+                {
+                    tVertices << "v " << tLow( 0 ) << " " << tLow( 1 ) << " " << tZ << "\nv " << tHigh( 0 ) << " " << tLow( 1 ) << " " << tZ << "\n"
+                              << "v " << tHigh( 0 ) << " " << tHigh( 1 ) << " " << tZ << "\nv " << tLow( 0 ) << " " << tHigh( 1 ) << " " << tZ << "\n";
+                }
             }
-            Object tObject = load( "two_cubes.obj", gCubeVertices + tVertices.str() + cube_triangles() + cube_triangles( "", 8 ) );
+            std::istringstream tTriangles( cube_triangles( "", 8 ) );
+            std::string        tSecondBox;
+            std::string        tKey;
+            std::string        tA;
+            std::string        tB;
+            std::string        tC;
+            while ( tTriangles >> tKey >> tA >> tB >> tC )
+            {
+                tSecondBox += "f " + tA + " " + ( aIsCavity ? tC + " " + tB : tB + " " + tC ) + "\n";
+            }
+            Object tObject = load( "two_boxes.obj", tVertices.str() + cube_triangles() + tSecondBox );
             REQUIRE( tObject.get_num_facets() == 24 );
             REQUIRE( tObject.get_import_report().is_watertight() );
-            return tObject.get_import_report().mNumOverlappingEdges;
+            return tObject.get_import_report().mNumOverlappingFacets;
         };
 
-        // moved along the diagonal of the first cube
-        CHECK( tNumOverlappingEdges( 1.0, 0.3, 0.4, 0.45 ) > 0 );
+        // corner in corner, a pin that sticks out, a pin flush with both sides, bars with the same section, bars that cross
+        CHECK( tNumOverlappingFacets( { 0, 0, 0 }, { 1, 1, 1 }, { 0.3, 0.4, 0.45 }, { 1.3, 1.4, 1.45 } ) > 0 );
+        CHECK( tNumOverlappingFacets( { 0, 0, 0 }, { 4, 3, 1 }, { 1.5, 1, 0.4 }, { 2.5, 2, 3 } ) > 0 );
+        CHECK( tNumOverlappingFacets( { 0, 0, 0 }, { 4, 3, 1 }, { 1.5, 1, 0 }, { 2.5, 2, 1 } ) > 0 );
+        CHECK( tNumOverlappingFacets( { 0, 0, 0 }, { 4, 3, 1 }, { 3, 0, 0 }, { 7, 3, 1 } ) > 0 );
+        CHECK( tNumOverlappingFacets( { 0, 0, 0 }, { 40, 1, 1 }, { 3, -2, 0.2 }, { 4, 30, 0.8 } ) > 0 );
 
-        // passes through one side
-        CHECK( tNumOverlappingEdges( 0.5, 0.2, 0.3, 0.75 ) > 0 );
+        // a body inside of another one, which is a cavity if its normals point inwards
+        CHECK( tNumOverlappingFacets( { 0, 0, 0 }, { 4, 3, 1 }, { 1, 1, 0.2 }, { 2, 2, 0.8 } ) == 12 );
+        CHECK( tNumOverlappingFacets( { 0, 0, 0 }, { 4, 3, 1 }, { 1, 1, 0.2 }, { 2, 2, 0.8 }, true ) == 0 );
 
-        // separate, on top of the first, on top of it with round-off, and a cube inside of the first
-        CHECK( tNumOverlappingEdges( 1.0, 0.3, 0.4, 1.2 ) == 0 );
-        CHECK( tNumOverlappingEdges( 0.5, 0.2, 0.3, 1.0 ) == 0 );
-        CHECK( tNumOverlappingEdges( 0.5, 0.2, 0.3, 1.0 - 1e-7 ) == 0 );
-        CHECK( tNumOverlappingEdges( 0.5, 0.2, 0.3, 0.25 ) == 0 );
+        // separate, touching, and touching with round-off
+        CHECK( tNumOverlappingFacets( { 0, 0, 0 }, { 4, 3, 1 }, { 1, 1, 1.2 }, { 2, 2, 2 } ) == 0 );
+        CHECK( tNumOverlappingFacets( { 0, 0, 0 }, { 4, 3, 1 }, { 1, 1, 1 }, { 2, 2, 2 } ) == 0 );
+        CHECK( tNumOverlappingFacets( { 0, 0, 0 }, { 4, 3, 1 }, { 1, 1, 1 - 1e-7 }, { 2, 2, 2 } ) == 0 );
 
         // 2D: a square with a second one that overlaps it, and one that does not
         const std::string tSquare = "v 0 0\nv 1 0\nv 1 1\nv 0 1\nf 1 2\nf 2 3\nf 3 4\nf 4 1\n";
         const std::string tSecond = "f 5 6\nf 6 7\nf 7 8\nf 8 5\n";
-        CHECK( load( "squares.obj", tSquare + "v 0.5 0.4\nv 1.5 0.4\nv 1.5 1.4\nv 0.5 1.4\n" + tSecond ).get_import_report().mNumOverlappingEdges == 4 );
-        CHECK( load( "squares.obj", tSquare + "v 1.5 0.4\nv 2.5 0.4\nv 2.5 1.4\nv 1.5 1.4\n" + tSecond ).get_import_report().mNumOverlappingEdges == 0 );
+        CHECK( load( "squares.obj", tSquare + "v 0.5 0.4\nv 1.5 0.4\nv 1.5 1.4\nv 0.5 1.4\n" + tSecond ).get_import_report().mNumOverlappingFacets == 4 );
+        CHECK( load( "squares.obj", tSquare + "v 1.5 0.4\nv 2.5 0.4\nv 2.5 1.4\nv 1.5 1.4\n" + tSecond ).get_import_report().mNumOverlappingFacets == 0 );
     }
 
     //-------------------------------------------------------------------------------
