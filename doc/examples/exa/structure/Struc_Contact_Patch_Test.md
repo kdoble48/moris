@@ -1,11 +1,10 @@
 # Contact patch test (nonconformal, small strain)
 
 A constant-stress contact patch test: two flat linear-elastic blocks, separated by a thin void
-band and immersed in one background mesh, are compressed vertically until the gap closes. Per the
-deck header, with ν = 0 the exact solution is a spatially uniform uniaxial normal stress σ_yy
-across the nonconformal contact interface. The deck sweeps four contact formulations — symmetric,
-unsymmetric and neutral unbiased Nitsche, and penalty — against four values of the contact
-stabilization γ, one case per process.
+band and immersed in one background mesh, are compressed vertically until the gap closes. With ν = 0
+the exact solution is the same vertical stress σ_yy everywhere in both blocks. The deck sweeps four
+contact formulations — symmetric, unsymmetric and neutral unbiased Nitsche, and penalty — against
+four values of the contact stabilization γ, one case per process.
 
 ```{exa-summary} projects/EXA/structure/contact/Struc_Contact_Patch_Test
 ```
@@ -73,28 +72,30 @@ a `FULL_DISCONTINUOUS` output mesh does not support nonconformal side sets;
 | 4, 5, 6, 7 | unsymmetric Nitsche | 10, 100, 1000, 10000 | 4, 5, 6 |
 | 8, 9, 10, 11 | neutral Nitsche | 10, 100, 1000, 10000 | 8, 9, 10 |
 | 12, 13, 14, 15 | penalty | 10, 100, 1000, 10000 | none |
+| 16 | neutral Nitsche, top block also pushed sideways by 0.01 | 100 | 16 |
 
-All 16 test cases are compiled and carry the tag `[EXA_Struc_Contact_Patch_Test_<i>]`. Two
+All 17 test cases are compiled and carry the tag `[EXA_Struc_Contact_Patch_Test_<i>]`. Two
 groups are not registered as ctests: with γ = 10⁴ (cases 3, 7, 11) Newton diverges, and the penalty method
 (cases 12–15) does not work on nonconformal contact sets.
 
 ## What the test checks
 
-Each test case sets `gInterpolationOrder = 1` and `gCaseIndex`, runs one workflow in its own process, and then
-checks `Struc_Contact_Patch_Test_Case_<i>.e-s.0000`. The test needs a build with ArborX
-(`MORIS_HAVE_ARBORX`) and runs on one processor.
+**Known answer.** After the gap has closed, the two blocks are one bar of height 1 − 0.001 that is shortened by the penetration
+0.005. With ν = 0 nothing happens sideways, so the stress is the same at every point, for every contact method and every γ:
 
-The test checks that the run completes and gives finite stresses:
+$$
+\sigma_{yy} = -E \, \frac{0.005}{1 - 0.001} = -5.005.
+$$
 
-- 2 dimensions, more than 0 nodes and elements;
-- σ_yy is sampled from `STRESSNodalTopY` at nodes with y > 0.563 and from `STRESSNodalBottomY` at
-  nodes with y < 0.443 (a band of ±0.06 around y = 0.503 excludes the cut rows); non-finite values
-  on duplicated vertices of the discontinuous mesh are skipped and counted;
-- at least one sample per block, and the per-block spread (max − min) and the cross-block
-  difference of the means must be finite.
+**What it shows.** A contact method passes only if it moves the whole force from one block to the other without disturbing
+the stress next to the contact. It says nothing about a pressure that changes along the contact, which
+{doc}`Struc_Hertz_Contact <Struc_Hertz_Contact>` covers.
 
-The spread, the means and the jump are logged (a `GAMMA_SWEEP` line per case) but not compared to
-a reference.
+**Checks.** The test reads σ_yy at the nodes that are more than one cell away from the contact. The smallest and the largest value in
+each block must agree with the formula to 10⁻⁵, and so must the means of the two blocks with each other. In case 16 the slid
+block overhangs, which changes the stress near the sides, so only its mean is compared, to 5 · 10⁻³.
+
+The test needs a build with ArborX (`MORIS_HAVE_ARBORX`) and runs on one processor, with one case per process.
 
 ## Run it
 
@@ -104,5 +105,5 @@ ctest -R Struc_Contact_Patch_Test_9-1-procs --output-on-failure     # one case
 ```
 
 in a build with `MORIS_USE_EXAMPLES=ON`. The registered ctest names are
-`Struc_Contact_Patch_Test_<i>-1-procs` for i ∈ {0, 1, 2, 4, 5, 6, 8, 9, 10}. The unregistered
+`Struc_Contact_Patch_Test_<i>-1-procs` for i ∈ {0, 1, 2, 4, 5, 6, 8, 9, 10, 16}. The unregistered
 cases can be run by invoking the EXA test binary with the tag `[EXA_Struc_Contact_Patch_Test_<i>]`.
