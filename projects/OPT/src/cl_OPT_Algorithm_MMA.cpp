@@ -906,46 +906,32 @@ namespace moris::opt
     int
     Algorithm_MMA::kktcheck( real& aKKTrefres )
     {
-        double residunorm = 0.0;
-        double residumax  = -1.0;
+        Residual tResidual;
 
         for ( int i = 0; i < mNumVar; ++i )
         {
-            double rex   = df0dx[ i ] - xsi[ i ] + eta[ i ];
-            // complementarity at the committed design xval (== xmma unless the in-place redistance moved it)
-            double rexsi = xsi[ i ] * ( xval[ i ] - xmin[ i ] );
-            double reeta = eta[ i ] * ( xmax[ i ] - xval[ i ] );
-
+            double rex = df0dx[ i ] - xsi[ i ] + eta[ i ];
             for ( int j = 0; j < mNumCon; ++j ) rex += dfdx[ j ][ i ] * lam[ j ];
 
-            residunorm += rex * rex;   residumax = mx( residumax, std::abs( rex ) );
-            residunorm += rexsi * rexsi; residumax = mx( residumax, std::abs( rexsi ) );
-            residunorm += reeta * reeta; residumax = mx( residumax, std::abs( reeta ) );
+            // complementarity at the committed design xval (== xmma unless the in-place redistance moved it)
+            tResidual.add( rex );
+            tResidual.add( xsi[ i ] * ( xval[ i ] - xmin[ i ] ) );
+            tResidual.add( eta[ i ] * ( xmax[ i ] - xval[ i ] ) );
         }
 
-        double rez   = a0 - zet;
-        double rezet = zet * z;
-
+        double rez = a0 - zet;
         for ( int j = 0; j < mNumCon; ++j )
         {
-            double rey   = c[ j ] + d[ j ] * y[ j ] - mu[ j ] - lam[ j ];
-            double relam = fval[ j ] - z * a[ j ] - y[ j ] + s[ j ];
-            double remu  = mu[ j ] * y[ j ];
-            double res   = lam[ j ] * s[ j ];
+            tResidual.add( c[ j ] + d[ j ] * y[ j ] - mu[ j ] - lam[ j ] );
+            tResidual.add( fval[ j ] - z * a[ j ] - y[ j ] + s[ j ] );
+            tResidual.add( mu[ j ] * y[ j ] );
+            tResidual.add( lam[ j ] * s[ j ] );
             rez -= a[ j ] * lam[ j ];
-
-            residunorm += rey * rey;     residumax = mx( residumax, std::abs( rey ) );
-            residunorm += relam * relam; residumax = mx( residumax, std::abs( relam ) );
-            residunorm += remu * remu;   residumax = mx( residumax, std::abs( remu ) );
-            residunorm += res * res;     residumax = mx( residumax, std::abs( res ) );
         }
+        tResidual.add( rez );
+        tResidual.add( zet * z );
 
-        residunorm += rez * rez;     residumax = mx( residumax, std::abs( rez ) );
-        residunorm += rezet * rezet; residumax = mx( residumax, std::abs( rezet ) );
-
-        residunorm = std::sqrt( residunorm );
-
-        double KKTres = mx( residunorm, residumax );
+        double KKTres = mx( tResidual.norm(), tResidual.mMax );
 
         if ( aKKTrefres < 0 ) aKKTrefres = KKTres;
 
@@ -1068,16 +1054,13 @@ namespace moris::opt
     void
     Algorithm_MMA::subsolve()
     {
-        const int numvar = mNumVar;
-        const int numcon = mNumCon;
-
-        for ( int i = 0; i < numvar; ++i )
+        for ( int i = 0; i < mNumVar; ++i )
         {
             x[ i ]   = 0.5 * ( alfa[ i ] + beta[ i ] );
             xsi[ i ] = mx( 1.0, 1.0 / ( x[ i ] - alfa[ i ] ) );
             eta[ i ] = mx( 1.0, 1.0 / ( beta[ i ] - x[ i ] ) );
         }
-        for ( int j = 0; j < numcon; ++j )
+        for ( int j = 0; j < mNumCon; ++j )
         {
             y[ j ]   = 1.0;
             lam[ j ] = 1.0;
@@ -1087,322 +1070,313 @@ namespace moris::opt
         z   = 1.0;
         zet = 1.0;
 
-        double epsi  = 1.0;
-        double dz = 0.0, dzet = 0.0, delz = 0.0;
-
-        std::vector< double > dlocal;   // scratch for dense solve result (size k)
-
-        while ( epsi > epsimin )
+        for ( double tEpsi = 1.0; tEpsi > epsimin; tEpsi *= 0.1 )
         {
-            double residunorm = 0.0;
-            double residumax  = -1.0;
+            Residual tResidual = this->subproblem_residual( tEpsi );
 
-            for ( int j = 0; j < numcon; ++j ) gvec[ j ] = 0.0;
-
-            for ( int i = 0; i < numvar; ++i )
+            for ( int tIter = 0; tResidual.mMax > 0.9 * tEpsi && tIter < 200; ++tIter )
             {
-                double ux1    = upp[ i ] - x[ i ];
-                double xl1    = x[ i ] - low[ i ];
-                double ux2    = ux1 * ux1;
-                double xl2    = xl1 * xl1;
-                double uxinv1 = 1.0 / ux1;
-                double xlinv1 = 1.0 / xl1;
-
-                double plam = p0[ i ];
-                for ( int j = 0; j < numcon; ++j ) plam += P[ j ][ i ] * lam[ j ];
-                double qlam = q0[ i ];
-                for ( int j = 0; j < numcon; ++j ) qlam += Q[ j ][ i ] * lam[ j ];
-
-                double dpsidx = plam / ux2 - qlam / xl2;
-                double rex    = dpsidx - xsi[ i ] + eta[ i ];
-                double rexsi  = xsi[ i ] * ( x[ i ] - alfa[ i ] ) - epsi;
-                double reeta  = eta[ i ] * ( beta[ i ] - x[ i ] ) - epsi;
-
-                for ( int j = 0; j < numcon; ++j ) gvec[ j ] += P[ j ][ i ] * uxinv1 + Q[ j ][ i ] * xlinv1;
-
-                residunorm += rex * rex;     residumax = mx( residumax, std::abs( rex ) );
-                residunorm += rexsi * rexsi; residumax = mx( residumax, std::abs( rexsi ) );
-                residunorm += reeta * reeta; residumax = mx( residumax, std::abs( reeta ) );
+                this->newton_direction( tEpsi );
+                tResidual = this->line_search( tEpsi, tResidual );
             }
-
-            double rez   = a0 - zet;
-            double rezet = zet * z - epsi;
-            for ( int j = 0; j < numcon; ++j )
-            {
-                double rey   = c[ j ] + d[ j ] * y[ j ] - mu[ j ] - lam[ j ];
-                double relam = gvec[ j ] - z * a[ j ] - y[ j ] + s[ j ] - b[ j ];
-                double remu  = mu[ j ] * y[ j ] - epsi;
-                double res   = lam[ j ] * s[ j ] - epsi;
-                rez -= a[ j ] * lam[ j ];
-
-                residunorm += rey * rey;     residumax = mx( residumax, std::abs( rey ) );
-                residunorm += relam * relam; residumax = mx( residumax, std::abs( relam ) );
-                residunorm += remu * remu;   residumax = mx( residumax, std::abs( remu ) );
-                residunorm += res * res;     residumax = mx( residumax, std::abs( res ) );
-            }
-            residunorm += rez * rez;     residumax = mx( residumax, std::abs( rez ) );
-            residunorm += rezet * rezet; residumax = mx( residumax, std::abs( rezet ) );
-            residunorm = std::sqrt( residunorm );
-
-            int ittt = 0;
-            while ( residumax > 0.9 * epsi && ittt < 200 )
-            {
-                ittt++;
-
-                for ( int j = 0; j < numcon; ++j ) gvec[ j ] = 0.0;
-
-                for ( int i = 0; i < numvar; ++i )
-                {
-                    double ux1 = upp[ i ] - x[ i ];
-                    double xl1 = x[ i ] - low[ i ];
-                    double ux2 = ux1 * ux1;
-                    double xl2 = xl1 * xl1;
-                    double ux3 = ux1 * ux2;
-                    double xl3 = xl1 * xl2;
-
-                    double uxinv1 = 1.0 / ux1;
-                    double xlinv1 = 1.0 / xl1;
-                    double uxinv2 = 1.0 / ux2;
-                    double xlinv2 = 1.0 / xl2;
-
-                    double plam = p0[ i ];
-                    for ( int j = 0; j < numcon; ++j ) plam += P[ j ][ i ] * lam[ j ];
-                    double qlam = q0[ i ];
-                    for ( int j = 0; j < numcon; ++j ) qlam += Q[ j ][ i ] * lam[ j ];
-
-                    double dpsidx = plam / ux2 - qlam / xl2;
-                    delx[ i ]     = dpsidx - epsi / ( x[ i ] - alfa[ i ] ) + epsi / ( beta[ i ] - x[ i ] );
-
-                    diagx[ i ]    = plam / ux3 + qlam / xl3;
-                    diagx[ i ]    = 2.0 * diagx[ i ] + xsi[ i ] / ( x[ i ] - alfa[ i ] ) + eta[ i ] / ( beta[ i ] - x[ i ] );
-                    diagxinv[ i ] = 1.0 / diagx[ i ];
-
-                    for ( int j = 0; j < numcon; ++j )
-                    {
-                        gvec[ j ]   += P[ j ][ i ] * uxinv1 + Q[ j ][ i ] * xlinv1;
-                        GG[ j ][ i ] = P[ j ][ i ] * uxinv2 - Q[ j ][ i ] * xlinv2;
-                    }
-                }
-
-                delz = a0 - epsi / z;
-                for ( int j = 0; j < numcon; ++j )
-                {
-                    dely[ j ]    = c[ j ] + d[ j ] * y[ j ] - lam[ j ] - epsi / y[ j ];
-                    dellam[ j ]  = gvec[ j ] - z * a[ j ] - y[ j ] - b[ j ] + epsi / lam[ j ];
-                    diagy[ j ]   = d[ j ] + mu[ j ] / y[ j ];
-                    diagyinv[ j ] = 1.0 / diagy[ j ];
-                    diaglam[ j ] = s[ j ] / lam[ j ];
-                    diaglamyi[ j ] = diaglam[ j ] + diagyinv[ j ];
-                    delz -= a[ j ] * lam[ j ];
-                }
-
-                if ( numcon < numvar )
-                {
-                    int    k  = numcon + 1;
-                    auto   AT = [ & ]( int i2, int j2 ) -> double& { return AA[ i2 * k + j2 ]; };
-
-                    AT( numcon, numcon ) = -zet / z;
-
-                    for ( int j = 0; j < numcon; ++j )
-                    {
-                        bb[ j ] = dellam[ j ] + dely[ j ] / diagy[ j ];
-                        for ( int i = 0; i < numvar; ++i ) bb[ j ] -= GG[ j ][ i ] * ( delx[ i ] / diagx[ i ] );
-                    }
-                    bb[ numcon ] = delz;
-
-                    for ( int j = 0; j < numcon; ++j )
-                    {
-                        for ( int jj = 0; jj < numcon; ++jj )
-                        {
-                            double sum = 0.0;
-                            for ( int i = 0; i < numvar; ++i ) sum += GG[ j ][ i ] * GG[ jj ][ i ] * diagxinv[ i ];
-                            AT( j, jj ) = sum;
-                        }
-                        AT( j, j ) += diaglamyi[ j ];
-                        AT( numcon, j ) = a[ j ];
-                        AT( j, numcon ) = a[ j ];
-                    }
-
-                    solve_dense( AA, dlocal, bb, k );
-                    for ( int j = 0; j < numcon; ++j ) dlam[ j ] = dlocal[ j ];
-                    dz = dlocal[ numcon ];
-
-                    for ( int i = 0; i < numvar; ++i )
-                    {
-                        dx[ i ] = -delx[ i ] / diagx[ i ];
-                        for ( int j = 0; j < numcon; ++j ) dx[ i ] -= ( GG[ j ][ i ] * dlam[ j ] ) / diagx[ i ];
-                    }
-                }
-                else
-                {
-                    int    k  = numvar + 1;
-                    auto   AT = [ & ]( int i2, int j2 ) -> double& { return AA[ i2 * k + j2 ]; };
-
-                    double azz = zet / z;
-                    for ( int j = 0; j < numcon; ++j )
-                    {
-                        diaglamyiinv[ j ] = 1.0 / diaglamyi[ j ];
-                        dellamyi[ j ]     = dellam[ j ] + dely[ j ] / diagy[ j ];
-                        azz += a[ j ] * a[ j ] / diaglamyi[ j ];
-                    }
-                    AT( numvar, numvar ) = azz;
-
-                    for ( int i = 0; i < numvar; ++i )
-                    {
-                        for ( int ii = 0; ii < numvar; ++ii )
-                        {
-                            double sum = 0.0;
-                            for ( int j = 0; j < numcon; ++j ) sum += GG[ j ][ i ] * GG[ j ][ ii ] * diaglamyiinv[ j ];
-                            AT( i, ii ) = sum;
-                        }
-                        AT( i, i ) += diagx[ i ];
-                        double col = 0.0;
-                        for ( int j = 0; j < numcon; ++j ) col -= GG[ j ][ i ] * a[ j ] / diaglamyi[ j ];
-                        AT( numvar, i ) = col;
-                        AT( i, numvar ) = col;
-                        bb[ i ]         = -delx[ i ];
-                        for ( int j = 0; j < numcon; ++j ) bb[ i ] -= GG[ j ][ i ] * dellamyi[ j ] / diaglamyi[ j ];
-                    }
-                    bb[ numvar ] = -delz;
-                    for ( int j = 0; j < numcon; ++j ) bb[ numvar ] += a[ j ] * dellamyi[ j ] / diaglamyi[ j ];
-
-                    solve_dense( AA, dlocal, bb, k );
-                    for ( int i = 0; i < numvar; ++i ) dx[ i ] = dlocal[ i ];
-                    dz = dlocal[ numvar ];
-
-                    for ( int j = 0; j < numcon; ++j )
-                    {
-                        dlam[ j ] = -dz * a[ j ] / diaglamyi[ j ] + dellamyi[ j ] / diaglamyi[ j ];
-                        for ( int i = 0; i < numvar; ++i ) dlam[ j ] += GG[ j ][ i ] * dx[ i ] / diaglamyi[ j ];
-                    }
-                }
-
-                dzet = -zet + epsi / z - zet * dz / z;
-
-                double stmxx   = -1.0e99;
-                double stmalfa = -1.0e99;
-                double stmbeta = -1.0e99;
-
-                stmxx = mx( stmxx, -1.01 * dz / z );
-                stmxx = mx( stmxx, -1.01 * dzet / zet );
-
-                for ( int i = 0; i < numvar; ++i )
-                {
-                    dxsi[ i ] = -xsi[ i ] + epsi / ( x[ i ] - alfa[ i ] ) - ( xsi[ i ] * dx[ i ] ) / ( x[ i ] - alfa[ i ] );
-                    deta[ i ] = -eta[ i ] + epsi / ( beta[ i ] - x[ i ] ) + ( eta[ i ] * dx[ i ] ) / ( beta[ i ] - x[ i ] );
-
-                    stmxx   = mx( stmxx, -1.01 * dxsi[ i ] / xsi[ i ] );
-                    stmxx   = mx( stmxx, -1.01 * deta[ i ] / eta[ i ] );
-                    stmalfa = mx( stmalfa, -1.01 * dx[ i ] / ( x[ i ] - alfa[ i ] ) );
-                    stmbeta = mx( stmbeta, 1.01 * dx[ i ] / ( beta[ i ] - x[ i ] ) );
-                }
-
-                for ( int j = 0; j < numcon; ++j )
-                {
-                    dy[ j ]  = -dely[ j ] / diagy[ j ] + dlam[ j ] / diagy[ j ];
-                    dmu[ j ] = -mu[ j ] + epsi / y[ j ] - ( mu[ j ] * dy[ j ] ) / y[ j ];
-                    ds[ j ]  = -s[ j ] + epsi / lam[ j ] - ( s[ j ] * dlam[ j ] ) / lam[ j ];
-
-                    stmxx = mx( stmxx, -1.01 * dy[ j ] / y[ j ] );
-                    stmxx = mx( stmxx, -1.01 * dlam[ j ] / lam[ j ] );
-                    stmxx = mx( stmxx, -1.01 * dmu[ j ] / mu[ j ] );
-                    stmxx = mx( stmxx, -1.01 * ds[ j ] / s[ j ] );
-                }
-
-                double stmalbe   = mx( stmalfa, stmbeta );
-                double stmalbexx = mx( stmalbe, stmxx );
-                double stminv    = mx( stmalbexx, 1.0 );
-                double steg      = 1.0 / stminv;
-
-                double zold   = z;
-                double zetold = zet;
-                for ( int i = 0; i < numvar; ++i ) { xold[ i ] = x[ i ]; xsiold[ i ] = xsi[ i ]; etaold[ i ] = eta[ i ]; }
-                for ( int j = 0; j < numcon; ++j ) { yold[ j ] = y[ j ]; lamold[ j ] = lam[ j ]; muold[ j ] = mu[ j ]; sold[ j ] = s[ j ]; }
-
-                int    itto    = 0;
-                double resinew = 2.0 * residunorm;
-                double resimax = residumax;
-
-                while ( resinew > residunorm && itto < 50 )
-                {
-                    itto++;
-                    resinew = 0.0;
-                    resimax = -1.0;
-
-                    z   = zold + steg * dz;
-                    zet = zetold + steg * dzet;
-                    for ( int i = 0; i < numvar; ++i )
-                    {
-                        x[ i ]   = xold[ i ] + steg * dx[ i ];
-                        xsi[ i ] = xsiold[ i ] + steg * dxsi[ i ];
-                        eta[ i ] = etaold[ i ] + steg * deta[ i ];
-                    }
-                    for ( int j = 0; j < numcon; ++j )
-                    {
-                        y[ j ]   = yold[ j ] + steg * dy[ j ];
-                        lam[ j ] = lamold[ j ] + steg * dlam[ j ];
-                        mu[ j ]  = muold[ j ] + steg * dmu[ j ];
-                        s[ j ]   = sold[ j ] + steg * ds[ j ];
-                        gvec[ j ] = 0.0;
-                    }
-
-                    for ( int i = 0; i < numvar; ++i )
-                    {
-                        double ux1    = upp[ i ] - x[ i ];
-                        double xl1    = x[ i ] - low[ i ];
-                        double ux2    = ux1 * ux1;
-                        double xl2    = xl1 * xl1;
-                        double uxinv1 = 1.0 / ux1;
-                        double xlinv1 = 1.0 / xl1;
-
-                        double plam = p0[ i ];
-                        for ( int j = 0; j < numcon; ++j ) plam += P[ j ][ i ] * lam[ j ];
-                        double qlam = q0[ i ];
-                        for ( int j = 0; j < numcon; ++j ) qlam += Q[ j ][ i ] * lam[ j ];
-
-                        double dpsidx = plam / ux2 - qlam / xl2;
-                        double rex    = dpsidx - xsi[ i ] + eta[ i ];
-                        double rexsi  = xsi[ i ] * ( x[ i ] - alfa[ i ] ) - epsi;
-                        double reeta  = eta[ i ] * ( beta[ i ] - x[ i ] ) - epsi;
-
-                        for ( int j = 0; j < numcon; ++j ) gvec[ j ] += P[ j ][ i ] * uxinv1 + Q[ j ][ i ] * xlinv1;
-
-                        resinew += rex * rex;     resimax = mx( resimax, std::abs( rex ) );
-                        resinew += rexsi * rexsi; resimax = mx( resimax, std::abs( rexsi ) );
-                        resinew += reeta * reeta; resimax = mx( resimax, std::abs( reeta ) );
-                    }
-
-                    rez   = a0 - zet;
-                    rezet = zet * z - epsi;
-                    for ( int j = 0; j < numcon; ++j )
-                    {
-                        double rey   = c[ j ] + d[ j ] * y[ j ] - mu[ j ] - lam[ j ];
-                        double relam = gvec[ j ] - z * a[ j ] - y[ j ] + s[ j ] - b[ j ];
-                        double remu  = mu[ j ] * y[ j ] - epsi;
-                        double res   = lam[ j ] * s[ j ] - epsi;
-                        rez -= a[ j ] * lam[ j ];
-
-                        resinew += rey * rey;     resimax = mx( resimax, std::abs( rey ) );
-                        resinew += relam * relam; resimax = mx( resimax, std::abs( relam ) );
-                        resinew += remu * remu;   resimax = mx( resimax, std::abs( remu ) );
-                        resinew += res * res;     resimax = mx( resimax, std::abs( res ) );
-                    }
-                    resinew += rez * rez;     resimax = mx( resimax, std::abs( rez ) );
-                    resinew += rezet * rezet; resimax = mx( resimax, std::abs( rezet ) );
-                    resinew = std::sqrt( resinew );
-                    steg    = steg / 2.0;
-                }
-
-                residunorm = resinew;
-                residumax  = resimax;
-                steg *= 2.0;
-            }
-            epsi *= 0.1;
         }
 
         zmma   = z;
         zetmma = zet;
-        for ( int i = 0; i < numvar; ++i ) xmma[ i ] = x[ i ];
+        for ( int i = 0; i < mNumVar; ++i ) xmma[ i ] = x[ i ];
+    }
+
+    //------------------------------------------------------------------------------
+
+    Algorithm_MMA::Residual
+    Algorithm_MMA::subproblem_residual( double aEpsi )
+    {
+        Residual tResidual;
+
+        for ( int j = 0; j < mNumCon; ++j ) gvec[ j ] = 0.0;
+
+        for ( int i = 0; i < mNumVar; ++i )
+        {
+            double ux1    = upp[ i ] - x[ i ];
+            double xl1    = x[ i ] - low[ i ];
+            double ux2    = ux1 * ux1;
+            double xl2    = xl1 * xl1;
+            double uxinv1 = 1.0 / ux1;
+            double xlinv1 = 1.0 / xl1;
+
+            double plam = p0[ i ];
+            for ( int j = 0; j < mNumCon; ++j ) plam += P[ j ][ i ] * lam[ j ];
+            double qlam = q0[ i ];
+            for ( int j = 0; j < mNumCon; ++j ) qlam += Q[ j ][ i ] * lam[ j ];
+
+            for ( int j = 0; j < mNumCon; ++j ) gvec[ j ] += P[ j ][ i ] * uxinv1 + Q[ j ][ i ] * xlinv1;
+
+            double dpsidx = plam / ux2 - qlam / xl2;
+
+            tResidual.add( dpsidx - xsi[ i ] + eta[ i ] );
+            tResidual.add( xsi[ i ] * ( x[ i ] - alfa[ i ] ) - aEpsi );
+            tResidual.add( eta[ i ] * ( beta[ i ] - x[ i ] ) - aEpsi );
+        }
+
+        double rez = a0 - zet;
+        for ( int j = 0; j < mNumCon; ++j )
+        {
+            tResidual.add( c[ j ] + d[ j ] * y[ j ] - mu[ j ] - lam[ j ] );
+            tResidual.add( gvec[ j ] - z * a[ j ] - y[ j ] + s[ j ] - b[ j ] );
+            tResidual.add( mu[ j ] * y[ j ] - aEpsi );
+            tResidual.add( lam[ j ] * s[ j ] - aEpsi );
+            rez -= a[ j ] * lam[ j ];
+        }
+        tResidual.add( rez );
+        tResidual.add( zet * z - aEpsi );
+
+        return tResidual;
+    }
+
+    //------------------------------------------------------------------------------
+
+    void
+    Algorithm_MMA::newton_direction( double aEpsi )
+    {
+        for ( int j = 0; j < mNumCon; ++j ) gvec[ j ] = 0.0;
+
+        for ( int i = 0; i < mNumVar; ++i )
+        {
+            double ux1 = upp[ i ] - x[ i ];
+            double xl1 = x[ i ] - low[ i ];
+            double ux2 = ux1 * ux1;
+            double xl2 = xl1 * xl1;
+            double ux3 = ux1 * ux2;
+            double xl3 = xl1 * xl2;
+
+            double uxinv1 = 1.0 / ux1;
+            double xlinv1 = 1.0 / xl1;
+            double uxinv2 = 1.0 / ux2;
+            double xlinv2 = 1.0 / xl2;
+
+            double plam = p0[ i ];
+            for ( int j = 0; j < mNumCon; ++j ) plam += P[ j ][ i ] * lam[ j ];
+            double qlam = q0[ i ];
+            for ( int j = 0; j < mNumCon; ++j ) qlam += Q[ j ][ i ] * lam[ j ];
+
+            double dpsidx = plam / ux2 - qlam / xl2;
+            delx[ i ]     = dpsidx - aEpsi / ( x[ i ] - alfa[ i ] ) + aEpsi / ( beta[ i ] - x[ i ] );
+
+            diagx[ i ]    = plam / ux3 + qlam / xl3;
+            diagx[ i ]    = 2.0 * diagx[ i ] + xsi[ i ] / ( x[ i ] - alfa[ i ] ) + eta[ i ] / ( beta[ i ] - x[ i ] );
+            diagxinv[ i ] = 1.0 / diagx[ i ];
+
+            for ( int j = 0; j < mNumCon; ++j )
+            {
+                gvec[ j ] += P[ j ][ i ] * uxinv1 + Q[ j ][ i ] * xlinv1;
+                GG[ j ][ i ] = P[ j ][ i ] * uxinv2 - Q[ j ][ i ] * xlinv2;
+            }
+        }
+
+        double delz = a0 - aEpsi / z;
+        for ( int j = 0; j < mNumCon; ++j )
+        {
+            dely[ j ]      = c[ j ] + d[ j ] * y[ j ] - lam[ j ] - aEpsi / y[ j ];
+            dellam[ j ]    = gvec[ j ] - z * a[ j ] - y[ j ] - b[ j ] + aEpsi / lam[ j ];
+            diagy[ j ]     = d[ j ] + mu[ j ] / y[ j ];
+            diagyinv[ j ]  = 1.0 / diagy[ j ];
+            diaglam[ j ]   = s[ j ] / lam[ j ];
+            diaglamyi[ j ] = diaglam[ j ] + diagyinv[ j ];
+            delz -= a[ j ] * lam[ j ];
+        }
+
+        if ( mNumCon < mNumVar )
+        {
+            this->solve_for_multipliers( delz );
+        }
+        else
+        {
+            this->solve_for_variables( delz );
+        }
+
+        dzet = -zet + aEpsi / z - zet * dz / z;
+
+        for ( int i = 0; i < mNumVar; ++i )
+        {
+            dxsi[ i ] = -xsi[ i ] + aEpsi / ( x[ i ] - alfa[ i ] ) - ( xsi[ i ] * dx[ i ] ) / ( x[ i ] - alfa[ i ] );
+            deta[ i ] = -eta[ i ] + aEpsi / ( beta[ i ] - x[ i ] ) + ( eta[ i ] * dx[ i ] ) / ( beta[ i ] - x[ i ] );
+        }
+
+        for ( int j = 0; j < mNumCon; ++j )
+        {
+            dy[ j ]  = -dely[ j ] / diagy[ j ] + dlam[ j ] / diagy[ j ];
+            dmu[ j ] = -mu[ j ] + aEpsi / y[ j ] - ( mu[ j ] * dy[ j ] ) / y[ j ];
+            ds[ j ]  = -s[ j ] + aEpsi / lam[ j ] - ( s[ j ] * dlam[ j ] ) / lam[ j ];
+        }
+    }
+
+    //------------------------------------------------------------------------------
+
+    void
+    Algorithm_MMA::solve_for_multipliers( double aDelZ )
+    {
+        int  k  = mNumCon + 1;
+        auto AT = [ & ]( int i2, int j2 ) -> double& { return AA[ i2 * k + j2 ]; };
+
+        AT( mNumCon, mNumCon ) = -zet / z;
+
+        for ( int j = 0; j < mNumCon; ++j )
+        {
+            bb[ j ] = dellam[ j ] + dely[ j ] / diagy[ j ];
+            for ( int i = 0; i < mNumVar; ++i ) bb[ j ] -= GG[ j ][ i ] * ( delx[ i ] / diagx[ i ] );
+        }
+        bb[ mNumCon ] = aDelZ;
+
+        for ( int j = 0; j < mNumCon; ++j )
+        {
+            for ( int jj = 0; jj < mNumCon; ++jj )
+            {
+                double sum = 0.0;
+                for ( int i = 0; i < mNumVar; ++i ) sum += GG[ j ][ i ] * GG[ jj ][ i ] * diagxinv[ i ];
+                AT( j, jj ) = sum;
+            }
+            AT( j, j ) += diaglamyi[ j ];
+            AT( mNumCon, j ) = a[ j ];
+            AT( j, mNumCon ) = a[ j ];
+        }
+
+        solve_dense( AA, dlocal, bb, k );
+        for ( int j = 0; j < mNumCon; ++j ) dlam[ j ] = dlocal[ j ];
+        dz = dlocal[ mNumCon ];
+
+        for ( int i = 0; i < mNumVar; ++i )
+        {
+            dx[ i ] = -delx[ i ] / diagx[ i ];
+            for ( int j = 0; j < mNumCon; ++j ) dx[ i ] -= ( GG[ j ][ i ] * dlam[ j ] ) / diagx[ i ];
+        }
+    }
+
+    //------------------------------------------------------------------------------
+
+    void
+    Algorithm_MMA::solve_for_variables( double aDelZ )
+    {
+        int  k  = mNumVar + 1;
+        auto AT = [ & ]( int i2, int j2 ) -> double& { return AA[ i2 * k + j2 ]; };
+
+        double azz = zet / z;
+        for ( int j = 0; j < mNumCon; ++j )
+        {
+            diaglamyiinv[ j ] = 1.0 / diaglamyi[ j ];
+            dellamyi[ j ]     = dellam[ j ] + dely[ j ] / diagy[ j ];
+            azz += a[ j ] * a[ j ] / diaglamyi[ j ];
+        }
+        AT( mNumVar, mNumVar ) = azz;
+
+        for ( int i = 0; i < mNumVar; ++i )
+        {
+            for ( int ii = 0; ii < mNumVar; ++ii )
+            {
+                double sum = 0.0;
+                for ( int j = 0; j < mNumCon; ++j ) sum += GG[ j ][ i ] * GG[ j ][ ii ] * diaglamyiinv[ j ];
+                AT( i, ii ) = sum;
+            }
+            AT( i, i ) += diagx[ i ];
+            double col = 0.0;
+            for ( int j = 0; j < mNumCon; ++j ) col -= GG[ j ][ i ] * a[ j ] / diaglamyi[ j ];
+            AT( mNumVar, i ) = col;
+            AT( i, mNumVar ) = col;
+            bb[ i ]          = -delx[ i ];
+            for ( int j = 0; j < mNumCon; ++j ) bb[ i ] -= GG[ j ][ i ] * dellamyi[ j ] / diaglamyi[ j ];
+        }
+        bb[ mNumVar ] = -aDelZ;
+        for ( int j = 0; j < mNumCon; ++j ) bb[ mNumVar ] += a[ j ] * dellamyi[ j ] / diaglamyi[ j ];
+
+        solve_dense( AA, dlocal, bb, k );
+        for ( int i = 0; i < mNumVar; ++i ) dx[ i ] = dlocal[ i ];
+        dz = dlocal[ mNumVar ];
+
+        for ( int j = 0; j < mNumCon; ++j )
+        {
+            dlam[ j ] = -dz * a[ j ] / diaglamyi[ j ] + dellamyi[ j ] / diaglamyi[ j ];
+            for ( int i = 0; i < mNumVar; ++i ) dlam[ j ] += GG[ j ][ i ] * dx[ i ] / diaglamyi[ j ];
+        }
+    }
+
+    //------------------------------------------------------------------------------
+
+    double
+    Algorithm_MMA::largest_step() const
+    {
+        double tInverse = 1.0;
+
+        tInverse = mx( tInverse, -1.01 * dz / z );
+        tInverse = mx( tInverse, -1.01 * dzet / zet );
+
+        for ( int i = 0; i < mNumVar; ++i )
+        {
+            tInverse = mx( tInverse, -1.01 * dxsi[ i ] / xsi[ i ] );
+            tInverse = mx( tInverse, -1.01 * deta[ i ] / eta[ i ] );
+            tInverse = mx( tInverse, -1.01 * dx[ i ] / ( x[ i ] - alfa[ i ] ) );
+            tInverse = mx( tInverse, 1.01 * dx[ i ] / ( beta[ i ] - x[ i ] ) );
+        }
+
+        for ( int j = 0; j < mNumCon; ++j )
+        {
+            tInverse = mx( tInverse, -1.01 * dy[ j ] / y[ j ] );
+            tInverse = mx( tInverse, -1.01 * dlam[ j ] / lam[ j ] );
+            tInverse = mx( tInverse, -1.01 * dmu[ j ] / mu[ j ] );
+            tInverse = mx( tInverse, -1.01 * ds[ j ] / s[ j ] );
+        }
+
+        return 1.0 / tInverse;
+    }
+
+    //------------------------------------------------------------------------------
+
+    Algorithm_MMA::Residual
+    Algorithm_MMA::line_search( double aEpsi, const Residual& aResidual )
+    {
+        const double tNorm = aResidual.norm();
+        double       steg  = this->largest_step();
+
+        double zold   = z;
+        double zetold = zet;
+        for ( int i = 0; i < mNumVar; ++i )
+        {
+            xold[ i ]   = x[ i ];
+            xsiold[ i ] = xsi[ i ];
+            etaold[ i ] = eta[ i ];
+        }
+        for ( int j = 0; j < mNumCon; ++j )
+        {
+            yold[ j ]   = y[ j ];
+            lamold[ j ] = lam[ j ];
+            muold[ j ]  = mu[ j ];
+            sold[ j ]   = s[ j ];
+        }
+
+        Residual tResidual = aResidual;
+        double   tNewNorm  = 2.0 * tNorm;
+        for ( int tHalvings = 0; tNewNorm > tNorm && tHalvings < 50; ++tHalvings )
+        {
+            z   = zold + steg * dz;
+            zet = zetold + steg * dzet;
+            for ( int i = 0; i < mNumVar; ++i )
+            {
+                x[ i ]   = xold[ i ] + steg * dx[ i ];
+                xsi[ i ] = xsiold[ i ] + steg * dxsi[ i ];
+                eta[ i ] = etaold[ i ] + steg * deta[ i ];
+            }
+            for ( int j = 0; j < mNumCon; ++j )
+            {
+                y[ j ]   = yold[ j ] + steg * dy[ j ];
+                lam[ j ] = lamold[ j ] + steg * dlam[ j ];
+                mu[ j ]  = muold[ j ] + steg * dmu[ j ];
+                s[ j ]   = sold[ j ] + steg * ds[ j ];
+            }
+
+            tResidual = this->subproblem_residual( aEpsi );
+            tNewNorm  = tResidual.norm();
+            steg *= 0.5;
+        }
+
+        return tResidual;
     }
 
     //------------------------------------------------------------------------------
