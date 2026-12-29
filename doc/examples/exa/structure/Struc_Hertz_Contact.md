@@ -60,7 +60,7 @@ on.
 
 **Physics (FEM).** Phases `PhaseVoid`, `PhaseTop`, `PhaseBottom`, `PhaseAll`. Per body:
 `STRUC_LIN_ISO`, `STRUC_LINEAR_BULK`, a symmetric Nitsche support (`DIRICHLET_NITSCHE`, 100.0) on
-side ordinal 3 (top) or 1 (bottom), and `GHOST_NORMAL_FIELD` with `GHOST_DISPL` 0.05. Contact uses
+side ordinal 3 (top) or 1 (bottom), and `GHOST_NORMAL_FIELD` with `GHOST_DISPL` 0.0005. Contact uses
 two `STRUC_LINEAR_CONTACT_NORMAL_NEUTRAL_NITSCHE_UNBIASED` IWGs of element type
 `NONCONFORMAL_SIDESET`, one per leader body, with a `DIRICHLET_NITSCHE` parameter
 `"100.0;1.0"` (γ = `tContactGamma` = 100) in the `NitscheInterface` slot and a finite-difference
@@ -97,15 +97,14 @@ A `FULL_DISCONTINUOUS` mesh does not support nonconformal side sets, so the gap 
 | 0.01 | 6 | 7 | 8 |
 
 Each case is its own Catch2 test case with tag `[EXA_Struc_Hertz_Contact_<i>]` and its own ctest,
-because ArborX supports one workflow per process. Case 0 is not a ctest: its contact is only two cells wide, too coarse for the
-Hertz pressure.
+because ArborX supports one workflow per process.
 
 ## What the test checks
 
 - **Force:** the pressure on the flat body, added up along the contact, must be the force that passes through the middle of
   each body, y = 0.75 and y = 0.25, to 10⁻³.
-- **Pressure:** the relative $L_2$ error against the Hertz pressure for the same force, as defined below, must be smaller than half a cell
-  divided by the contact half-width $a_H$, because the mesh places the edge of the contact to about half a cell.
+- **Pressure:** the relative $L_2$ error against the Hertz pressure for the same force, as defined below, must be smaller than a quarter
+  of a cell divided by the contact half-width $a_H$, because the mesh places the edge of the contact to about a quarter of a cell.
 
 Hertz gives the pressure for a force, not the force for a displacement, which also depends on the size of the two bodies. So the test
 cannot tell whether the force belongs to the penetration δ.
@@ -132,10 +131,11 @@ p_H(x) = p_{0,H}\sqrt{1 - \left(\frac{x - x_c}{a_H}\right)^2}.
 $$
 
 The pressure is read as $p = -\sigma_{yy}$ on the flat bottom body, whose contact normal is
-vertical, so $\sigma_{nn} = \sigma_{yy}$ with no projection. In all cases, $a/R$ is at most 0.112, small enough for the Hertz solution.
+vertical, so $\sigma_{nn} = \sigma_{yy}$ with no projection. In all cases, $a/R$ is at most 0.115, small enough for the Hertz solution.
 
-**Pressure on three meshes** (δ = 0.005). The relative $L_2$ error over the Hertz contact width falls from 27 % to 7 % and 3 %, on average
-as $O(h^{1.6})$.
+**Pressure on three meshes** (δ = 0.005). The relative $L_2$ error over the Hertz contact width is 5 %, 6 % and 3 %. The first value is
+uncertain, because the 40 × 40 mesh has few nodes in the contact. Just outside the contact, where the pressure
+should be zero, the surface is pulled with 16 %, 4 % and 2 % of the peak pressure.
 
 ```{figure} ../../../../projects/EXA/structure/contact/Struc_Hertz_Contact/doc/hertz_profile.png
 :alt: Contact pressure on meshes of 40, 80 and 160 cells per side against the Hertz half-ellipse for the same force.
@@ -148,14 +148,20 @@ Contact pressure on the flat body, against the Hertz solution for the same line 
 
 | case | mesh | δ | $a_\mathrm{fit}/a_H$ | $p_{0,\mathrm{fit}}/p_{0,H}$ | $a_\mathrm{fit}/R$ | rel. $L_2$ error |
 |---|---|---|--:|--:|--:|--:|
-| 1 | 80 × 80 | 0.0025 | 1.004 | 0.906 | 0.052 | 0.112 |
-| 3 | 40 × 40 | 0.005 | 1.168 | 0.712 | 0.092 | 0.267 |
-| 4 | 80 × 80 | 0.005 | 0.994 | 0.957 | 0.077 | 0.072 |
-| 5 | 160 × 160 | 0.005 | 0.990 | 0.998 | 0.076 | 0.028 |
-| 7 | 80 × 80 | 0.01 | 0.963 | 0.995 | 0.112 | 0.042 |
+| 0 | 40 × 40 | 0.0025 | 0.892 | 1.031 | 0.047 | 0.203 |
+| 1 | 80 × 80 | 0.0025 | 0.975 | 0.993 | 0.051 | 0.094 |
+| 2 | 160 × 160 | 0.0025 | 0.986 | 0.997 | 0.051 | 0.042 |
+| 3 | 40 × 40 | 0.005 | 0.990 | 0.973 | 0.079 | 0.047 |
+| 4 | 80 × 80 | 0.005 | 0.982 | 1.000 | 0.076 | 0.061 |
+| 5 | 160 × 160 | 0.005 | 0.988 | 1.002 | 0.076 | 0.029 |
+| 6 | 40 × 40 | 0.01 | 0.970 | 0.986 | 0.114 | 0.072 |
+| 7 | 80 × 80 | 0.01 | 0.988 | 1.004 | 0.115 | 0.014 |
+| 8 | 160 × 160 | 0.01 | 0.987 | 1.005 | 0.114 | 0.021 |
 
-On the same mesh, the error falls with the load, because the contact gets wider: from about two cells for $a$ in case 1 to four and
-a half in case 7. The 40 × 40 mesh is too coarse, with less than two cells for $a$.
+The error is largest in case 0, where $a$ is about one cell, and 1 to 3 % where $a$ is at least four and a half cells.
+
+**Ghost stabilization.** It has to be weak here. With 0.05 instead of 0.0005, it smooths the pressure over several cells, and the error
+of case 3 is 27 % instead of 5 %.
 
 ## Run it
 
@@ -165,5 +171,5 @@ ctest -R Struc_Hertz_Contact_8-1-procs --output-on-failure   # one case
 ```
 
 in a build with `MORIS_USE_EXAMPLES=ON`. The ctest names are `Struc_Hertz_Contact_<i>-1-procs`
-for i = 1…8. Case 8 (δ = 0.01, 160 × 160), the longest, takes
-about 78 s.
+for i = 0…8. Case 8 (δ = 0.01, 160 × 160), the longest, takes
+about 40 s.

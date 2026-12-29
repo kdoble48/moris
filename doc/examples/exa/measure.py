@@ -141,9 +141,10 @@ def closest_half_ellipse(x, pressure, peak, half_width, center):
 
 
 def struc_hertz_contact(runs):
-    """hertz1, hertz3, hertz4, hertz5, hertz7: the cases 1, 3, 4, 5 and 7 as they are."""
+    """hertz0 to hertz8: the cases as they are."""
     results, radius, modulus = {}, 0.5, 500.0
-    for case, elements in ((1, 80), (3, 40), (4, 80), (5, 160), (7, 80)):
+    for case in range(9):
+        elements = (40, 80, 160)[case % 3]
         x, pressure = hertz_pressure(runs, case)
         load = np.trapezoid(np.maximum(pressure, 0), x)
         center = np.trapezoid(x * np.maximum(pressure, 0), x) / load
@@ -160,8 +161,6 @@ def struc_hertz_contact(runs):
             "error_l2": float(np.sqrt(np.trapezoid((found - exact) ** 2, x) / np.trapezoid(exact**2, x))),
             "r_squared": float(1 - ((found - exact) ** 2).sum() / ((found - found.mean()) ** 2).sum()),
         }
-    coarse, fine = results["case_3"], results["case_5"]
-    results["order"] = {"error_l2": float(np.log2(coarse["error_l2"] / fine["error_l2"]) / 2)}
     return results
 
 

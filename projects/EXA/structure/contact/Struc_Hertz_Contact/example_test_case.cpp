@@ -155,8 +155,8 @@ namespace exa_struc_hertz_contact
                 tNumCells,
                 tError );
 
-        // the mesh places the edge of the contact to about half a cell
-        CHECK( tError < 0.5 / tNumCells );
+        // the mesh places the edge of the contact to about a quarter of a cell
+        CHECK( tError < 0.25 / tNumCells );
     }
 
     //---------------------------------------------------------------
