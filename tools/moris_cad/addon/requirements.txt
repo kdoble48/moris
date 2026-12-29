@@ -1,7 +1,0 @@
-# For the Python that runs the worker, not for Blender.
-numpy
-netCDF4
-jsonschema
-# Tests. bpy is GPL licensed and optional: without it the tests in Blender are skipped.
-bpy==5.3.1; python_version == "3.13"
-pytest
