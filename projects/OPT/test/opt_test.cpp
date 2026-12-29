@@ -3473,4 +3473,229 @@ namespace moris::opt
         }
     }
 
+    // ---------------------------------------------------------------------------------------------------------
+    // The two examples of Svanberg (1987), "The method of moving asymptotes - a new method for structural
+    // optimization", Int. J. Numer. Methods Eng. 24, 359-373. Criteria: the weight, then the constraints g <= 0.
+
+    namespace svanberg
+    {
+        /** cantilever of five hollow square beams: least weight for a given tip deflection, the ADVs are the heights */
+        namespace cantilever
+        {
+            const Vector< real > sFlexibility = { 61.0, 37.0, 19.0, 7.0, 1.0 };
+            const real           sWeight      = 0.0624;
+
+            void
+            initialize( Vector< real >& aADVs, Vector< real >& aLowerBounds, Vector< real >& aUpperBounds )
+            {
+                aADVs        = Vector< real >( 5, 5.0 );
+                aLowerBounds = Vector< real >( 5, 1.0 );
+                aUpperBounds = Vector< real >( 5, 10.0 );
+            }
+
+            Vector< real >
+            get_criteria( const Vector< real >& aADVs )
+            {
+                Vector< real > tCriteria = { 0.0, -1.0 };
+                for ( uint i = 0; i < 5; i++ )
+                {
+                    tCriteria( 0 ) += sWeight * aADVs( i );
+                    tCriteria( 1 ) += sFlexibility( i ) / std::pow( aADVs( i ), 3 );
+                }
+                return tCriteria;
+            }
+
+            Matrix< DDRMat >
+            get_dcriteria_dadv( const Vector< real >& aADVs )
+            {
+                Matrix< DDRMat > tGradient( 2, 5 );
+                for ( uint i = 0; i < 5; i++ )
+                {
+                    tGradient( 0, i ) = sWeight;
+                    tGradient( 1, i ) = -3.0 * sFlexibility( i ) / std::pow( aADVs( i ), 4 );
+                }
+                return tGradient;
+            }
+        }    // namespace cantilever
+
+        /** truss of two bars: least weight with a stress limit in each bar, the ADVs are the area and the half width */
+        namespace truss
+        {
+            const real sStress = 0.124;
+
+            void
+            initialize( Vector< real >& aADVs, Vector< real >& aLowerBounds, Vector< real >& aUpperBounds )
+            {
+                aADVs        = { 1.5, 0.5 };
+                aLowerBounds = { 0.2, 0.1 };
+                aUpperBounds = { 4.0, 1.6 };
+            }
+
+            Vector< real >
+            get_criteria( const Vector< real >& aADVs )
+            {
+                const real tArea   = aADVs( 0 );
+                const real tWidth  = aADVs( 1 );
+                const real tLength = std::sqrt( 1.0 + tWidth * tWidth );
+                return { tArea * tLength,
+                    sStress * tLength * ( 8.0 / tArea + 1.0 / ( tArea * tWidth ) ) - 1.0,
+                    sStress * tLength * ( 8.0 / tArea - 1.0 / ( tArea * tWidth ) ) - 1.0 };
+            }
+
+            Matrix< DDRMat >
+            get_dcriteria_dadv( const Vector< real >& aADVs )
+            {
+                const real tArea         = aADVs( 0 );
+                const real tWidth        = aADVs( 1 );
+                const real tLength       = std::sqrt( 1.0 + tWidth * tWidth );
+                const real tLengthDWidth = tWidth / tLength;
+
+                Matrix< DDRMat > tGradient( 3, 2 );
+                tGradient( 0, 0 ) = tLength;
+                tGradient( 0, 1 ) = tArea * tLengthDWidth;
+                for ( uint iBar = 0; iBar < 2; iBar++ )
+                {
+                    const real tSign         = iBar == 0 ? 1.0 : -1.0;
+                    const real tForce        = 8.0 + tSign / tWidth;
+                    tGradient( iBar + 1, 0 ) = -sStress * tLength * tForce / ( tArea * tArea );
+                    tGradient( iBar + 1, 1 ) = sStress * ( tLengthDWidth * tForce - tSign * tLength / ( tWidth * tWidth ) ) / tArea;
+                }
+                return tGradient;
+            }
+        }    // namespace truss
+
+        template< uint NumConstraints >
+        Matrix< DDSMat >
+        get_constraint_types()
+        {
+            return Matrix< DDSMat >( 1, NumConstraints, 1 );
+        }
+
+        Matrix< DDRMat >
+        compute_objectives( const Vector< real >& aADVs, const Vector< real >& aCriteria )
+        {
+            return { { aCriteria( 0 ) } };
+        }
+
+        Matrix< DDRMat >
+        compute_constraints( const Vector< real >& aADVs, const Vector< real >& aCriteria )
+        {
+            Matrix< DDRMat > tConstraints( 1, aCriteria.size() - 1 );
+            for ( uint iConstraint = 0; iConstraint < tConstraints.numel(); iConstraint++ )
+            {
+                tConstraints( iConstraint ) = aCriteria( iConstraint + 1 );
+            }
+            return tConstraints;
+        }
+
+        Matrix< DDRMat >
+        compute_dobjective_dadv( const Vector< real >& aADVs, const Vector< real >& aCriteria )
+        {
+            return Matrix< DDRMat >( 1, aADVs.size(), 0.0 );
+        }
+
+        Matrix< DDRMat >
+        compute_dobjective_dcriteria( const Vector< real >& aADVs, const Vector< real >& aCriteria )
+        {
+            Matrix< DDRMat > tGradient( 1, aCriteria.size(), 0.0 );
+            tGradient( 0 ) = 1.0;
+            return tGradient;
+        }
+
+        Matrix< DDRMat >
+        compute_dconstraint_dadv( const Vector< real >& aADVs, const Vector< real >& aCriteria )
+        {
+            return Matrix< DDRMat >( aCriteria.size() - 1, aADVs.size(), 0.0 );
+        }
+
+        Matrix< DDRMat >
+        compute_dconstraint_dcriteria( const Vector< real >& aADVs, const Vector< real >& aCriteria )
+        {
+            Matrix< DDRMat > tGradient( aCriteria.size() - 1, aCriteria.size(), 0.0 );
+            for ( uint iConstraint = 0; iConstraint < tGradient.n_rows(); iConstraint++ )
+            {
+                tGradient( iConstraint, iConstraint + 1 ) = 1.0;
+            }
+            return tGradient;
+        }
+
+        /** the optimized problem, from the native MMA */
+        std::shared_ptr< Problem >
+        solve( const std::shared_ptr< Criteria_Interface >& aInterface, Matrix< DDSMat > ( *aConstraintTypes )() )
+        {
+            Parameter_List             tProblemParameterList = moris::prm::create_opt_problem_parameter_list();
+            std::shared_ptr< Problem > tProblem              = std::make_shared< Problem_User_Defined >(
+                    tProblemParameterList,
+                    aInterface,
+                    aConstraintTypes,
+                    &compute_objectives,
+                    &compute_constraints,
+                    &compute_dobjective_dadv,
+                    &compute_dobjective_dcriteria,
+                    &compute_dconstraint_dadv,
+                    &compute_dconstraint_dcriteria );
+            tProblem->initialize();
+
+            Parameter_List tParameterList = moris::prm::create_mma_parameter_list();
+            tParameterList.set( "max_its", 200 );
+            tParameterList.set( "norm_drop", 1.0e-9 );
+            tParameterList.set( "step_size", 0.1 );
+            Tracer tTracer( "OPT", "Manager", "Perform" );
+            Algorithm_MMA( tParameterList ).solve( 0, tProblem );
+            return tProblem;
+        }
+    }    // namespace svanberg
+
+    TEST_CASE( "Native MMA finds the optimum of the cantilever of Svanberg", "[optimization][svanberg]" )
+    {
+        if ( par_size() > 1 )
+        {
+            return;
+        }
+
+        std::shared_ptr< Problem > tProblem = svanberg::solve(
+                std::make_shared< Interface_User_Defined >(
+                        &svanberg::cantilever::initialize,
+                        &svanberg::cantilever::get_criteria,
+                        &svanberg::cantilever::get_dcriteria_dadv ),
+                &svanberg::get_constraint_types< 1 > );
+
+        // equal weight per deflection gives x_i = s * f_i^(1/4), and the deflection limit s^3 = sum f_i^(1/4)
+        real tSum = 0.0;
+        for ( real iFlexibility : svanberg::cantilever::sFlexibility )
+        {
+            tSum += std::pow( iFlexibility, 0.25 );
+        }
+        const real tScale = std::cbrt( tSum );
+
+        CHECK( tProblem->get_objectives()( 0 ) == Approx( svanberg::cantilever::sWeight * tScale * tSum ).epsilon( 1.0e-6 ) );
+        for ( uint i = 0; i < 5; i++ )
+        {
+            CHECK( tProblem->get_advs()( i ) == Approx( tScale * std::pow( svanberg::cantilever::sFlexibility( i ), 0.25 ) ).epsilon( 1.0e-4 ) );
+        }
+    }
+
+    TEST_CASE( "Native MMA finds the optimum of the two-bar truss of Svanberg", "[optimization][svanberg]" )
+    {
+        if ( par_size() > 1 )
+        {
+            return;
+        }
+
+        std::shared_ptr< Problem > tProblem = svanberg::solve(
+                std::make_shared< Interface_User_Defined >(
+                        &svanberg::truss::initialize,
+                        &svanberg::truss::get_criteria,
+                        &svanberg::truss::get_dcriteria_dadv ),
+                &svanberg::get_constraint_types< 2 > );
+
+        // with the first bar at its stress limit the weight depends on the width w alone and is least at 16 w^3 + w^2 = 1
+        const real tWidth  = 0.3770724337;
+        const real tLength = std::sqrt( 1.0 + tWidth * tWidth );
+        const real tArea   = svanberg::truss::sStress * tLength * ( 8.0 + 1.0 / tWidth );
+
+        CHECK( tProblem->get_objectives()( 0 ) == Approx( tArea * tLength ).epsilon( 1.0e-6 ) );
+        CHECK( tProblem->get_advs()( 0 ) == Approx( tArea ).epsilon( 1.0e-4 ) );
+        CHECK( tProblem->get_advs()( 1 ) == Approx( tWidth ).epsilon( 1.0e-4 ) );
+    }
 }    // namespace moris::opt
