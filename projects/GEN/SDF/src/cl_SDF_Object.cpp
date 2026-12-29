@@ -957,16 +957,18 @@ namespace moris::sdf
                 }
             }
 
-            // move each point away from the edge and into the body
+            // move each point into the body, and much farther away from the edge, so that it does not leave the body through the
+            // other facet of a sharp edge
             const Point tNormal = to_point( iFacet->get_normal() );
             for ( const Point& iPoint : tPoints )
             {
                 Point tInwards  = tCenter - iPoint;
                 real  tDistance = std::sqrt( dot_product( tInwards, tInwards ) );
+                real  tFraction = std::min( 0.5, 100.0 * tDepth / std::max( tDistance, tDepth ) );
                 Point tInside   = {};
                 for ( uint iAxis = 0; iAxis < mDimension; iAxis++ )
                 {
-                    tInside[ iAxis ] = iPoint[ iAxis ] + tDepth * ( tInwards[ iAxis ] / std::max( tDistance, tDepth ) - tOutwards * tNormal[ iAxis ] );
+                    tInside[ iAxis ] = iPoint[ iAxis ] + tFraction * tInwards[ iAxis ] - tDepth * tOutwards * tNormal[ iAxis ];
                 }
                 if ( tIsInOverlap( tInside ) )
                 {

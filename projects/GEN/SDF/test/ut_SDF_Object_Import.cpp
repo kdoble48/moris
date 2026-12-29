@@ -545,6 +545,26 @@ namespace moris::sdf
         CHECK( tNumOverlappingFacets( { 0, 0, 0 }, { 4, 3, 1 }, { 1, 1, 1 }, { 2, 2, 2 } ) == 0 );
         CHECK( tNumOverlappingFacets( { 0, 0, 0 }, { 4, 3, 1 }, { 1, 1, 1 - 1e-7 }, { 2, 2, 2 } ) == 0 );
 
+        // two wedges with an angle of 20 degrees, one along x and one along y, whose sharp edges pass each other by the given depth
+        auto tWedges = []( real aDepth ) {
+            std::ostringstream tContent;
+            for ( real tX : { -20.0, 20.0 } )
+            {
+                tContent << "v " << tX << " 0 " << -aDepth << "\nv " << tX << " -1.763 " << 10.0 - aDepth << "\nv " << tX << " 1.763 " << 10.0 - aDepth << "\n";
+            }
+            for ( real tY : { -20.0, 20.0 } )
+            {
+                tContent << "v 0 " << tY << " 0\nv 1.763 " << tY << " -10\nv -1.763 " << tY << " -10\n";
+            }
+            tContent << "f 1 2 3\nf 4 6 5\nf 1 4 5\nf 1 5 2\nf 2 5 6\nf 2 6 3\nf 3 6 4\nf 3 4 1\n"
+                     << "f 9 8 7\nf 11 12 10\nf 11 10 7\nf 8 11 7\nf 12 11 8\nf 9 12 8\nf 10 12 9\nf 7 10 9\n";
+            Object tObject = load( "wedges.obj", tContent.str() );
+            REQUIRE( tObject.get_import_report().is_watertight() );
+            return tObject.get_import_report().mNumOverlappingFacets;
+        };
+        CHECK( tWedges( 2.0 ) > 0 );
+        CHECK( tWedges( -0.1 ) == 0 );
+
         // 2D: a square with a second one that overlaps it, and one that does not
         const std::string tSquare = "v 0 0\nv 1 0\nv 1 1\nv 0 1\nf 1 2\nf 2 3\nf 3 4\nf 4 1\n";
         const std::string tSecond = "f 5 6\nf 6 7\nf 7 8\nf 8 5\n";
