@@ -8,11 +8,11 @@
  *
  * IQI_Topological_Derivative (compliance topological derivative, Amstutz and Andrae 2006 eq. 9 in the local-stress
  * form) on one QUAD4 (unit square) with an affine displacement, so the strain is uniform and set exactly:
- *   U1 hole limit (r = 0, l = 0), plane stress, chi from the CM, against an independent Python implementation
- *   U2 chi = 2 override: -3(r-1)/(2r+1) sigma:eps + delta l (Teixeira et al. 2025, eq. 15), r = 1e-4, both delta
- *   U3 chi from the model type: PLANE_STRAIN nu = 1/4 gives chi = 2 (U2 without override); nu = 1/3 gives
- *      chi = 5/3, whose hole-limit value is 8/9 of eq. 15 in pure shear and 4/3 of it under equibiaxial strain
- *   U4 r = 1 (no contrast) gives dJ = delta l
+ *   - empty hole (r = 0, l = 0) in plane stress: [ ( s1 + s2 )^2 + 2 ( s1 - s2 )^2 ] / E with the principal stresses
+ *   - chi = 2 override: -3(r-1)/(2r+1) sigma:eps + delta l (Teixeira et al. 2025, eq. 15), r = 1e-4, both delta
+ *   - chi from the model type: PLANE_STRAIN nu = 1/4 gives chi = 2 (eq. 15 without override); nu = 1/3 gives
+ *     chi = 5/3, whose value for an empty hole is 8/9 of eq. 15 in pure shear and 4/3 of it under equibiaxial strain
+ *   - r = 1 (no contrast) gives dJ = delta l
  * The IQI returns g = s delta dJ (s = output sign), so the checks below compare against s delta dJ.
  *
  */
@@ -234,43 +234,50 @@ TEST_CASE( "IQI_Topological_Derivative_Factory", "[moris],[fem],[IQI_Topological
 
 //------------------------------------------------------------------------------
 
-TEST_CASE( "IQI_Topological_Derivative_U1_Python_Reference", "[moris],[fem],[IQI_Topological_Derivative]" )
+TEST_CASE( "IQI_Topological_Derivative_Empty_Hole_Plane_Stress", "[moris],[fem],[IQI_Topological_Derivative]" )
 {
-    // U1: plane stress, hole limit r = 0, delta = -1, l = 0, chi from the CM (chi = (3 - nu)/(1 + nu)).
-    // Reference: independent Python implementation of the void-limit compliance TD (plane stress, exy = tensor shear) with
-    //   rng = np.random.default_rng( 20261025 ); e = rng.normal( size = ( 3, 4 ) )
-    //   td, _ = td_compliance( *e, E = 2.7, nu = 0.21 )
-    // rows: exx, eyy, exy, D_T J (printed with %.17g)
+    // exx, eyy, exy (tensor shear)
+    const Matrix< DDRMat > tStrains = {
+        { -0.48, 1.66, 0.55 },
+        { 0.19, 0.43, 0.14 },
+        { 0.64, 0.76, -1.41 },
+        { 0.74, 0.70, 0.10 }
+    };
+
     const real tE  = 2.7;
     const real tNu = 0.21;
 
-    const Matrix< DDRMat > tReference = {
-        { -0.47730393156071066, 1.6561217711207181, 0.54555488872667857, 27.189935310539976 },
-        { 0.18852727277652609, 0.4253288505496946, 0.13503949858445136, 2.1060593257784253 },
-        { 0.63606654904189575, 0.76086102380765563, -1.4119224949690927, 37.910330379599536 },
-        { 0.73795631638967385, 0.70066761926686227, 0.095411746335976697, 9.0931647661518955 }
-    };
-
-    for ( uint iState = 0; iState < tReference.n_rows(); iState++ )
+    for ( uint iState = 0; iState < tStrains.n_rows(); iState++ )
     {
-        TD_Fixture tFixture( tE, tNu, Model_Type::PLANE_STRESS, tReference( iState, 0 ), tReference( iState, 1 ), tReference( iState, 2 ) );
+        const real tExx = tStrains( iState, 0 );
+        const real tEyy = tStrains( iState, 1 );
+        const real tExy = tStrains( iState, 2 );
 
-        const real tDTJ = tReference( iState, 3 );
+        // Hooke's law in plane stress
+        const real tSxx = tE / ( 1.0 - tNu * tNu ) * ( tExx + tNu * tEyy );
+        const real tSyy = tE / ( 1.0 - tNu * tNu ) * ( tEyy + tNu * tExx );
+        const real tSxy = tE / ( 1.0 + tNu ) * tExy;
 
-        // dJ = D_T J for the hole; default output sign s = +1 gives g = delta dJ = -D_T J
-        CHECK( close_relative( tFixture.evaluate( { { { 0.0 } }, { { -1.0 } } } ), -tDTJ, 1.0e-10 ) );
+        // ( s1 + s2 )^2 and ( s1 - s2 )^2 of the principal stresses
+        const real tSumSquared        = std::pow( tSxx + tSyy, 2 );
+        const real tDifferenceSquared = std::pow( tSxx - tSyy, 2 ) + 4.0 * tSxy * tSxy;
 
-        // s = -1 gives g = +D_T J
-        CHECK( close_relative( tFixture.evaluate( { { { 0.0 } }, { { -1.0 } }, { { 0.0 } }, { { 0.0 } }, { { -1.0 } } } ), tDTJ, 1.0e-10 ) );
+        const real tDJ = ( tSumSquared + 2.0 * tDifferenceSquared ) / tE;
+
+        TD_Fixture tFixture( tE, tNu, Model_Type::PLANE_STRESS, tExx, tEyy, tExy );
+
+        // a hole has delta = -1, so the default output sign s = +1 gives g = -dJ and s = -1 gives g = dJ
+        CHECK( close_relative( tFixture.evaluate( { { { 0.0 } }, { { -1.0 } } } ), -tDJ, 1.0e-10 ) );
+        CHECK( close_relative( tFixture.evaluate( { { { 0.0 } }, { { -1.0 } }, { { 0.0 } }, { { 0.0 } }, { { -1.0 } } } ), tDJ, 1.0e-10 ) );
     }
 }
 
 //------------------------------------------------------------------------------
 
-TEST_CASE( "IQI_Topological_Derivative_U2_Chi_Override", "[moris],[fem],[IQI_Topological_Derivative]" )
+TEST_CASE( "IQI_Topological_Derivative_Chi_Override", "[moris],[fem],[IQI_Topological_Derivative]" )
 {
-    // U2: chi = 2 override reproduces eq. 15, dJ = -3(r-1)/(2r+1) sigma:eps + delta l, for both delta, on a
-    // plane-strain CM with nu = 0.3 (whose own chi = 1.8 is ignored)
+    // eq. 15 of Teixeira et al. (2025), dJ = -3(r-1)/(2r+1) sigma:eps + delta l; the CM alone
+    // would give chi = 1.8
     TD_Fixture tFixture( 1.7, 0.3, Model_Type::PLANE_STRAIN, 0.31, -0.12, 0.27 );
 
     const real tR  = 1.0e-4;
@@ -294,7 +301,7 @@ TEST_CASE( "IQI_Topological_Derivative_U2_Chi_Override", "[moris],[fem],[IQI_Top
 
 //------------------------------------------------------------------------------
 
-TEST_CASE( "IQI_Topological_Derivative_U3_Chi_From_Model_Type", "[moris],[fem],[IQI_Topological_Derivative]" )
+TEST_CASE( "IQI_Topological_Derivative_Chi_From_Model_Type", "[moris],[fem],[IQI_Topological_Derivative]" )
 {
     SECTION( "plane strain nu = 1/4: chi = 2, equals the chi = 2 override" )
     {
@@ -336,9 +343,9 @@ TEST_CASE( "IQI_Topological_Derivative_U3_Chi_From_Model_Type", "[moris],[fem],[
 
 //------------------------------------------------------------------------------
 
-TEST_CASE( "IQI_Topological_Derivative_U4_No_Contrast", "[moris],[fem],[IQI_Topological_Derivative]" )
+TEST_CASE( "IQI_Topological_Derivative_No_Contrast", "[moris],[fem],[IQI_Topological_Derivative]" )
 {
-    // U4: r = 1 means no change of material, so dJ = delta l whatever the strain and chi
+    // r = 1 means no change of material, so dJ = delta l whatever the strain and chi
     TD_Fixture tFixture( 2.0, 0.3, Model_Type::PLANE_STRESS, 0.5, -0.3, 0.4 );
 
     const real tL = 1.25;
