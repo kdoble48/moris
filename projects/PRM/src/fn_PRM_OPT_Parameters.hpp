@@ -22,7 +22,8 @@ namespace moris::opt
         SQP,
         SWEEP,
         ROL,
-        ADAM_PROJ
+        ADAM_PROJ,
+        TD_SLERP
     };
 }
 
@@ -507,6 +508,26 @@ namespace moris::prm
         return tParameterList;
     }
 
+    inline Parameter_List
+    create_td_slerp_parameter_list()
+    {
+        // level-set optimization with the topological derivative, see opt::Algorithm_TD_Slerp: one objective, no constraints;
+        // needs the MORISGENERAL list TD_OPERATOR
+        Parameter_List tParameterList( "TD_SLERP" );
+
+        tParameterList.insert( "algorithm", "td_slerp" );    // Algorithm name, don't change
+        tParameterList.insert( "restart_index", 0 );         // accepted-iteration index to resume from (restart_file holds phi)
+        tParameterList.insert( "max_its", 200 );             // maximum number of accepted iterations (exit N_MAX)
+
+        tParameterList.insert( "theta_tol", 1.0 );            // converged (exit THETA) once theta < theta_tol (degrees)
+        tParameterList.insert( "kappa_init", 1.0 );           // step fraction of the first trial of every iteration
+        tParameterList.insert( "kappa_min", 9.765625e-4 );    // the line search ends (exit LINE_SEARCH) below this step fraction (2^-10)
+        tParameterList.insert( "kappa_policy", "reset" );     // "reset": start every iteration with kappa_init; "carry": with the last accepted kappa
+        tParameterList.insert( "normalize_start", true );     // divide the start phi_0 by |phi_0|_M (and evaluate it again)
+
+        return tParameterList;
+    }
+
     //--------------------------------------------------------------------------------------------------------------
 
     /**
@@ -533,6 +554,8 @@ namespace moris::prm
                 return create_rol_parameter_list();
             case opt::Optimization_Algorithm_Type::ADAM_PROJ:
                 return create_adam_proj_parameter_list();
+            case opt::Optimization_Algorithm_Type::TD_SLERP:
+                return create_td_slerp_parameter_list();
             default:
                 MORIS_ERROR( false, "Unknown optimization algorithm type provided." );
                 return Parameter_List( "Error" );

@@ -69,6 +69,8 @@ LevelSet_Boxbeam_Adaptive_Refinement_Restart:
   4.40520: 2.04222e+00 + 2.36298e+00
 LevelSet_CAD_Design:
   0.9729: 0.5 * (2 - pi * 0.1313**2)
+LevelSet_Topological_Derivative:
+  0.02: sqrt(4.0e-4)
 Mach_Leading_Edge:
   2.1: 2.1e5 * 1.0e-5
   20.265: 200 * 1.01325e5 * 1.0e-6
