@@ -541,7 +541,7 @@ namespace moris::dla
             Solver_Factory     tSolFactory;
             sol::SOL_Warehouse tSolverWarehouse( tSolverInterface );
 
-            const enum sol::MapType     tMapType = sol::MapType::Epetra;
+            const enum sol::MapType    tMapType = sol::MapType::Epetra;
             sol::Matrix_Vector_Factory tMatFactory( tMapType );
 
             sol::Dist_Map* tMap     = tMatFactory.create_map( tSolverInterface->get_my_local_global_map() );
@@ -584,6 +584,6 @@ namespace moris::dla
         }
     }
 
-//----------------------------------------------------------------------------------------
+    //----------------------------------------------------------------------------------------
 
 }    // namespace moris::dla
