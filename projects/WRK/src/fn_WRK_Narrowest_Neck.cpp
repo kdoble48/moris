@@ -84,10 +84,10 @@ namespace moris::wrk
         }
 
         // above the triangle, if the point is on the same side of the planes through all edges
-        const Point tOff   = aPoint - tA;
-        const real  tArea  = determinant( tB - tA, tC - tA, aFacet.mNormal );
-        const real  tU     = determinant( tOff, tC - tA, aFacet.mNormal ) / tArea;
-        const real  tV     = determinant( tB - tA, tOff, aFacet.mNormal ) / tArea;
+        const Point tOff  = aPoint - tA;
+        const real  tArea = determinant( tB - tA, tC - tA, aFacet.mNormal );
+        const real  tU    = determinant( tOff, tC - tA, aFacet.mNormal ) / tArea;
+        const real  tV    = determinant( tB - tA, tOff, aFacet.mNormal ) / tArea;
         if ( tU >= 0.0 and tV >= 0.0 and tU + tV <= 1.0 )
         {
             return std::abs( dot( tOff, aFacet.mNormal ) );
@@ -155,9 +155,10 @@ namespace moris::wrk
                 for ( const mtk::Cell* iCell : iCluster->get_primary_cells_in_cluster() )
                 {
                     // the corners are the first vertices
-                    const mtk::Geometry_Type tType        = iCell->get_geometry_type();
-                    const uint               tNumCorners  = tType == mtk::Geometry_Type::TRI ? 3 : tType == mtk::Geometry_Type::HEX ? 8 : 4;
-                    const auto               tVertices    = iCell->get_vertex_pointers();
+                    const mtk::Geometry_Type tType       = iCell->get_geometry_type();
+                    const uint               tNumCorners = tType == mtk::Geometry_Type::TRI ? 3 : tType == mtk::Geometry_Type::HEX ? 8
+                                                                                                                                   : 4;
+                    const auto               tVertices   = iCell->get_vertex_pointers();
                     tCell.mCorners.clear();
                     for ( uint iVertex = 0; iVertex < tNumCorners; iVertex++ )
                     {
@@ -183,10 +184,10 @@ namespace moris::wrk
      */
     struct Sample_Grid
     {
-        uint                    mNumberOfDimensions = 0;
-        real                    mStep               = 0.0;
-        Point                   mStart{};
-        std::array< luint, 3 > mCount               = { 1, 1, 1 };
+        uint                   mNumberOfDimensions = 0;
+        real                   mStep               = 0.0;
+        Point                  mStart{};
+        std::array< luint, 3 > mCount = { 1, 1, 1 };
 
         luint size() const
         {
@@ -283,10 +284,10 @@ namespace moris::wrk
      * Gets how deep every sample point is inside a phase, up to a largest depth. It is 0 outside.
      */
     static std::vector< float > get_depths(
-            const Sample_Grid&                     aGrid,
-            const Vector< const Wall_Facet* >&     aFacets,
-            const Vector< const Material_Cell* >&  aCells,
-            real                                   aLargestDepth )
+            const Sample_Grid&                    aGrid,
+            const Vector< const Wall_Facet* >&    aFacets,
+            const Vector< const Material_Cell* >& aCells,
+            real                                  aLargestDepth )
     {
         const uint tNumberOfDimensions = aGrid.mNumberOfDimensions;
         const int  tSize               = static_cast< int >( aGrid.size() );
@@ -426,9 +427,9 @@ namespace moris::wrk
                 continue;
             }
 
-            const real                 tLargestDepth = 0.5 * aMaximumCells * tCellLength;
-            real                       tSamples      = 0.0;
-            const Sample_Grid          tGrid         = create_sample_grid( tCells, aNumberOfDimensions, tCellLength, tSamples );
+            const real        tLargestDepth = 0.5 * aMaximumCells * tCellLength;
+            real              tSamples      = 0.0;
+            const Sample_Grid tGrid         = create_sample_grid( tCells, aNumberOfDimensions, tCellLength, tSamples );
             if ( tSamples > sMaximumSamples )
             {
                 tNecks( iPhase ).mSamples = tSamples;
@@ -446,7 +447,7 @@ namespace moris::wrk
             const bool tIsAtSide = std::any_of( tFacets.begin(), tFacets.end(), [ & ]( const Wall_Facet* aFacet ) {
                 return aFacet->mNeighbor == MORIS_UINT_MAX and get_distance( tNeck.mPosition, *aFacet, aNumberOfDimensions ) < 0.5 * tNeck.mWidth + tGrid.mStep;
             } );
-            tNeck.mIsAtSide = all_lor( tIsAtSide );
+            tNeck.mIsAtSide      = all_lor( tIsAtSide );
         }
         return tNecks;
     }

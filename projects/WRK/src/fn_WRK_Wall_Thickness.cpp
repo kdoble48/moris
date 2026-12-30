@@ -133,7 +133,7 @@ namespace moris::wrk
             {
                 continue;
             }
-            const uint tPhase = static_cast< uint >( std::stoul( tMatch[ 1 ].matched ? tMatch[ 1 ].str() : tMatch[ 3 ].str() ) );
+            const uint tPhase    = static_cast< uint >( std::stoul( tMatch[ 1 ].matched ? tMatch[ 1 ].str() : tMatch[ 3 ].str() ) );
             const uint tNeighbor = tMatch[ 2 ].matched ? static_cast< uint >( std::stoul( tMatch[ 2 ].str() ) ) : MORIS_UINT_MAX;
             if ( std::find( aPhases.begin(), aPhases.end(), tPhase ) == aPhases.end() )
             {
