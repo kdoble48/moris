@@ -133,9 +133,11 @@ $$
 The pressure is read as $p = -\sigma_{yy}$ on the flat bottom body, whose contact normal is
 vertical, so $\sigma_{nn} = \sigma_{yy}$ with no projection. In all cases, $a/R$ is at most 0.115, small enough for the Hertz solution.
 
-**Pressure on three meshes** (δ = 0.005). The relative $L_2$ error over the Hertz contact width is 5 %, 6 % and 3 %. The first value is
-uncertain, because the 40 × 40 mesh has few nodes in the contact. Just outside the contact, where the pressure
-should be zero, the surface is pulled with 16 %, 4 % and 2 % of the peak pressure.
+**Pressure on three meshes** (δ = 0.005). The relative $L_2$ error inside the Hertz contact width is 5 %, 6 % and 3 %. Beside the
+contact, where the pressure should be zero, the surface is pulled with 16 %, 4 % and 2 % of the peak pressure.
+
+These errors are not a general accuracy. The contact is centered on a grid line, the best position for linear elements, and the error
+is larger where its center lies inside a cell. The 40 × 40 mesh also has only a few nodes in the contact.
 
 ```{figure} ../../../../projects/EXA/structure/contact/Struc_Hertz_Contact/doc/hertz_profile.png
 :alt: Contact pressure on meshes of 40, 80 and 160 cells per side against the Hertz half-ellipse for the same force.
