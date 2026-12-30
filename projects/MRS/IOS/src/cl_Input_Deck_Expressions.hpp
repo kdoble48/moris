@@ -336,8 +336,8 @@ namespace moris::deck
     struct Constraint
     {
         Expression mExpression;
-        sint       mType;                    // 0 = equality, 1 = inequality
-        bool       mIsUpToOne = false;       // whether it was written as "... <= 1"
+        sint       mType;                 // 0 = equality, 1 = inequality
+        bool       mIsUpToOne = false;    // whether it was written as "... <= 1"
     };
 
     inline Constraint

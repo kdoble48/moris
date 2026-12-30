@@ -50,11 +50,8 @@ namespace moris::prm
         tParameterList.insert( "constraints", "" );                       // Constraints as formulas with <=, >= or ==, separated by semicolons:
                                                                           // "IQIVolume <= 0.5; IQIMass >= 1"
 
-        // Lets a design come down to its limits slowly. The amount in every inequality constraint is one plus the value of the
-        // constraint, so it has to have the form amount / limit <= 1, such as IQIVolume / 0.5 <= 1. While the amount is far above the
-        // limit, one design only has to lose this share of it: 0.01 asks for 1% less material from design to design, until the limit
-        // is reached. A level set that has to lose much more at once pinches off thin places before they can grow.
-        // 0 (default) = off, the full limit counts from the start. Only MMA with max_inner_its = 0 can use it.
+        // Largest share of an amount that one design has to lose on the way to its limit, 0 = off. Needs constraints of the form
+        // amount / limit <= 1 and MMA with max_inner_its = 0, see the user guide.
         tParameterList.insert( "constraint_step", 0.0 );
 
         // Consolidated end-of-run performance report (per-module wall time + memory).
