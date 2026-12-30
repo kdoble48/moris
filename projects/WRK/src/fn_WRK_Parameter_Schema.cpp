@@ -214,6 +214,9 @@ namespace moris::wrk
                     case MORISGENERAL_Submodule::MAPPING:
                         prm::create_mapping_parameterlist( tParameters );
                         break;
+                    case MORISGENERAL_Submodule::TD_OPERATOR:
+                        tParameters = prm::create_td_operator_parameter_list();
+                        break;
                 }
                 tVariants.push_back( { tSubmoduleName, tParameters, "", "" } );
                 break;

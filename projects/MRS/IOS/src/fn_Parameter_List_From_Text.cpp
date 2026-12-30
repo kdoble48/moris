@@ -215,6 +215,9 @@ namespace moris
                 case MORISGENERAL_Submodule::MAPPING:
                     prm::create_mapping_parameterlist( tParameterList );
                     break;
+                case MORISGENERAL_Submodule::TD_OPERATOR:
+                    tParameterList = prm::create_td_operator_parameter_list();
+                    break;
             }
             return tParameterList;
         }
