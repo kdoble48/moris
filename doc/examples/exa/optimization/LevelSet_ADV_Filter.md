@@ -25,7 +25,7 @@ where $x_i$ are the Greville points of the coefficients (the cell centres for un
 B-splines). This is Eq. (12) of Kreissl and Maute (2012), who write the radius as $r_s h$
 ($r_s$ relative to the element edge length $h$) and filter the nodal values of a finite-element
 level set; here the same weights act on the B-spline coefficients, so
-`adv_filter_radius` $= r_s h$. Their motivation is the one shown below: "smoothing is
+`adv_filter_radius` $= r_s h$. Their motivation is the one explained below: "smoothing is
 necessary to limit the spatial oscillations of the interface". The weights fall off linearly with distance, reach zero at the radius, and each row
 sums to one, so a constant field stays constant and a linear field is reproduced wherever the
 filter's neighbourhood is complete. The criteria sensitivities with respect to the optimizer's
@@ -34,39 +34,23 @@ optimizer's bounds stay on $\psi$; because the weights are non-negative and sum 
 $\hat\phi$ stays inside the same bounds.
 
 ```{figure} img/LevelSet_ADV_Filter_influence.png
-:alt: One design variable's share given to its neighbours, and its effect on the design field, without the filter and with filter radii of 1.5 and 2 cells.
+:alt: Change of the level set around one design variable that moves by one background cell. Without the filter the change peaks at 56 % and covers 9 background cells, with the filter it peaks at 27 % and covers 25.
 
-How far one design variable reaches. Top row: the design variables sit one per cell centre
-(dots); the dashed circle is the filter radius; each coloured dot is the share of the centre
-variable (red +) it receives. At radius 1.5 cells the variable keeps 39 % and passes 13 % to
-each side neighbour and 2 % to each diagonal one; at 2 cells the shares are 24 %, 12 % and 7 %.
-Bottom row: the change of the design field when that one variable changes by 1. Without the
-filter it is one quadratic B-spline, reaching 1.4 cells from the centre (white line: 1 % of its
-peak). With the filter the same change reaches 2.2 cells, with a half (1.5 cells) or a third (2 cells) of the peak.
+How far one design variable reaches, from the starting designs of cases 2 and 3. Each picture is the difference of the level sets that two
+MORIS runs wrote, one of them with a single variable moved by one background cell. Without the filter the change is one quadratic
+B-spline: its peak is 56 % of the step, and it covers 9 background cells. With a radius of 1.5 background cells the peak is 27 %, and the change
+covers 25 background cells.
 ```
 
 ## Why level-set designs need it
 
-The optimizer moves every coefficient on its own. Even a uniform normal velocity, such as the
-volume gradient that shrinks every member equally, is then applied unevenly: each coefficient's
-gradient is the integral of its own basis function along the boundary, which depends on where
-the boundary crosses the coefficient's support. On a boundary inclined to the grid this
-modulation repeats every $h/\sin\theta$, so coefficient-wise steps write ripples into the
-design field. A boundary aligned with the grid shows none.
+The optimizer moves every coefficient on its own. Even when every member should shrink equally, the coefficients move unevenly:
+each coefficient's gradient is the integral of its own basis function along the boundary, which depends on where the boundary crosses
+the support of that function. Such steps write ripples into the design field.
 
-Straight bars at angle $\theta$ to the grid, shrunk by pure volume descent in coefficient space
-for one cell of boundary travel (RMS ripple of the boundary, in cells):
-
-| Bar angle | Ripple wavelength | No filter | Filter 1.5 cells | Filter 2.5 cells |
-|---|---|---|---|---|
-| 0° | none | 0 | 0 | 0 |
-| 15° | 4–8 cells | 0.034 | 0.008 | 0.0013 |
-| 30° | 2–4 cells | 0.017 | 0.004 | 0.0010 |
-| 45° | 1–2 cells | 0.008 | 0.001 | 0.0004 |
-
-With the filter, one variable cannot make a bump narrower than about four cells, so the step
-is smooth along the boundary. Barrera, Geiss and Maute (2022) use radius 1.5 cells in 2D and
-1.8 cells in 3D.
+With the filter, one variable moves the level set over five background cells instead of three, so it cannot make a bump of its own that is
+as narrow, and the step is smoother along the boundary. The [optimization results](#filter-results) show
+the effect on a design. Barrera, Geiss and Maute (2022) use radius 1.5 cells in 2D and 1.8 cells in 3D.
 
 ## Problem
 
@@ -129,6 +113,7 @@ Errors are relative to the largest analytic entry. The filter couples each varia
 neighbours, so more variables have a nonzero gradient, and the initial design is the filtered
 field, so its criteria differ from case 0.
 
+(filter-results)=
 ### Optimization
 
 ```{figure} img/LevelSet_ADV_Filter_designs.png

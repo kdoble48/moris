@@ -1,4 +1,4 @@
-"""Draw the starting and final designs of the pages LevelSet_ADV_Filter and LevelSet_CAD_Design.
+"""Draw the designs of the pages LevelSet_ADV_Filter and LevelSet_CAD_Design, and the reach of one design variable.
 
 usage: python doc/examples/exa/level_set_designs.py RUNS     RUNS as for measure.py; needs matplotlib too
 """
@@ -11,8 +11,9 @@ import netCDF4
 import numpy as np
 from level_set_boundary import boundary
 from matplotlib.collections import PolyCollection
+from matplotlib.colors import LinearSegmentedColormap
 from matplotlib.patches import Rectangle
-from measure import design, global_values
+from measure import design, global_values, level_set_change
 
 FIGURES = {
     "LevelSet_ADV_Filter": {
@@ -83,6 +84,36 @@ def figure(runs, name, setup):
     sheet.savefig(Path(__file__).parent / "optimization/img" / f"{name}_designs.png", dpi=110)
 
 
+def one_variable(runs):
+    sheet, panels = plt.subplots(2, 1, figsize=(7.2, 13), layout="constrained")
+    for panel, case, label in zip(panels, (2, 3), ("Without the filter", "Filter radius 1.5 background cells"), strict=True):
+        nodes, change, cells = level_set_change(runs, case)
+        x, y = (np.unique(np.round(nodes[:, axis], 6)) for axis in (0, 1))
+        field = np.zeros((len(y), len(x)))
+        field[tuple(np.searchsorted(line, np.round(nodes[:, axis], 6)) for axis, line in ((1, y), (0, x)))] = 100 * change
+        center = nodes[change.argmax()]
+        shades = LinearSegmentedColormap.from_list("change", plt.get_cmap("coolwarm")(np.linspace(0.5, 1, 128)))
+        image = panel.pcolormesh(x - center[0], y - center[1], field, shading="gouraud", cmap=shades, vmin=0, vmax=60)
+        panel.plot(0, 0, "k+", ms=14, mew=2)
+        panel.annotate(f"{field.max():.0f} %", (0, 0), (8, 8), textcoords="offset points", fontsize=17, fontweight="bold")
+        changed = (change[cells] > 1e-9).any(axis=1).sum()
+        panel.set_title(f"{label}:\nthe level set changes in {changed} background cells", loc="left", fontsize=15, fontweight="bold")
+        ticks = np.arange(-3.5, 4)
+        panel.set(xlim=(-3.5, 3.5), ylim=(-3.5, 3.5), xticks=ticks, yticks=ticks, aspect="equal")
+        panel.grid(color="#8a8a8a", lw=0.7)
+        panel.set_xlabel("x from the variable's centre (background cells)", fontsize=13)
+        panel.set_ylabel("y from the variable's centre (background cells)", fontsize=13)
+        panel.tick_params(labelsize=12)
+        bar = sheet.colorbar(image, ax=panel, shrink=0.85)
+        bar.set_label("change of the level set\n(% of the variable's step)", fontsize=13)
+        bar.ax.tick_params(labelsize=12)
+    sheet.suptitle("One design variable (+) of the cantilever moves by one background cell.\nHow much does the level set move around it?", fontsize=15)
+    note = "Difference of two MORIS runs, 40 × 20 background cells (grid lines).\nRun time: 2 s per run, one process."
+    sheet.supxlabel(note, fontsize=12, color="#555555")
+    sheet.savefig(Path(__file__).parent / "optimization/img/LevelSet_ADV_Filter_influence.png", dpi=110)
+
+
 if __name__ == "__main__":
+    one_variable(Path(sys.argv[1]))
     for name, setup in FIGURES.items():
         figure(Path(sys.argv[1]), name, setup)

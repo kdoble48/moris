@@ -3,11 +3,10 @@
  "case_1": {"objective": 22.717337568802176, "objective_gradient_error": 7.582933152319101e-07, "objective_gradient_nonzero": 64, "constraint": 1.7568370073906514, "constraint_gradient_error": 4.6579031363079415e-09, "constraint_gradient_nonzero": 64},
  "case_2": {"iterations": 100, "strain_energy": 30.176288712025276, "volume": 1.0006937339029853, "turning": 29.844128908437465, "ripple": 0.19102792363608956},
  "case_3": {"iterations": 100, "strain_energy": 32.20394871898846, "volume": 1.0000013253675215, "turning": 8.788929047167649, "ripple": 0.11209149398389703},
- "reach": {"radius_0": 1.37, "radius_1.5": 2.16, "radius_2": 2.17},
- "ripple_0_degrees": {"radius_0": 6.848202904271421e-14, "radius_1.5": 4.231906500549762e-09, "radius_2.5": 6.594793694468427e-07},
- "ripple_15_degrees": {"radius_0": 0.03445409291753447, "radius_1.5": 0.007972178582980428, "radius_2.5": 0.0013361427560173082},
- "ripple_30_degrees": {"radius_0": 0.016880944111748352, "radius_1.5": 0.0035049543345342968, "radius_2.5": 0.0009514427777949045},
- "ripple_45_degrees": {"radius_0": 0.007916495682793892, "radius_1.5": 0.0014466051647387117, "radius_2.5": 0.00036270784408859083},
+ "one_variable_case_2": {"largest_change_percent": 56.25000000000002, "changed_cells": 9},
+ "one_variable_case_3": {"largest_change_percent": 26.972998674712397, "changed_cells": 25},
  "part_3d_start": {"strain_energy": 2.6486070689281305, "volume": 0.2453108360866627},
- "part_3d_end": {"strain_energy": 2.4546902551359, "volume": 0.24323560113133322}
+ "part_3d_end": {"strain_energy": 2.4546902551359, "volume": 0.24323560113133322},
+ "part_3d_coarse": {"step_size": 0.03},
+ "part_3d_fine": {"step_size": 0.02}
 }
