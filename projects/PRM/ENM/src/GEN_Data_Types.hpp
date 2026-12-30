@@ -55,7 +55,8 @@ namespace moris::gen
         CYLINDER,
         CAPSULE,
         CONE,
-        TORUS )
+        TORUS,
+        STRUT )
 
     // PDV type enum
     ENUM_MACRO( PDV_Type,

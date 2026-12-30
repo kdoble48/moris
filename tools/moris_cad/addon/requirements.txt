@@ -1,5 +1,0 @@
-# Tests. bpy is GPL licensed and optional: without it the tests in Blender are skipped.
-numpy
-bpy==5.3.1; python_version == "3.13"
-jsonschema
-pytest

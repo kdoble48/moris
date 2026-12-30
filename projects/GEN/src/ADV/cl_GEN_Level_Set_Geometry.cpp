@@ -19,6 +19,7 @@
 #include "cl_GEN_Basis_Node.hpp"
 #include "cl_GEN_Interpolation.hpp"
 #include "cl_GEN_Crease_Field.hpp"
+#include "cl_GEN_Field_Evaluation_Log.hpp"
 #include "cl_MTK_Interpolation_Function_Base.hpp"
 #include "cl_MTK_Interpolation_Function_Factory.hpp"
 #include "fn_dot.hpp"
@@ -42,8 +43,15 @@ namespace moris::gen
             , mFeatureRefinementSamples( aParameterList.exists( "feature_refinement_samples" ) ? aParameterList.get< uint >( "feature_refinement_samples" ) : 0 )
             , mFeatureRefinementLipschitz( aParameterList.exists( "feature_refinement_lipschitz" ) ? aParameterList.get< real >( "feature_refinement_lipschitz" ) : 0.0 )
             , mFeatureRefinementDepthTolerance( aParameterList.exists( "feature_refinement_depth_tolerance" ) ? aParameterList.get< real >( "feature_refinement_depth_tolerance" ) : 0.02 )
+            , mFeatureQueryPoints( aParameterList.exists( "feature_query_points" ) ? parse_feature_query_points( aParameterList.get< std::string >( "feature_query_points" ) ) : Vector< Feature_Query_Point >() )
+            , mFeatureQueryFunctionName( aParameterList.exists( "feature_query_function" ) ? aParameterList.get< std::string >( "feature_query_function" ) : "" )
+            , mFeatureQueryCheck( aParameterList.exists( "feature_query_check" ) ? aParameterList.get< uint >( "feature_query_check" ) : 1 )
+            , mFeatureQueryRefine( aParameterList.exists( "feature_query_refine" ) and aParameterList.get< bool >( "feature_query_refine" ) )
+            , mLogFieldEvaluations( aParameterList.exists( "log_field_evaluations" ) ? aParameterList.get< std::string >( "log_field_evaluations" ) : "" )
+            , mLogFieldEvaluationsBox( aParameterList.exists( "log_field_evaluations_box" ) ? aParameterList.get< std::string >( "log_field_evaluations_box" ) : "" )
             , mFeatureRefinementRedetectEdges( aParameterList.exists( "feature_refinement_redetect_edges" ) ? aParameterList.get< sint >( "feature_refinement_redetect_edges" ) : -1 )
     {
+        MORIS_ERROR( mFeatureQueryCheck <= 2, "Level_Set_Parameters: feature_query_check must be 0 (off), 1 (log) or 2 (error)." );
     }
 
     //--------------------------------------------------------------------------------------------------------------
@@ -69,6 +77,93 @@ namespace moris::gen
         MORIS_ERROR( mParameters.mFeatureRefinementSamples == 0 or this->can_change_region_inside_cell(),
                 "Level_Set_Geometry: feature_refinement_samples needs an analytic field (exact values at any point) without "
                 "use_multilinear_interpolation; interpolated fields cannot hide features inside a Lagrange cell." );
+        MORIS_ERROR( not mParameters.mFeatureQueryRefine or mParameters.mFeatureRefinementSamples > 0,
+                "Level_Set_Geometry: feature_query_refine works inside the GEN feature-refinement passes; set "
+                "feature_refinement_samples > 0 (and number_of_refinements, refinement_mesh_index)." );
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    const Vector< Feature_Query_Point >& Level_Set_Geometry::get_feature_query_points() const
+    {
+        return mParameters.mFeatureQueryPoints;
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    void Level_Set_Geometry::add_feature_query_points( const Vector< Feature_Query_Point >& aPoints )
+    {
+        for ( const Feature_Query_Point& iPoint : aPoints )
+        {
+            mParameters.mFeatureQueryPoints.push_back( iPoint );
+        }
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    const std::string& Level_Set_Geometry::get_feature_query_function_name() const
+    {
+        return mParameters.mFeatureQueryFunctionName;
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    uint Level_Set_Geometry::get_feature_query_check() const
+    {
+        return mParameters.mFeatureQueryPoints.size() > 0 ? mParameters.mFeatureQueryCheck : 0;
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    bool Level_Set_Geometry::get_feature_query_refine() const
+    {
+        return mParameters.mFeatureQueryRefine and mParameters.mFeatureQueryPoints.size() > 0;
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    sint Level_Set_Geometry::get_feature_query_expected_region( uint aPointIndex ) const
+    {
+        const Feature_Query_Point& tPoint = mParameters.mFeatureQueryPoints( aPointIndex );
+        if ( tPoint.mPhase != 0 )
+        {
+            return tPoint.mPhase;
+        }
+        MORIS_ERROR( this->can_change_region_inside_cell(),
+                "Level_Set_Geometry: query point %u has phase 0 (sign of the exact field), which needs an analytic field; "
+                "give its phase (+1 / -1) explicitly.",
+                aPointIndex );
+        Evaluation_Purpose tPurpose( "query_expected_sign" );
+        real tValue = mField->get_field_value_at_point( tPoint.mCoordinates ) - mParameters.mIsocontourThreshold;
+        if ( std::abs( tValue ) <= mParameters.mIsocontourTolerance )
+        {
+            return 0;
+        }
+        return tValue < 0.0 ? -1 : 1;
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    sint Level_Set_Geometry::get_feature_query_represented_region(
+            uint                    aPointIndex,
+            const Matrix< DDRMat >& aCorners ) const
+    {
+        MORIS_ASSERT( this->can_change_region_inside_cell(),
+                "Level_Set_Geometry::get_feature_query_represented_region() - only for fields evaluated exactly at any point." );
+
+        // every evaluation of the predictor (lattice and edge roots of the cell holding the point) is tagged as such
+        Evaluation_Purpose   tPurpose( "query_predictor" );
+        Evaluation_Operation tOperation( "query_predictor" );
+        real                 tThreshold = mParameters.mIsocontourThreshold;
+        Point_Field_Function tPhi       = [ this, tThreshold ]( const Matrix< DDRMat >& aPoint ) -> real {
+            return mField->get_field_value_at_point( aPoint ) - tThreshold;
+        };
+        return represented_region_at_point(
+                tPhi,
+                aCorners,
+                mParameters.mIsocontourTolerance,
+                mParameters.mFeatureQueryPoints( aPointIndex ).mCoordinates,
+                mParameters.mUseAnalyticIntersection );
     }
 
     //--------------------------------------------------------------------------------------------------------------
@@ -102,6 +197,9 @@ namespace moris::gen
         MORIS_ASSERT( this->can_change_region_inside_cell(),
                 "Level_Set_Geometry::detect_cell_features() - only for fields evaluated exactly at any point." );
 
+        // lattice samples of the sub-cell feature detector (a caller such as the XTK resolution check can name them)
+        Evaluation_Purpose    tPurpose( "detector_lattice", false );
+        Evaluation_Operation  tOperation( "feature_detector" );
         Cell_Feature_Settings tSettings;
         tSettings.mSamples        = aSamples;
         tSettings.mLagrangeOrder  = aLagrangeOrder;
@@ -120,6 +218,7 @@ namespace moris::gen
 
     real Level_Set_Geometry::get_field_value_at_point_exact( const Matrix< DDRMat >& aCoordinates ) const
     {
+        Evaluation_Purpose tPurpose( "point_exact", false );
         return mField->get_field_value_at_point( aCoordinates );
     }
 
@@ -147,6 +246,9 @@ namespace moris::gen
 
     Matrix< DDRMat > Level_Set_Geometry::get_dfield_dcoordinates_at_point( const Matrix< DDRMat >& aCoordinates, real aStep ) const
     {
+        Evaluation_Purpose   tPurpose( "sensitivity_fd_gradient" );
+        Evaluation_Operation tOperation( "sensitivity" );
+
         // On a sharp edge, two faces are active and a difference across the edge would mix their gradients. The gradient has to be
         // taken from the same face as the derivatives with respect to the ADVs.
         const uint       tFace    = mField->get_active_face( aCoordinates );
@@ -172,6 +274,29 @@ namespace moris::gen
 
     //--------------------------------------------------------------------------------------------------------------
 
+    void Level_Set_Geometry::start_field_evaluation_log( uint aGeometryIndex )
+    {
+        if ( mParameters.mLogFieldEvaluations.empty() )
+        {
+            return;
+        }
+        if ( not mField->supports_evaluation_log() )
+        {
+            MORIS_LOG_WARNING(
+                    "log_field_evaluations on %s: the field is not analytic (only analytic fields record their "
+                    "evaluations); nothing is logged.",
+                    this->get_name().c_str() );
+            return;
+        }
+        mField->set_evaluation_log( std::make_shared< Field_Evaluation_Log >(
+                mParameters.mLogFieldEvaluations,
+                mParameters.mLogFieldEvaluationsBox,
+                aGeometryIndex,
+                this->get_name() ) );
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
     real
     Level_Set_Geometry::get_isocontour_threshold() const
     {
@@ -191,6 +316,7 @@ namespace moris::gen
             uint                    aNodeIndex,
             const Matrix< DDRMat >& aNodeCoordinates )
     {
+        Evaluation_Operation tOperation( "region", false );
         // If it's a background node, can get geometric region from field value
         if ( mNodeManager->is_background_node( aNodeIndex ) )
         {
@@ -285,6 +411,8 @@ namespace moris::gen
     {
         MORIS_ASSERT( this->can_change_region_inside_cell(),
                 "Level_Set_Geometry::get_geometric_region_at_point() - only for fields evaluated exactly at derived nodes." );
+        Evaluation_Purpose   tPurpose( "region_at_point", false );
+        Evaluation_Operation tOperation( "region_at_point", false );
         return this->determine_geometric_region( mField->get_field_value_at_point( aCoordinates ) );
     }
 
@@ -353,6 +481,7 @@ namespace moris::gen
         }
         else if ( this->use_multilinear_interpolation() )
         {
+            Evaluation_Operation tOperation( "multilinear_root" );
             // get isocontour threshold from geometry
             real tIsocontourThreshold = this->get_isocontour_threshold();
 
@@ -634,6 +763,7 @@ namespace moris::gen
             const Parent_Node& aFirstParentNode,
             const Parent_Node& aSecondParentNode )
     {
+        Evaluation_Operation tOperation( "linear_crossing" );
         // Interface geometry values
         Matrix< DDRMat > tInterfaceGeometryValues = { { this->get_field_value( aFirstParentNode.get_index(), aFirstParentNode.get_global_coordinates() ) },
             { this->get_field_value( aSecondParentNode.get_index(), aSecondParentNode.get_global_coordinates() ) } };
@@ -653,6 +783,7 @@ namespace moris::gen
             const Parent_Node& aFirstParentNode,
             const Parent_Node& aSecondParentNode )
     {
+        Evaluation_Operation    tOperation( "analytic_root" );
         const Matrix< DDRMat >& tFirstX    = aFirstParentNode.get_global_coordinates();
         const Matrix< DDRMat >& tSecondX   = aSecondParentNode.get_global_coordinates();
         real                    tThreshold = this->get_isocontour_threshold();
@@ -686,6 +817,7 @@ namespace moris::gen
             tXi = 0.0;
         }
 
+        Evaluation_Purpose tPurpose( "root_iterate" );
         const uint tMaxIterations     = mParameters.mAnalyticIntersectionMaxIterations;    // default 200; bisection alone reaches the bracket tolerance in 45 steps
         const real tResidualTolerance = 1e-14;    // on the field value
         const real tBracketTolerance  = 1e-13;    // on the edge coordinate
@@ -794,6 +926,7 @@ namespace moris::gen
             const Parent_Node&                aFirstParentNode,
             const Parent_Node&                aSecondParentNode )
     {
+        Evaluation_Operation tOperation( "cell_order_root" );
         MORIS_ERROR( not Derived_Node::get_override_linear_interpolation(),
                 "Level_Set_Geometry: use_cell_order_intersection needs derived nodes with the cell's own-order basis, but "
                 "another geometry forces linear interpolation (use_multilinear_interpolation without cell order)." );
@@ -935,6 +1068,7 @@ namespace moris::gen
         }
         else
         {
+            Evaluation_Operation tOperation( "sensitivity" );
             aSensitivities.fill( 0.0 );
             for ( const auto& [ iField, iWeight ] : this->get_contributing_fields( aParentNode ) )
             {
@@ -976,6 +1110,8 @@ namespace moris::gen
             Field&            aField,
             const Basis_Node& aNode ) const
     {
+        Evaluation_Operation tOperation( "sensitivity" );
+
         // Get values at the locators
         const Node_Manager&         tNodeManager = *mNodeManager;
         const Vector< Basis_Node >& tLocators    = aNode.get_locator_nodes();

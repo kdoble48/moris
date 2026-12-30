@@ -25,6 +25,7 @@
 #include "cl_GEN_Capsule.hpp"
 #include "cl_GEN_Cone.hpp"
 #include "cl_GEN_Torus.hpp"
+#include "cl_GEN_Strut.hpp"
 #include "cl_GEN_User_Defined_Field.hpp"
 #include "cl_GEN_Combined_Fields.hpp"
 #include "cl_GEN_Field_Array_Factory.hpp"
@@ -194,6 +195,18 @@ namespace moris::gen
                 ADV tMajorRadius = aADVManager.create_adv( aFieldParameterList.get< Design_Variable >( "major_radius" ) );
                 ADV tMinorRadius = aADVManager.create_adv( aFieldParameterList.get< Design_Variable >( "minor_radius" ) );
                 tField           = std::make_shared< Torus >( tCenterX, tCenterY, tCenterZ, tAxisX, tAxisY, tAxisZ, tMajorRadius, tMinorRadius, tName );
+                break;
+            }
+            case Field_Type::STRUT:
+            {
+                ADV tStartX = aADVManager.create_adv( aFieldParameterList.get< Design_Variable >( "start_x" ) );
+                ADV tStartY = aADVManager.create_adv( aFieldParameterList.get< Design_Variable >( "start_y" ) );
+                ADV tStartZ = aADVManager.create_adv( aFieldParameterList.get< Design_Variable >( "start_z" ) );
+                ADV tEndX   = aADVManager.create_adv( aFieldParameterList.get< Design_Variable >( "end_x" ) );
+                ADV tEndY   = aADVManager.create_adv( aFieldParameterList.get< Design_Variable >( "end_y" ) );
+                ADV tEndZ   = aADVManager.create_adv( aFieldParameterList.get< Design_Variable >( "end_z" ) );
+                ADV tRadius = aADVManager.create_adv( aFieldParameterList.get< Design_Variable >( "radius" ) );
+                tField      = std::make_shared< Strut >( Vector< ADV >{ tStartX, tStartY, tStartZ, tEndX, tEndY, tEndZ, tRadius }, tName );
                 break;
             }
             case Field_Type::SCALED_FIELD:

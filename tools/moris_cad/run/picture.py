@@ -24,10 +24,10 @@ class Mark:
 
 @dataclass
 class Skin:
-    """Triangles with one value each. ``drawn`` says which of their edges belong to an element."""
+    """Triangles with one value each, or one at each corner. ``drawn`` says which of their edges belong to an element."""
 
     corners: np.ndarray  # (triangles, 3, 3), counterclockwise from outside
-    values: np.ndarray
+    values: np.ndarray  # (triangles,) or (triangles, 3)
     drawn: np.ndarray  # (triangles, 3), edge i goes from corner i to the next
     marks: list[Mark] = field(default_factory=list)
 
@@ -92,6 +92,21 @@ def rasterize(skin: Skin, axes: np.ndarray, low: np.ndarray, scale: float, shape
     return owner, edge
 
 
+def blend(values: np.ndarray, flat: np.ndarray, owner: np.ndarray) -> np.ndarray:
+    """The value in each pixel with a triangle. Values at the corners, whose places in pixels are ``flat``, are blended."""
+    rows, columns = np.nonzero(owner >= 0)
+    seen = owner[rows, columns]
+    if values.ndim == 1:
+        return values[seen]
+    (ax, ay), (bx, by), (cx, cy) = np.moveaxis(flat[seen], 0, -1)
+    x, y = columns + 0.5 - ax, rows + 0.5 - ay
+    area = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax)
+    second = (x * (cy - ay) - y * (cx - ax)) / area
+    third = (y * (bx - ax) - x * (by - ay)) / area
+    weights = np.clip([1 - second - third, second, third], 0, 1)
+    return (weights * values[seen].T).sum(axis=0) / weights.sum(axis=0)
+
+
 def draw(skin: Skin, path: str | Path, title: str, subtitle: str, caption: str, value_label: str,
          value_range: tuple[float, float] | None = None, view: np.ndarray | None = None) -> None:
     """Save the picture: the part colored by its values, faint element edges, the marks, and a labeled color bar."""
@@ -123,10 +138,10 @@ def draw(skin: Skin, path: str | Path, title: str, subtitle: str, caption: str, 
     normals /= np.maximum(np.linalg.norm(normals, axis=1, keepdims=True), 1e-300)
     light = view + 0.45 * axes[1] - 0.35 * axes[0]
     shade = 0.62 + 0.38 * np.clip(normals @ (light / np.linalg.norm(light)), 0, 1)
-    colors = colormaps["viridis"](norm(np.nan_to_num(skin.values)))[:, :3] * shade[:, None]
+    values = blend(np.nan_to_num(skin.values), ((skin.corners @ axes.T)[..., :2] - low) * scale, owner)
     image = np.ones((height, width, 3))
     seen = owner >= 0
-    image[seen] = colors[owner[seen]]
+    image[seen] = colormaps["viridis"](norm(values))[:, :3] * shade[owner[seen], None]
     # Where elements are small in the picture, their edges fill much of it. They get fainter there, or they would hide the colors.
     strength = 0.28 * min(1.0, 0.25 * seen.sum() / max(edge.sum(), 1))
     image[edge] = (1 - strength) * image[edge] + strength

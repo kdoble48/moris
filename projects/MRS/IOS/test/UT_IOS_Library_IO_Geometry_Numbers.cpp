@@ -55,7 +55,8 @@ namespace moris
             { 17, gen::Field_Type::CYLINDER },
             { 18, gen::Field_Type::CAPSULE },
             { 19, gen::Field_Type::CONE },
-            { 20, gen::Field_Type::TORUS }
+            { 20, gen::Field_Type::TORUS },
+            { 21, gen::Field_Type::STRUT }
         };
 
         for ( const auto& [ tNumber, tType ] : tLevelSets )

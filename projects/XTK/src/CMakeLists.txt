@@ -46,6 +46,7 @@ set(HEADERS
         cl_XTK_Downward_Inheritance.hpp
         cl_XTK_Enrichment.hpp
         cl_XTK_Entity.hpp
+        cl_XTK_Integration_Cell_Merger.hpp
         cl_XTK_Integration_Mesh_Generator.hpp
         cl_XTK_Decomposition_Algorithm.hpp
         cl_XTK_Regular_Subdivision_Interface.hpp
@@ -153,6 +154,7 @@ set(LIB_SOURCES
         cl_XTK_Paramfile.cpp
         cl_XTK_Interpolation_Vertex_Unzipped.cpp
         cl_XTK_Interpolation_Cell_Unzipped.cpp
+        cl_XTK_Integration_Cell_Merger.cpp
         cl_XTK_Integration_Mesh_Generator.cpp
         cl_XTK_Decomposition_Algorithm.cpp
         cl_XTK_Decomposition_Algorithm_Factory.cpp
