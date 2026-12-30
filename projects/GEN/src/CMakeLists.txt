@@ -52,6 +52,7 @@ set(HEADERS
 	# ADV/fields
 	ADV/fields/cl_GEN_Field.hpp
 	ADV/fields/cl_GEN_Field_Analytic.hpp
+	ADV/fields/cl_GEN_Field_Evaluation_Log.hpp
 	ADV/fields/cl_GEN_Field_Discrete_Integration.hpp
 	ADV/fields/cl_GEN_Constant_Field.hpp
 	ADV/fields/cl_GEN_Scaled_Field.hpp
@@ -68,6 +69,7 @@ set(HEADERS
 	ADV/fields/cl_GEN_Capsule.hpp
 	ADV/fields/cl_GEN_Cone.hpp
 	ADV/fields/cl_GEN_Torus.hpp
+	ADV/fields/cl_GEN_Strut.hpp
 	ADV/fields/cl_GEN_Mesh_Field.hpp
 	ADV/fields/cl_GEN_Stored_Field.hpp
 	ADV/fields/cl_GEN_Signed_Distance_Field.hpp
@@ -125,6 +127,7 @@ set(LIB_SOURCES
 
 	# ADV/fields
 	ADV/fields/cl_GEN_Field.cpp
+	ADV/fields/cl_GEN_Field_Evaluation_Log.cpp
 	ADV/fields/cl_GEN_Field_Discrete_Integration.cpp
 	ADV/fields/cl_GEN_Constant_Field.cpp
 	ADV/fields/cl_GEN_Scaled_Field.cpp
@@ -141,6 +144,7 @@ set(LIB_SOURCES
 	ADV/fields/cl_GEN_Capsule.cpp
 	ADV/fields/cl_GEN_Cone.cpp
 	ADV/fields/cl_GEN_Torus.cpp
+	ADV/fields/cl_GEN_Strut.cpp
 	ADV/fields/cl_GEN_Mesh_Field.cpp
 	ADV/fields/cl_GEN_Stored_Field.cpp
 	ADV/fields/cl_GEN_Signed_Distance_Field.cpp

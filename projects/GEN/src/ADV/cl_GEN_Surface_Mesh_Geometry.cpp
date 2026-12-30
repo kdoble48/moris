@@ -761,11 +761,47 @@ namespace moris::gen
             aGroups( std::max( tFirstGroup, tSecondGroup ) ) = std::min( tFirstGroup, tSecondGroup );
         };
 
-        // Join facets into smooth faces, and collect the edges in between
-        real                               tMaxCosine = std::cos( mParameters.mCrispEdgeAngle * M_PI / 180.0 );
-        Vector< uint >                     tFaces( tNumFacets );
+        // Unit vector in the plane of a facet, away from one of its edges
+        auto tGetDirectionInFacet = [ & ]( uint aFacet, const std::pair< Point, Point >& aEdge ) {
+            Point tAlong = { 0.0, 0.0, tNumDimensions == 3 ? 0.0 : 1.0 };
+            Point tToCenter;
+            for ( uint iDimension = 0; iDimension < 3; iDimension++ )
+            {
+                tAlong[ iDimension ] += aEdge.second[ iDimension ] - aEdge.first[ iDimension ];
+                tToCenter[ iDimension ] = -aEdge.first[ iDimension ];
+                for ( uint iVertex = 0; iVertex < tNumDimensions; iVertex++ )
+                {
+                    tToCenter[ iDimension ] += tFacetVertices( aFacet )[ iVertex ][ iDimension ] / tNumDimensions;
+                }
+            }
+            const Point& tNormal = tNormals( aFacet );
+            Point        tDirection;
+            real         tLength  = 0.0;
+            real         tToInner = 0.0;
+            for ( uint iDimension = 0; iDimension < 3; iDimension++ )
+            {
+                uint tNext               = ( iDimension + 1 ) % 3;
+                uint tLast               = ( iDimension + 2 ) % 3;
+                tDirection[ iDimension ] = tNormal[ tNext ] * tAlong[ tLast ] - tNormal[ tLast ] * tAlong[ tNext ];
+                tLength += tDirection[ iDimension ] * tDirection[ iDimension ];
+                tToInner += tDirection[ iDimension ] * tToCenter[ iDimension ];
+            }
+            for ( real& iComponent : tDirection )
+            {
+                iComponent *= tLength > 0.0 ? ( tToInner < 0.0 ? -1.0 : 1.0 ) / std::sqrt( tLength ) : 0.0;
+            }
+            return tDirection;
+        };
+
+        // Join facets into smooth faces, and into named faces, which are the parts of the smooth faces with the same name. Collect
+        // the edges in between: sharp edges first, then the borders between two named faces in the same smooth face.
+        real                                tMaxCosine = std::cos( mParameters.mCrispEdgeAngle * M_PI / 180.0 );
+        Vector< uint >                      tFaces( tNumFacets );
+        Vector< uint >                      tNamedFaces( tNumFacets );
         Vector< std::pair< Point, Point > > tSharpEdges;
+        Vector< std::pair< Point, Point > > tBorders;
         std::iota( tFaces.begin(), tFaces.end(), 0 );
+        std::iota( tNamedFaces.begin(), tNamedFaces.end(), 0 );
         uint tNumOpenEdges = 0;
         for ( const auto& [ iEdge, iFacets ] : tFacetsOnEdge )
         {
@@ -781,6 +817,14 @@ namespace moris::gen
             if ( tFirst[ 0 ] * tSecond[ 0 ] + tFirst[ 1 ] * tSecond[ 1 ] + tFirst[ 2 ] * tSecond[ 2 ] > tMaxCosine )
             {
                 tJoinGroups( tFaces, iFacets( 0 ), iFacets( 1 ) );
+                if ( mParameters.mNamedFaces and this->get_facet_group( iFacets( 0 ) ) != this->get_facet_group( iFacets( 1 ) ) )
+                {
+                    tBorders.push_back( iEdge );
+                }
+                else
+                {
+                    tJoinGroups( tNamedFaces, iFacets( 0 ), iFacets( 1 ) );
+                }
             }
             else
             {
@@ -792,19 +836,53 @@ namespace moris::gen
             MORIS_LOG_WARNING( "crisp_edges on %s: %u edges do not have exactly two facets and are ignored", mName.c_str(), tNumOpenEdges );
         }
 
-        // Join sharp edges that share a vertex and separate the same faces
+        const uint tNumSharpEdges = tSharpEdges.size();
+        for ( const std::pair< Point, Point >& iBorder : tBorders )
+        {
+            tSharpEdges.push_back( iBorder );
+        }
+
+        // Face next to an edge. The named faces are numbered after the smooth faces.
+        auto tGetFace = [ & ]( uint aEdge, uint aFacet ) {
+            return aEdge < tNumSharpEdges ? tFindGroup( tFaces, aFacet ) : tNumFacets + tFindGroup( tNamedFaces, aFacet );
+        };
+
+        // Direction of the facets next to an edge, starting with the one of the face with the lower index
+        auto tGetDirections = [ & ]( uint aEdge ) {
+            const Vector< uint >&  tFacets = tFacetsOnEdge[ tSharpEdges( aEdge ) ];
+            std::array< Point, 2 > tDirections;
+            for ( uint iFacet = 0; iFacet < 2; iFacet++ )
+            {
+                tDirections[ iFacet ] = aEdge < tNumSharpEdges ? tNormals( tFacets( iFacet ) ) : tGetDirectionInFacet( tFacets( iFacet ), tSharpEdges( aEdge ) );
+            }
+            if ( tGetFace( aEdge, tFacets( 0 ) ) > tGetFace( aEdge, tFacets( 1 ) ) )
+            {
+                std::swap( tDirections[ 0 ], tDirections[ 1 ] );
+            }
+            return tDirections;
+        };
+
+        // Join edges that share a vertex and separate the same faces. A border is divided at its corners: two creases that cross there
+        // leave the corner in the mesh, one crease with a turn inside a tetrahedron would cut it off.
         Vector< uint >                                  tChains( tSharpEdges.size() );
         std::map< std::tuple< Point, uint, uint >, uint > tEdgeAtVertex;
         std::iota( tChains.begin(), tChains.end(), 0 );
         for ( uint iEdge = 0; iEdge < tSharpEdges.size(); iEdge++ )
         {
             const Vector< uint >& tFacets     = tFacetsOnEdge[ tSharpEdges( iEdge ) ];
-            uint                  tFirstFace  = tFindGroup( tFaces, tFacets( 0 ) );
-            uint                  tSecondFace = tFindGroup( tFaces, tFacets( 1 ) );
+            uint                  tFirstFace  = tGetFace( iEdge, tFacets( 0 ) );
+            uint                  tSecondFace = tGetFace( iEdge, tFacets( 1 ) );
             for ( const Point& iPoint : { tSharpEdges( iEdge ).first, tSharpEdges( iEdge ).second } )
             {
                 auto [ tEntry, tIsNew ] = tEdgeAtVertex.insert( { { iPoint, std::min( tFirstFace, tSecondFace ), std::max( tFirstFace, tSecondFace ) }, iEdge } );
-                if ( not tIsNew )
+                if ( tIsNew )
+                {
+                    continue;
+                }
+                const Point tDirection      = tGetDirections( iEdge )[ 0 ];
+                const Point tOtherDirection = tGetDirections( tEntry->second )[ 0 ];
+                if ( iEdge < tNumSharpEdges
+                        or tDirection[ 0 ] * tOtherDirection[ 0 ] + tDirection[ 1 ] * tOtherDirection[ 1 ] + tDirection[ 2 ] * tOtherDirection[ 2 ] > tMaxCosine )
                 {
                     tJoinGroups( tChains, iEdge, tEntry->second );
                 }
@@ -824,27 +902,29 @@ namespace moris::gen
             if ( tIsNew )
             {
                 mCreases.push_back( {} );
-                uint tFirstFace  = tPositionOfFace.insert( { tFindGroup( tFaces, tFacets( 0 ) ), tPositionOfFace.size() } ).first->second;
-                uint tSecondFace = tPositionOfFace.insert( { tFindGroup( tFaces, tFacets( 1 ) ), tPositionOfFace.size() } ).first->second;
+                uint tFirstFace  = tPositionOfFace.insert( { tGetFace( iEdge, tFacets( 0 ) ), tPositionOfFace.size() } ).first->second;
+                uint tSecondFace = tPositionOfFace.insert( { tGetFace( iEdge, tFacets( 1 ) ), tPositionOfFace.size() } ).first->second;
                 mFacesOfCrease.push_back( { tFirstFace, tSecondFace } );
             }
 
-            // The first normal is the one of the face with the lower index
-            bool                  tIsSwapped = tFindGroup( tFaces, tFacets( 0 ) ) > tFindGroup( tFaces, tFacets( 1 ) );
-            mCreases( tEntry->second ).push_back( { tSharpEdges( iEdge ).first, tSharpEdges( iEdge ).second, tNormals( tFacets( tIsSwapped ) ), tNormals( tFacets( not tIsSwapped ) ) } );
+            const std::array< Point, 2 > tDirections = tGetDirections( iEdge );
+            mCreases( tEntry->second ).push_back( { tSharpEdges( iEdge ).first, tSharpEdges( iEdge ).second, tDirections[ 0 ], tDirections[ 1 ] } );
         }
 
         // Store the facets of the faces next to the chains
         mFacesAtCreases.resize( tPositionOfFace.size() );
         for ( uint iFacet = 0; iFacet < tNumFacets; iFacet++ )
         {
-            auto tPosition = tPositionOfFace.find( tFindGroup( tFaces, iFacet ) );
-            if ( tPosition != tPositionOfFace.end() )
+            for ( uint iFace : { tFindGroup( tFaces, iFacet ), tNumFacets + tFindGroup( tNamedFaces, iFacet ) } )
             {
-                mFacesAtCreases( tPosition->second ).push_back( tFacetVertices( iFacet ) );
+                auto tPosition = tPositionOfFace.find( iFace );
+                if ( tPosition != tPositionOfFace.end() )
+                {
+                    mFacesAtCreases( tPosition->second ).push_back( tFacetVertices( iFacet ) );
+                }
             }
         }
-        MORIS_LOG_INFO( "crisp_edges on %s: %zu sharp edges in %zu creases", mName.c_str(), (size_t)tSharpEdges.size(), (size_t)mCreases.size() );
+        MORIS_LOG_INFO( "crisp_edges on %s: %u sharp edges and %zu edges between named faces in %zu creases", mName.c_str(), tNumSharpEdges, (size_t)tBorders.size(), (size_t)mCreases.size() );
     }
 
     //--------------------------------------------------------------------------------------------------------------

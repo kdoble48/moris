@@ -57,7 +57,7 @@ namespace moris::gen
 
     real Surface_Mesh_Crease_Field::get_field_value_at_point( const Matrix< DDRMat >& aCoordinates )
     {
-        // Distance to each edge, and difference of the distances to the planes of both of its facets
+        // Distance to each edge, and position across the edge, zero on the crease
         Vector< real > tDistances( mEdges.size() );
         Vector< real > tDifferences( mEdges.size(), 0.0 );
         real           tClosestDistance = MORIS_REAL_MAX;
@@ -87,7 +87,7 @@ namespace moris::gen
             {
                 real tToEdge = tToPoint[ iDimension ] - tPosition * tAlong[ iDimension ];
                 tSquaredDistance += tToEdge * tToEdge;
-                tDifferences( iEdgeIndex ) += ( iEdge.mFirstNormal[ iDimension ] - iEdge.mSecondNormal[ iDimension ] ) * tToPoint[ iDimension ];
+                tDifferences( iEdgeIndex ) += ( iEdge.mFirstDirection[ iDimension ] - iEdge.mSecondDirection[ iDimension ] ) * tToPoint[ iDimension ];
             }
             tDistances( iEdgeIndex ) = std::sqrt( tSquaredDistance );
             tClosestDistance         = std::min( tClosestDistance, tDistances( iEdgeIndex ) );

@@ -80,10 +80,27 @@ need. All of them are off by default.
 |---|---|---|---|
 | `is_analytical_sensitivity = true` | `FEM::COMPUTATION` | computes shape derivatives in closed form instead of by finite differences | terms without a closed form keep finite differences |
 | `use_moment_fitting = true` | `FEM::COMPUTATION` | replaces the many integration points of a cut cell by a few with fitted weights | bulk terms in cut cells; most useful in 3D |
+| `merge_ig_cells = true` | `XTK` | merges the tetrahedra in cut cells where the surface does not need them, which leaves about 25 to 55% fewer integration cells | 3D; the surface and the volumes stay the same |
 | `NLA_reuse_jacobian_for_adjoint = true` | `SOL::NONLINEAR_ALGORITHMS` | uses the transposed matrix of the forward solve for the adjoint solve | Newton solver, all degrees of freedom in one system; with `NLA_max_iter = 1` the problem has to be linear |
 | `MUMPS_IMPL` | `SOL::LINEAR_ALGORITHMS` | direct solver that keeps its factorization for the adjoint solve | together with the setting above |
 | `Symmetry = "positive_definite"` | `MUMPS_IMPL` | factorizes one triangle only, about half the time and memory | symmetric matrix, for example with the symmetric Nitsche method for supports; MORIS checks it |
 | `Precision = "single"` | `MUMPS_IMPL` | factorizes in single precision, then corrects the solution to `Refinement_Tolerance` in double precision | large grids |
+
+The number of integration cells sets the cost of cutting the mesh, of the gradients and of the output.
+MORIS first splits a cut cell with a fixed pattern of 24 tetrahedra. With `merge_ig_cells`, it then removes
+every vertex that is not needed to describe the surface or to match the neighboring cells. The remaining
+tetrahedra can be thin and long, which does not matter because they only carry integration points.
+
+![One cut grid cell before and after merging the integration cells](merged-integration-cells.png)
+
+- Wherever two materials, or material and void, meet, every vertex and triangle stays exactly as it was cut. So
+  loads, supports, contact and shape derivatives on the surface do not change. The outer sides of the grid stay too.
+- A surface of a geometry with the same material on both sides is not kept, because nothing is computed on it. Parts
+  that are combined from many geometries therefore save the most. If a material property is a formula that jumps at such
+  a surface, integration cells can reach across the jump. Give the two sides different phases instead.
+- Inside the material, the same volume has fewer integration points. Terms that the integration rule does not
+  integrate exactly, such as a mass term, change slightly.
+- The output has fewer points inside cut cells, so plots of the stress look coarser there.
 
 ```cpp
 aParameterLists( SOL::LINEAR_ALGORITHMS ).add_parameter_list( sol::SolverType::MUMPS_IMPL );

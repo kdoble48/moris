@@ -37,20 +37,26 @@ class LevelSet:
 
 @dataclass(frozen=True)
 class Mesh:
-    """A triangle mesh as it is in the OBJ file."""
+    """A triangle mesh as it is in the OBJ file. In 2D, the outline of a flat part: its "triangles" are lines between two
+    vertices, with the material on the left of each."""
 
     vertices: list[Point]
-    triangles: list[tuple[int, int, int]]
+    triangles: list[tuple[int, ...]]
 
-    def corners(self, index: int) -> tuple[Point, Point, Point]:
+    @property
+    def dimension(self) -> int:
+        return len(self.vertices[0]) if self.vertices else 0
+
+    def corners(self, index: int) -> tuple[Point, ...]:
         """The corner points of one triangle."""
         return tuple(self.vertices[vertex] for vertex in self.triangles[index])
 
     def edges(self) -> dict[tuple[int, int], list[int]]:
-        """The triangles at every edge."""
+        """The triangles at every edge, or in 2D the lines at every vertex, which counts as an edge from itself to itself."""
         found: dict[tuple[int, int], list[int]] = {}
-        for index, (a, b, c) in enumerate(self.triangles):
-            for edge in ((a, b), (b, c), (c, a)):
+        for index, corners in enumerate(self.triangles):
+            ends = corners[1:] + corners[:1] if len(corners) == 3 else corners
+            for edge in zip(corners, ends):
                 found.setdefault((min(edge), max(edge)), []).append(index)
         return found
 
@@ -410,12 +416,13 @@ def _torus(design: Design, solid: dict, _: Geometry) -> list[LevelSet]:
 
 
 def _mesh(design: Design, solid: dict, geometry: Geometry) -> list[LevelSet]:
-    _three_dimensional(design, solid)
     path = design.folder / solid.get("file", "")
     if not path.is_file():
         raise CaseError(f"solid {solid['id']!r}: mesh file {path} does not exist")
     if path.suffix.lower() != ".obj":
         raise CaseError(f"solid {solid['id']!r}: Moris reads OBJ meshes, not {path.suffix or 'files without a suffix'}")
+    if design.dimension == 2:
+        _check_outline(solid, path, geometry.crisp_edges)
     name = f"{identifier(solid['id'])}.obj"
     geometry.files[name] = str(path)
     geometry.sources.append(str(path))
@@ -423,6 +430,19 @@ def _mesh(design: Design, solid: dict, geometry: Geometry) -> list[LevelSet]:
         return [LevelSet(solid["id"], SURFACE_MESH, {"file_path": f"./{name}", "crisp_edges": True}, None)]
     parameters = {"sdf_object_path": f"./{name}", "sdf_object_offset": Vec("real", (0.0, 0.0, 0.0))}
     return [LevelSet(solid["id"], "SIGNED_DISTANCE_OBJECT", parameters, None)]
+
+
+def _check_outline(solid: dict, path: Path, crisp_edges: bool) -> None:
+    """Whether the mesh of a 2D design is a closed outline that Moris can follow."""
+    mesh = read_mesh(path)
+    if mesh.dimension != 2:
+        raise CaseError(f"solid {solid['id']!r}: a 2D design needs an outline in 2D, with two coordinates per vertex and lines "
+                        "as faces")
+    if not crisp_edges:
+        raise CaseError(f"solid {solid['id']!r}: an outline needs the option crisp_edges, and a Moris that has it")
+    starts, ends = (sorted(line[end] for line in mesh.triangles) for end in (0, 1))
+    if not starts or starts != ends or len(set(starts)) != len(starts):
+        raise CaseError(f"solid {solid['id']!r}: the outline is not closed, or its lines do not follow each other")
 
 
 def _keep_edges(geometry: Geometry, solid: str, path: Path) -> bool:
@@ -499,7 +519,7 @@ _PRIMITIVES = {"box": (), "sphere": ("radius",), "cylinder": ("radius", "height"
 
 
 def read_mesh(path: Path) -> Mesh:
-    """The triangles of an OBJ file, in file order, so that an index matches ``face_ids``."""
+    """The triangles of an OBJ file, or its lines if it is in 2D, in file order, so that an index matches ``face_ids``."""
     vertices: list[Point] = []
     triangles = []
     for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
@@ -507,8 +527,8 @@ def read_mesh(path: Path) -> Mesh:
         if words[:1] == ["v"]:
             vertices.append(tuple(float(word) for word in words[1:4]))
         elif words[:1] == ["f"]:
-            if len(words) != 4:
-                raise CaseError(f"{path}: face_ids need a triangle mesh")
+            if len(words) != (3 if vertices and len(vertices[0]) == 2 else 4):
+                raise CaseError(f"{path}: face_ids need a triangle mesh, or lines in 2D")
             corners = [int(word.split("/")[0]) for word in words[1:]]
             triangles.append(tuple(c - 1 if c > 0 else len(vertices) + c for c in corners))
     return Mesh(vertices, triangles)
