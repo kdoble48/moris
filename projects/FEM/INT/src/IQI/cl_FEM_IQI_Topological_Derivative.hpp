@@ -48,8 +48,7 @@ namespace moris::fem
      *   4: s      output sign, +1 (default) or -1 (flipped level-set convention)
      *
      * 2D only (PLANE_STRESS or PLANE_STRAIN): no 3D or axisymmetric formula is implemented.
-     * The topological derivative is not differentiated: compute_dQIdu errors (use the finite-difference dQIdu if a
-     * set ever needs it).
+     * The topological derivative is not differentiated: compute_dQIdu stops with an error.
      */
     class IQI_Topological_Derivative : public IQI
     {

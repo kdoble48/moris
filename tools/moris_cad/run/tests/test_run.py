@@ -14,6 +14,7 @@ from moris_cad.run.__main__ import main
 from moris_cad.run.job import JobError, load_job
 from moris_cad.run.pipeline import run_part
 from moris_cad.run.report import load_text, number
+from moris_cad.run.results import read_result
 
 EXAMPLES = Path(__file__).resolve().parents[1] / "examples"
 
@@ -129,6 +130,32 @@ def test_only_an_earlier_run_is_replaced(tmp_path, moris):
     with pytest.raises(JobError, match="unobtainium"):
         run_part(EXAMPLES / "bracket.step", bracket(material="unobtainium"), second, command=moris, overwrite=True)
     run_part(EXAMPLES / "bracket.step", bracket(), second, command=moris, overwrite=True)
+
+
+def test_stress_at_the_nodes_is_used_when_the_result_has_it(tmp_path):
+    coords, conn = exodus_files.hex_grid(4, 2, 1, (40.0, 20.0, 10.0))
+    average = {"VON_MISES": [np.full((1, len(conn)), 7.0)]}
+    still = {name: np.zeros((1, len(coords))) for name in ("UX", "UY", "UZ")}
+    for name, nodal in (("averages", still), ("nodes", still | {"VON_MISES_NODAL": coords[:, 0][None]})):
+        exodus_files.write(tmp_path / f"{name}.exo", coords, [("part", "HEX8", conn)], times=[0.0], elemental=average, nodal=nodal)
+    averages, nodes = (read_result(tmp_path / f"{name}.exo", 1e-3) for name in ("averages", "nodes"))
+    assert averages.stress.shape == (len(averages.corners),) and np.allclose(averages.stress, 7.0)
+    # Newton per square millimetre is megapascal, so the value at a corner is its x.
+    assert np.allclose(nodes.stress, nodes.corners[..., 0])
+    assert averages.largest_stress == nodes.largest_stress == pytest.approx(7.0)
+
+
+def test_values_at_the_corners_are_blended():
+    corners = np.array([[[0, 0, 0], [1, 0, 0], [1, 1, 0]], [[0, 0, 0], [1, 1, 0], [0, 1, 0]]], float)
+    value = lambda x, y: 3 * x - 2 * y + 5  # noqa: E731
+    skin = picture.Skin(corners, value(corners[..., 0], corners[..., 1]), np.ones((2, 3), bool))
+    low, scale = np.array([-0.1, -0.1]), 100.0
+    owner, _ = picture.rasterize(skin, np.eye(3), low, scale, (120, 120))
+    rows, columns = np.nonzero(owner >= 0)
+    x, y = (columns + 0.5) / scale + low[0], (rows + 0.5) / scale + low[1]
+    # A linear field comes out exactly, also across the edge between the triangles.
+    assert np.allclose(picture.blend(skin.values, (corners[..., :2] - low) * scale, owner), value(x, y), atol=1e-6)
+    assert np.array_equal(picture.blend(np.array([1.0, 2.0]), corners[..., :2], owner), np.array([1.0, 2.0])[owner[rows, columns]])
 
 
 def test_the_nearer_triangle_is_drawn():

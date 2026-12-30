@@ -96,6 +96,10 @@ own: the case builder writes the region's id as a group into a copy of the mesh,
 where the face does if there is a sharp edge around it, more than 40 degrees. Where a face runs into a fillet, the border
 is off by a part of a cell, and `case.json` warns.
 
+In 2D, a mesh is the closed outline of a flat part: an OBJ file with two coordinates per vertex and lines (`f 1 2`) as faces. The
+material is on the left of each line, so the outer border runs counterclockwise and holes run clockwise. `face_ids` are then the numbers
+of lines. There is no position test for lines, so each one can be in one region only.
+
 A position test is still used for the other selectors, for a face that two regions select, for a face on the side of the
 grid, and in a checkout without `named_faces`. A mesh that is not closed, or a checkout without `crisp_edges`, falls back to
 rounded edges and says so in the warnings.

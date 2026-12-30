@@ -14,6 +14,10 @@ coordinates.
 | `CONE` | `radius`, `height`, `top_radius` | `Radius`, `Height`, `TopRadius` |
 | `TORUS` | `major_radius`, `minor_radius` | `MajorRadius`, `MinorRadius` |
 
+`STRUT` is a capsule that is given by the two ends of its center line, `start_*` and `end_*`, and a `radius`. It has no center and
+no axis. Use it where an optimization moves the ends: each end has limits of its own, which keep it inside the material that it
+joins, and there is no axis length that changes nothing. The mesh generator has no tag for it.
+
 - Sizes and heights are full lengths, and the center is halfway along the height.
 - The axis defaults to +z and is normalized internally. Only its direction matters.
 - A cone's axis points from the base to the top. `TopRadius` defaults to zero, a pointed cone.
@@ -54,7 +58,7 @@ In the mesh generator, `Axis`, `Rotation` and `TopRadius` are optional:
 ## Numbers in XML files
 
 A solver input in XML picks its geometry by a number in `field_type`. The new shapes use 16 (box),
-17 (cylinder), 18 (capsule), 19 (cone) and 20 (torus). Numbers 0 to 15 mean what they did before,
+17 (cylinder), 18 (capsule), 19 (cone), 20 (torus) and 21 (strut). Numbers 0 to 15 mean what they did before,
 including 14 for a surface mesh and 15 for voxels. Mesh generation files use names instead.
 
 ## What was checked
@@ -69,6 +73,8 @@ including 14 for a surface mesh and 15 for voxels. Mesh generation files use nam
 - In that case, the derivatives of strain energy and volume match finite differences to 7 digits at five
   radii. The case is the example `CAD_Cylinder_Hole_Radius`, which runs as a test.
 - Not yet optimized: the other shapes, and centers, axes and lengths.
+- In a bracket of 80 x 40 x 50 mm with a strut across its open corner, the derivatives of strain energy and volume with respect to
+  both ends and the radius match finite differences to 5 digits.
 
 ## Recommendation
 

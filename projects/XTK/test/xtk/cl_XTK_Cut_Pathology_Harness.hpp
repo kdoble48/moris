@@ -92,6 +92,9 @@ namespace moris::xtk
             Vector< Moments > mNegativeMomentsSigned;
             Vector< Moments > mNegativeMomentsAbsolute;
 
+            // area of the interface facets on each named face of the first geometry
+            Vector< real > mFaceAreas;
+
             // volume per sign combination ( bit g set = positive for geometry g ), from the vertex labels
             Vector< real > mSignVolume;
         };
@@ -240,6 +243,7 @@ namespace moris::xtk
                     tResult.mMinSubphaseVolume = std::min( tResult.mMinSubphaseVolume, tSubphaseVolume );
                 }
 
+                tResult.mFaceAreas.resize( tGeometryEngine.get_face_names( 0 ).size(), 0.0 );
                 std::shared_ptr< Facet_Based_Connectivity > tFacets = tCutMesh->get_face_connectivity();
                 if ( tFacets != nullptr )
                 {
@@ -257,6 +261,22 @@ namespace moris::xtk
                         {
                             tResult.mNumInterfaceFacets++;
                             tResult.mMinInterfaceFacetArea = std::min( tResult.mMinInterfaceFacetArea, facet_area( tFacets->mFacetVertices( iFacet ) ) );
+
+                            // the center decides to which face a facet belongs, as for the side sets
+                            Matrix< DDRMat > tCenter( 1, 3, 0.0 );
+                            for ( mtk::Vertex* iVertex : tFacets->mFacetVertices( iFacet ) )
+                            {
+                                Matrix< DDRMat > tCoordinates = iVertex->get_coords();
+                                for ( uint iDim = 0; iDim < 3; iDim++ )
+                                {
+                                    tCenter( iDim ) += tCoordinates( iDim ) / 3.0;
+                                }
+                            }
+                            uint tFace = tGeometryEngine.get_face_at_point( 0, tCenter );
+                            if ( tFace < tResult.mFaceAreas.size() )
+                            {
+                                tResult.mFaceAreas( tFace ) += facet_area( tFacets->mFacetVertices( iFacet ) );
+                            }
                         }
                     }
                 }

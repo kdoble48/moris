@@ -51,7 +51,8 @@ def write_report(report: dict, result: Result, out: Path) -> None:
     cells = " x ".join(map(str, report["elements"]))
     draw(skin, out / "result.png", f"Stress in {report['name']}",
          _wrap(f"{report['material'].capitalize()} part from {report['part']}. Load: {loads or 'none'}. Held at: {held}."),
-         _wrap(f"Largest stress {number(result.largest_stress)} MPa, largest movement {number(result.largest_displacement)} mm, "
+         _wrap(f"Largest stress {number(result.largest_stress)} MPa as an average of one element, "
+               f"largest movement {number(result.largest_displacement)} mm, "
                f"strain energy {number(report['strain_energy_J'])} J. Grid of {cells} cells of {number(report['cell_size'])} {units}, "
                f"thin lines are elements. Run time {number(seconds['analysis'])} s on {report['processes']} "
                f"process{'es' if report['processes'] > 1 else ''}."),

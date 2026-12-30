@@ -71,8 +71,8 @@ The job files are in `tools/moris_cad/run/examples`. All three are aluminum on 2
 
 | Part | Load | Largest stress | Estimate by hand | Run time |
 |---|---|---|---|---|
-| `bracket`, with two M5 bolt holes | 1,000 N down at the end | 105 MPa | none, see below | 73 s |
-| `plate`, with a 20 mm hole | 12,000 N along the plate | 67.8 MPa | 68.9 MPa, Heywood's formula for a hole in a strip | 110 s |
+| `bracket`, with two M5 bolt holes | 1,000 N down at the end | 105 MPa | none, see below | 57 s |
+| `plate`, with a 20 mm hole | 12,000 N along the plate | 67.8 MPa | 68.9 MPa, Heywood's formula for a hole in a strip | 132 s |
 | `crank`, a hollow arm | 1,300 N sideways at the pedal | 79.5 MPa | 79 MPa, bending of the hollow section next to the hub | 172 s |
 
 ```{figure} img/run_plate.webp
@@ -85,10 +85,21 @@ The picture in the report of the plate.
 The inner corner of the bracket is perfectly sharp, so the stress there has no fixed value: it grows with every smaller cell.
 Give such a corner its real fillet before you use the number.
 
+The picture shows the stress at the nodes of the mesh, blended in between. With quadratic elements the solved stress is continuous,
+so its colors have no steps. The largest stress in the report is still an average over one element.
+
+```{figure} img/run_stress_at_nodes.webp
+:alt: Two close-ups of the hole in the plate. The upper one has one color for each cut cell, the lower one has smooth colors.
+:width: 480px
+
+The hole in the plate, from one solve: averages of the cut cells, and the stress at the nodes as in the report.
+```
+
 ## Limits
 
 - The analysis is linear elastic, with small movements.
-- The stress is an average over each element, so it is a little below the peak at the edge of a hole. Compare two cell sizes.
+- The largest stress is an average over one element, so it is a little below the peak at the edge of a hole. Compare two cell sizes.
+- With linear elements the solved stress jumps between cells, so the picture shows the averages.
 - Put at least two cells across the thinnest wall.
 - For contact, heat or an optimization, write the input with the {doc}`other tools <tools>` or as an
   {doc}`input deck <../user-guide/deck-anatomy>`.

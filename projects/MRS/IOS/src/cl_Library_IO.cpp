@@ -1085,7 +1085,7 @@ namespace moris
                         {
                             return prm::create_surface_mesh_geometry_parameter_list();
                         }
-                        else if ( aSubChild == (uint)gen::Field_Type::VOXEL || aSubChild > (uint)gen::Field_Type::TORUS )
+                        else if ( aSubChild == (uint)gen::Field_Type::VOXEL || aSubChild > (uint)gen::Field_Type::STRUT )
                         {
                             return prm::create_voxel_geometry_parameter_list();
                         }
