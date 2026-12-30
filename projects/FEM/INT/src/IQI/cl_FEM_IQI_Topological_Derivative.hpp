@@ -79,7 +79,7 @@ namespace moris::fem
         /**
          * trivial destructor
          */
-        ~IQI_Topological_Derivative() override {};
+        ~IQI_Topological_Derivative() override{};
 
         //------------------------------------------------------------------------------
         /**

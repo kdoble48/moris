@@ -23,6 +23,7 @@ namespace moris
 {
     namespace mtk
     {
+        class Cell;
         class Field;
         class Interpolation_Mesh;
     }    // namespace mtk
@@ -56,7 +57,7 @@ namespace moris
          * to g_e = rho_e <g_in> + ( 1 - rho_e ) g_out.
          *
          * All vectors at the public interface are full ADV vectors (the level-set coefficients at their positions in the
-         * ADV vector, every other entry ignored on input and zero on output). Serial only (asserted).
+         * ADV vector, every other entry ignored on input and zero on output). One processor only.
          */
         class TD_Design_Operator
         {
@@ -113,6 +114,28 @@ namespace moris
 
             //------------------------------------------------------------------------------
 
+            /** unknowns, int B_A B_B, int grad B_A . grad B_B, int B_A and measure of one background cell */
+            struct Cell_Matrices
+            {
+                Vector< uint >   mUnknowns;
+                Matrix< DDRMat > mMass;
+                Matrix< DDRMat > mStiffness;
+                Matrix< DDRMat > mIntegrals;
+                real             mMeasure = 0.0;
+            };
+
+            /** numbers the coefficients whose functions reach the domain (-1 for the others) and fills mUnknownToADV */
+            Vector< sint > number_unknowns( const Vector< sint >& aCoefficientADVPositions );
+
+            Cell_Matrices compute_cell_matrices( const mtk::Cell& aCell, const Vector< sint >& aCoefficientToUnknown ) const;
+
+            /** adds the cell matrices into M and K */
+            void assemble_matrices( const Vector< Cell_Matrices >& aCellMatrices );
+
+            /** errors unless M and K integrate constants exactly and no row is zero */
+            void check_matrices();
+
+            /** Cholesky factor of gamma K + M; errors unless the matrix is positive definite */
             void factorize();
 
             Vector< real > to_unknowns( const Vector< real >& aADVVector ) const;

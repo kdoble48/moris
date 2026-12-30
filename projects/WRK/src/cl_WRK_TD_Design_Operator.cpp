@@ -203,7 +203,7 @@ namespace moris::wrk
             , mOutputFile( aParameterList.get< std::string >( "output_file" ) )
     {
         MORIS_ERROR( par_size() == 1,
-                "TD_Design_Operator - the TD_OPERATOR sublist runs in serial only (the operator lives on one rank)." );
+                "TD_Design_Operator - the parameter list TD_OPERATOR works on one processor only." );
 
         MORIS_ERROR( not mADVFieldName.empty(), "TD_Design_Operator - adv_field (the level-set GEN design) is not set." );
 
@@ -256,45 +256,22 @@ namespace moris::wrk
 
     //------------------------------------------------------------------------------
 
-    void
-    TD_Design_Operator::build_operators(
-            mtk::Interpolation_Mesh* aMesh,
-            uint                     aDiscretizationIndex,
-            const Vector< sint >&    aCoefficientADVPositions,
-            uint                     aNumADVs )
+    Vector< sint >
+    TD_Design_Operator::number_unknowns( const Vector< sint >& aCoefficientADVPositions )
     {
-        Tracer tTracer( "WRK", "TD Design Operator", "Build operators" );
-
-        MORIS_ERROR( par_size() == 1, "TD_Design_Operator::build_operators - serial only." );
-
-        mMesh                = aMesh;
-        mDiscretizationIndex = aDiscretizationIndex;
-        mNumADVs             = aNumADVs;
-        mNumCells            = aMesh->get_num_elems();
-
         uint tNumCoefficients = aCoefficientADVPositions.size();
-        uint tDim             = aMesh->get_spatial_dim();
-
-        // B_A is in the cell's Lagrange space only if the Lagrange order is at least the B-spline order
-        MORIS_ERROR( aMesh->get_discretization_order( aDiscretizationIndex ) <= aMesh->get_order(),
-                "TD_Design_Operator - design B-spline order %u exceeds the Lagrange order %u of the mesh.",
-                aMesh->get_discretization_order( aDiscretizationIndex ),
-                aMesh->get_order() );
-
-        //------------------------------------------------------------------------------
-        // 1. coefficients present in a T-matrix of an owned cell -> unknowns
 
         Vector< sint > tCoefficientToUnknown( tNumCoefficients, -1 );
         for ( uint iCell = 0; iCell < mNumCells; iCell++ )
         {
-            const mtk::Cell& tCell = aMesh->get_mtk_cell( iCell );
+            const mtk::Cell& tCell = mMesh->get_mtk_cell( iCell );
             if ( tCell.get_owner() != par_rank() )
             {
                 continue;
             }
             for ( mtk::Vertex* iVertex : tCell.get_vertex_pointers() )
             {
-                Matrix< IndexMat > tIndices = iVertex->get_interpolation( aDiscretizationIndex )->get_indices();
+                Matrix< IndexMat > tIndices = iVertex->get_interpolation( mDiscretizationIndex )->get_indices();
                 for ( uint iC = 0; iC < tIndices.numel(); iC++ )
                 {
                     MORIS_ERROR( tIndices( iC ) >= 0 and ( uint ) tIndices( iC ) < tNumCoefficients,
@@ -312,7 +289,7 @@ namespace moris::wrk
         {
             if ( tCoefficientToUnknown( iCoefficient ) == 0 )
             {
-                MORIS_ERROR( aCoefficientADVPositions( iCoefficient ) >= 0 and ( uint ) aCoefficientADVPositions( iCoefficient ) < aNumADVs,
+                MORIS_ERROR( aCoefficientADVPositions( iCoefficient ) >= 0 and ( uint ) aCoefficientADVPositions( iCoefficient ) < mNumADVs,
                         "TD_Design_Operator - coefficient %u of the domain is not an ADV.",
                         iCoefficient );
 
@@ -325,125 +302,123 @@ namespace moris::wrk
                 mNumDroppedCoefficients++;
             }
         }
-        uint tNumUnknowns = mUnknownToADV.size();
-        MORIS_ERROR( tNumUnknowns > 0, "TD_Design_Operator - no design coefficient reaches the domain." );
+        MORIS_ERROR( mUnknownToADV.size() > 0, "TD_Design_Operator - no design coefficient reaches the domain." );
 
-        //------------------------------------------------------------------------------
-        // 2. cell matrices: B = N T_e at the Gauss points; pattern and values assembled in CSR
+        return tCoefficientToUnknown;
+    }
 
-        mtk::Interpolation_Function_Factory tFactory;
+    //------------------------------------------------------------------------------
 
-        Vector< Vector< uint > >   tRowColumns( tNumUnknowns );
-        Vector< Vector< uint > >   tCellUnknowns( mNumCells );
-        Vector< Matrix< DDRMat > > tCellMass( mNumCells );
-        Vector< Matrix< DDRMat > > tCellStiffness( mNumCells );
-        Vector< Matrix< DDRMat > > tCellIntegrals( mNumCells );
-        mCellMeasures.resize( mNumCells );
-        std::fill( mCellMeasures.begin(), mCellMeasures.end(), 0.0 );
+    TD_Design_Operator::Cell_Matrices
+    TD_Design_Operator::compute_cell_matrices( const mtk::Cell& aCell, const Vector< sint >& aCoefficientToUnknown ) const
+    {
+        Cell_Matrices tMatrices;
+        uint          tDim = mMesh->get_spatial_dim();
 
-        for ( uint iCell = 0; iCell < mNumCells; iCell++ )
+        Vector< mtk::Vertex* > tVertices = aCell.get_vertex_pointers();
+        uint                   tNumNodes = tVertices.size();
+
+        // local unknowns of the cell and the cell T-matrix ( nodes x local unknowns )
+        std::unordered_map< uint, uint > tLocal;
+        Vector< uint >&                  tUnknowns = tMatrices.mUnknowns;
+        for ( mtk::Vertex* iVertex : tVertices )
         {
-            const mtk::Cell& tCell = aMesh->get_mtk_cell( iCell );
-            if ( tCell.get_owner() != par_rank() )
+            Matrix< IndexMat > tIndices = iVertex->get_interpolation( mDiscretizationIndex )->get_indices();
+            for ( uint iC = 0; iC < tIndices.numel(); iC++ )
             {
-                continue;
-            }
-            uint tCellIndex = tCell.get_index();
-            MORIS_ERROR( tCellIndex < mNumCells, "TD_Design_Operator - cell index outside the mesh." );
-
-            Vector< mtk::Vertex* > tVertices = tCell.get_vertex_pointers();
-            uint                   tNumNodes = tVertices.size();
-
-            // local unknowns of the cell and the cell T-matrix ( nodes x local unknowns )
-            std::unordered_map< uint, uint > tLocal;
-            Vector< uint >&                  tUnknowns = tCellUnknowns( tCellIndex );
-            for ( mtk::Vertex* iVertex : tVertices )
-            {
-                Matrix< IndexMat > tIndices = iVertex->get_interpolation( aDiscretizationIndex )->get_indices();
-                for ( uint iC = 0; iC < tIndices.numel(); iC++ )
+                uint tUnknown = (uint)aCoefficientToUnknown( tIndices( iC ) );
+                if ( tLocal.find( tUnknown ) == tLocal.end() )
                 {
-                    uint tUnknown = (uint)tCoefficientToUnknown( tIndices( iC ) );
-                    if ( tLocal.find( tUnknown ) == tLocal.end() )
-                    {
-                        tLocal[ tUnknown ] = tUnknowns.size();
-                        tUnknowns.push_back( tUnknown );
-                    }
+                    tLocal[ tUnknown ] = tUnknowns.size();
+                    tUnknowns.push_back( tUnknown );
                 }
             }
-            uint             tNumLocal = tUnknowns.size();
-            Matrix< DDRMat > tT( tNumNodes, tNumLocal, 0.0 );
-            Matrix< DDRMat > tX( tNumNodes, tDim, 0.0 );
-            for ( uint iNode = 0; iNode < tNumNodes; iNode++ )
+        }
+        uint             tNumLocal = tUnknowns.size();
+        Matrix< DDRMat > tT( tNumNodes, tNumLocal, 0.0 );
+        Matrix< DDRMat > tX( tNumNodes, tDim, 0.0 );
+        for ( uint iNode = 0; iNode < tNumNodes; iNode++ )
+        {
+            const mtk::Vertex_Interpolation* tInterpolation = tVertices( iNode )->get_interpolation( mDiscretizationIndex );
+            Matrix< IndexMat >               tIndices       = tInterpolation->get_indices();
+            const Matrix< DDRMat >&          tWeights       = *tInterpolation->get_weights();
+            for ( uint iC = 0; iC < tIndices.numel(); iC++ )
             {
-                const mtk::Vertex_Interpolation* tInterpolation = tVertices( iNode )->get_interpolation( aDiscretizationIndex );
-                Matrix< IndexMat >               tIndices       = tInterpolation->get_indices();
-                const Matrix< DDRMat >&          tWeights       = *tInterpolation->get_weights();
-                for ( uint iC = 0; iC < tIndices.numel(); iC++ )
-                {
-                    tT( iNode, tLocal[ (uint)tCoefficientToUnknown( tIndices( iC ) ) ] ) += tWeights( iC );
-                }
-                Matrix< DDRMat > tCoords = tVertices( iNode )->get_coords();
-                for ( uint iDim = 0; iDim < tDim; iDim++ )
-                {
-                    tX( iNode, iDim ) = tCoords( iDim );
-                }
+                tT( iNode, tLocal[ (uint)aCoefficientToUnknown( tIndices( iC ) ) ] ) += tWeights( iC );
             }
-
-            // Lagrange shape functions of the cell and the Gauss rule
-            mtk::Interpolation_Function_Base* tShape = tFactory.create_interpolation_function(
-                    tCell.get_geometry_type(),
-                    mtk::Interpolation_Type::LAGRANGE,
-                    tCell.get_interpolation_order() );
-            MORIS_ERROR( tShape->get_number_of_bases() == tNumNodes, "TD_Design_Operator - cell vertices do not match its Lagrange basis." );
-
-            mtk::Integration_Rule tRule(
-                    tCell.get_geometry_type(),
-                    mtk::Integration_Type::GAUSS,
-                    integration_order_for_cell( tCell.get_geometry_type(), tCell.get_interpolation_order() ),
-                    mtk::Integration_Type::GAUSS,
-                    mtk::Integration_Order::BAR_1 );
-            std::unique_ptr< mtk::Integration_Coeffs_Base > tCoeffs = tRule.create_space_coeffs();
-            Matrix< DDRMat >                                tPoints;
-            Matrix< DDRMat >                                tWeights;
-            tCoeffs->get_points( tPoints );
-            tCoeffs->get_weights( tWeights );
-
-            Matrix< DDRMat > tMe( tNumLocal, tNumLocal, 0.0 );
-            Matrix< DDRMat > tKe( tNumLocal, tNumLocal, 0.0 );
-            Matrix< DDRMat > tWe( tNumLocal, 1, 0.0 );
-            Matrix< DDRMat > tN;
-            Matrix< DDRMat > tdNdXi;
-            Matrix< DDRMat > tJInverse;
-            for ( uint iPoint = 0; iPoint < tWeights.numel(); iPoint++ )
+            Matrix< DDRMat > tCoords = tVertices( iNode )->get_coords();
+            for ( uint iDim = 0; iDim < tDim; iDim++ )
             {
-                Matrix< DDRMat > tXi = tPoints.get_column( iPoint );
-                tShape->eval_N( tXi, tN );
-                tShape->eval_dNdXi( tXi, tdNdXi );
-
-                Matrix< DDRMat > tJ   = tdNdXi * tX;    // ( dim x dim ), J_ij = dx_j / dxi_i
-                real             tDet = invert_jacobian( tJ, tJInverse );
-                MORIS_ERROR( tDet > 0.0, "TD_Design_Operator - non-positive Jacobian on cell %u.", tCellIndex );
-
-                real             tW    = tWeights( iPoint ) * tDet;
-                Matrix< DDRMat > tB    = tN * tT;                        // ( 1 x local )
-                Matrix< DDRMat > tdBdx = tJInverse * ( tdNdXi * tT );    // ( dim x local )
-
-                tMe = tMe + tW * ( trans( tB ) * tB );
-                tKe = tKe + tW * ( trans( tdBdx ) * tdBdx );
-                tWe = tWe + tW * trans( tB );
-                mCellMeasures( tCellIndex ) += tW;
+                tX( iNode, iDim ) = tCoords( iDim );
             }
-            delete tShape;
+        }
 
-            tCellMass( tCellIndex )      = tMe;
-            tCellStiffness( tCellIndex ) = tKe;
-            tCellIntegrals( tCellIndex ) = tWe;
+        // Lagrange shape functions of the cell and the Gauss rule
+        mtk::Interpolation_Function_Base* tShape = mtk::Interpolation_Function_Factory().create_interpolation_function(
+                aCell.get_geometry_type(),
+                mtk::Interpolation_Type::LAGRANGE,
+                aCell.get_interpolation_order() );
+        MORIS_ERROR( tShape->get_number_of_bases() == tNumNodes, "TD_Design_Operator - cell vertices do not match its Lagrange basis." );
 
-            for ( uint iA = 0; iA < tNumLocal; iA++ )
+        mtk::Integration_Rule tRule(
+                aCell.get_geometry_type(),
+                mtk::Integration_Type::GAUSS,
+                integration_order_for_cell( aCell.get_geometry_type(), aCell.get_interpolation_order() ),
+                mtk::Integration_Type::GAUSS,
+                mtk::Integration_Order::BAR_1 );
+        std::unique_ptr< mtk::Integration_Coeffs_Base > tCoeffs = tRule.create_space_coeffs();
+        Matrix< DDRMat >                                tPoints;
+        Matrix< DDRMat >                                tWeights;
+        tCoeffs->get_points( tPoints );
+        tCoeffs->get_weights( tWeights );
+
+        Matrix< DDRMat > tMe( tNumLocal, tNumLocal, 0.0 );
+        Matrix< DDRMat > tKe( tNumLocal, tNumLocal, 0.0 );
+        Matrix< DDRMat > tWe( tNumLocal, 1, 0.0 );
+        Matrix< DDRMat > tN;
+        Matrix< DDRMat > tdNdXi;
+        Matrix< DDRMat > tJInverse;
+        for ( uint iPoint = 0; iPoint < tWeights.numel(); iPoint++ )
+        {
+            Matrix< DDRMat > tXi = tPoints.get_column( iPoint );
+            tShape->eval_N( tXi, tN );
+            tShape->eval_dNdXi( tXi, tdNdXi );
+
+            Matrix< DDRMat > tJ   = tdNdXi * tX;    // ( dim x dim ), J_ij = dx_j / dxi_i
+            real             tDet = invert_jacobian( tJ, tJInverse );
+            MORIS_ERROR( tDet > 0.0, "TD_Design_Operator - non-positive Jacobian on cell %u.", (uint)aCell.get_index() );
+
+            real             tW    = tWeights( iPoint ) * tDet;
+            Matrix< DDRMat > tB    = tN * tT;                        // ( 1 x local )
+            Matrix< DDRMat > tdBdx = tJInverse * ( tdNdXi * tT );    // ( dim x local )
+
+            tMe = tMe + tW * ( trans( tB ) * tB );
+            tKe = tKe + tW * ( trans( tdBdx ) * tdBdx );
+            tWe = tWe + tW * trans( tB );
+            tMatrices.mMeasure += tW;
+        }
+        delete tShape;
+
+        tMatrices.mMass      = tMe;
+        tMatrices.mStiffness = tKe;
+        tMatrices.mIntegrals = tWe;
+        return tMatrices;
+    }
+
+    //------------------------------------------------------------------------------
+
+    void
+    TD_Design_Operator::assemble_matrices( const Vector< Cell_Matrices >& aCellMatrices )
+    {
+        uint                     tNumUnknowns = mUnknownToADV.size();
+        Vector< Vector< uint > > tRowColumns( tNumUnknowns );
+        for ( const Cell_Matrices& iMatrices : aCellMatrices )
+        {
+            for ( uint iRow : iMatrices.mUnknowns )
             {
-                for ( uint iB = 0; iB < tNumLocal; iB++ )
+                for ( uint iColumn : iMatrices.mUnknowns )
                 {
-                    tRowColumns( tUnknowns( iA ) ).push_back( tUnknowns( iB ) );
+                    tRowColumns( iRow ).push_back( iColumn );
                 }
             }
         }
@@ -463,7 +438,6 @@ namespace moris::wrk
         {
             std::copy( tRowColumns( iRow ).begin(), tRowColumns( iRow ).end(), mColumns.begin() + mRowOffsets( iRow ) );
         }
-        tRowColumns.clear();
 
         // values, and the per-cell integrals in CSR by cell
         mMassValues.resize( mColumns.size() );
@@ -474,10 +448,11 @@ namespace moris::wrk
         mCellOffsets( 0 ) = 0;
         mCellUnknowns.clear();
         mCellIntegrals.clear();
+        mCellMeasures.resize( mNumCells );
         mDomainMeasure = 0.0;
         for ( uint iCell = 0; iCell < mNumCells; iCell++ )
         {
-            const Vector< uint >& tUnknowns = tCellUnknowns( iCell );
+            const Vector< uint >& tUnknowns = aCellMatrices( iCell ).mUnknowns;
             for ( uint iA = 0; iA < tUnknowns.size(); iA++ )
             {
                 uint tRow = tUnknowns( iA );
@@ -486,19 +461,24 @@ namespace moris::wrk
                     const uint* tFirst = mColumns.memptr() + mRowOffsets( tRow );
                     const uint* tLast  = mColumns.memptr() + mRowOffsets( tRow + 1 );
                     uint        tPos   = std::lower_bound( tFirst, tLast, tUnknowns( iB ) ) - mColumns.memptr();
-                    mMassValues( tPos ) += tCellMass( iCell )( iA, iB );
-                    mStiffnessValues( tPos ) += tCellStiffness( iCell )( iA, iB );
+                    mMassValues( tPos ) += aCellMatrices( iCell ).mMass( iA, iB );
+                    mStiffnessValues( tPos ) += aCellMatrices( iCell ).mStiffness( iA, iB );
                 }
                 mCellUnknowns.push_back( tRow );
-                mCellIntegrals.push_back( tCellIntegrals( iCell )( iA ) );
+                mCellIntegrals.push_back( aCellMatrices( iCell ).mIntegrals( iA ) );
             }
             mCellOffsets( iCell + 1 ) = mCellUnknowns.size();
+            mCellMeasures( iCell )    = aCellMatrices( iCell ).mMeasure;
             mDomainMeasure += mCellMeasures( iCell );
         }
+    }
 
-        //------------------------------------------------------------------------------
-        // 3. sanity checks: partition of unity, consistent row sums, constants in the kernel of K, no zero rows
+    //------------------------------------------------------------------------------
 
+    void
+    TD_Design_Operator::check_matrices()
+    {
+        uint           tNumUnknowns = mUnknownToADV.size();
         Vector< real > tIntegrals( tNumUnknowns, 0.0 );
         for ( uint iEntry = 0; iEntry < mCellUnknowns.size(); iEntry++ )
         {
@@ -546,32 +526,65 @@ namespace moris::wrk
                 "TD_Design_Operator - gamma K + M has a zero row (min diagonal %.3e).",
                 mMinDiagonal );
 
-        //------------------------------------------------------------------------------
-        // 4. factor gamma K + M (Cholesky: errors unless SPD)
+        MORIS_LOG_INFO( "TD_Design_Operator: sum M = %.15e, |D| = %.15e, max |K 1| = %.3e, min diag( gamma K + M ) = %.3e",
+                mMassSum,
+                mDomainMeasure,
+                tMaxKRowSum,
+                mMinDiagonal );
+    }
 
+    //------------------------------------------------------------------------------
+
+    void
+    TD_Design_Operator::build_operators(
+            mtk::Interpolation_Mesh* aMesh,
+            uint                     aDiscretizationIndex,
+            const Vector< sint >&    aCoefficientADVPositions,
+            uint                     aNumADVs )
+    {
+        Tracer tTracer( "WRK", "TD Design Operator", "Build operators" );
+
+        mMesh                = aMesh;
+        mDiscretizationIndex = aDiscretizationIndex;
+        mNumADVs             = aNumADVs;
+        mNumCells            = aMesh->get_num_elems();
+
+        // B_A is in the cell's Lagrange space only if the Lagrange order is at least the B-spline order
+        MORIS_ERROR( aMesh->get_discretization_order( aDiscretizationIndex ) <= aMesh->get_order(),
+                "TD_Design_Operator - design B-spline order %u exceeds the Lagrange order %u of the mesh.",
+                aMesh->get_discretization_order( aDiscretizationIndex ),
+                aMesh->get_order() );
+
+        Vector< sint > tCoefficientToUnknown = this->number_unknowns( aCoefficientADVPositions );
+
+        Vector< Cell_Matrices > tCellMatrices( mNumCells );
+        for ( uint iCell = 0; iCell < mNumCells; iCell++ )
+        {
+            const mtk::Cell& tCell = aMesh->get_mtk_cell( iCell );
+            if ( tCell.get_owner() == par_rank() )
+            {
+                MORIS_ERROR( (uint)tCell.get_index() < mNumCells, "TD_Design_Operator - cell index outside the mesh." );
+                tCellMatrices( tCell.get_index() ) = this->compute_cell_matrices( tCell, tCoefficientToUnknown );
+            }
+        }
+
+        this->assemble_matrices( tCellMatrices );
+        this->check_matrices();
         this->factorize();
-
         mNumBuilds++;
 
         MORIS_LOG_INFO(
                 "TD_Design_Operator: design '%s' (mesh index %u): %u unknowns of %u coefficients (%u dropped, zero T column), "
-                "%u ADVs, %u cells, nnz %u, envelope %u",
+                "%u ADVs, %u cells, nnz %u, envelope %u, min Cholesky pivot %.3e, gamma %.3e",
                 mADVFieldName.c_str(),
                 aDiscretizationIndex,
-                tNumUnknowns,
-                tNumCoefficients,
+                (uint)mUnknownToADV.size(),
+                (uint)aCoefficientADVPositions.size(),
                 mNumDroppedCoefficients,
                 aNumADVs,
                 mNumCells,
                 (uint)mColumns.size(),
-                (uint)mFactor.size() );
-        MORIS_LOG_INFO(
-                "TD_Design_Operator: sum M = %.15e, |D| = %.15e, max |K 1| = %.3e, min diag( gamma K + M ) = %.3e, "
-                "min Cholesky pivot = %.3e, gamma = %.3e",
-                mMassSum,
-                mDomainMeasure,
-                tMaxKRowSum,
-                mMinDiagonal,
+                (uint)mFactor.size(),
                 mMinPivot,
                 mFilterGamma );
     }
