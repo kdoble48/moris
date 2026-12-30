@@ -3916,6 +3916,11 @@
          "name": "adv_filter_radius",
          "type": "real",
          "default": 0.0
+        },
+        {
+         "name": "adv_filter_type",
+         "type": "string",
+         "default": "linear"
         }
        ]
       },
