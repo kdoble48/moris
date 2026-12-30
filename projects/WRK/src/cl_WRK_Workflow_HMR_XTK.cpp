@@ -1324,7 +1324,7 @@ namespace moris::wrk
         mMDLFieldsOnCurrentMesh = true;
 
         // topological-derivative design operator: g_e from the FEM fields of this solve -> filtered direction, cached for
-        // the ADVs of this evaluation (every evaluation, trials included; collective, serial for now)
+        // the ADVs of this evaluation
         if ( mTDDesignOperator )
         {
             mTDDesignOperator->perform(

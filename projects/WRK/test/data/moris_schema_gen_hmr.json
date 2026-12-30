@@ -471,6 +471,36 @@
          "default": 0.02
         },
         {
+         "name": "feature_query_points",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "feature_query_function",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "feature_query_check",
+         "type": "uint",
+         "default": 1
+        },
+        {
+         "name": "log_field_evaluations",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "log_field_evaluations_box",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "feature_query_refine",
+         "type": "bool",
+         "default": false
+        },
+        {
          "name": "feature_refinement_redetect_edges",
          "type": "int",
          "default": -1
@@ -626,6 +656,36 @@
          "default": 0.02
         },
         {
+         "name": "feature_query_points",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "feature_query_function",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "feature_query_check",
+         "type": "uint",
+         "default": 1
+        },
+        {
+         "name": "log_field_evaluations",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "log_field_evaluations_box",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "feature_query_refine",
+         "type": "bool",
+         "default": false
+        },
+        {
          "name": "feature_refinement_redetect_edges",
          "type": "int",
          "default": -1
@@ -776,6 +836,36 @@
          "name": "feature_refinement_depth_tolerance",
          "type": "real",
          "default": 0.02
+        },
+        {
+         "name": "feature_query_points",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "feature_query_function",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "feature_query_check",
+         "type": "uint",
+         "default": 1
+        },
+        {
+         "name": "log_field_evaluations",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "log_field_evaluations_box",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "feature_query_refine",
+         "type": "bool",
+         "default": false
         },
         {
          "name": "feature_refinement_redetect_edges",
@@ -940,6 +1030,36 @@
          "name": "feature_refinement_depth_tolerance",
          "type": "real",
          "default": 0.02
+        },
+        {
+         "name": "feature_query_points",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "feature_query_function",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "feature_query_check",
+         "type": "uint",
+         "default": 1
+        },
+        {
+         "name": "log_field_evaluations",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "log_field_evaluations_box",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "feature_query_refine",
+         "type": "bool",
+         "default": false
         },
         {
          "name": "feature_refinement_redetect_edges",
@@ -1107,6 +1227,36 @@
          "default": 0.02
         },
         {
+         "name": "feature_query_points",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "feature_query_function",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "feature_query_check",
+         "type": "uint",
+         "default": 1
+        },
+        {
+         "name": "log_field_evaluations",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "log_field_evaluations_box",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "feature_query_refine",
+         "type": "bool",
+         "default": false
+        },
+        {
          "name": "feature_refinement_redetect_edges",
          "type": "int",
          "default": -1
@@ -1262,6 +1412,36 @@
          "name": "feature_refinement_depth_tolerance",
          "type": "real",
          "default": 0.02
+        },
+        {
+         "name": "feature_query_points",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "feature_query_function",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "feature_query_check",
+         "type": "uint",
+         "default": 1
+        },
+        {
+         "name": "log_field_evaluations",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "log_field_evaluations_box",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "feature_query_refine",
+         "type": "bool",
+         "default": false
         },
         {
          "name": "feature_refinement_redetect_edges",
@@ -1440,6 +1620,36 @@
          "default": 0.02
         },
         {
+         "name": "feature_query_points",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "feature_query_function",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "feature_query_check",
+         "type": "uint",
+         "default": 1
+        },
+        {
+         "name": "log_field_evaluations",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "log_field_evaluations_box",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "feature_query_refine",
+         "type": "bool",
+         "default": false
+        },
+        {
          "name": "feature_refinement_redetect_edges",
          "type": "int",
          "default": -1
@@ -1583,6 +1793,36 @@
          "name": "feature_refinement_depth_tolerance",
          "type": "real",
          "default": 0.02
+        },
+        {
+         "name": "feature_query_points",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "feature_query_function",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "feature_query_check",
+         "type": "uint",
+         "default": 1
+        },
+        {
+         "name": "log_field_evaluations",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "log_field_evaluations_box",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "feature_query_refine",
+         "type": "bool",
+         "default": false
         },
         {
          "name": "feature_refinement_redetect_edges",
@@ -1735,6 +1975,36 @@
          "name": "feature_refinement_depth_tolerance",
          "type": "real",
          "default": 0.02
+        },
+        {
+         "name": "feature_query_points",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "feature_query_function",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "feature_query_check",
+         "type": "uint",
+         "default": 1
+        },
+        {
+         "name": "log_field_evaluations",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "log_field_evaluations_box",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "feature_query_refine",
+         "type": "bool",
+         "default": false
         },
         {
          "name": "feature_refinement_redetect_edges",
@@ -1896,6 +2166,36 @@
          "default": 0.02
         },
         {
+         "name": "feature_query_points",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "feature_query_function",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "feature_query_check",
+         "type": "uint",
+         "default": 1
+        },
+        {
+         "name": "log_field_evaluations",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "log_field_evaluations_box",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "feature_query_refine",
+         "type": "bool",
+         "default": false
+        },
+        {
          "name": "feature_refinement_redetect_edges",
          "type": "int",
          "default": -1
@@ -2044,6 +2344,36 @@
          "name": "feature_refinement_depth_tolerance",
          "type": "real",
          "default": 0.02
+        },
+        {
+         "name": "feature_query_points",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "feature_query_function",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "feature_query_check",
+         "type": "uint",
+         "default": 1
+        },
+        {
+         "name": "log_field_evaluations",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "log_field_evaluations_box",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "feature_query_refine",
+         "type": "bool",
+         "default": false
         },
         {
          "name": "feature_refinement_redetect_edges",
@@ -2216,6 +2546,36 @@
          "default": 0.02
         },
         {
+         "name": "feature_query_points",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "feature_query_function",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "feature_query_check",
+         "type": "uint",
+         "default": 1
+        },
+        {
+         "name": "log_field_evaluations",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "log_field_evaluations_box",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "feature_query_refine",
+         "type": "bool",
+         "default": false
+        },
+        {
          "name": "feature_refinement_redetect_edges",
          "type": "int",
          "default": -1
@@ -2359,6 +2719,36 @@
          "name": "feature_refinement_depth_tolerance",
          "type": "real",
          "default": 0.02
+        },
+        {
+         "name": "feature_query_points",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "feature_query_function",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "feature_query_check",
+         "type": "uint",
+         "default": 1
+        },
+        {
+         "name": "log_field_evaluations",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "log_field_evaluations_box",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "feature_query_refine",
+         "type": "bool",
+         "default": false
         },
         {
          "name": "feature_refinement_redetect_edges",
@@ -2552,6 +2942,36 @@
          "default": 0.02
         },
         {
+         "name": "feature_query_points",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "feature_query_function",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "feature_query_check",
+         "type": "uint",
+         "default": 1
+        },
+        {
+         "name": "log_field_evaluations",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "log_field_evaluations_box",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "feature_query_refine",
+         "type": "bool",
+         "default": false
+        },
+        {
          "name": "feature_refinement_redetect_edges",
          "type": "int",
          "default": -1
@@ -2731,6 +3151,36 @@
          "default": 0.02
         },
         {
+         "name": "feature_query_points",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "feature_query_function",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "feature_query_check",
+         "type": "uint",
+         "default": 1
+        },
+        {
+         "name": "log_field_evaluations",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "log_field_evaluations_box",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "feature_query_refine",
+         "type": "bool",
+         "default": false
+        },
+        {
          "name": "feature_refinement_redetect_edges",
          "type": "int",
          "default": -1
@@ -2908,6 +3358,36 @@
          "name": "feature_refinement_depth_tolerance",
          "type": "real",
          "default": 0.02
+        },
+        {
+         "name": "feature_query_points",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "feature_query_function",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "feature_query_check",
+         "type": "uint",
+         "default": 1
+        },
+        {
+         "name": "log_field_evaluations",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "log_field_evaluations_box",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "feature_query_refine",
+         "type": "bool",
+         "default": false
         },
         {
          "name": "feature_refinement_redetect_edges",
@@ -3094,6 +3574,36 @@
          "default": 0.02
         },
         {
+         "name": "feature_query_points",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "feature_query_function",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "feature_query_check",
+         "type": "uint",
+         "default": 1
+        },
+        {
+         "name": "log_field_evaluations",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "log_field_evaluations_box",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "feature_query_refine",
+         "type": "bool",
+         "default": false
+        },
+        {
          "name": "feature_refinement_redetect_edges",
          "type": "int",
          "default": -1
@@ -3271,6 +3781,238 @@
          "name": "feature_refinement_depth_tolerance",
          "type": "real",
          "default": 0.02
+        },
+        {
+         "name": "feature_query_points",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "feature_query_function",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "feature_query_check",
+         "type": "uint",
+         "default": 1
+        },
+        {
+         "name": "log_field_evaluations",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "log_field_evaluations_box",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "feature_query_refine",
+         "type": "bool",
+         "default": false
+        },
+        {
+         "name": "feature_refinement_redetect_edges",
+         "type": "int",
+         "default": -1
+        },
+        {
+         "name": "isocontour_tolerance",
+         "type": "real",
+         "default": 1e-12
+        },
+        {
+         "name": "intersection_tolerance",
+         "type": "real",
+         "default": 1e-12
+        },
+        {
+         "name": "adv_filter_radius",
+         "type": "real",
+         "default": 0.0
+        }
+       ]
+      },
+      {
+       "name": "LEVEL_SET_STRUT",
+       "xml_supported": true,
+       "xml_selector": {
+        "field_type": "21"
+       },
+       "parameters": [
+        {
+         "name": "design_type",
+         "type": "string",
+         "default": "geometry",
+         "locked": true
+        },
+        {
+         "name": "number_of_refinements",
+         "type": "uint_list",
+         "default": []
+        },
+        {
+         "name": "refinement_mesh_index",
+         "type": "uint_list",
+         "default": [],
+         "same_size_as": {
+          "parameter": "number_of_refinements"
+         }
+        },
+        {
+         "name": "refinement_function_index",
+         "type": "int",
+         "default": -1
+        },
+        {
+         "name": "geometry_type",
+         "type": "string",
+         "default": "level_set",
+         "locked": true
+        },
+        {
+         "name": "field_type",
+         "type": "uint",
+         "default": 21,
+         "locked": true
+        },
+        {
+         "name": "name",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "start_x",
+         "type": "design_variable",
+         "default": 0.0
+        },
+        {
+         "name": "start_y",
+         "type": "design_variable",
+         "default": 0.0
+        },
+        {
+         "name": "start_z",
+         "type": "design_variable",
+         "default": 0.0
+        },
+        {
+         "name": "end_x",
+         "type": "design_variable",
+         "default": 0.0
+        },
+        {
+         "name": "end_y",
+         "type": "design_variable",
+         "default": 0.0
+        },
+        {
+         "name": "end_z",
+         "type": "design_variable",
+         "default": 1.0
+        },
+        {
+         "name": "radius",
+         "type": "design_variable",
+         "default": 1.0,
+         "exclusive_minimum": 0.0,
+         "exclusive_maximum": 1.7976931348623157e+308
+        },
+        {
+         "name": "discretization_mesh_index",
+         "type": "int",
+         "default": -2
+        },
+        {
+         "name": "discretization_lower_bound",
+         "type": "real",
+         "default": -1.0
+        },
+        {
+         "name": "discretization_upper_bound",
+         "type": "real",
+         "default": 1.0
+        },
+        {
+         "name": "use_multilinear_interpolation",
+         "type": "bool",
+         "default": false
+        },
+        {
+         "name": "use_cell_order_intersection",
+         "type": "bool",
+         "default": false
+        },
+        {
+         "name": "discretization_mode",
+         "type": "string",
+         "default": "replace"
+        },
+        {
+         "name": "isocontour_threshold",
+         "type": "real",
+         "default": 0.0
+        },
+        {
+         "name": "use_analytic_intersection",
+         "type": "bool",
+         "default": false
+        },
+        {
+         "name": "analytic_intersection_max_iterations",
+         "type": "uint",
+         "default": 200
+        },
+        {
+         "name": "crisp_edges",
+         "type": "bool",
+         "default": false
+        },
+        {
+         "name": "feature_refinement_samples",
+         "type": "uint",
+         "default": 0
+        },
+        {
+         "name": "feature_refinement_lipschitz",
+         "type": "real",
+         "default": 0.0
+        },
+        {
+         "name": "feature_refinement_depth_tolerance",
+         "type": "real",
+         "default": 0.02
+        },
+        {
+         "name": "feature_query_points",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "feature_query_function",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "feature_query_check",
+         "type": "uint",
+         "default": 1
+        },
+        {
+         "name": "log_field_evaluations",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "log_field_evaluations_box",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "feature_query_refine",
+         "type": "bool",
+         "default": false
         },
         {
          "name": "feature_refinement_redetect_edges",
@@ -3675,6 +4417,36 @@
          "default": 0.02
         },
         {
+         "name": "feature_query_points",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "feature_query_function",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "feature_query_check",
+         "type": "uint",
+         "default": 1
+        },
+        {
+         "name": "log_field_evaluations",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "log_field_evaluations_box",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "feature_query_refine",
+         "type": "bool",
+         "default": false
+        },
+        {
          "name": "feature_refinement_redetect_edges",
          "type": "int",
          "default": -1
@@ -3905,6 +4677,36 @@
          "name": "feature_refinement_depth_tolerance",
          "type": "real",
          "default": 0.02
+        },
+        {
+         "name": "feature_query_points",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "feature_query_function",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "feature_query_check",
+         "type": "uint",
+         "default": 1
+        },
+        {
+         "name": "log_field_evaluations",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "log_field_evaluations_box",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "feature_query_refine",
+         "type": "bool",
+         "default": false
         },
         {
          "name": "feature_refinement_redetect_edges",
@@ -4149,6 +4951,36 @@
          "name": "feature_refinement_depth_tolerance",
          "type": "real",
          "default": 0.02
+        },
+        {
+         "name": "feature_query_points",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "feature_query_function",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "feature_query_check",
+         "type": "uint",
+         "default": 1
+        },
+        {
+         "name": "log_field_evaluations",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "log_field_evaluations_box",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "feature_query_refine",
+         "type": "bool",
+         "default": false
         },
         {
          "name": "feature_refinement_redetect_edges",
@@ -4396,6 +5228,36 @@
          "default": 0.02
         },
         {
+         "name": "feature_query_points",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "feature_query_function",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "feature_query_check",
+         "type": "uint",
+         "default": 1
+        },
+        {
+         "name": "log_field_evaluations",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "log_field_evaluations_box",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "feature_query_refine",
+         "type": "bool",
+         "default": false
+        },
+        {
          "name": "feature_refinement_redetect_edges",
          "type": "int",
          "default": -1
@@ -4631,6 +5493,36 @@
          "name": "feature_refinement_depth_tolerance",
          "type": "real",
          "default": 0.02
+        },
+        {
+         "name": "feature_query_points",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "feature_query_function",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "feature_query_check",
+         "type": "uint",
+         "default": 1
+        },
+        {
+         "name": "log_field_evaluations",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "log_field_evaluations_box",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "feature_query_refine",
+         "type": "bool",
+         "default": false
         },
         {
          "name": "feature_refinement_redetect_edges",
@@ -4887,6 +5779,36 @@
          "name": "feature_refinement_depth_tolerance",
          "type": "real",
          "default": 0.02
+        },
+        {
+         "name": "feature_query_points",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "feature_query_function",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "feature_query_check",
+         "type": "uint",
+         "default": 1
+        },
+        {
+         "name": "log_field_evaluations",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "log_field_evaluations_box",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "feature_query_refine",
+         "type": "bool",
+         "default": false
         },
         {
          "name": "feature_refinement_redetect_edges",
@@ -7146,6 +8068,137 @@
          "name": "minor_radius",
          "type": "design_variable",
          "default": 0.25,
+         "exclusive_minimum": 0.0,
+         "exclusive_maximum": 1.7976931348623157e+308
+        },
+        {
+         "name": "discretization_mesh_index",
+         "type": "int",
+         "default": -2
+        },
+        {
+         "name": "discretization_lower_bound",
+         "type": "real",
+         "default": -1.0
+        },
+        {
+         "name": "discretization_upper_bound",
+         "type": "real",
+         "default": 1.0
+        },
+        {
+         "name": "use_multilinear_interpolation",
+         "type": "bool",
+         "default": false
+        },
+        {
+         "name": "use_cell_order_intersection",
+         "type": "bool",
+         "default": false
+        },
+        {
+         "name": "discretization_mode",
+         "type": "string",
+         "default": "replace"
+        },
+        {
+         "name": "pdv_type",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "pdv_mesh_type",
+         "type": "string",
+         "default": "interpolation"
+        },
+        {
+         "name": "pdv_mesh_set_names",
+         "type": "string_list",
+         "default": []
+        },
+        {
+         "name": "pdv_mesh_set_indices",
+         "type": "uint_list",
+         "default": []
+        }
+       ]
+      },
+      {
+       "name": "STRUT",
+       "xml_supported": true,
+       "xml_selector": {
+        "field_type": "21"
+       },
+       "parameters": [
+        {
+         "name": "design_type",
+         "type": "string",
+         "default": "property",
+         "locked": true
+        },
+        {
+         "name": "number_of_refinements",
+         "type": "uint_list",
+         "default": []
+        },
+        {
+         "name": "refinement_mesh_index",
+         "type": "uint_list",
+         "default": [],
+         "same_size_as": {
+          "parameter": "number_of_refinements"
+         }
+        },
+        {
+         "name": "refinement_function_index",
+         "type": "int",
+         "default": -1
+        },
+        {
+         "name": "field_type",
+         "type": "uint",
+         "default": 21,
+         "locked": true
+        },
+        {
+         "name": "name",
+         "type": "string",
+         "default": ""
+        },
+        {
+         "name": "start_x",
+         "type": "design_variable",
+         "default": 0.0
+        },
+        {
+         "name": "start_y",
+         "type": "design_variable",
+         "default": 0.0
+        },
+        {
+         "name": "start_z",
+         "type": "design_variable",
+         "default": 0.0
+        },
+        {
+         "name": "end_x",
+         "type": "design_variable",
+         "default": 0.0
+        },
+        {
+         "name": "end_y",
+         "type": "design_variable",
+         "default": 0.0
+        },
+        {
+         "name": "end_z",
+         "type": "design_variable",
+         "default": 1.0
+        },
+        {
+         "name": "radius",
+         "type": "design_variable",
+         "default": 1.0,
          "exclusive_minimum": 0.0,
          "exclusive_maximum": 1.7976931348623157e+308
         },

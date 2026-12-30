@@ -7,18 +7,18 @@
  * UT_WRK_TD_Design_Operator.cpp
  *
  * wrk::TD_Design_Operator (MORISGENERAL sublist TD_OPERATOR): b_A = sum_e g_e int_e B_A and the Helmholtz filter
- * ( gamma K + M ) g~ = b on the design B-spline space (tests U6-U11).
+ * ( gamma K + M ) g~ = b on the design B-spline space.
  *
- * Operator cases: HMR on D = [0,2] x [0,1], 8 x 8 cells (h_x = 2 h_y, the 2:1 cells of the cantilever), Lagrange /
+ * Operator cases: HMR on D = [0,2] x [0,1], 8 x 8 background cells (h_x = 2 h_y), Lagrange /
  * B-spline orders (1,1), (2,2), (3,3), (2,1); GEN level sets discretized on the B-spline mesh: "Const" (-1/sqrt(2)) and
  * "LineX" (phi = x, whose coefficients are the Greville abscissae in x).
- *   U6  sum M = |D| = 2; row sums of M = int B_A; K 1 = 0; c^T M c = int x^2 = 8/3 and c^T M 1 = int x = 2 (c = LineX)
- *   U7  straight interface x0 = 0.9 (cut ratio 0.6 in the cut column): sum_A b_A = int g exactly; away from the cut
- *       column b_A = g_side int B_A
- *   U8  g = const -> g~ = const; gamma = 0 -> M g~ = b; gamma > 0 -> ( gamma K + M ) g~ = b
- *   U9  constant start: |c_A + 1/sqrt(2)| < 1e-10 and |phi|_M = 1
- *   U10 no zero rows, positive Cholesky pivots, every coefficient an unknown or a dropped (zero T column) one
- * Workflow case (U11): WRK_Input_TD_Operator (two-phase XFEM bar, exact state, TD values -0.9 / -3.4), two
+ *   - sum M = |D| = 2; row sums of M = int B_A; K 1 = 0; c^T M c = int x^2 = 8/3 and c^T M 1 = int x = 2 (c = LineX)
+ *   - straight interface x0 = 0.9 (cut ratio 0.6 in the cut column): sum_A b_A = int g exactly; away from the cut
+ *     column b_A = g_side int B_A
+ *   - g = const -> g~ = const; gamma = 0 -> M g~ = b; gamma > 0 -> ( gamma K + M ) g~ = b
+ *   - constant start: |c_A + 1/sqrt(2)| < 1e-10 and |phi|_M = 1
+ *   - no zero rows, positive Cholesky pivots, every coefficient an unknown or a dropped (zero T column) one
+ * Workflow case: WRK_Input_TD_Operator (two-phase XFEM bar, exact state, TD values -0.9 / -3.4), two
  * evaluations with the interface at x = 1.3 and 1.6, for the two-phase route (TDP0 + TDP1) and the cut-ratio route
  * (TDP0 + ( 1 - rho_e ) void value): g_e per cell, sum b = int g, cached direction of the last evaluated ADVs, operator
  * built once.
@@ -250,7 +250,7 @@ TEST_CASE( "WRK_TD_Design_Operator_Matrices", "[moris],[WRK_TD_Design_Operator]"
             tLineX.build_operators( *tSetup.mGeometryEngine, tNumADVs );
 
             //------------------------------------------------------------------------------
-            // U10: every coefficient of the design is an unknown or dropped; SPD
+            // every coefficient of the design is an unknown or dropped; SPD
 
             Vector< sint > tLinePositions = tSetup.mGeometryEngine->get_design_adv_positions( "LineX" );
             CHECK( tLineX.get_num_unknowns() + tLineX.get_num_dropped_coefficients() == tLinePositions.size() );
@@ -259,7 +259,7 @@ TEST_CASE( "WRK_TD_Design_Operator_Matrices", "[moris],[WRK_TD_Design_Operator]"
             CHECK( tLineX.get_min_pivot() > 0.0 );
 
             //------------------------------------------------------------------------------
-            // U6: partition of unity, row sums, kernel of K, linear reproduction
+            // partition of unity, row sums, kernel of K, linear reproduction
 
             CHECK( std::abs( tLineX.get_domain_measure() - 2.0 ) < 1.0e-12 );
             CHECK( std::abs( tLineX.get_mass_sum() - 2.0 ) < 1.0e-12 );
@@ -279,7 +279,7 @@ TEST_CASE( "WRK_TD_Design_Operator_Matrices", "[moris],[WRK_TD_Design_Operator]"
             CHECK( std::abs( sum( tLineX.stiffness_times( tSetup.mADVs ) ) ) < 1.0e-11 );
 
             //------------------------------------------------------------------------------
-            // U9: constant start projected by GEN, unit M-norm
+            // constant start projected by GEN, unit M-norm
 
             wrk::TD_Design_Operator tConst( create_td_parameters( "Const", 1.0e-2 ) );
             tConst.build_operators( *tSetup.mGeometryEngine, tNumADVs );
@@ -294,7 +294,7 @@ TEST_CASE( "WRK_TD_Design_Operator_Matrices", "[moris],[WRK_TD_Design_Operator]"
             CHECK( std::abs( std::sqrt( tConst.mass_product( tSetup.mADVs, tSetup.mADVs ) ) - 1.0 ) < 1.0e-10 );
 
             //------------------------------------------------------------------------------
-            // U8: constants pass the filter; the filter solves its system; gamma = 0 is the L2 projection
+            // constants pass the filter; the filter solves its system; gamma = 0 is the L2 projection
 
             Vector< real > tConstantLoad = tConst.assemble_load( Vector< real >( tNumCells, 3.0 ) );
             Vector< real > tFiltered     = tConst.filter( tConstantLoad );
@@ -333,7 +333,7 @@ TEST_CASE( "WRK_TD_Design_Operator_Matrices", "[moris],[WRK_TD_Design_Operator]"
             CHECK( std::abs( tConst.mass_product( tG, tProjected ) - tConst.mass_product( tProjected, tG ) ) < 1.0e-12 );
 
             //------------------------------------------------------------------------------
-            // U7: straight interface at x0 = 0.9 (cut column [0.75, 1.0], cut ratio 0.6)
+            // straight interface at x0 = 0.9 (cut column [0.75, 1.0], cut ratio 0.6)
 
             const real tX0   = 0.9;
             const real tGIn  = 2.0;

@@ -64,10 +64,10 @@ namespace moris::gen
         std::string             mName;
         Node_Manager*           mNodeManager = nullptr;
 
-        // Chains of connected sharp edges, each between the same two smooth faces
+        // Chains of connected sharp edges, each between the same two smooth faces, and of borders between two named faces
         Vector< Vector< Sharp_Edge > > mCreases;
 
-        // Vertices of the facets of each smooth face, and the two faces next to each crease. Only for faces with a sharp edge.
+        // Vertices of the facets of each smooth or named face, and the two faces next to each crease. Only for faces with a crease.
         using Facet_Vertices = std::array< std::array< real, 3 >, 3 >;
         Vector< Vector< Facet_Vertices > >  mFacesAtCreases;
         Vector< std::pair< uint, uint > >   mFacesOfCrease;

@@ -49,8 +49,8 @@ quadratic elements and 1 process:
 
 | Part | Load | Largest stress | Check by hand | Strain energy | Run time |
 |---|---|---|---|---|---|
-| `bracket` | 1,000 N down at the end | 105 MPa | sharp inner corner, grows with smaller cells | 0.287 J | 73 s |
-| `plate` | 12,000 N along the plate | 67.8 MPa | 68.9 MPa at a 20 mm hole in a 60 mm strip (Heywood's formula) | 0.314 J | 110 s |
+| `bracket` | 1,000 N down at the end | 105 MPa | sharp inner corner, grows with smaller cells | 0.287 J | 57 s |
+| `plate` | 12,000 N along the plate | 67.8 MPa | 68.9 MPa at a 20 mm hole in a 60 mm strip (Heywood's formula) | 0.314 J | 132 s |
 | `crank` | 1,300 N sideways at the pedal | 79.5 MPa | 79 MPa, bending of the hollow section next to the hub | 0.472 J | 172 s |
 
 `examples/make_parts.py` draws the three parts.
@@ -58,5 +58,7 @@ quadratic elements and 1 process:
 ## Limits
 
 - Linear elasticity only. An optimization needs compiled functions so far.
-- The stress is an average over each element, so it is a little below the peak at a hole.
+- The largest stress is an average over one element, so it is a little below the peak at a hole. The picture shows the stress at the
+  nodes, blended in between, so its colors do not jump between elements. With `{"order": 1}` the stress itself jumps, and the picture
+  shows the averages.
 - The picture is drawn with numpy, so it works without a display or a graphics driver.

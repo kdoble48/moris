@@ -6,7 +6,7 @@
  *
  * WRK_Input_TD_Operator.cpp
  *
- * Input for UT_WRK_TD_Design_Operator (workflow case, U11): the two-phase XFEM bar of WRK_Input_TD_Field (4 x 2
+ * Input for UT_WRK_TD_Design_Operator (workflow case): the two-phase XFEM bar of WRK_Input_TD_Field (4 x 2
  * background cells, h = 1, phase 0 left: E0 = 1, phase 1: E1 = 0.25, nu = 0, left clamped, unit traction on the right,
  * exact state sigma_xx = 1, eps_xx = 1/E_p), with the level set x - 1.3 discretized on the B-spline mesh (ADVs) and the
  * MORISGENERAL TD_OPERATOR sublist (adv_field TD_LS, gamma 1e-2, output file WRK_TD_Operator_<n>.hdf5).

@@ -401,6 +401,9 @@ def _linear_elasticity(build: _Builder) -> Case:
                        leader_constitutive_models="CMElastic,ElastLinIso")
     output += [("VON_MISES", "ELEMENTAL_AVG", stress), ("STRAIN_ENERGY", "GLOBAL", _strain_energy(build, dofs)),
                ("VOLUME", "GLOBAL", _volume(build, "IQIVolume", build.bulk, dofs))]
+    if (build.options.order or 2) > 1:
+        # The stress at the nodes, for pictures. With linear elements it jumps between cells, so a node has no single value.
+        output.append(("VON_MISES_NODAL", "NODAL", stress))
     build.criteria += ["IQIStrainEnergy", "IQIVolume"]
     build.areas(dofs)
     build.case.add("FEM", "COMPUTATION")
