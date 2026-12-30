@@ -46,7 +46,7 @@ def figure(runs):
     chart.set(xlabel="Optimization step", ylabel="Value (input units)", ylim=(0, 1.8))
     chart.grid(alpha=0.3)
     chart.set_title("Objective = compliance + 0.5 × area", loc="left", fontweight="bold")
-    sheet.suptitle("Cantilever from a solid plate, 60 × 30 cells\nBlack: clamped edge. Red: load, total force 0.1 down", fontsize=14)
+    sheet.suptitle("Cantilever from a solid plate, 60 × 30 background cells\nBlack: clamped edge. Red: load, total force 0.1 down", fontsize=14)
     sheet.supxlabel("Run time: 10 s, one process", fontsize=11, color="#555555")
     sheet.savefig(Path(__file__).parent / "optimization/img/LevelSet_Topological_Derivative_designs.png", dpi=110)
 

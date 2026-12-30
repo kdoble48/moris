@@ -12,7 +12,7 @@
  * Plate on [0, 2] x [0, 1], clamped at x = 0, traction (0, -1) on x = 2, y in [0.45, 0.55]; plane stress, E = 1, nu = 0.3;
  * the holes are filled with a weak material, E = 0.001.
  * Objective J = compliance + tAreaWeight * area of the material, no constraints.
- * 60 x 30 cells, linear Lagrange and B-splines; material where the level set is negative (phase 0).
+ * 60 x 30 background cells, linear Lagrange and B-splines; material where the level set is negative (phase 0).
  *
  */
 
@@ -153,7 +153,7 @@ namespace moris
     void
     MORISGENERALParameterList( Module_Parameter_Lists& aParameterLists )
     {
-        // from the topological derivative in every cell to a smooth direction for the level-set coefficients
+        // from the topological derivative in every background cell to a smooth direction for the level-set coefficients
         aParameterLists( MORISGENERAL_Submodule::TD_OPERATOR ).add_parameter_list( prm::create_td_operator_parameter_list() );
         aParameterLists.set( "adv_field", "Design" );
         aParameterLists.set( "td_field_names", "TDMaterial,TDHoles" );
@@ -318,7 +318,7 @@ namespace moris
             aParameterLists.set( "function_parameters", iPhase == 0 ? tTDMaterial : tTDHoles );
             aParameterLists.set( "mesh_set_names", tSets );
 
-            // the topological derivative in every background cell; the two parts of a cut cell add up
+            // the topological derivative in every background cell; the two parts of a cut background cell add up
             aParameterLists( FEM::FIELDS ).add_parameter_list();
             aParameterLists.set( "field_name", "TD" + tName );
             aParameterLists.set( "field_entity_type", "ELEMENTAL" );

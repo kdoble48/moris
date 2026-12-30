@@ -525,7 +525,7 @@ namespace moris::prm
         tParameterList.insert( "theta_pi_tol", 1.0 );          // exit THETA_PI once theta > 180 - theta_pi_tol (degrees)
         tParameterList.insert( "kappa_init", 1.0 );            // step fraction of the first trial of every iteration
         tParameterList.insert( "kappa_min", 9.765625e-4 );     // line search fails (exit LINE_SEARCH) once kappa < kappa_min (2^-10)
-        tParameterList.insert( "accept_rel_tol", 1.0e-10 );    // accept a trial if J_t <= J_i (1 + accept_rel_tol) (non-strict)
+        tParameterList.insert( "accept_rel_tol", 1.0e-10 );    // accept a trial if J_t <= J_i (1 + accept_rel_tol)
         tParameterList.insert( "kappa_policy", "reset" );      // "reset": kappa = kappa_init every iteration; "carry": start
                                                                // from the previous accepted kappa (Amstutz and Andrae 2006)
         tParameterList.insert( "normalize_start", true );      // divide the start phi_0 by |phi_0|_M (and evaluate it again)

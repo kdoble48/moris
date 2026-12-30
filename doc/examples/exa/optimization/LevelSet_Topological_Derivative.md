@@ -11,7 +11,7 @@ of holes has to be chosen.
 
 | | |
 |---|---|
-| Domain | 2 × 1 plate on [0, 2] × [0, 1], 60 × 30 cells |
+| Domain | 2 × 1 plate on [0, 2] × [0, 1], 60 × 30 background cells |
 | Start | solid plate |
 | Material | linear elastic, plane stress, E = 1, ν = 0.3 |
 | Holes | filled with a weak material, E = 0.001 |
@@ -29,14 +29,14 @@ objective by $\pi\varepsilon^2\, g(x)$ to first order. Where $g$ is positive a h
 $x$ and is known in closed form (Amstutz and Andrä 2006). Inside a hole, the same formula with the materials
 swapped gives the change of the objective when material is put there.
 
-**Direction.** $g$ is computed in every cell and smoothed on the mesh of the design:
+**Direction.** $g$ is computed in every background cell and smoothed on the mesh of the design:
 
 $$
 (\mathbf{M} + \gamma \mathbf{K})\,\tilde{\mathbf{g}} = \mathbf{b},
 $$
 
-where $\mathbf{M}$ and $\mathbf{K}$ are the mass and the stiffness matrix of the design mesh, $\mathbf{b}$ holds the cell values and
-$\sqrt{\gamma}$ is the smoothing length, here 0.02 (0.6 of a cell).
+where $\mathbf{M}$ and $\mathbf{K}$ are the mass and the stiffness matrix of the design mesh, $\mathbf{b}$ holds the values of the background cells and
+$\sqrt{\gamma}$ is the smoothing length, here 0.02 (0.6 of a background cell).
 
 **Update.** The coefficients $\phi$ of the level set stay on the unit sphere of the $\mathbf{M}$ norm and turn toward
 $\tilde{\mathbf{g}}$:
@@ -51,7 +51,7 @@ improve the design to first order.
 
 ## Setup in MORIS
 
-**Mesh (HMR).** Linear Lagrange and B-spline meshes on 60 × 30 cells, without refinement.
+**Mesh (HMR).** Linear Lagrange and B-spline meshes on 60 × 30 background cells, without refinement.
 
 **Geometry (GEN).** One level-set geometry on B-spline mesh 0. The start `Func_Solid` returns −1 everywhere; material is where the level
 set is negative. The bounds of the coefficients are wide (±100), because the update must not run into them.
@@ -60,7 +60,7 @@ set is negative. The bounds of the coefficients are wide (±100), because the up
 
 **Physics (FEM).** The same linear elasticity in both materials, `STRUC_LINEAR_INTERFACE_SYMMETRIC_NITSCHE` between them and
 `GHOST_NORMAL_FIELD` in both. The quantity `TOPOLOGICAL_DERIVATIVE` is written to one field per material with
-`field_elemental_normalization = "ip_cell"`, so that the two parts of a cut cell add up.
+`field_elemental_normalization = "ip_cell"`, so that the two parts of a cut background cell add up.
 
 **Smoothing (general parameters).** The list `TD_OPERATOR` names the design (`adv_field`), the two fields (`td_field_names`) and γ
 (`filter_gamma`).
@@ -87,8 +87,9 @@ middle of the plate near the load, where the stress is low. Bottom: the objectiv
 | 6 | 0.674 | 1.24 | 1.292 | 8.5 |
 | 7 | 0.653 | 1.28 | 1.291 | 3.8 |
 
-The first step only turns the level set and does not open a hole yet, so the objective stays the same. The run ends when no step, however
-small, lowers the objective further. The angle is a few degrees then, not zero.
+The first step only turns the level set and does not open a hole yet, so the objective stays the same. The run ends
+at step 7, because no smaller step lowers the objective: κ was halved down to its limit `kappa_min`. The angle is 3.8 degrees then, so
+the run does not reach `theta_tol`.
 
 ## Limits
 

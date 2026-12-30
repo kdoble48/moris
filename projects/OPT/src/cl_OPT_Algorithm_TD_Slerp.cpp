@@ -6,7 +6,7 @@
  *
  * cl_OPT_Algorithm_TD_Slerp.cpp
  *
- * Topological-derivative level-set evolution on the unit sphere (see header). MORIS owns the loop, as in Algorithm_MMA.
+ * Topological-derivative level-set evolution on the unit sphere (see header).
  */
 
 #include <algorithm>
@@ -23,8 +23,6 @@ namespace moris::opt
 
     namespace
     {
-        // degrees <-> radians, the factors of Python's math.degrees / math.radians (x / f and x * f), so the angle
-        // round trip matches the offline driver this algorithm reproduces
         const real gDegToRad = M_PI / 180.0;
     }    // namespace
 
@@ -173,8 +171,7 @@ namespace moris::opt
     {
         this->check_bounds( aADVs );
 
-        // restart file of this design before the evaluation (MB-016); the evaluation advances the optimization
-        // iteration, so name the file from the index captured before it (MB-021)
+        // the evaluation advances the optimization iteration: write the restart file under the index before it
         const uint tOptIter = gLogger.get_opt_iteration();
         this->write_advs_to_file( aADVs, tOptIter );
 

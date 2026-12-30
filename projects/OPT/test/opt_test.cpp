@@ -3069,8 +3069,8 @@ namespace moris::opt
     }
 
     //------------------------------------------------------------------------------------------------------------------
-    // TD_SLERP (tests U12-U17): topological-derivative level-set evolution on the unit sphere
-    // of the M inner product, driven through a mock criteria interface that supplies J, the design direction g~ and M.
+    // TD_SLERP: topological-derivative level-set evolution on the unit sphere of the M inner product, driven through a mock
+    // criteria interface that supplies J, the design direction g~ and M
 
     namespace td_slerp
     {
@@ -3325,7 +3325,7 @@ namespace moris::opt
         const Vector< real > gA     = { -0.2, 0.9, 0.6, 0.3 };     // about 55 deg from gStart (both M)
     }    // namespace td_slerp
 
-    TEST_CASE( "TD_SLERP parameter list and factory", "[optimization][td_slerp][U12]" )
+    TEST_CASE( "TD_SLERP parameter list and factory", "[optimization][td_slerp]" )
     {
         Parameter_List tParameterList = moris::prm::create_optimization_algorithm_parameter_list( Optimization_Algorithm_Type::TD_SLERP );
         CHECK( tParameterList.get< std::string >( "algorithm" ) == "td_slerp" );
@@ -3340,7 +3340,7 @@ namespace moris::opt
         CHECK_THROWS( create_algorithm( tParameterList ) );
     }
 
-    TEST_CASE( "TD_SLERP keeps every evaluated design on the unit M sphere and decreases J", "[optimization][td_slerp][U13]" )
+    TEST_CASE( "TD_SLERP keeps every evaluated design on the unit M sphere and decreases J", "[optimization][td_slerp]" )
     {
         for ( bool tIdentity : { true, false } )
         {
@@ -3381,7 +3381,7 @@ namespace moris::opt
         }
     }
 
-    TEST_CASE( "TD_SLERP exits THETA at a fixed point and THETA_PI at the antipode before any update", "[optimization][td_slerp][U14][U15]" )
+    TEST_CASE( "TD_SLERP exits THETA at a fixed point and THETA_PI at the antipode before any update", "[optimization][td_slerp]" )
     {
         for ( bool tIdentity : { true, false } )
         {
@@ -3403,7 +3403,7 @@ namespace moris::opt
         }
     }
 
-    TEST_CASE( "TD_SLERP line search halves kappa to kappa_min, exits LINE_SEARCH and restores phi_i", "[optimization][td_slerp][U16]" )
+    TEST_CASE( "TD_SLERP line search halves kappa to kappa_min, exits LINE_SEARCH and restores phi_i", "[optimization][td_slerp]" )
     {
         for ( bool tIdentity : { true, false } )
         {
@@ -3439,7 +3439,7 @@ namespace moris::opt
         }
     }
 
-    TEST_CASE( "TD_SLERP is sign-flip equivariant and fetches g~ only after accepted evaluations", "[optimization][td_slerp][U17]" )
+    TEST_CASE( "TD_SLERP is sign-flip equivariant and fetches g~ only after accepted evaluations", "[optimization][td_slerp]" )
     {
         for ( bool tIdentity : { true, false } )
         {
@@ -3483,7 +3483,7 @@ namespace moris::opt
         }
     }
 
-    TEST_CASE( "TD_SLERP restart_index resumes the accepted-iteration count; a bound hit is fatal", "[optimization][td_slerp][U17]" )
+    TEST_CASE( "TD_SLERP restart_index resumes the accepted-iteration count; a bound hit is fatal", "[optimization][td_slerp]" )
     {
         Parameter_List tParameterList = moris::prm::create_td_slerp_parameter_list();
         tParameterList.set( "restart_index", 2 );

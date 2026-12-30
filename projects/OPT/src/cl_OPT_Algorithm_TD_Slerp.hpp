@@ -30,16 +30,14 @@ namespace moris::opt
      *
      *   phi_t = [ sin( (1 - k) theta ) phi / |phi|_M + sin( k theta ) g~ / |g~|_M ] / sin( theta ),   phi_t /= |phi_t|_M
      *
-     * with k = kappa_init, halved until the trial objective satisfies J_t <= J_i ( 1 + accept_rel_tol ) (non-strict:
-     * TKGM25 accept a trial that leaves J unchanged, e.g. their iteration 1 at k = 1/4). Exits, checked before each
-     * update and logged: THETA (theta < theta_tol, converged), THETA_PI (theta > 180 - theta_pi_tol: g~ ~ -s phi, check
+     * with k = kappa_init, halved until the trial objective satisfies J_t <= J_i ( 1 + accept_rel_tol ); a trial that
+     * leaves J unchanged is accepted, as in Teixeira et al. (2025). Exits, checked before each update and logged: THETA (theta < theta_tol, converged), THETA_PI (theta > 180 - theta_pi_tol: g~ ~ -s phi, check
      * the sign convention), N_MAX (max_its accepted iterations), LINE_SEARCH (k < kappa_min: phi_i is restored and
      * written as the last restart file), G_ZERO (|g~|_M = 0).
      *
      * One evaluation = compute_design_criteria; the restart file ADV_Alg_<alg>_Iter_<n>.hdf5 is written before every
-     * evaluation (index captured before the evaluation advances it, MB-016, MB-021). g~ is fetched only right after an
-     * accepted evaluation (the interface holds the last evaluation, a rejected trial's g~ is never used). No gradients
-     * and no constraints are used. There is no bound projection: a coefficient at or beyond a bound is a fatal error
+     * evaluation. g~ is fetched only right after an accepted evaluation (the interface holds the last evaluation, a rejected
+     * trial's g~ is never used). No gradients and no constraints are used. There is no bound projection: a coefficient at or beyond a bound is a fatal error
      * (raise the discretization bounds), and an evaluation that changes the design (in-place reinitialization) is an
      * error, since it would leave the sphere.
      *
