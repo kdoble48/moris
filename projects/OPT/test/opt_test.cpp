@@ -3381,6 +3381,29 @@ namespace moris::opt
         }
     }
 
+    TEST_CASE( "TD_SLERP starts the line search with kappa_init, or with the last accepted kappa", "[optimization][td_slerp]" )
+    {
+        // k = 1 overshoots and k = 1/2 is accepted: "carry" tries k = 1 only once, kappa_init = 0.5 never
+        Parameter_List tCarry = moris::prm::create_td_slerp_parameter_list();
+        tCarry.set( "kappa_policy", "carry" );
+        Parameter_List tHalf = moris::prm::create_td_slerp_parameter_list();
+        tHalf.set( "kappa_init", 0.5 );
+
+        for ( bool tUseCarry : { true, false } )
+        {
+            std::shared_ptr< td_slerp::Mock_Interface > tInterface = std::make_shared< td_slerp::Mock_Interface >(
+                    td_slerp::mass_matrix( false ), td_slerp::gStart, td_slerp::gA, td_slerp::Mode::OVERSHOOT );
+            td_slerp::Result tResult = td_slerp::run( tInterface, tUseCarry ? tCarry : tHalf );
+
+            if ( par_rank() == 0 )
+            {
+                CHECK( tResult.mExit == Algorithm_TD_Slerp::Exit::THETA );
+                REQUIRE( tResult.mAccepted >= 3 );
+                CHECK( tResult.mEvaluations == 2 + tResult.mAccepted + ( tUseCarry ? 1 : 0 ) );
+            }
+        }
+    }
+
     TEST_CASE( "TD_SLERP exits THETA at a fixed point and THETA_PI at the antipode before any update", "[optimization][td_slerp]" )
     {
         for ( bool tIdentity : { true, false } )

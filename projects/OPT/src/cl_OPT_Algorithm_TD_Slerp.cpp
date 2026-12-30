@@ -24,6 +24,9 @@ namespace moris::opt
     namespace
     {
         const real gDegToRad = M_PI / 180.0;
+
+        // relative growth of the objective that counts as rounding in the line search
+        const real gObjectiveRounding = 1.0e-10;
     }    // namespace
 
     //------------------------------------------------------------------------------
@@ -53,10 +56,8 @@ namespace moris::opt
 
     Algorithm_TD_Slerp::Algorithm_TD_Slerp( const Parameter_List& aParameterList )
             : mThetaTol( aParameterList.get< real >( "theta_tol" ) )
-            , mThetaPiTol( aParameterList.get< real >( "theta_pi_tol" ) )
             , mKappaInit( aParameterList.get< real >( "kappa_init" ) )
             , mKappaMin( aParameterList.get< real >( "kappa_min" ) )
-            , mAcceptRelTol( aParameterList.get< real >( "accept_rel_tol" ) )
             , mNormalizeStart( aParameterList.get< bool >( "normalize_start" ) )
     {
         mRestartIndex         = aParameterList.get< sint >( "restart_index" );
@@ -71,22 +72,17 @@ namespace moris::opt
 
         MORIS_ERROR( mKappaInit > 0.0 && mKappaInit <= 1.0, "Algorithm_TD_Slerp: kappa_init must be in (0, 1]." );
         MORIS_ERROR( mKappaMin > 0.0 && mKappaMin <= mKappaInit, "Algorithm_TD_Slerp: kappa_min must be in (0, kappa_init]." );
-        MORIS_ERROR( mThetaTol >= 0.0 && mThetaPiTol >= 0.0 && mThetaTol + mThetaPiTol < 180.0,
-                "Algorithm_TD_Slerp: theta_tol and theta_pi_tol must be >= 0 with theta_tol + theta_pi_tol < 180 degrees." );
-        MORIS_ERROR( mAcceptRelTol >= 0.0, "Algorithm_TD_Slerp: accept_rel_tol must be >= 0." );
+        MORIS_ERROR( mThetaTol > 0.0 && mThetaTol < 90.0, "Algorithm_TD_Slerp: theta_tol must be between 0 and 90 degrees." );
         MORIS_ERROR( mMaxIterationsInitial >= 0 && mRestartIndex >= 0, "Algorithm_TD_Slerp: max_its and restart_index must be >= 0." );
 
         MORIS_LOG_INFO(
-                "TD_SLERP initialized: max_its=%d, restart_index=%d, theta_tol=%.4g deg, theta_pi_tol=%.4g deg, "
-                "kappa_init=%.6g, kappa_min=%.6g, accept_rel_tol=%.3e (J_t <= J_i (1 + tol)), kappa_policy=%s, "
-                "normalize_start=%s",
+                "TD_SLERP initialized: max_its=%d, restart_index=%d, theta_tol=%.4g deg, kappa_init=%.6g, kappa_min=%.6g, "
+                "kappa_policy=%s, normalize_start=%s",
                 (int)mMaxIterations,
                 (int)mRestartIndex,
                 mThetaTol,
-                mThetaPiTol,
                 mKappaInit,
                 mKappaMin,
-                mAcceptRelTol,
                 tPolicy.c_str(),
                 mNormalizeStart ? "true" : "false" );
     }
@@ -197,197 +193,192 @@ namespace moris::opt
 
     //------------------------------------------------------------------------------
 
+    real
+    Algorithm_TD_Slerp::evaluate_start( Vector< real >& aPhi )
+    {
+        // M is available only once an evaluation has built it, so the start is evaluated as given first
+        real       tObjective = this->evaluate( aPhi );
+        const real tNorm      = this->mass_norm( aPhi );
+        MORIS_ERROR( tNorm > 0.0, "Algorithm_TD_Slerp: the start design has zero M norm." );
+
+        // a restart is on the unit sphere already
+        if ( mNormalizeStart && std::abs( tNorm - 1.0 ) > 1.0e-12 )
+        {
+            for ( real& iCoefficient : aPhi )
+            {
+                iCoefficient = iCoefficient / tNorm;
+            }
+            tObjective = this->evaluate( aPhi );
+        }
+        MORIS_LOG_INFO( "TD_SLERP start: |phi_0|_M = %.15e as given, %.15e used (J = %.15e)", tNorm, this->mass_norm( aPhi ), tObjective );
+        return tObjective;
+    }
+
+    //------------------------------------------------------------------------------
+
+    Vector< real >
+    Algorithm_TD_Slerp::fetch_direction()
+    {
+        Vector< real > tDirection = mProblem->get_design_direction();
+        MORIS_ERROR( tDirection.size() == mProblem->get_num_advs(),
+                "Algorithm_TD_Slerp: design direction has %zu entries, %u ADVs.",
+                tDirection.size(),
+                mProblem->get_num_advs() );
+        return tDirection;
+    }
+
+    //------------------------------------------------------------------------------
+
+    real
+    Algorithm_TD_Slerp::compute_angle( const Vector< real >& aPhi, const Vector< real >& aDirection )
+    {
+        const real tCos = this->mass_inner( aPhi, aDirection ) / ( this->mass_norm( aPhi ) * this->mass_norm( aDirection ) );
+        return std::acos( std::max( -1.0, std::min( 1.0, tCos ) ) ) / gDegToRad;
+    }
+
+    //------------------------------------------------------------------------------
+
+    Algorithm_TD_Slerp::Exit
+    Algorithm_TD_Slerp::check_exit( real aTheta, uint aIteration ) const
+    {
+        if ( aTheta < mThetaTol )
+        {
+            return Exit::THETA;
+        }
+        if ( aTheta > 180.0 - mThetaTol )
+        {
+            if ( aIteration == (uint)mRestartIndex )
+            {
+                MORIS_LOG_WARNING(
+                        "TD_SLERP: theta = %.4f deg at the first iteration (g~ ~ -s phi): check the sign "
+                        "convention (material phase on the negative side, the TD's sign).",
+                        aTheta );
+            }
+            return Exit::THETA_PI;
+        }
+        return aIteration >= (uint)mMaxIterations ? Exit::N_MAX : Exit::NONE;
+    }
+
+    //------------------------------------------------------------------------------
+
+    bool
+    Algorithm_TD_Slerp::line_search(
+            const Vector< real >& aPhi,
+            const Vector< real >& aDirection,
+            real                  aTheta,
+            real                  aObjective,
+            uint                  aIteration,
+            Vector< real >&       aTrial,
+            real&                 aTrialObjective )
+    {
+        const real tNormPhi  = this->mass_norm( aPhi );
+        const real tNormG    = this->mass_norm( aDirection );
+        const real tThetaRad = aTheta * gDegToRad;
+        const real tSinTheta = std::sin( tThetaRad );
+        const real tFirst    = mKappaCarry && !mKappaHistory.empty() ? mKappaHistory.back() : mKappaInit;
+
+        for ( real tKappa = tFirst; tKappa >= mKappaMin; tKappa *= 0.5 )
+        {
+            // the great circle through phi and g~
+            const real tSinPhi = std::sin( ( 1.0 - tKappa ) * tThetaRad );
+            const real tSinG   = std::sin( tKappa * tThetaRad );
+            for ( uint iADV = 0; iADV < aPhi.size(); iADV++ )
+            {
+                aTrial( iADV ) = ( tSinPhi * aPhi( iADV ) / tNormPhi + tSinG * aDirection( iADV ) / tNormG ) / tSinTheta;
+            }
+
+            // rounding: back onto the unit sphere
+            const real tNormTrial = this->mass_norm( aTrial );
+            for ( real& iCoefficient : aTrial )
+            {
+                iCoefficient = iCoefficient / tNormTrial;
+            }
+
+            aTrialObjective      = this->evaluate( aTrial );
+            const bool tAccepted = aTrialObjective <= aObjective + gObjectiveRounding * std::abs( aObjective );
+
+            MORIS_LOG_INFO( "TD_SLERP iter %u trial: kappa = %.10g J = %.15e (J_i = %.15e) %s",
+                    aIteration + 1,
+                    tKappa,
+                    aTrialObjective,
+                    aObjective,
+                    tAccepted ? "accepted" : "rejected" );
+
+            if ( tAccepted )
+            {
+                mKappaHistory.push_back( tKappa );
+                return true;
+            }
+        }
+        return false;
+    }
+
+    //------------------------------------------------------------------------------
+
     void
     Algorithm_TD_Slerp::td_slerp_solve()
     {
         const uint tNumADVs = mProblem->get_num_advs();
         MORIS_ERROR( tNumADVs > 0, "Algorithm_TD_Slerp: no design variables." );
 
-        mExit           = Exit::NONE;
+        mNumAccepted    = (uint)mRestartIndex;
         mNumEvaluations = 0;
         mObjectiveHistory.clear();
         mThetaHistory.clear();
-        mThetaEuclideanHistory.clear();
         mKappaHistory.clear();
 
-        // start: the problem's ADVs (the restart ADVs when a restart file is set), evaluated as given: M is the
-        // interface's design mass matrix, available only once an evaluation has built it
-        Vector< real > tPhi  = mProblem->get_advs();
-        uint           tIter = (uint)mRestartIndex;    // accepted iterations
-        real           tJ    = this->evaluate( tPhi );
-
-        // on the unit sphere: normalize and evaluate again unless |phi_0|_M is 1 already (a restart)
-        const real tNorm0 = this->mass_norm( tPhi );
-        MORIS_ERROR( tNorm0 > 0.0, "Algorithm_TD_Slerp: the start design has zero M norm." );
-        if ( mNormalizeStart && std::abs( tNorm0 - 1.0 ) > 1.0e-12 )
-        {
-            for ( uint iADV = 0; iADV < tNumADVs; iADV++ )
-            {
-                tPhi( iADV ) = tPhi( iADV ) / tNorm0;
-            }
-            tJ = this->evaluate( tPhi );
-        }
-        MORIS_LOG_INFO( "TD_SLERP start: |phi_0|_M = %.15e as given, %.15e used (J = %.15e)", tNorm0, this->mass_norm( tPhi ), tJ );
-
-        // objectives and constraints of the accepted design, restored in the problem after a failed line search
-        Matrix< DDRMat > tAcceptedObjectives  = mProblem->get_objectives();
-        Matrix< DDRMat > tAcceptedConstraints = mProblem->get_constraints();
-
-        // g~ only right after an accepted evaluation (the interface holds the last evaluation)
-        Vector< real > tG = mProblem->get_design_direction();
-        MORIS_ERROR( tG.size() == tNumADVs, "Algorithm_TD_Slerp: design direction has %zu entries, %u ADVs.", tG.size(), tNumADVs );
-
-        real tLastKappa = mKappaInit;
+        Vector< real > tPhi = mProblem->get_advs();
+        real           tJ   = this->evaluate_start( tPhi );
+        Vector< real > tTrial( tNumADVs );
+        real           tJTrial = 0.0;
 
         while ( true )
         {
-            const real tNormPhi = this->mass_norm( tPhi );
-            const real tNormG   = this->mass_norm( tG );
+            // tPhi was evaluated last: keep its criteria, a rejected trial overwrites them
+            Matrix< DDRMat > tObjectives  = mProblem->get_objectives();
+            Matrix< DDRMat > tConstraints = mProblem->get_constraints();
+            Vector< real >   tG           = this->fetch_direction();
 
-            real tMaxAbs = 0.0;
-            for ( uint iADV = 0; iADV < tNumADVs; iADV++ )
+            mObjectiveHistory.push_back( tJ );
+            if ( this->mass_norm( tG ) == 0.0 )
             {
-                tMaxAbs = std::max( tMaxAbs, std::abs( tPhi( iADV ) ) );
-            }
-
-            if ( tNormG == 0.0 )
-            {
-                MORIS_LOG_INFO( "TD_SLERP iter %u: J = %.15e, |g~|_M = 0", tIter, tJ );
-                mObjectiveHistory.push_back( tJ );
+                MORIS_LOG_INFO( "TD_SLERP iter %u: J = %.15e, |g~|_M = 0", mNumAccepted, tJ );
                 mExit = Exit::G_ZERO;
                 break;
             }
 
-            // angle (degrees), M inner product; Euclidean as a diagnostic
-            const real tCos   = this->mass_inner( tPhi, tG ) / ( tNormPhi * tNormG );
-            const real tTheta = std::acos( std::max( -1.0, std::min( 1.0, tCos ) ) ) / gDegToRad;
-
-            real tDotE = 0.0, tPhiE = 0.0, tGE = 0.0;
-            for ( uint iADV = 0; iADV < tNumADVs; iADV++ )
-            {
-                tDotE += tPhi( iADV ) * tG( iADV );
-                tPhiE += tPhi( iADV ) * tPhi( iADV );
-                tGE += tG( iADV ) * tG( iADV );
-            }
-            const real tCosE   = tDotE / ( std::sqrt( tPhiE ) * std::sqrt( tGE ) );
-            const real tThetaE = std::acos( std::max( -1.0, std::min( 1.0, tCosE ) ) ) / gDegToRad;
-
-            mObjectiveHistory.push_back( tJ );
+            const real tTheta = this->compute_angle( tPhi, tG );
             mThetaHistory.push_back( tTheta );
-            mThetaEuclideanHistory.push_back( tThetaE );
+            MORIS_LOG_INFO( "TD_SLERP iter %u: J = %.15e theta = %.12f deg", mNumAccepted, tJ, tTheta );
 
-            MORIS_LOG_INFO( "TD_SLERP iter %u: J = %.15e theta = %.12f deg (euclidean %.12f) |phi|_M = %.15e |g~|_M = %.15e max|c| = %.6e",
-                    tIter,
-                    tJ,
-                    tTheta,
-                    tThetaE,
-                    tNormPhi,
-                    tNormG,
-                    tMaxAbs );
-
-            if ( tTheta < mThetaTol )
+            mExit = this->check_exit( tTheta, mNumAccepted );
+            if ( mExit != Exit::NONE )
             {
-                mExit = Exit::THETA;
-                break;
-            }
-            if ( tTheta > 180.0 - mThetaPiTol )
-            {
-                if ( tIter == (uint)mRestartIndex )
-                {
-                    MORIS_LOG_WARNING(
-                            "TD_SLERP: theta = %.4f deg at the first iteration (g~ ~ -s phi): check the sign "
-                            "convention (material phase on the negative side, the TD's sign).",
-                            tTheta );
-                }
-                mExit = Exit::THETA_PI;
-                break;
-            }
-            if ( tIter >= (uint)mMaxIterations )
-            {
-                mExit = Exit::N_MAX;
                 break;
             }
 
-            // line search on the great circle through phi and g~: kappa halved until J does not rise
-            const real tThetaRad = tTheta * gDegToRad;
-            const real tSinTheta = std::sin( tThetaRad );
-
-            real           tKappa    = mKappaCarry ? tLastKappa : mKappaInit;
-            bool           tAccepted = false;
-            real           tJTrial   = 0.0;
-            Vector< real > tTrial( tNumADVs );
-
-            while ( true )
+            if ( !this->line_search( tPhi, tG, tTheta, tJ, mNumAccepted, tTrial, tJTrial ) )
             {
-                const real tSinPhi = std::sin( ( 1.0 - tKappa ) * tThetaRad );
-                const real tSinG   = std::sin( tKappa * tThetaRad );
-                for ( uint iADV = 0; iADV < tNumADVs; iADV++ )
-                {
-                    tTrial( iADV ) = ( tSinPhi * tPhi( iADV ) / tNormPhi + tSinG * tG( iADV ) / tNormG ) / tSinTheta;
-                }
-
-                // the one admissible rescaling: back onto the unit sphere
-                const real tNormTrial = this->mass_norm( tTrial );
-                for ( uint iADV = 0; iADV < tNumADVs; iADV++ )
-                {
-                    tTrial( iADV ) = tTrial( iADV ) / tNormTrial;
-                }
-
-                tJTrial = this->evaluate( tTrial );
-
-                tAccepted = tJTrial <= tJ * ( 1.0 + mAcceptRelTol );
-
-                MORIS_LOG_INFO( "TD_SLERP iter %u trial: kappa = %.10g J = %.15e (J_i = %.15e) %s",
-                        tIter + 1,
-                        tKappa,
-                        tJTrial,
-                        tJ,
-                        tAccepted ? "accepted" : "rejected" );
-
-                if ( tAccepted )
-                {
-                    break;
-                }
-
-                tKappa *= 0.5;
-                if ( tKappa < mKappaMin )
-                {
-                    break;
-                }
-            }
-
-            if ( !tAccepted )
-            {
-                // restore phi_i: the last restart file holds the accepted design, the problem its objective and
-                // constraints (its ADVs and the workflow's state stay those of the last trial; no re-evaluation)
+                // the last restart file holds the accepted design again, the problem its objective and constraints
                 this->write_advs_to_file( tPhi );
-                mProblem->set_objectives_and_constraints( tAcceptedObjectives, tAcceptedConstraints );
+                mProblem->set_objectives_and_constraints( tObjectives, tConstraints );
                 MORIS_LOG_INFO( "TD_SLERP iter %u: line search failed below kappa_min = %.6g; restored phi_%u (J = %.15e)",
-                        tIter + 1,
+                        mNumAccepted + 1,
                         mKappaMin,
-                        tIter,
+                        mNumAccepted,
                         tJ );
                 mExit = Exit::LINE_SEARCH;
                 break;
             }
 
-            tPhi                 = tTrial;
-            tJ                   = tJTrial;
-            tAcceptedObjectives  = mProblem->get_objectives();
-            tAcceptedConstraints = mProblem->get_constraints();
-            tLastKappa           = tKappa;
-            mKappaHistory.push_back( tKappa );
-            tIter++;
-
-            tG = mProblem->get_design_direction();
-            MORIS_ERROR( tG.size() == tNumADVs, "Algorithm_TD_Slerp: design direction has %zu entries, %u ADVs.", tG.size(), tNumADVs );
+            tPhi = tTrial;
+            tJ   = tJTrial;
+            mNumAccepted++;
         }
-
-        mNumAccepted = tIter;
 
         MORIS_LOG_INFO( "TD_SLERP exit %s: accepted iterations %u (restart_index %d), evaluations %u, J = %.15e, theta = %.12f deg",
                 get_exit_name( mExit ).c_str(),
-                tIter,
+                mNumAccepted,
                 (int)mRestartIndex,
                 mNumEvaluations,
                 tJ,

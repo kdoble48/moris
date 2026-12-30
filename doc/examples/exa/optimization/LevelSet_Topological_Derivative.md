@@ -94,7 +94,8 @@ the run does not reach `theta_tol`.
 ## Limits
 
 - One objective and no constraints. For a limit on the area or on the stress, use `MMA`.
-- 2D, linear elasticity, one processor.
+- 2D and linear elasticity.
+- One processor: with several, MORIS stops with an error at the start.
 
 ## What the test checks
 

@@ -30,10 +30,11 @@ namespace moris::opt
      *
      *   phi_t = [ sin( (1 - k) theta ) phi / |phi|_M + sin( k theta ) g~ / |g~|_M ] / sin( theta ),   phi_t /= |phi_t|_M
      *
-     * with k = kappa_init, halved until the trial objective satisfies J_t <= J_i ( 1 + accept_rel_tol ); a trial that
-     * leaves J unchanged is accepted, as in Teixeira et al. (2025). Exits, checked before each update and logged: THETA (theta < theta_tol, converged), THETA_PI (theta > 180 - theta_pi_tol: g~ ~ -s phi, check
-     * the sign convention), N_MAX (max_its accepted iterations), LINE_SEARCH (k < kappa_min: phi_i is restored and
-     * written as the last restart file), G_ZERO (|g~|_M = 0).
+     * with k = kappa_init, halved until the trial objective does not grow; a trial that leaves J unchanged up to rounding
+     * is accepted, as in Teixeira et al. (2025). Exits, checked before each update and logged: THETA (theta < theta_tol,
+     * converged), THETA_PI (theta > 180 - theta_tol: g~ ~ -s phi, check the sign convention), N_MAX (max_its accepted
+     * iterations), LINE_SEARCH (k < kappa_min: phi_i is restored and written as the last restart file), G_ZERO
+     * (|g~|_M = 0).
      *
      * One evaluation = compute_design_criteria; the restart file ADV_Alg_<alg>_Iter_<n>.hdf5 is written before every
      * evaluation. g~ is fetched only right after an accepted evaluation (the interface holds the last evaluation, a rejected
@@ -66,22 +67,19 @@ namespace moris::opt
         static std::string get_exit_name( Exit aExit );
 
       private:
-        real mThetaTol;          // exit THETA below this angle (degrees)
-        real mThetaPiTol;        // exit THETA_PI above 180 - this angle (degrees)
+        real mThetaTol;          // exit THETA below this angle, THETA_PI above 180 - this angle (degrees)
         real mKappaInit;         // first trial step fraction of an iteration
         real mKappaMin;          // line search fails below this step fraction
-        real mAcceptRelTol;      // accept J_t <= J_i ( 1 + tol )
         bool mKappaCarry;        // kappa_policy "carry": start from the last accepted kappa
         bool mNormalizeStart;    // divide the start by its M norm
 
         // results of the last solve (rank 0)
         Exit                mExit           = Exit::NONE;
-        uint                mNumAccepted    = 0;       // accepted-iteration count at the exit (incl. restart_index)
-        uint                mNumEvaluations = 0;       // criteria evaluations of this solve
-        std::vector< real > mObjectiveHistory;         // J_i per accepted iterate (index 0: the start)
-        std::vector< real > mThetaHistory;             // theta_i (degrees, M inner product) per accepted iterate
-        std::vector< real > mThetaEuclideanHistory;    // theta_i with the Euclidean inner product (diagnostic)
-        std::vector< real > mKappaHistory;             // accepted kappa per accepted iteration
+        uint                mNumAccepted    = 0;    // accepted-iteration count at the exit (incl. restart_index)
+        uint                mNumEvaluations = 0;    // criteria evaluations of this solve
+        std::vector< real > mObjectiveHistory;      // J_i per accepted iterate (index 0: the start)
+        std::vector< real > mThetaHistory;          // theta_i (degrees, M inner product) per accepted iterate
+        std::vector< real > mKappaHistory;          // accepted kappa per accepted iteration
 
         // one evaluation: restart file, criteria, objective
         real evaluate( Vector< real >& aADVs );
@@ -92,6 +90,28 @@ namespace moris::opt
 
         // errors if a coefficient is not finite or at/beyond a bound
         void check_bounds( const Vector< real >& aADVs );
+
+        // evaluates the start and scales it onto the unit sphere (normalize_start); returns J
+        real evaluate_start( Vector< real >& aPhi );
+
+        // g~ of the last evaluation
+        Vector< real > fetch_direction();
+
+        // angle between phi and g~ in degrees, M inner product
+        real compute_angle( const Vector< real >& aPhi, const Vector< real >& aDirection );
+
+        // THETA, THETA_PI, N_MAX, or NONE to go on
+        Exit check_exit( real aTheta, uint aIteration ) const;
+
+        // halves kappa until J does not grow; returns false below kappa_min
+        bool line_search(
+                const Vector< real >& aPhi,
+                const Vector< real >& aDirection,
+                real                  aTheta,
+                real                  aObjective,
+                uint                  aIteration,
+                Vector< real >&       aTrial,
+                real&                 aTrialObjective );
 
         // the iteration on rank 0
         void td_slerp_solve();
@@ -112,7 +132,6 @@ namespace moris::opt
 
         const std::vector< real >& get_objective_history() const { return mObjectiveHistory; }
         const std::vector< real >& get_theta_history() const { return mThetaHistory; }
-        const std::vector< real >& get_theta_euclidean_history() const { return mThetaEuclideanHistory; }
         const std::vector< real >& get_kappa_history() const { return mKappaHistory; }
     };
 }    // namespace moris::opt
