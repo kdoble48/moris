@@ -83,6 +83,7 @@ namespace moris::xtk
             real mMinSubphaseVolume      = MORIS_REAL_MAX;
             uint mNumInterfaceFacets     = 0;    // facets between cells of different bulk phase
             real mMinInterfaceFacetArea  = MORIS_REAL_MAX;
+            real mInterfaceArea          = 0.0;
 
             // negative volume per geometry, from the vertex labels of each cell (cells with undetermined sign excluded)
             Vector< real > mNegativeVolume;
@@ -260,6 +261,7 @@ namespace moris::xtk
                                             != tCutMesh->get_cell_bulk_phase( tFacets->mFacetToCell( iFacet )( 1 )->get_index() ) )
                         {
                             tResult.mNumInterfaceFacets++;
+                            tResult.mInterfaceArea += facet_area( tFacets->mFacetVertices( iFacet ) );
                             tResult.mMinInterfaceFacetArea = std::min( tResult.mMinInterfaceFacetArea, facet_area( tFacets->mFacetVertices( iFacet ) ) );
 
                             // the center decides to which face a facet belongs, as for the side sets
