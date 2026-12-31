@@ -248,12 +248,16 @@ namespace moris::xtk
             // for intersected edges, invoke intersection procedure
             if ( tIsIntersected )
             {
-                bool tBothVerticesNotOnInterface =
-                        !mGeometryEngine->queued_intersection_first_parent_on_interface()
-                        && !mGeometryEngine->queued_intersection_second_parent_on_interface();
+                bool tFirstOnInterface  = mGeometryEngine->queued_intersection_first_parent_on_interface();
+                bool tSecondOnInterface = mGeometryEngine->queued_intersection_second_parent_on_interface();
 
-                // if one of the end vertices is on the interface, skip this general intersection procedure and use specific one instead
-                if ( tBothVerticesNotOnInterface )
+                // a vertex on the interface is used instead of a new one, and moves like the intersection would
+                if ( tFirstOnInterface != tSecondOnInterface )
+                {
+                    const mtk::Vertex* tVertex = aEdgeConnectivity->mEdgeVertices( iEdge )( tFirstOnInterface ? 0 : 1 );
+                    mGeometryEngine->move_node_with_queued_intersection( tVertex->get_index(), tVertex->get_id(), tVertex->get_owner() );
+                }
+                else if ( not tFirstOnInterface )
                 {
                     // add index and intersection position to list of intersected edges
                     aIntersectedEdges.push_back( (moris_index)iEdge );

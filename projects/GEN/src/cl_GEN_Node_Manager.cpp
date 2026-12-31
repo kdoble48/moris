@@ -52,15 +52,20 @@ namespace moris::gen
             for ( uint iNodeIndex = 0; iNodeIndex < tNumberOfBackgroundNodes; iNodeIndex++ )
             {
                 mBackgroundNodes.emplace_back( iNodeIndex, aMesh->get_node_coordinate( iNodeIndex ) );
+
+                const Matrix< DDRMat >& tCoordinates = mBackgroundNodes( iNodeIndex ).get_global_coordinates();
+                if ( iNodeIndex == 0 )
+                {
+                    mLowerCorner = tCoordinates;
+                    mUpperCorner = tCoordinates;
+                }
+                for ( uint iDimension = 0; iDimension < tCoordinates.numel(); iDimension++ )
+                {
+                    mLowerCorner( iDimension ) = std::min( mLowerCorner( iDimension ), tCoordinates( iDimension ) );
+                    mUpperCorner( iDimension ) = std::max( mUpperCorner( iDimension ), tCoordinates( iDimension ) );
+                }
             }
         }
-    }
-
-    //--------------------------------------------------------------------------------------------------------------
-
-    uint Node_Manager::get_number_of_background_nodes()
-    {
-        return mBackgroundNodes.size();
     }
 
     //--------------------------------------------------------------------------------------------------------------
@@ -74,7 +79,12 @@ namespace moris::gen
 
     const Node& Node_Manager::get_node( uint aNodeIndex )
     {
-        if ( this->is_background_node( aNodeIndex ) )
+        auto tSurfaceNode = mSurfaceNodeMap.find( aNodeIndex );
+        if ( tSurfaceNode != mSurfaceNodeMap.end() )
+        {
+            return *tSurfaceNode->second;
+        }
+        else if ( this->is_background_node( aNodeIndex ) )
         {
             return this->get_background_node( aNodeIndex );
         }
@@ -126,10 +136,43 @@ namespace moris::gen
 
     //--------------------------------------------------------------------------------------------------------------
 
+    void Node_Manager::add_surface_node( Derived_Node* aSurfaceNode )
+    {
+        mSurfaceNodes.push_back( aSurfaceNode );
+        mSurfaceNodeMap[ aSurfaceNode->get_index() ] = aSurfaceNode;
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    uint Node_Manager::count_sides_moved_off(
+            const Matrix< DDRMat >& aFirstPoint,
+            const Matrix< DDRMat >& aSecondPoint ) const
+    {
+        uint tNumSides = 0;
+        for ( uint iDimension = 0; iDimension < mLowerCorner.numel(); iDimension++ )
+        {
+            real tTolerance = 1e-10 * ( mUpperCorner( iDimension ) - mLowerCorner( iDimension ) );
+            for ( real iSide : { mLowerCorner( iDimension ), mUpperCorner( iDimension ) } )
+            {
+                tNumSides += std::abs( aFirstPoint( iDimension ) - iSide ) <= tTolerance
+                         and std::abs( aSecondPoint( iDimension ) - iSide ) > tTolerance;
+            }
+        }
+        return tNumSides;
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
     const Derived_Node& Node_Manager::get_derived_node( uint aDerivedNodeIndex ) const
     {
-        MORIS_ASSERT( aDerivedNodeIndex >= mBackgroundNodes.size(),
-                "A derived node was requested from the GEN node manager, but the index provided corresponds to a background node." );
+        if ( aDerivedNodeIndex < mBackgroundNodes.size() )
+        {
+            auto tSurfaceNode = mSurfaceNodeMap.find( aDerivedNodeIndex );
+            MORIS_ERROR( tSurfaceNode != mSurfaceNodeMap.end(),
+                    "A derived node was requested from the GEN node manager, but the index provided (%d) corresponds to a background node.",
+                    aDerivedNodeIndex );
+            return *tSurfaceNode->second;
+        }
         return *mDerivedNodes( aDerivedNodeIndex - mBackgroundNodes.size() );
     }
 
@@ -228,6 +271,12 @@ namespace moris::gen
 
     Derived_Node& Node_Manager::get_derived_node( uint aDerivedNodeIndex )
     {
+        auto tSurfaceNode = mSurfaceNodeMap.find( aDerivedNodeIndex );
+        if ( tSurfaceNode != mSurfaceNodeMap.end() )
+        {
+            return *tSurfaceNode->second;
+        }
+
         MORIS_ASSERT( aDerivedNodeIndex >= mBackgroundNodes.size(),
                 "A derived node was requested from the GEN node manager, but the index provided (%d) corresponds to a background node.",
                 aDerivedNodeIndex );
@@ -247,6 +296,14 @@ namespace moris::gen
             delete iDerivedNode;
         }
         mDerivedNodes.clear();
+
+        // Delete surface nodes
+        for ( Derived_Node* iSurfaceNode : mSurfaceNodes )
+        {
+            delete iSurfaceNode;
+        }
+        mSurfaceNodes.clear();
+        mSurfaceNodeMap.clear();
     }
 
     //--------------------------------------------------------------------------------------------------------------

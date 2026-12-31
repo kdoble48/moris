@@ -19,7 +19,7 @@ namespace moris::gen
 
     class Node
     {
-      private:
+      protected:
         uint mIndex;
 
       public:

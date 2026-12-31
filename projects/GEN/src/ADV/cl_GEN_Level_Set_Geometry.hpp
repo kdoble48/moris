@@ -159,6 +159,17 @@ namespace moris::gen
         Matrix< DDRMat > get_dfield_dcoordinates_at_point( const Matrix< DDRMat >& aCoordinates, real aStep ) const;
 
         /**
+         * Gets the slope of the field along an edge that has its first end on the interface.
+         *
+         * @param aNode End on the interface
+         * @param aOtherEnd Other end of the edge
+         * @return Absolute slope. Zero if the edge leads to another face of the shape than the one at aNode.
+         */
+        real get_slope_along_edge(
+                const Basis_Node& aNode,
+                const Basis_Node& aOtherEnd );
+
+        /**
          * Number of edges this geometry cut with the analytic root (use_analytic_intersection), and how many of them
          * fell back to the linear crossing (field not finite inside the edge, or no convergence). Cumulative.
          */
