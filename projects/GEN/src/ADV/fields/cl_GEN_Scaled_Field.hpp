@@ -327,6 +327,5 @@ namespace moris::gen
          * @param aCreasedFields Fields to append to, each with the factor from a change of its value to one of this field
          */
         void append_creased_fields( Vector< std::pair< Field*, real > >& aCreasedFields ) override;
-
     };
 }    // namespace moris::gen

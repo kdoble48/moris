@@ -1462,6 +1462,77 @@ namespace moris::gen
 
     //--------------------------------------------------------------------------------------------------------------
 
+    /**
+     * Gets the faces that can be on the surface in a part of a cell.
+     *
+     * @param aField Field with faces
+     * @param aIsWholeShape If the surface is an isocontour of this field, and not of one that it is an input of
+     * @param aPartCorners Coordinates of the corners of the part, one per row
+     * @param aPartPoints Indices of these corners in the lattice of the cell
+     * @param aDistances Distance of each lattice point from the surface
+     * @param aIsocontour Value on the surface
+     * @param aCloseDistance Largest difference between the field and a face that it can follow in a part next to the point
+     * @param aPointFaces Faces close to each lattice point, starting with the one that the field follows. Empty ones are filled.
+     * @param aSurfaceFaces Faces that are on the surface for sure, to append to
+     * @return Face indices
+     */
+    static Vector< uint >
+    get_faces_in_part(
+            Field&                    aField,
+            bool                      aIsWholeShape,
+            const Matrix< DDRMat >&   aPartCorners,
+            const Vector< uint >&     aPartPoints,
+            const Vector< real >&     aDistances,
+            real                      aIsocontour,
+            real                      aCloseDistance,
+            Vector< Vector< uint > >& aPointFaces,
+            Vector< uint >&           aSurfaceFaces )
+    {
+        Vector< uint > tCornerFaces;
+        Vector< uint > tCloseFaces;
+        for ( uint iCorner = 0; iCorner < aPartPoints.size(); iCorner++ )
+        {
+            Vector< uint >& tNearFaces = aPointFaces( aPartPoints( iCorner ) );
+            if ( tNearFaces.size() == 0 )
+            {
+                tNearFaces.push_back( aField.get_active_face( aPartCorners.get_row( iCorner ) ) );
+                tNearFaces.append( aField.get_active_faces( aPartCorners.get_row( iCorner ), aCloseDistance ) );
+            }
+            tCornerFaces.push_back( tNearFaces( 0 ) );
+            tCloseFaces.append( tNearFaces );
+
+            // A face is on the surface if the field follows it on both sides
+            for ( uint iOtherCorner = 0; iOtherCorner < iCorner; iOtherCorner++ )
+            {
+                if ( tCornerFaces( iOtherCorner ) == tCornerFaces( iCorner )
+                        and ( aDistances( aPartPoints( iOtherCorner ) ) > 0.0 ) != ( aDistances( aPartPoints( iCorner ) ) > 0.0 ) )
+                {
+                    aSurfaceFaces.push_back( tCornerFaces( iCorner ) );
+                }
+            }
+        }
+        unique( tCloseFaces );
+        unique( aSurfaceFaces );
+        if ( not aIsWholeShape )
+        {
+            return tCloseFaces;
+        }
+
+        // On the surface, the faces have the value of the isocontour. A curved face can go beyond its values at the corners.
+        Vector< uint > tFaces;
+        for ( uint iFace : tCloseFaces )
+        {
+            auto [ tLowest, tHighest ] = get_face_range( aField, iFace, aPartCorners );
+            if ( std::abs( tLowest + tHighest - 2.0 * aIsocontour ) <= 3.0 * ( tHighest - tLowest ) )
+            {
+                tFaces.push_back( iFace );
+            }
+        }
+        return tFaces;
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
     bool Level_Set_Geometry::find_creases(
             const Matrix< DDRMat >& aCorners,
             bool                    aIsIntersected,
@@ -1557,44 +1628,16 @@ namespace moris::gen
             tParts.push_back( tPartCorners );
             for ( uint iField = 0; iField < tCreasedFields.size(); iField++ )
             {
-                // A face is on the surface if the field follows it on both sides
-                Field&         tField = *tCreasedFields( iField ).first;
-                Vector< uint > tCornerFaces;
-                Vector< uint > tCloseFaces;
-                for ( uint iCorner = 0; iCorner < tNumCorners; iCorner++ )
-                {
-                    // The first face of each point is the one that the field follows there
-                    Vector< uint >& tNearFaces = tPointFaces( iField )( tPartPoints( iCorner ) );
-                    if ( tNearFaces.size() == 0 )
-                    {
-                        tNearFaces.push_back( tField.get_active_face( tPartCorners.get_row( iCorner ) ) );
-                        tNearFaces.append( tField.get_active_faces( tPartCorners.get_row( iCorner ), tCloseDistances( iField ) ) );
-                    }
-                    tCornerFaces.push_back( tNearFaces( 0 ) );
-                    tCloseFaces.append( tNearFaces );
-                    for ( uint iOtherCorner = 0; iOtherCorner < iCorner; iOtherCorner++ )
-                    {
-                        if ( tCornerFaces( iOtherCorner ) == tCornerFaces( iCorner )
-                                and ( tDistances( tPartPoints( iOtherCorner ) ) > 0.0 ) != ( tDistances( tPartPoints( iCorner ) ) > 0.0 ) )
-                        {
-                            tSurfaceFaces( iField ).push_back( tCornerFaces( iCorner ) );
-                        }
-                    }
-                }
-                unique( tCloseFaces );
-                unique( tSurfaceFaces( iField ) );
-
-                // On the surface, faces of the field of this geometry have the value of the isocontour. A curved face can go beyond
-                // its values at the corners.
-                Vector< uint > tFaces;
-                for ( uint iFace : tCloseFaces )
-                {
-                    auto [ tLowest, tHighest ] = get_face_range( tField, iFace, tPartCorners );
-                    if ( &tField != mField.get() or std::abs( tLowest + tHighest - 2.0 * tIsocontour ) <= 3.0 * ( tHighest - tLowest ) )
-                    {
-                        tFaces.push_back( iFace );
-                    }
-                }
+                Vector< uint > tFaces = get_faces_in_part(
+                        *tCreasedFields( iField ).first,
+                        tCreasedFields( iField ).first == mField.get(),
+                        tPartCorners,
+                        tPartPoints,
+                        tDistances,
+                        tIsocontour,
+                        tCloseDistances( iField ),
+                        tPointFaces( iField ),
+                        tSurfaceFaces( iField ) );
                 tCellFaces( iField ).append( tFaces );
                 unique( tCellFaces( iField ) );
                 tPartFaces( iField ).push_back( tFaces );

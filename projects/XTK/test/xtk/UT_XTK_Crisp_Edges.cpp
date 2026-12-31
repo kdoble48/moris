@@ -275,8 +275,8 @@ namespace moris::xtk
             for ( uint iPosition = 0; iPosition < 4; iPosition++ )
             {
                 CAPTURE( iPosition );
-                const real tX = 0.58 + 0.02 * iPosition;
-                auto       tRoof   = std::make_shared< gen::Combined_Fields >(
+                const real tX    = 0.58 + 0.02 * iPosition;
+                auto       tRoof = std::make_shared< gen::Combined_Fields >(
                         Vector< std::shared_ptr< gen::Field > >{
                                 create_plane( { tX, 0.6, tTop + tHeight }, { std::cos( 0.4 ), std::sin( 0.4 ), tSlope } ),
                                 create_plane( { tX, 0.6, tTop + tHeight }, { -std::cos( 0.4 ), -std::sin( 0.4 ), tSlope } ),
