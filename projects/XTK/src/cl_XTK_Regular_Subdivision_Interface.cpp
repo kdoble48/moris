@@ -109,7 +109,7 @@ namespace moris::xtk
         }
 
         // handle the requests
-        aDecompositionData->tSecondaryIdentifiers = Vector< moris_index >( aDecompositionData->tNewNodeParentIndex.size(), MORIS_INDEX_MAX );
+        aDecompositionData->tSecondaryIdentifiers = Vector< Secondary_Identifier >( aDecompositionData->tNewNodeParentIndex.size(), Secondary_Identifier{ MORIS_INDEX_MAX } );
     }
 
     //--------------------------------------------------------------------------------------------------
@@ -435,7 +435,7 @@ namespace moris::xtk
             {
                 moris_index tNewNodeIndexInSubdivision = aDecompositionData->register_new_request(
                         tCell->get_index(),
-                        tGeneratedTemplate->mVertexHash( iV ),
+                        { tGeneratedTemplate->mVertexHash( iV ) },
                         tCell->get_owner(),
                         mtk::EntityRank::ELEMENT,
                         tNewCoordinate,
@@ -454,7 +454,7 @@ namespace moris::xtk
 
                 moris_index tNewNodeIndexInSubdivision = aDecompositionData->register_new_request(
                         tCellConnectivity.get_entity_index( tVertexAncestry->get_vertex_parent_index( iV ), tVertexAncestry->get_vertex_parent_rank( iV ) ),
-                        tGeneratedTemplate->mVertexHash( iV ),
+                        { tGeneratedTemplate->mVertexHash( iV ) },
                         tOwningProc,
                         tVertexAncestry->get_vertex_parent_rank( iV ),
                         tNewCoordinate,

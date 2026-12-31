@@ -5546,19 +5546,15 @@ namespace moris::xtk
 
             uint tNumRequests = aNotOwnedRequests( tIndexInData ).size();
 
-            // size the sending matrix
-            // column - request
-            //   r0 - parent entity id
-            //   r1 - parent entity rank
-            //   r2 - Secondary id
+            // Each column is one request: parent entity ID, parent entity rank, and secondary identifier
             if ( tNumRequests > 0 )
             {
-                aOutwardRequests( i ) = Matrix< IndexMat >( 3, tNumRequests );
+                aOutwardRequests( i ) = Matrix< IndexMat >( 5, tNumRequests );
             }
 
             else
             {
-                aOutwardRequests( i ) = Matrix< IndexMat >( 3, 1, MORIS_INDEX_MAX );
+                aOutwardRequests( i ) = Matrix< IndexMat >( 5, 1, MORIS_INDEX_MAX );
             }
 
             // populate matrix to send;
@@ -5566,7 +5562,6 @@ namespace moris::xtk
             {
                 moris_index     tRequestIndex = aNotOwnedRequests( tIndexInData )( j );
                 moris_index     tParentIndex  = aDecompData.tNewNodeParentIndex( tRequestIndex );
-                moris_index     tSecondaryId  = aDecompData.tSecondaryIdentifiers( tRequestIndex );
                 mtk::EntityRank tParentRank   = aDecompData.tNewNodeParentRank( tRequestIndex );
 
                 // swap out for hmr if needed (hmr calls edges in 2d faces)
@@ -5583,7 +5578,10 @@ namespace moris::xtk
 
                 aOutwardRequests( i )( 1, j ) = (moris_index)tParentRank;
                 aOutwardRequests( i )( 0, j ) = aBackgroundMesh->get_glb_entity_id_from_entity_loc_index( tParentIndex, tParentRank );
-                aOutwardRequests( i )( 2, j ) = tSecondaryId;
+                for ( uint iId = 0; iId < 3; iId++ )
+                {
+                    aOutwardRequests( i )( 2 + iId, j ) = aDecompData.tSecondaryIdentifiers( tRequestIndex )[ iId ];
+                }
             }
         }
     }
@@ -5617,7 +5615,7 @@ namespace moris::xtk
                 {
                     moris_id        tParentId      = aReceiveData( i )( 0, j );
                     mtk::EntityRank tParentRank    = (mtk::EntityRank)aReceiveData( i )( 1, j );
-                    moris_id        tSecondaryId   = aReceiveData( i )( 2, j );
+                    const Secondary_Identifier tSecondaryId   = { aReceiveData( i )( 2, j ), aReceiveData( i )( 3, j ), aReceiveData( i )( 4, j ) };
                     moris_index     tParentInd     = aBackgroundMesh->get_loc_entity_ind_from_entity_glb_id( tParentId, tParentRank );
                     bool            tRequestExists = false;
                     moris_index     tRequestIndex  = MORIS_INDEX_MAX;
@@ -5696,7 +5694,7 @@ namespace moris::xtk
                 {
                     moris_id        tParentId      = aRequests( i )( 0, j );
                     mtk::EntityRank tParentRank    = (mtk::EntityRank)aRequests( i )( 1, j );
-                    moris_id        tSecondaryId   = aRequests( i )( 2, j );
+                    const Secondary_Identifier tSecondaryId   = { aRequests( i )( 2, j ), aRequests( i )( 3, j ), aRequests( i )( 4, j ) };
                     moris_index     tParentInd     = aBackgroundMesh->get_loc_entity_ind_from_entity_glb_id( tParentId, tParentRank );
                     bool            tRequestExists = false;
                     moris_index     tRequestIndex  = MORIS_INDEX_MAX;

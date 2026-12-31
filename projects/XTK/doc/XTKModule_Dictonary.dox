@@ -152,7 +152,7 @@ namespace moris
 
     Requests are made by anchoring information that needs to be consistent to the model such that the owning processor of the data
     can determine the correct information to return.  For example, when a new vertex is created during the decomposition strategy,
-    the id is created by anchoring the vertex to a parent entity id and a secondary identifier (cantor pair of the two vertices it
+    the id is created by anchoring the vertex to a parent entity id and a secondary identifier (the sorted IDs of the two vertices it
     was constructed between). Sometimes, additional information is sent to debug or verify further the consistency of data between
     processors. Note that all processors send at least a dummy message to all processors in their communication table. Processors
     in the communication table include all processors which own an entity existing on a partition. XTK constructs its own

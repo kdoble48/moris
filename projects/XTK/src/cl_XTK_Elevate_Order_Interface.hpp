@@ -774,37 +774,6 @@ namespace moris::xtk
 
         // -------------------------------------------------------------------------
 
-        /**
-         * @brief Creates unique id for an edge based on the IDs of its two end vertices
-         * using the Cantor pairing function
-         *
-         * @param aEdgeVertices list of mtk::vertices on edge
-         * @return moris_index unique id for edge
-         */
-        moris_index
-        hash_edge( Vector< moris::mtk::Vertex* > const & aEdgeVertices );
-
-        /**
-         * @brief Creates unique id for a face based on the IDs of its three end corner vertices
-         * by recursively applying the Cantor pairing function
-         *
-         * @param aFaceVertices list of mtk::vertices at face corners
-         * @return moris_index unique id for face
-         */
-        moris_index
-        hash_face( Vector< moris::mtk::Vertex* > const & aFaceVertices );
-
-        /**
-         * @brief swaps the values of two inidices
-         *
-         * @param aInd1 first index, value to be swaped with ...
-         * @param aInd2 the second index
-         */
-        void
-        swap_indices( moris_index& aInd1, moris_index& aInd2 );
-
-        // -------------------------------------------------------------------------
-
         Matrix< DDRMat >
         compute_edge_vertex_global_coordinates( Vector< moris::mtk::Vertex* > const & aEdgeVertices, Matrix< DDRMat > aEdgeCoord );
 

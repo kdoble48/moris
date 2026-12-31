@@ -209,7 +209,7 @@ namespace moris::xtk
                     // check if new node for current edge has already been requested ...
                     bool tRequestExist = mDecompositionData->request_exists(
                             tParentIndex,
-                            iVert,    // use local new vertex ordinal as secondary ID, since inside of cell is not shared with other cells
+                            { (moris_id)iVert },    // use local new vertex ordinal as secondary ID, since inside of cell is not shared with other cells
                             mtk::EntityRank::ELEMENT,
                             tNewNodeIndexInDecompData );
 
@@ -241,7 +241,7 @@ namespace moris::xtk
                         // Register new node request
                         tNewNodeIndexInDecompData = mDecompositionData->register_new_request(
                                 tParentIndex,
-                                iVert,    // use local new vertex ordinal as secondary ID, since inside of cell is not shared with other cells
+                                { (moris_id)iVert },    // use local new vertex ordinal as secondary ID, since inside of cell is not shared with other cells
                                 tOwningProc,
                                 mtk::EntityRank::ELEMENT,
                                 tNewVertexCoords );
@@ -269,7 +269,7 @@ namespace moris::xtk
                 moris_index tParentRank  = aIgEdgeAncestry->mEdgeParentEntityRank( iEdge );
 
                 // get unique edge id based on two end vertices of edge
-                moris_index tSecondaryId = this->hash_edge( aEdgeConnectivity->mEdgeVertices( iEdge ) );
+                const Secondary_Identifier tSecondaryId = Decomposition_Data::get_secondary_identifier( aEdgeConnectivity->mEdgeVertices( iEdge ) );
 
                 // initialize variable holding possible new node index
                 moris_index tNewNodeIndexInDecompData = MORIS_INDEX_MAX;
@@ -375,7 +375,7 @@ namespace moris::xtk
                 moris_index tParentRank  = tIgFaceAncestry->mFacetParentEntityRank( iFace );
 
                 // get unique face id based on three corner vertices of edge
-                moris_index tSecondaryId = this->hash_face( tFaceConnectivity->mFacetVertices( iFace ) );
+                const Secondary_Identifier tSecondaryId = Decomposition_Data::get_secondary_identifier( tFaceConnectivity->mFacetVertices( iFace ) );
 
                 // initialize variable holding possible new node index
                 moris_index tNewNodeIndexInDecompData = MORIS_INDEX_MAX;
@@ -573,73 +573,6 @@ namespace moris::xtk
     }
 
     // ----------------------------------------------------------------------------------
-    // ----------------------------------------------------------------------------------
-
-    moris_index
-    Elevate_Order_Interface::hash_edge( Vector< moris::mtk::Vertex* > const & aEdgeVertices )
-    {
-        MORIS_ERROR( aEdgeVertices.size() == 2, "Edge is expected to have two vertices" );
-        moris_index tMinIdIndex = 0;
-        moris_index tMaxIdIndex = 1;
-        if ( aEdgeVertices( 1 )->get_id() < aEdgeVertices( 0 )->get_id() )
-        {
-            tMinIdIndex = 1;
-            tMaxIdIndex = 0;
-        }
-        return xtk::cantor_pairing( aEdgeVertices( tMinIdIndex )->get_id(), aEdgeVertices( tMaxIdIndex )->get_id() );
-    }
-
-    // ----------------------------------------------------------------------------------
-
-    moris_index
-    Elevate_Order_Interface::hash_face( Vector< moris::mtk::Vertex* > const & aFaceVertices )
-    {
-        // check input
-        MORIS_ERROR( aFaceVertices.size() == 3, "Face is expected to have three vertices" );
-
-        const moris_id tVertId0 = aFaceVertices( 0 )->get_id();
-        const moris_id tVertId1 = aFaceVertices( 1 )->get_id();
-        const moris_id tVertId2 = aFaceVertices( 2 )->get_id();
-
-        moris_index tMinIdIndex = 0;
-        moris_index tMidIdIndex = 1;
-        moris_index tMaxIdIndex = 2;
-
-        // sort indices of vertices
-        if ( tVertId0 > tVertId2 )
-        {
-            swap_indices( tMinIdIndex, tMaxIdIndex );
-        }
-        if ( tVertId0 > tVertId1 )
-        {
-            swap_indices( tMinIdIndex, tMidIdIndex );
-        }
-        if ( tVertId1 > tVertId2 )
-        {
-            swap_indices( tMidIdIndex, tMaxIdIndex );
-        }
-
-        // compute recursive cantor 3-tupel
-        moris_index tFirstPairVal  = xtk::cantor_pairing( aFaceVertices( tMinIdIndex )->get_id(), aFaceVertices( tMidIdIndex )->get_id() );
-        moris_index tSecondPairVal = xtk::cantor_pairing( tFirstPairVal, aFaceVertices( tMaxIdIndex )->get_id() );
-
-        // check for likely overflow
-        MORIS_ASSERT( tSecondPairVal > MORIS_INDEX_MAX / 10, "Elevate_Order_Interface::hash_face() - function is likely to lead to an overflow." );
-
-        // return unique id for face
-        return tSecondPairVal;
-    }
-
-    // ----------------------------------------------------------------------------------
-
-    void
-    Elevate_Order_Interface::swap_indices( moris_index& aInd1, moris_index& aInd2 )
-    {
-        moris_index tStore = aInd1;
-        aInd1              = aInd2;
-        aInd2              = tStore;
-    }
-
     // -------------------------------------------------------------------------
 
     Matrix< DDRMat >

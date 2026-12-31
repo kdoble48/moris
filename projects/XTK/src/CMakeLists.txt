@@ -19,7 +19,6 @@ set(HEADERS
         fn_approximate.hpp
         fn_bubble_sort.hpp
         fn_hex_8_volume.hpp
-        fn_Pairing.hpp
         fn_tet_volume.hpp
         cl_XTK_Basis_Function.hpp
         cl_XTK_Topology.hpp
