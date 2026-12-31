@@ -9,6 +9,7 @@
  */
 
 #include "cl_GEN_Intersection_Node_Analytic.hpp"
+#include <limits>
 #include "cl_GEN_Basis_Node.hpp"
 #include "cl_GEN_Level_Set_Geometry.hpp"
 #include "cl_GEN_Field_Evaluation_Log.hpp"
@@ -63,6 +64,12 @@ namespace moris::gen
         aGradient = mInterfaceGeometry.get_dfield_dcoordinates_at_point( this->get_global_coordinates(), tStep );
 
         real tDrDxi = 0.5 * dot( aGradient, tEdge );
+
+        // A node at an end of the edge does not move along the edge if the edge is tangent to the interface
+        if ( std::abs( this->get_local_coordinate() ) > 1.0 - 1e-6 and std::abs( tDrDxi ) < 1e-6 * norm( aGradient ) * norm( tEdge ) )
+        {
+            return std::numeric_limits< real >::infinity();
+        }
 
         // dr/dxi = 0 (the field touches the isocontour tangentially along the edge, or is flat there): the root has no
         // derivative with respect to the ADVs or the parent coordinates, so no sensitivity is returned

@@ -159,6 +159,17 @@ namespace moris::gen
         Matrix< DDRMat > get_dfield_dcoordinates_at_point( const Matrix< DDRMat >& aCoordinates, real aStep ) const;
 
         /**
+         * Gets the slope of the field along an edge that has its first end on the interface.
+         *
+         * @param aNode End on the interface
+         * @param aOtherEnd Other end of the edge
+         * @return Absolute slope. Zero if the interface only touches the edge, or if the edge leads to another face of the shape than the one at aNode.
+         */
+        real get_slope_along_edge(
+                const Basis_Node& aNode,
+                const Basis_Node& aOtherEnd );
+
+        /**
          * Number of edges this geometry cut with the analytic root (use_analytic_intersection), and how many of them
          * fell back to the linear crossing (field not finite inside the edge, or no convergence). Cumulative.
          */
@@ -566,6 +577,44 @@ namespace moris::gen
                 const Parent_Node& aFirstParentNode,
                 const Parent_Node& aSecondParentNode,
                 const char*        aReason );
+
+        /**
+         * Appends the faces of the surface inside a box, also those that only reach in between its corners.
+         *
+         * @param aField Field with faces, which is the one of this geometry or an input of it
+         * @param aFactor Factor from a change of the field value to one of the value of this geometry
+         * @param aFaces Faces that the field can follow in the box
+         * @param aBoxCorners Coordinates of the corners of the box, one per row. The first direction changes fastest.
+         * @param aIsocontour Field value of this geometry on the surface
+         * @param aTolerance Largest field value difference of a point on the surface
+         * @param aSurfaceFaces Face indices to append to, if they are not included yet
+         */
+        void append_surface_faces(
+                Field&                  aField,
+                real                    aFactor,
+                const Vector< uint >&   aFaces,
+                const Matrix< DDRMat >& aBoxCorners,
+                real                    aIsocontour,
+                real                    aTolerance,
+                Vector< uint >&         aSurfaceFaces );
+
+        /**
+         * Appends the faces of the surface inside a cell, after moving the surface a little.
+         *
+         * @param aCreasedFields Fields with faces, and factors from a change of their value to one of the value of this geometry
+         * @param aCorners Coordinates of the corners of the cell, one per row, numbered counterclockwise
+         * @param aShift Change of the field value of this geometry on the surface
+         * @param aTolerance Largest field value difference of a point on the surface
+         * @param aLargestChange Largest change of this geometry's value in the cell
+         * @param aSurfaceFaces Face indices of each creased field to append to, if they are not included yet
+         */
+        void append_surface_faces_in_cell(
+                const Vector< std::pair< Field*, real > >& aCreasedFields,
+                const Matrix< DDRMat >&                    aCorners,
+                real                                       aShift,
+                real                                       aTolerance,
+                real                                       aLargestChange,
+                Vector< Vector< uint > >&                  aSurfaceFaces );
 
         /**
          * Determines the geometric region of a point based on a level set value

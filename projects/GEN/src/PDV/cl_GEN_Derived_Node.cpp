@@ -72,6 +72,14 @@ namespace moris::gen
 
     //--------------------------------------------------------------------------------------------------------------
 
+    void Derived_Node::take_place_of( const Node& aNode )
+    {
+        mIndex             = aNode.get_index();
+        mGlobalCoordinates = aNode.get_global_coordinates();
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
     const Matrix< DDRMat >& Derived_Node::get_global_coordinates() const
     {
         return mGlobalCoordinates;

@@ -281,7 +281,19 @@ namespace moris::gen
          * @param aCoordinates Point coordinates
          * @return Face index
          */
-        virtual uint get_active_face( const Matrix< DDRMat >& aCoordinates );
+        uint get_active_face( const Matrix< DDRMat >& aCoordinates );
+
+        /**
+         * Gets the faces that this field follows at a point, within a tolerance. Only valid for fields that have exact
+         * derived-node values.
+         *
+         * @param aCoordinates Point coordinates
+         * @param aTolerance Largest difference between the values of the faces
+         * @return Face indices, starting with the one that the field follows if there is a tie
+         */
+        virtual Vector< uint > get_active_faces(
+                const Matrix< DDRMat >& aCoordinates,
+                real                    aTolerance );
 
         /**
          * Evaluates one face, which continues smoothly beyond its edges.
@@ -381,9 +393,9 @@ namespace moris::gen
          * to happen. This is the field itself if it has several faces, after any fields with sharp edges of their own which
          * it blends into one face.
          *
-         * @param aCreasedFields Fields to append to
+         * @param aCreasedFields Fields to append to, each with the factor from a change of its value to one of this field
          */
-        virtual void append_creased_fields( Vector< Field* >& aCreasedFields );
+        virtual void append_creased_fields( Vector< std::pair< Field*, real > >& aCreasedFields );
 
         /**
          * Gets an interpolated field value based on given basis nodes.

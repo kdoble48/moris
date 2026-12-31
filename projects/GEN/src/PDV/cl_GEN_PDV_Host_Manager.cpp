@@ -658,7 +658,7 @@ namespace moris::gen
         Matrix< DDRMat > tI;
 
         // Loop over intersection nodes for inserting
-        for ( uint iNodeIndex = mNodeManager.get_number_of_background_nodes(); iNodeIndex < mNodeManager.get_total_number_of_nodes(); iNodeIndex++ )
+        for ( uint iNodeIndex = 0; iNodeIndex < mNodeManager.get_total_number_of_nodes(); iNodeIndex++ )
         {
             if ( mNodeManager.node_depends_on_advs( iNodeIndex ) and mNodeManager.get_derived_node_owner( iNodeIndex ) == par_rank() )
             {
@@ -855,7 +855,7 @@ namespace moris::gen
         }
 
         // Loop over intersection node pdvs
-        for ( uint iNodeIndex = mNodeManager.get_number_of_background_nodes(); iNodeIndex < mNodeManager.get_total_number_of_nodes(); iNodeIndex++ )
+        for ( uint iNodeIndex = 0; iNodeIndex < mNodeManager.get_total_number_of_nodes(); iNodeIndex++ )
         {
             uint tMeshNodeIndex = iNodeIndex;
             if ( mGenMeshMapIsInitialized )
@@ -958,7 +958,7 @@ namespace moris::gen
         moris_id tSaveOffset = aOwnedIdCounter;
 
         // Loop over intersection node pdvs
-        for ( uint iNodeIndex = mNodeManager.get_number_of_background_nodes(); iNodeIndex < mNodeManager.get_total_number_of_nodes(); iNodeIndex++ )
+        for ( uint iNodeIndex = 0; iNodeIndex < mNodeManager.get_total_number_of_nodes(); iNodeIndex++ )
         {
             uint tMeshNodeIndex = iNodeIndex;
             if ( mGenMeshMapIsInitialized )
@@ -1217,7 +1217,7 @@ namespace moris::gen
         Matrix< DDUMat > tNumSharedPDVsPerProc( tNumCommProcs, 1, 0 );
 
         // Loop over pdvs
-        for ( uint iNodeIndex = mNodeManager.get_number_of_background_nodes(); iNodeIndex < mNodeManager.get_total_number_of_nodes(); iNodeIndex++ )
+        for ( uint iNodeIndex = 0; iNodeIndex < mNodeManager.get_total_number_of_nodes(); iNodeIndex++ )
         {
             uint tMeshNodeIndex = iNodeIndex;
             if ( mGenMeshMapIsInitialized )
@@ -1225,14 +1225,11 @@ namespace moris::gen
                 tMeshNodeIndex = mGenMeshMap( iNodeIndex );
             }
 
-            // Get derived node owner
-            moris_index tProcIndex = mNodeManager.get_derived_node_owner( tMeshNodeIndex );
-
             // Check if node depends on ADVs
-            if ( mNodeManager.node_depends_on_advs( tMeshNodeIndex ) and tProcIndex != par_rank() )
+            if ( mNodeManager.node_depends_on_advs( tMeshNodeIndex ) and mNodeManager.get_derived_node_owner( tMeshNodeIndex ) != par_rank() )
             {
                 // Get proc position
-                sint tProcIdPos = tCommTableMap( tProcIndex );
+                sint tProcIdPos = tCommTableMap( mNodeManager.get_derived_node_owner( tMeshNodeIndex ) );
 
                 // Add +1 to the processor number of shared dv per processor
                 tNumSharedPDVsPerProc( tProcIdPos )++;
@@ -1255,7 +1252,7 @@ namespace moris::gen
         Matrix< DDUMat > tSharedPDVPosPerProc( tNumCommProcs, 1, 0 );
 
         // Loop over all nodes
-        for ( uint iNodeIndex = mNodeManager.get_number_of_background_nodes(); iNodeIndex < mNodeManager.get_total_number_of_nodes(); iNodeIndex++ )
+        for ( uint iNodeIndex = 0; iNodeIndex < mNodeManager.get_total_number_of_nodes(); iNodeIndex++ )
         {
             uint tMeshNodeIndex = iNodeIndex;
             if ( mGenMeshMapIsInitialized )
@@ -1376,10 +1373,7 @@ namespace moris::gen
             }
 
             // Set starting PDV ID
-            if ( not mNodeManager.is_background_node( tMeshNodeIndex ) )
-            {
-                mNodeManager.set_derived_node_starting_pdv_id( tMeshNodeIndex, tListSharedPDVIds( Ij ) );
-            }
+            mNodeManager.set_derived_node_starting_pdv_id( tMeshNodeIndex, tListSharedPDVIds( Ij ) );
         }
     }
 
@@ -1420,7 +1414,7 @@ namespace moris::gen
         }
 
         // Loop over intersection node pdvs
-        for ( uint iNodeIndex = mNodeManager.get_number_of_background_nodes(); iNodeIndex < mNodeManager.get_total_number_of_nodes(); iNodeIndex++ )
+        for ( uint iNodeIndex = 0; iNodeIndex < mNodeManager.get_total_number_of_nodes(); iNodeIndex++ )
         {
             uint tMeshNodeIndex = iNodeIndex;
             if ( mGenMeshMapIsInitialized )
@@ -1498,7 +1492,7 @@ namespace moris::gen
         for ( uint iIQI = 0; iIQI < (uint)tNumIQIs; iIQI++ )
         {
             // iterate through intersection vertices
-            for ( uint iNodeIndex = mNodeManager.get_number_of_background_nodes(); iNodeIndex < mNodeManager.get_total_number_of_nodes(); iNodeIndex++ )
+            for ( uint iNodeIndex = 0; iNodeIndex < mNodeManager.get_total_number_of_nodes(); iNodeIndex++ )
             {
                 if ( mNodeManager.node_depends_on_advs( iNodeIndex ) )
                 {

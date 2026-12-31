@@ -231,23 +231,28 @@ namespace moris::gen
 
     //--------------------------------------------------------------------------------------------------------------
 
-    uint
-    Box::get_active_face( const Matrix< DDRMat >& aCoordinates )
+    Vector< uint >
+    Box::get_active_faces(
+            const Matrix< DDRMat >& aCoordinates,
+            real                    aTolerance )
     {
         // The solid is where all faces are negative, so the greatest one is active
-        Local_Point tPoint      = this->get_local_point( aCoordinates );
-        uint        tActiveFace = 0;
-        real        tMax        = -MORIS_REAL_MAX;
+        const Local_Point tPoint = this->get_local_point( aCoordinates );
+        real              tMax   = -MORIS_REAL_MAX;
         for ( uint iDirection = 0; iDirection < 3; iDirection++ )
         {
-            real tDistance = std::abs( tPoint.mCoordinates[ iDirection ] ) - 0.5 * mADVHandler.get_variable( iDirection + 7 );
-            if ( tDistance > tMax )
+            tMax = std::max( tMax, std::abs( tPoint.mCoordinates[ iDirection ] ) - 0.5 * mADVHandler.get_variable( iDirection + 7 ) );
+        }
+        Vector< uint > tActiveFaces;
+        for ( uint iFace : { 1, 0, 3, 2, 5, 4 } )
+        {
+            real tCoordinate = tPoint.mCoordinates[ iFace / 2 ];
+            if ( ( iFace % 2 == 0 ? -tCoordinate : tCoordinate ) - 0.5 * mADVHandler.get_variable( iFace / 2 + 7 ) >= tMax - aTolerance )
             {
-                tMax        = tDistance;
-                tActiveFace = 2 * iDirection + ( tPoint.mCoordinates[ iDirection ] < 0.0 ? 0 : 1 );
+                tActiveFaces.push_back( iFace );
             }
         }
-        return tActiveFace;
+        return tActiveFaces;
     }
 
     //--------------------------------------------------------------------------------------------------------------

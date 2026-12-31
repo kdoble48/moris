@@ -51,6 +51,13 @@ namespace moris::gen
                 mtk::Interpolation_Order aInterpolationOrder );
 
         /**
+         * Lets this node take the place of a node at the same location: it takes over the index and the coordinates.
+         *
+         * @param aNode Node to replace
+         */
+        void take_place_of( const Node& aNode );
+
+        /**
          * Gets the global coordinates of this node
          *
          * @return Node coordinates
