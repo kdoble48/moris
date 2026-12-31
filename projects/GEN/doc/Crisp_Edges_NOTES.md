@@ -57,6 +57,9 @@ nodes on its sharp edges have no shape derivatives and the gradients would be wr
 
 - The field of each shape knows its faces. Where the active faces f_i and f_j change next to the surface, the crease
   is f_i - f_j = 0. It is an exact field with derivatives, so the vertices on it move correctly with the design.
+- If one face is much steeper than the other, for example because its field is scaled, f_i - f_j = 0 is almost parallel to the
+  steeper face and would leave very thin cells. Both faces are then scaled to about the same slope, which puts the crease
+  between them. The sharp edge stays where it is.
 - For a surface mesh, the crease is the difference of the two facet planes at the closest sharp edge, blended where the
   closest edge changes.
 - With `named_faces`, the border between two named faces on a flat or smooth side also gets a crease, perpendicular to the

@@ -11,6 +11,7 @@
 #include "cl_GEN_Crease_Field.hpp"
 #include "cl_GEN_Derived_Node.hpp"
 
+#include <algorithm>
 #include <utility>
 
 namespace moris::gen
@@ -22,12 +23,16 @@ namespace moris::gen
             Field*                   aField,
             uint                     aFirstFace,
             uint                     aSecondFace,
+            real                     aSlopeRatio,
+            real                     aIsocontour,
             std::string              aName )
             : Field( Vector< ADV >(), std::move( aName ) )
             , mOwner( std::move( aOwner ) )
             , mField( aField )
             , mFirstFace( aFirstFace )
             , mSecondFace( aSecondFace )
+            , mSlopeRatio( aSlopeRatio )
+            , mIsocontour( aIsocontour )
     {
         MORIS_ERROR( mField and mField->has_exact_derived_node_values(),
                 "A GEN Crease_Field needs a field that is evaluated exactly at any point." );
@@ -66,7 +71,12 @@ namespace moris::gen
 
     real Crease_Field::get_field_value_at_point( const Matrix< DDRMat >& aCoordinates )
     {
-        return mField->get_crease_value( mFirstFace, mSecondFace, aCoordinates );
+        if ( mSlopeRatio == 1.0 )
+        {
+            return mField->get_crease_value( mFirstFace, mSecondFace, aCoordinates );
+        }
+        return std::max( mSlopeRatio, 1.0 ) * ( mField->get_face_value( mFirstFace, aCoordinates ) - mIsocontour )
+             - std::max( 1.0 / mSlopeRatio, 1.0 ) * ( mField->get_face_value( mSecondFace, aCoordinates ) - mIsocontour );
     }
 
     //--------------------------------------------------------------------------------------------------------------
@@ -76,7 +86,15 @@ namespace moris::gen
             const Matrix< DDRMat >& aCoordinates )
     {
         mSensitivities.set_size( 1, 0 );
-        mField->append_crease_dfield_dadvs( mFirstFace, mSecondFace, aCoordinates, 1.0, mSensitivities );
+        if ( mSlopeRatio == 1.0 )
+        {
+            mField->append_crease_dfield_dadvs( mFirstFace, mSecondFace, aCoordinates, 1.0, mSensitivities );
+        }
+        else
+        {
+            mField->append_face_dfield_dadvs( mFirstFace, aCoordinates, std::max( mSlopeRatio, 1.0 ), mSensitivities );
+            mField->append_face_dfield_dadvs( mSecondFace, aCoordinates, -std::max( 1.0 / mSlopeRatio, 1.0 ), mSensitivities );
+        }
         return mSensitivities;
     }
 

@@ -1338,16 +1338,16 @@ namespace moris::gen
             uint                    aGeometryIndex,
             const Matrix< DDRMat >& aCorners,
             bool                    aIsIntersected,
-            Vector< bool >&         aIsNeeded )
+            Vector< real >&         aSlopeRatios )
     {
-        return mGeometries( aGeometryIndex )->find_creases( aCorners, aIsIntersected, aIsNeeded );
+        return mGeometries( aGeometryIndex )->find_creases( aCorners, aIsIntersected, aSlopeRatios );
     }
 
     //--------------------------------------------------------------------------------------------------------------
 
     void
     Geometry_Engine::create_creases(
-            const Vector< Vector< bool > >& aIsNeeded,
+            const Vector< Vector< real > >& aSlopeRatios,
             real                            aTolerance )
     {
         this->reset_decomposition_order();
@@ -1356,11 +1356,11 @@ namespace moris::gen
         for ( uint iGeometryIndex = 0; iGeometryIndex < mGeometries.size(); iGeometryIndex++ )
         {
             // Creases come before their geometry
-            for ( uint iCreaseIndex = 0; iCreaseIndex < aIsNeeded( iGeometryIndex ).size(); iCreaseIndex++ )
+            for ( uint iCreaseIndex = 0; iCreaseIndex < aSlopeRatios( iGeometryIndex ).size(); iCreaseIndex++ )
             {
-                if ( aIsNeeded( iGeometryIndex )( iCreaseIndex ) )
+                if ( aSlopeRatios( iGeometryIndex )( iCreaseIndex ) > 0.0 )
                 {
-                    auto tCrease = mGeometries( iGeometryIndex )->create_crease_geometry( iCreaseIndex, aTolerance, mNodeManager );
+                    auto tCrease = mGeometries( iGeometryIndex )->create_crease_geometry( iCreaseIndex, aSlopeRatios( iGeometryIndex )( iCreaseIndex ), aTolerance, mNodeManager );
                     tCrease->set_node_manager( mNodeManager );
                     tCrease->set_decomposition_index( mDecompositionOrder.size() );
                     mDecompositionOrder.push_back( mGeometries.size() + mCreases.size() );

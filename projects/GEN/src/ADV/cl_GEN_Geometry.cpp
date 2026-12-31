@@ -84,7 +84,7 @@ namespace moris::gen
     bool Geometry::find_creases(
             const Matrix< DDRMat >& aCorners,
             bool                    aIsIntersected,
-            Vector< bool >&         aIsNeeded )
+            Vector< real >&         aSlopeRatios )
     {
         return aIsIntersected;
     }
@@ -93,6 +93,7 @@ namespace moris::gen
 
     std::shared_ptr< Geometry > Geometry::create_crease_geometry(
             uint          aCreaseIndex,
+            real          aSlopeRatio,
             real          aTolerance,
             Node_Manager& aNodeManager )
     {

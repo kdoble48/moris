@@ -544,7 +544,7 @@ namespace moris::gen
     bool Surface_Mesh_Geometry::find_creases(
             const Matrix< DDRMat >& aCorners,
             bool                    aIsIntersected,
-            Vector< bool >&         aIsNeeded )
+            Vector< real >&         aSlopeRatios )
     {
         // Bounding box of the cell. Background cells are aligned with the axes, so this is the cell itself.
         uint tNumDimensions = this->get_dimension();
@@ -667,8 +667,9 @@ namespace moris::gen
             const auto& [ tFirstFace, tSecondFace ] = mFacesOfCrease( iCrease );
             if ( tIsInside or ( tIsClose and tIsFaceInside( tFirstFace ) and tIsFaceInside( tSecondFace ) ) )
             {
-                aIsNeeded( iCrease ) = true;
-                tIsIntersected       = true;
+                // Facets are distances, which all have the same slope
+                aSlopeRatios( iCrease ) = 1.0;
+                tIsIntersected          = true;
             }
         }
         return tIsIntersected;
@@ -678,6 +679,7 @@ namespace moris::gen
 
     std::shared_ptr< Geometry > Surface_Mesh_Geometry::create_crease_geometry(
             uint          aCreaseIndex,
+            real          aSlopeRatio,
             real          aTolerance,
             Node_Manager& aNodeManager )
     {

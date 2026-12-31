@@ -25,6 +25,8 @@ namespace moris::gen
         Field*                   mField;    // creased field: the owner, or a field that it depends on
         uint                     mFirstFace;
         uint                     mSecondFace;
+        real                     mSlopeRatio;
+        real                     mIsocontour;
 
       public:
         /**
@@ -34,6 +36,10 @@ namespace moris::gen
          * @param aField Field with the faces, which is the owner or a field that it depends on
          * @param aFirstFace Index of the first face in that field
          * @param aSecondFace Index of the second face in that field
+         * @param aSlopeRatio Slope of the second face divided by the one of the first face. Scaling the faces to the same slope puts the
+         * crease between them. Otherwise it would be almost parallel to the steeper one, and leave very thin cells. Has to be 1 if
+         * the edge is not on the isocontour of both faces.
+         * @param aIsocontour Value of the faces on the surface
          * @param aName Name of this field
          */
         Crease_Field(
@@ -41,6 +47,8 @@ namespace moris::gen
                 Field*                   aField,
                 uint                     aFirstFace,
                 uint                     aSecondFace,
+                real                     aSlopeRatio,
+                real                     aIsocontour,
                 std::string              aName );
 
         /**

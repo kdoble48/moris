@@ -202,24 +202,27 @@ namespace moris::gen
          *
          * @param aCorners Corner coordinates of a QUAD4 or HEX8 cell, one row per corner in exodus order
          * @param aIsIntersected If this geometry is already known to intersect the cell
-         * @param aIsNeeded For each crease, set to true if it is found in this cell. Other entries are not changed.
+         * @param aSlopeRatios For each crease found in this cell, the slope of its second face divided by the one of its first face.
+         * Other entries are not changed.
          * @return If the surface of this geometry passes through the cell
          */
         bool find_creases(
                 const Matrix< DDRMat >& aCorners,
                 bool                    aIsIntersected,
-                Vector< bool >&         aIsNeeded ) override;
+                Vector< real >&         aSlopeRatios ) override;
 
         /**
          * Creates a geometry whose interface is one of the creases.
          *
          * @param aCreaseIndex Crease index
+         * @param aSlopeRatio Slope of the second face divided by the one of the first face
          * @param aTolerance Distance from the crease below which a node is on it
          * @param aNodeManager Node manager
          * @return Crease geometry
          */
         std::shared_ptr< Geometry > create_crease_geometry(
                 uint          aCreaseIndex,
+                real          aSlopeRatio,
                 real          aTolerance,
                 Node_Manager& aNodeManager ) override;
 
@@ -573,6 +576,21 @@ namespace moris::gen
                 const Parent_Node& aFirstParentNode,
                 const Parent_Node& aSecondParentNode,
                 const char*        aReason );
+
+        /**
+         * Compares how fast the values of two faces change next to a cell.
+         *
+         * @param aField Field with both faces, which is the one of this geometry or an input of it
+         * @param aFirstFace Index of the first face
+         * @param aSecondFace Index of the second face
+         * @param aCorners Coordinates of the corners of the cell, one per row
+         * @return Slope of the second face divided by the one of the first face, rounded to a power of two. 1 for an input field.
+         */
+        real get_slope_ratio(
+                Field&                  aField,
+                uint                    aFirstFace,
+                uint                    aSecondFace,
+                const Matrix< DDRMat >& aCorners );
 
         /**
          * Appends the faces of the surface inside a box, also those that only reach in between its corners.
