@@ -270,7 +270,19 @@ namespace moris::gen
          * @param aCoordinates Point coordinates
          * @return Face index
          */
-        virtual uint get_active_face( const Matrix< DDRMat >& aCoordinates );
+        uint get_active_face( const Matrix< DDRMat >& aCoordinates );
+
+        /**
+         * Gets the faces that this field follows at a point, within a tolerance. Only valid for fields that have exact
+         * derived-node values.
+         *
+         * @param aCoordinates Point coordinates
+         * @param aTolerance Largest difference between the values of the faces
+         * @return Face indices, starting with the one that the field follows if there is a tie
+         */
+        virtual Vector< uint > get_active_faces(
+                const Matrix< DDRMat >& aCoordinates,
+                real                    aTolerance );
 
         /**
          * Evaluates one face, which continues smoothly beyond its edges.

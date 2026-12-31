@@ -333,7 +333,16 @@ namespace moris::gen
 
     uint Field::get_active_face( const Matrix< DDRMat >& aCoordinates )
     {
-        return 0;
+        return this->get_active_faces( aCoordinates, 0.0 )( 0 );
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    Vector< uint > Field::get_active_faces(
+            const Matrix< DDRMat >& aCoordinates,
+            real                    aTolerance )
+    {
+        return { 0 };
     }
 
     //--------------------------------------------------------------------------------------------------------------

@@ -10,6 +10,9 @@
 
 #include "cl_GEN_Level_Set_Geometry.hpp"
 
+#include <algorithm>
+#include <cmath>
+#include <functional>
 #include <utility>
 #include "cl_GEN_Intersection_Node_Linear.hpp"
 #include "cl_GEN_Intersection_Node_Bilinear.hpp"
@@ -22,7 +25,10 @@
 #include "cl_GEN_Field_Evaluation_Log.hpp"
 #include "cl_MTK_Interpolation_Function_Base.hpp"
 #include "cl_MTK_Interpolation_Function_Factory.hpp"
+#include "fn_det.hpp"
 #include "fn_dot.hpp"
+#include "fn_inv.hpp"
+#include "fn_norm.hpp"
 #include "fn_stringify_matrix.hpp"
 #include "cl_Logger.hpp"
 
@@ -1392,6 +1398,96 @@ namespace moris::gen
 
     //--------------------------------------------------------------------------------------------------------------
 
+    /**
+     * Gets a point of a regular lattice inside a cell.
+     *
+     * @param aCorners Coordinates of the corners of the cell, one per row, numbered counterclockwise
+     * @param aNumIntervals Number of intervals of the lattice in each direction
+     * @param aPointIndex Index of the point. The first direction changes fastest.
+     * @return Coordinates
+     */
+    static Matrix< DDRMat >
+    get_lattice_point(
+            const Matrix< DDRMat >& aCorners,
+            uint                    aNumIntervals,
+            uint                    aPointIndex )
+    {
+        const uint tNumSamples = aNumIntervals + 1;
+        real       tX          = real( aPointIndex % tNumSamples ) / aNumIntervals;
+        real       tY          = real( aPointIndex / tNumSamples % tNumSamples ) / aNumIntervals;
+        real       tZ          = real( aPointIndex / ( tNumSamples * tNumSamples ) ) / aNumIntervals;
+
+        Matrix< DDRMat > tPoint( 1, aCorners.n_cols(), 0.0 );
+        for ( uint iCorner = 0; iCorner < aCorners.n_rows(); iCorner++ )
+        {
+            real tWeight = ( iCorner % 4 == 1 or iCorner % 4 == 2 ? tX : 1.0 - tX ) * ( iCorner % 4 > 1 ? tY : 1.0 - tY );
+            if ( aCorners.n_cols() == 3 )
+            {
+                tWeight *= iCorner > 3 ? tZ : 1.0 - tZ;
+            }
+            for ( uint iDimension = 0; iDimension < aCorners.n_cols(); iDimension++ )
+            {
+                tPoint( iDimension ) += tWeight * aCorners( iCorner, iDimension );
+            }
+        }
+        return tPoint;
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    /**
+     * Gets the faces that a field follows at some points.
+     *
+     * @param aField Field with faces
+     * @param aCorners Coordinates of the points, one per row
+     * @return Face indices
+     */
+    static Vector< uint >
+    get_corner_faces(
+            Field&                  aField,
+            const Matrix< DDRMat >& aCorners )
+    {
+        Vector< uint > tFaces;
+        for ( uint iCorner = 0; iCorner < aCorners.n_rows(); iCorner++ )
+        {
+            tFaces.push_back( aField.get_active_face( aCorners.get_row( iCorner ) ) );
+        }
+        unique( tFaces );
+        return tFaces;
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    /**
+     * Gets how much some fields can change inside a cell, from the faces that they follow at its corners.
+     *
+     * @param aFields Fields with faces
+     * @param aCorners Coordinates of the corners of the cell, one per row
+     * @return Largest change
+     */
+    static real
+    get_largest_change(
+            const Vector< Field* >& aFields,
+            const Matrix< DDRMat >& aCorners )
+    {
+        real tLargestChange = 0.0;
+        for ( Field* iField : aFields )
+        {
+            for ( uint iFace : get_corner_faces( *iField, aCorners ) )
+            {
+                Vector< real > tValues;
+                for ( uint iCorner = 0; iCorner < aCorners.n_rows(); iCorner++ )
+                {
+                    tValues.push_back( iField->get_face_value( iFace, aCorners.get_row( iCorner ) ) );
+                }
+                tLargestChange = std::max( tLargestChange, *std::max_element( tValues.begin(), tValues.end() ) - *std::min_element( tValues.begin(), tValues.end() ) );
+            }
+        }
+        return tLargestChange;
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
     bool Level_Set_Geometry::find_creases(
             const Matrix< DDRMat >& aCorners,
             bool                    aIsIntersected,
@@ -1405,107 +1501,278 @@ namespace moris::gen
             return aIsIntersected;
         }
 
-        uint tNumDimensions = aCorners.n_cols();
-        uint tNumCorners    = 1u << tNumDimensions;
+        const uint tNumDimensions = aCorners.n_cols();
+        const uint tNumCorners    = aCorners.n_rows();
+        const real tLargestChange = get_largest_change( tCreasedFields, aCorners );
+        const real tTolerance     = 1e-8 * tLargestChange;
+        real       tIsocontour    = mParameters.mIsocontourThreshold;
 
-        // Without an intersection, only an edge that reaches into the cell can bring in the surface. Then the corners follow different faces.
+        // Without an intersection, the surface has to get past one side of the cell. It is not enough if it touches the cell.
         if ( not aIsIntersected )
         {
-            bool tHasDifferentFaces = false;
-            for ( Field* iField : tCreasedFields )
+            real tLowest  = MORIS_REAL_MAX;
+            real tHighest = -MORIS_REAL_MAX;
+            for ( uint iCorner = 0; iCorner < tNumCorners; iCorner++ )
             {
-                uint tFirstFace = iField->get_active_face( aCorners.get_row( 0 ) );
-                for ( uint iCorner = 1; iCorner < tNumCorners and not tHasDifferentFaces; iCorner++ )
+                real tDistance = mField->get_field_value_at_point( aCorners.get_row( iCorner ) ) - mParameters.mIsocontourThreshold;
+                tLowest        = std::min( tLowest, tDistance );
+                tHighest       = std::max( tHighest, tDistance );
+            }
+            if ( tLowest > tLargestChange or tHighest < -tLargestChange )
+            {
+                return false;
+            }
+            tIsocontour += tHighest > -tLowest ? -tTolerance : tTolerance;
+        }
+
+        // Go over the parts of the cell between the points of a lattice
+        const uint     tNumIntervals = tNumDimensions == 2 ? 8 : 4;
+        const uint     tNumSamples   = tNumIntervals + 1;
+        Vector< real > tDistances( tNumDimensions == 2 ? tNumSamples * tNumSamples : tNumSamples * tNumSamples * tNumSamples );
+        for ( uint iPoint = 0; iPoint < tDistances.size(); iPoint++ )
+        {
+            tDistances( iPoint ) = std::abs( mField->get_field_value_at_point( get_lattice_point( aCorners, tNumIntervals, iPoint ) ) - tIsocontour );
+        }
+        Vector< Vector< uint > > tSurfaceFaces( tCreasedFields.size() );
+        for ( uint iFirstPoint = 0; iFirstPoint < tDistances.size(); iFirstPoint++ )
+        {
+            if ( iFirstPoint % tNumSamples == tNumIntervals
+                    or iFirstPoint / tNumSamples % tNumSamples == tNumIntervals
+                    or iFirstPoint / ( tNumSamples * tNumSamples ) == tNumIntervals )
+            {
+                continue;
+            }
+
+            Matrix< DDRMat > tPartCorners( tNumCorners, tNumDimensions );
+            real             tClosest = MORIS_REAL_MAX;
+            for ( uint iCorner = 0; iCorner < tNumCorners; iCorner++ )
+            {
+                uint tPoint = iFirstPoint + iCorner % 2 + iCorner / 2 % 2 * tNumSamples + iCorner / 4 * tNumSamples * tNumSamples;
+                tPartCorners.set_row( iCorner, get_lattice_point( aCorners, tNumIntervals, tPoint ) );
+                tClosest = std::min( tClosest, tDistances( tPoint ) );
+            }
+            if ( tClosest * tNumIntervals > tLargestChange )
+            {
+                continue;
+            }
+            for ( uint iField = 0; iField < tCreasedFields.size(); iField++ )
+            {
+                this->append_surface_faces( *tCreasedFields( iField ), tPartCorners, tIsocontour, tTolerance, tSurfaceFaces( iField ) );
+            }
+        }
+
+        // Any two faces on the surface in this cell have to be kept apart, also if their edge is outside of it. Otherwise both can
+        // cut the same tetrahedron.
+        bool tIsIntersected = aIsIntersected;
+        uint tFirstCrease   = 0;
+        for ( uint iField = 0; iField < tCreasedFields.size(); iField++ )
+        {
+            uint tNumFaces = tCreasedFields( iField )->get_num_faces();
+            tIsIntersected = tIsIntersected or tSurfaceFaces( iField ).size() > 0;
+            for ( uint iFace : tSurfaceFaces( iField ) )
+            {
+                for ( uint iOtherFace : tSurfaceFaces( iField ) )
                 {
-                    tHasDifferentFaces = iField->get_active_face( aCorners.get_row( iCorner ) ) != tFirstFace;
+                    if ( iFace < iOtherFace and tCreasedFields( iField )->has_crease( iFace, iOtherFace ) )
+                    {
+                        aIsNeeded( tFirstCrease + iFace * tNumFaces + iOtherFace ) = true;
+                    }
                 }
             }
-            if ( not tHasDifferentFaces )
+            tFirstCrease += tNumFaces * tNumFaces;
+        }
+        return tIsIntersected;
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    /**
+     * Gets the faces that a field can follow in a box: those at its corners, and those behind a crease that passes through it.
+     *
+     * @param aField Field with faces
+     * @param aBoxCorners Coordinates of the corners of the box, one per row
+     * @return Face indices
+     */
+    static Vector< uint >
+    get_faces_in_box(
+            Field&                  aField,
+            const Matrix< DDRMat >& aBoxCorners )
+    {
+        Vector< uint > tFaces = get_corner_faces( aField, aBoxCorners );
+        for ( uint iFound = 0; iFound < tFaces.size(); iFound++ )
+        {
+            uint tFace = tFaces( iFound );
+            for ( uint iOtherFace = 0; iOtherFace < aField.get_num_faces(); iOtherFace++ )
+            {
+                if ( not aField.has_crease( tFace, iOtherFace ) or std::find( tFaces.begin(), tFaces.end(), iOtherFace ) != tFaces.end() )
+                {
+                    continue;
+                }
+                bool tIsFirstPositive = aField.get_crease_value( tFace, iOtherFace, aBoxCorners.get_row( 0 ) ) > 0.0;
+                for ( uint iCorner = 1; iCorner < aBoxCorners.n_rows(); iCorner++ )
+                {
+                    if ( ( aField.get_crease_value( tFace, iOtherFace, aBoxCorners.get_row( iCorner ) ) > 0.0 ) != tIsFirstPositive )
+                    {
+                        tFaces.push_back( iOtherFace );
+                        break;
+                    }
+                }
+            }
+        }
+        return tFaces;
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    /**
+     * Moves a point to where some functions are zero, with Newton's method.
+     *
+     * @param aFunctions Gets the column of function values at a point
+     * @param aDirections Directions in which the point can move, as many as functions
+     * @param aPoint Starting point, replaced by the solution
+     * @return If there is a solution within half of each direction from the starting point
+     */
+    static bool
+    move_to_root(
+            const std::function< Matrix< DDRMat >( const Matrix< DDRMat >& ) >& aFunctions,
+            const Vector< Matrix< DDRMat > >&                                   aDirections,
+            Matrix< DDRMat >&                                                   aPoint )
+    {
+        const uint tNumDirections = aDirections.size();
+        const uint tMaxIterations = 20;
+        const real tPerturbation  = 1e-4;
+        const real tTolerance     = 1e-10;
+
+        Matrix< DDRMat > tPosition( tNumDirections, 1, 0.0 );
+        for ( uint iIteration = 0; iIteration < tMaxIterations; iIteration++ )
+        {
+            Matrix< DDRMat > tValues = aFunctions( aPoint );
+            Matrix< DDRMat > tJacobian( tNumDirections, tNumDirections );
+            for ( uint iDirection = 0; iDirection < tNumDirections; iDirection++ )
+            {
+                tJacobian.set_column( iDirection, ( aFunctions( aPoint + tPerturbation * aDirections( iDirection ) ) - tValues ) / tPerturbation );
+            }
+            if ( std::abs( det( tJacobian ) ) <= tTolerance * std::pow( norm( tJacobian ), tNumDirections ) )
+            {
+                return false;
+            }
+
+            Matrix< DDRMat > tStep = inv( tJacobian ) * tValues;
+            tPosition              = tPosition - tStep;
+            real tFarthest         = 0.0;
+            for ( uint iDirection = 0; iDirection < tNumDirections; iDirection++ )
+            {
+                aPoint    = aPoint - tStep( iDirection ) * aDirections( iDirection );
+                tFarthest = std::max( tFarthest, std::abs( tPosition( iDirection ) ) );
+            }
+            if ( norm( tStep ) < tTolerance )
+            {
+                return tFarthest <= 0.5 + tTolerance;
+            }
+            if ( tFarthest > 2.0 )
             {
                 return false;
             }
         }
+        return false;
+    }
 
-        // Sample the region and the active faces on a lattice
-        const uint tNumIntervals = tNumDimensions == 2 ? 8 : 4;
-        const uint tNumSamples   = tNumIntervals + 1;
-        const uint tNumPoints    = tNumDimensions == 2 ? tNumSamples * tNumSamples : tNumSamples * tNumSamples * tNumSamples;
+    //--------------------------------------------------------------------------------------------------------------
 
-        Vector< bool >           tIsNegative( tNumPoints );
-        Vector< Vector< uint > > tActiveFaces( tCreasedFields.size(), Vector< uint >( tNumPoints ) );
-        Matrix< DDRMat >         tPoint( 1, tNumDimensions );
-        for ( uint iPoint = 0; iPoint < tNumPoints; iPoint++ )
+    void Level_Set_Geometry::append_surface_faces(
+            Field&                  aField,
+            const Matrix< DDRMat >& aBoxCorners,
+            real                    aIsocontour,
+            real                    aTolerance,
+            Vector< uint >&         aSurfaceFaces )
+    {
+        const Vector< uint > tFaces       = get_faces_in_box( aField, aBoxCorners );
+        auto                 tIsOnSurface = [ &aSurfaceFaces ]( uint aFace ) { return std::find( aSurfaceFaces.begin(), aSurfaceFaces.end(), aFace ) != aSurfaceFaces.end(); };
+        if ( std::all_of( tFaces.begin(), tFaces.end(), tIsOnSurface ) )
         {
-            real tX = real( iPoint % tNumSamples ) / tNumIntervals;
-            real tY = real( iPoint / tNumSamples % tNumSamples ) / tNumIntervals;
-            real tZ = real( iPoint / ( tNumSamples * tNumSamples ) ) / tNumIntervals;
-
-            // Interpolate between the corners, which are numbered counterclockwise
-            tPoint.fill( 0.0 );
-            for ( uint iCorner = 0; iCorner < tNumCorners; iCorner++ )
-            {
-                real tWeight = ( iCorner % 4 == 1 or iCorner % 4 == 2 ? tX : 1.0 - tX ) * ( iCorner % 4 > 1 ? tY : 1.0 - tY );
-                if ( tNumDimensions == 3 )
-                {
-                    tWeight *= iCorner > 3 ? tZ : 1.0 - tZ;
-                }
-                for ( uint iDimension = 0; iDimension < tNumDimensions; iDimension++ )
-                {
-                    tPoint( iDimension ) += tWeight * aCorners( iCorner, iDimension );
-                }
-            }
-
-            tIsNegative( iPoint ) = mField->get_field_value_at_point( tPoint ) < mParameters.mIsocontourThreshold;
-            for ( uint iField = 0; iField < tCreasedFields.size(); iField++ )
-            {
-                tActiveFaces( iField )( iPoint ) = tCreasedFields( iField )->get_active_face( tPoint );
-            }
+            return;
         }
 
-        // An edge is where the faces change next to the surface
-        bool       tIsIntersected = aIsIntersected;
-        const uint tNumLayers     = tNumDimensions == 2 ? 1 : tNumIntervals;
-        for ( uint iLayer = 0; iLayer < tNumLayers; iLayer++ )
+        // The part of the surface that follows a flat face is a polygon. Each of its corners is where the surface and as many faces
+        // as the dimension of the edge, side or inside of the box meet.
+        const uint tNumDimensions = aBoxCorners.n_cols();
+        for ( uint iPart = 0; iPart < ( tNumDimensions == 2 ? 9 : 27 ); iPart++ )
         {
-            for ( uint iInterval = 0; iInterval < tNumIntervals * tNumIntervals; iInterval++ )
+            // In each direction, this part of the box is at the start, at the end, or in between
+            Matrix< DDRMat >           tCenter = aBoxCorners.get_row( 0 );
+            Vector< Matrix< DDRMat > > tDirections;
+            for ( uint iDimension = 0, tCode = iPart; iDimension < tNumDimensions; iDimension++, tCode /= 3 )
             {
-                // Lattice points at the corners of this part of the cell
-                uint tFirstPoint = ( iLayer * tNumSamples + iInterval / tNumIntervals ) * tNumSamples + iInterval % tNumIntervals;
-                uint tPoints[ 8 ];
-                bool tChangesRegion = false;
-                for ( uint iCorner = 0; iCorner < tNumCorners; iCorner++ )
+                Matrix< DDRMat > tEdge = aBoxCorners.get_row( 1u << iDimension ) - aBoxCorners.get_row( 0 );
+                tCenter                = tCenter + 0.5 * real( tCode % 3 ) * tEdge;
+                if ( tCode % 3 == 1 )
                 {
-                    tPoints[ iCorner ] = tFirstPoint + iCorner % 2 + iCorner / 2 % 2 * tNumSamples + iCorner / 4 * tNumSamples * tNumSamples;
-                    tChangesRegion     = tChangesRegion or tIsNegative( tPoints[ iCorner ] ) != tIsNegative( tPoints[ 0 ] );
+                    tDirections.push_back( tEdge );
                 }
-                if ( not tChangesRegion )
+            }
+            const uint tNumMeeting = tDirections.size();
+            if ( tNumMeeting == 0 or tNumMeeting > tFaces.size() )
+            {
+                continue;
+            }
+
+            // Go over all selections of as many faces
+            Vector< uint > tIsSelected( tFaces.size(), 0 );
+            std::fill( tIsSelected.end() - tNumMeeting, tIsSelected.end(), 1 );
+            do
+            {
+                Vector< uint > tSelectedFaces;
+                for ( uint iFace = 0; iFace < tFaces.size(); iFace++ )
+                {
+                    if ( tIsSelected( iFace ) )
+                    {
+                        tSelectedFaces.push_back( tFaces( iFace ) );
+                    }
+                }
+                if ( std::all_of( tSelectedFaces.begin(), tSelectedFaces.end(), tIsOnSurface ) )
                 {
                     continue;
                 }
-                tIsIntersected = true;
 
-                // Register all pairs of faces found here
-                uint tFirstCrease = 0;
-                for ( uint iField = 0; iField < tCreasedFields.size(); iField++ )
+                // Each face after the first one is equal to another one, with which it has a crease
+                Vector< uint > tPartners = { tSelectedFaces( 0 ) };
+                for ( uint iFace = 1; iFace < tNumMeeting; iFace++ )
                 {
-                    uint tNumFaces = tCreasedFields( iField )->get_num_faces();
-                    for ( uint iCorner = 1; iCorner < tNumCorners; iCorner++ )
+                    for ( uint iPartner : tSelectedFaces )
                     {
-                        for ( uint iOtherCorner = 0; iOtherCorner < iCorner; iOtherCorner++ )
+                        if ( tPartners.size() == iFace and aField.has_crease( iPartner, tSelectedFaces( iFace ) ) )
                         {
-                            uint tFace      = tActiveFaces( iField )( tPoints[ iCorner ] );
-                            uint tOtherFace = tActiveFaces( iField )( tPoints[ iOtherCorner ] );
-                            if ( tCreasedFields( iField )->has_crease( tFace, tOtherFace ) )
-                            {
-                                aIsNeeded( tFirstCrease + std::min( tFace, tOtherFace ) * tNumFaces + std::max( tFace, tOtherFace ) ) = true;
-                            }
+                            tPartners.push_back( iPartner );
                         }
                     }
-                    tFirstCrease += tNumFaces * tNumFaces;
                 }
-            }
+                if ( tPartners.size() < tNumMeeting )
+                {
+                    continue;
+                }
+
+                auto tFunctions = [ & ]( const Matrix< DDRMat >& aPoint ) {
+                    Matrix< DDRMat > tValues( tNumMeeting, 1 );
+                    tValues( 0 ) = ( &aField == mField.get() ? aField.get_face_value( tSelectedFaces( 0 ), aPoint ) : mField->get_field_value_at_point( aPoint ) ) - aIsocontour;
+                    for ( uint iFace = 1; iFace < tNumMeeting; iFace++ )
+                    {
+                        tValues( iFace ) = aField.get_crease_value( tPartners( iFace ), tSelectedFaces( iFace ), aPoint );
+                    }
+                    return tValues;
+                };
+                Matrix< DDRMat > tPoint = tCenter;
+                if ( move_to_root( tFunctions, tDirections, tPoint ) and std::abs( mField->get_field_value_at_point( tPoint ) - aIsocontour ) <= aTolerance )
+                {
+                    for ( uint iFace : aField.get_active_faces( tPoint, aTolerance ) )
+                    {
+                        if ( not tIsOnSurface( iFace ) )
+                        {
+                            aSurfaceFaces.push_back( iFace );
+                        }
+                    }
+                }
+            } while ( std::next_permutation( tIsSelected.begin(), tIsSelected.end() ) );
         }
-        return tIsIntersected;
     }
 
     //--------------------------------------------------------------------------------------------------------------

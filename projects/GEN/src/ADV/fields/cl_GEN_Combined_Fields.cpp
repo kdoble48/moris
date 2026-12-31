@@ -437,30 +437,37 @@ namespace moris::gen
 
     //--------------------------------------------------------------------------------------------------------------
 
-    uint Combined_Fields::get_active_face( const Matrix< DDRMat >& aCoordinates )
+    Vector< uint > Combined_Fields::get_active_faces(
+            const Matrix< DDRMat >& aCoordinates,
+            real                    aTolerance )
     {
         if ( mBlendRadius > 0.0 )
         {
-            return 0;
+            return { 0 };
         }
 
-        // Find the minimum, using the first field if there is a tie, and count the faces before it
-        uint tNumFaces  = 0;
-        uint tFirstFace = 0;
-        uint tMinField  = 0;
-        real tMin       = MORIS_REAL_MAX;
+        Vector< real > tScaledValues;
+        for ( const auto& iField : mFields )
+        {
+            tScaledValues.push_back( mScale * iField->get_field_value_at_point( aCoordinates ) );
+        }
+        const real tMin = *std::min_element( tScaledValues.begin(), tScaledValues.end() );
+
+        // Count the faces before each field
+        Vector< uint > tActiveFaces;
+        uint           tNumFaces = 0;
         for ( uint iFieldIndex = 0; iFieldIndex < mFields.size(); iFieldIndex++ )
         {
-            real tScaledValue = mScale * mFields( iFieldIndex )->get_field_value_at_point( aCoordinates );
-            if ( tScaledValue < tMin )
+            if ( tScaledValues( iFieldIndex ) <= tMin + aTolerance )
             {
-                tMin       = tScaledValue;
-                tMinField  = iFieldIndex;
-                tFirstFace = tNumFaces;
+                for ( uint iFace : mFields( iFieldIndex )->get_active_faces( aCoordinates, aTolerance ) )
+                {
+                    tActiveFaces.push_back( tNumFaces + iFace );
+                }
             }
             tNumFaces += mFields( iFieldIndex )->get_num_faces();
         }
-        return tFirstFace + mFields( tMinField )->get_active_face( aCoordinates );
+        return tActiveFaces;
     }
 
     //--------------------------------------------------------------------------------------------------------------

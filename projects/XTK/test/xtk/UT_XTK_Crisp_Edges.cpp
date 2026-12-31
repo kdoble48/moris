@@ -70,6 +70,26 @@ namespace moris::xtk
 
     // ----------------------------------------------------------------------------------
 
+    static std::shared_ptr< gen::Field >
+    create_plane(
+            const Vector< real >& aPoint,
+            const Vector< real >& aNormal )
+    {
+        // Distances have the same scale for all planes
+        const real       tLength = std::sqrt( aNormal( 0 ) * aNormal( 0 ) + aNormal( 1 ) * aNormal( 1 ) + aNormal( 2 ) * aNormal( 2 ) );
+        gen::ADV_Manager tADVManager( 0 );
+        Parameter_List   tParameterList = prm::create_field_parameter_list( gen::Field_Type::PLANE );
+        tParameterList.set( "center_x", aPoint( 0 ) );
+        tParameterList.set( "center_y", aPoint( 1 ) );
+        tParameterList.set( "center_z", aPoint( 2 ) );
+        tParameterList.set( "normal_x", aNormal( 0 ) / tLength );
+        tParameterList.set( "normal_y", aNormal( 1 ) / tLength );
+        tParameterList.set( "normal_z", aNormal( 2 ) / tLength );
+        return create_field( tParameterList, tADVManager );
+    }
+
+    // ----------------------------------------------------------------------------------
+
     static std::shared_ptr< gen::Geometry >
     create_level_set(
             const std::shared_ptr< gen::Field >& aField,
@@ -137,6 +157,54 @@ namespace moris::xtk
             CHECK( tResult.mNumNonPositive == 0 );
             CHECK( tResult.mNumMixedSign == 0 );
             CHECK( tResult.mNegativeVolume( 0 ) == Approx( 0.62 * 0.22 * 0.44 + 0.24 * 0.52 * 0.56 - 0.24 * 0.22 * 0.44 ).epsilon( 1.0e-7 ) );
+        }
+
+        SECTION( "Corners that reach a little into a cell" )
+        {
+            Crisp_Edge_Mesh tFinerMesh( 4 );
+            for ( uint iPosition = 0; iPosition < 8; iPosition++ )
+            {
+                CAPTURE( iPosition );
+                std::shared_ptr< gen::Field > tBox    = create_box( { { "center_x", 0.47 + 0.009 * iPosition }, { "center_y", 0.52 - 0.007 * iPosition }, { "center_z", 0.46 + 0.011 * iPosition }, { "axis_x", 0.6 }, { "axis_y", -0.4 }, { "axis_z", 1.0 }, { "rotation", 0.7 }, { "size_x", 0.31 }, { "size_y", 0.43 }, { "size_z", 0.36 } } );
+                Case_Result                   tResult = decompose_case( tFinerMesh.mMesh.get(), { create_level_set( tBox, true ) } );
+                INFO( tResult.mMessage );
+                REQUIRE_FALSE( tResult.mThrew );
+                CHECK( tResult.mTotalVolume == Approx( 1.0 ) );
+                CHECK( tResult.mNumNonPositive == 0 );
+                CHECK( tResult.mNumMixedSign == 0 );
+                CHECK( tResult.mNegativeVolume( 0 ) == Approx( 0.31 * 0.43 * 0.36 ).epsilon( 1.0e-10 ) );
+            }
+        }
+
+        SECTION( "Small ridge in the middle of a cell" )
+        {
+            // Plate whose top is just below the center plane of the mesh, and a roof on it whose ridge is just above
+            Crisp_Edge_Mesh               tFinerMesh( 4 );
+            const real                    tTop    = 0.48;
+            const real                    tHeight = 0.05;
+            const real                    tSlope  = 0.8;
+            std::shared_ptr< gen::Field > tPlate  = create_box( { { "center_x", 0.5 }, { "center_y", 0.5 }, { "center_z", 0.5 * ( tTop + 0.13 ) }, { "size_x", 0.83 }, { "size_y", 0.81 }, { "size_z", tTop - 0.13 } } );
+            for ( uint iPosition = 0; iPosition < 4; iPosition++ )
+            {
+                CAPTURE( iPosition );
+                const real tX = 0.58 + 0.02 * iPosition;
+                auto       tRoof   = std::make_shared< gen::Combined_Fields >(
+                        Vector< std::shared_ptr< gen::Field > >{
+                                create_plane( { tX, 0.6, tTop + tHeight }, { std::cos( 0.4 ), std::sin( 0.4 ), tSlope } ),
+                                create_plane( { tX, 0.6, tTop + tHeight }, { -std::cos( 0.4 ), -std::sin( 0.4 ), tSlope } ),
+                                create_plane( { tX - 0.15 * std::sin( 0.4 ), 0.6 + 0.15 * std::cos( 0.4 ), tTop }, { -std::sin( 0.4 ), std::cos( 0.4 ), 0.0 } ),
+                                create_plane( { tX + 0.15 * std::sin( 0.4 ), 0.6 - 0.15 * std::cos( 0.4 ), tTop }, { std::sin( 0.4 ), -std::cos( 0.4 ), 0.0 } ),
+                                create_plane( { tX, 0.6, tTop - 0.1 }, { 0.0, 0.0, -1.0 } ) },
+                        false );
+                auto        tUnion  = std::make_shared< gen::Combined_Fields >( Vector< std::shared_ptr< gen::Field > >{ tPlate, tRoof } );
+                Case_Result tResult = decompose_case( tFinerMesh.mMesh.get(), { create_level_set( tUnion, true ) } );
+                INFO( tResult.mMessage );
+                REQUIRE_FALSE( tResult.mThrew );
+                CHECK( tResult.mTotalVolume == Approx( 1.0 ) );
+                CHECK( tResult.mNumNonPositive == 0 );
+                CHECK( tResult.mNumMixedSign == 0 );
+                CHECK( tResult.mNegativeVolume( 0 ) == Approx( 0.83 * 0.81 * ( tTop - 0.13 ) + tSlope * tHeight * tHeight * 0.3 ).epsilon( 1.0e-10 ) );
+            }
         }
 
         SECTION( "Crisp geometry next to an interpolated geometry" )

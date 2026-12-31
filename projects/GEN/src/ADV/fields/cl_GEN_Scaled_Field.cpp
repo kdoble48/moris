@@ -10,6 +10,7 @@
 
 #include "cl_GEN_Scaled_Field.hpp"
 
+#include <cmath>
 #include <utility>
 
 namespace moris::gen
@@ -180,9 +181,11 @@ namespace moris::gen
 
     //--------------------------------------------------------------------------------------------------------------
 
-    uint Scaled_Field::get_active_face( const Matrix< DDRMat >& aCoordinates )
+    Vector< uint > Scaled_Field::get_active_faces(
+            const Matrix< DDRMat >& aCoordinates,
+            real                    aTolerance )
     {
-        return mField->get_active_face( aCoordinates );
+        return mField->get_active_faces( aCoordinates, aTolerance / std::abs( mADVHandler.get_variable( 0 ) ) );
     }
 
     //--------------------------------------------------------------------------------------------------------------

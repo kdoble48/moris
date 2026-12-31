@@ -176,34 +176,48 @@ namespace moris::gen
 
     //--------------------------------------------------------------------------------------------------------------
 
-    uint
-    Axisymmetric_Field::get_active_face( const Matrix< DDRMat >& aCoordinates )
+    Vector< uint >
+    Axisymmetric_Field::get_active_faces(
+            const Matrix< DDRMat >& aCoordinates,
+            real                    aTolerance )
     {
         // The solid is where all faces are negative, so the greatest one is active
-        Axis_Point tPoint      = this->get_axis_point( aCoordinates );
-        uint       tActiveFace = 0;
-        real       tMax        = -MORIS_REAL_MAX;
+        const Axis_Point tPoint = this->get_axis_point( aCoordinates );
+        Vector< real >   tValues;
         for ( uint iFace = 0; iFace < this->get_num_profile_faces(); iFace++ )
         {
-            real tValue = this->evaluate_profile_face( iFace, tPoint.mRadial, tPoint.mHeight ).mValue;
-            if ( tValue > tMax )
-            {
-                tMax        = tValue;
-                tActiveFace = iFace;
-            }
+            tValues.push_back( this->evaluate_profile_face( iFace, tPoint.mRadial, tPoint.mHeight ).mValue );
         }
+        const real tMin = *std::max_element( tValues.begin(), tValues.end() ) - aTolerance;
 
-        // Faces after the first one, or the quarter of the first one
-        if ( tActiveFace > 0 )
+        // Quarters of the first face, on both sides of an axial plane if the point is on it
+        Vector< uint > tActiveFaces;
+        if ( tValues( 0 ) >= tMin and not this->has_tip() )
         {
-            return tActiveFace + 3;
+            tActiveFaces.push_back( 0 );
         }
-        else if ( this->has_tip() )
+        else if ( tValues( 0 ) >= tMin )
         {
             real tNormal[ 3 ];
-            return ( this->evaluate_axial_plane( 0, tPoint, tNormal ) > 0.0 ? 1 : 0 ) + ( this->evaluate_axial_plane( 1, tPoint, tNormal ) > 0.0 ? 2 : 0 );
+            real tFirstPlane  = this->evaluate_axial_plane( 0, tPoint, tNormal );
+            real tSecondPlane = this->evaluate_axial_plane( 1, tPoint, tNormal );
+            for ( uint iQuarter = 0; iQuarter < 4; iQuarter++ )
+            {
+                if ( ( iQuarter % 2 == 1 ? tFirstPlane > -aTolerance : tFirstPlane <= aTolerance )
+                        and ( iQuarter > 1 ? tSecondPlane > -aTolerance : tSecondPlane <= aTolerance ) )
+                {
+                    tActiveFaces.push_back( iQuarter );
+                }
+            }
         }
-        return 0;
+        for ( uint iFace = 1; iFace < tValues.size(); iFace++ )
+        {
+            if ( tValues( iFace ) >= tMin )
+            {
+                tActiveFaces.push_back( iFace + 3 );
+            }
+        }
+        return tActiveFaces;
     }
 
     //--------------------------------------------------------------------------------------------------------------

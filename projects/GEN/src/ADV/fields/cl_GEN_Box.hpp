@@ -126,12 +126,15 @@ namespace moris::gen
         uint get_num_faces() const override;
 
         /**
-         * Gets the face that this field follows at a point.
+         * Gets the faces that this field follows at a point, within a tolerance.
          *
          * @param aCoordinates Point coordinates
-         * @return Face index
+         * @param aTolerance Largest difference between the values of the faces
+         * @return Face indices, starting with the one that the field follows if there is a tie
          */
-        uint get_active_face( const Matrix< DDRMat >& aCoordinates ) override;
+        Vector< uint > get_active_faces(
+                const Matrix< DDRMat >& aCoordinates,
+                real                    aTolerance ) override;
 
         /**
          * Evaluates one face, which continues smoothly beyond its edges.
