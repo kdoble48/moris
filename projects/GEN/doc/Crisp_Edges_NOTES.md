@@ -104,7 +104,7 @@ nodes on its sharp edges have no shape derivatives and the gradients would be wr
 - Another 35 parts, mostly imported from OBJ files, are all within 0.17% of the exact volume.
 - 48 runs of five parts with shifted grids: no open facets and no inverted tetrahedra.
 - The cone and the bracket have the same volume on one and two processors.
-- Shapes with flat faces have the exact volume (unit tests). This was also checked for more than 400 random shapes: tilted
+- Shapes with flat faces have the exact volume (unit tests). This was also checked for 290 random shapes: tilted
   boxes and wedges, walls down to 0.15 cells, and plates with small ribs, pins and ridges. In 2D, 3000 triangles were checked.
   The cut surface has no gaps.
 - The derivatives of strain energy and volume match central finite differences to about 7 digits, for all variables of a

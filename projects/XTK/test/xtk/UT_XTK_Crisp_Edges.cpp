@@ -19,6 +19,7 @@
 
 #include "cl_GEN_ADV_Manager.hpp"
 #include "cl_GEN_Combined_Fields.hpp"
+#include "cl_GEN_User_Defined_Field.hpp"
 #include "cl_GEN_Surface_Mesh_Geometry.hpp"
 #include "fn_GEN_create_field.hpp"
 #include "cl_XTK_Cut_Pathology_Harness.hpp"
@@ -86,6 +87,32 @@ namespace moris::xtk
         tParameterList.set( "normal_y", aNormal( 1 ) / tLength );
         tParameterList.set( "normal_z", aNormal( 2 ) / tLength );
         return create_field( tParameterList, tADVManager );
+    }
+
+    // ----------------------------------------------------------------------------------
+
+    // Position of the box below
+    static real gBoxCenter[ 3 ];
+
+    /**
+     * Side of a tilted box of 0.31 x 0.43 x 0.36, as a user-defined function. Many inputs avoid the value zero like this.
+     */
+    template< uint Side >
+    static real
+    box_side(
+            const Matrix< DDRMat >& aCoordinates,
+            const Vector< real >& )
+    {
+        const real tDirections[ 3 ][ 3 ] = { { 0.36, 0.48, -0.8 }, { -0.8, 0.6, 0.0 }, { 0.48, 0.64, 0.6 } };
+        const real tSizes[ 3 ]           = { 0.31, 0.43, 0.36 };
+
+        real tDistance = 0.0;
+        for ( uint iDimension = 0; iDimension < 3; iDimension++ )
+        {
+            tDistance += tDirections[ Side / 2 ][ iDimension ] * ( aCoordinates( iDimension ) - gBoxCenter[ iDimension ] );
+        }
+        tDistance = ( Side % 2 == 0 ? tDistance : -tDistance ) - 0.5 * tSizes[ Side / 2 ];
+        return std::abs( tDistance ) < 1.0e-8 ? 1.0e-8 : tDistance;
     }
 
     // ----------------------------------------------------------------------------------
@@ -174,6 +201,47 @@ namespace moris::xtk
                 CHECK( tResult.mNumMixedSign == 0 );
                 CHECK( tResult.mNegativeVolume( 0 ) == Approx( 0.31 * 0.43 * 0.36 ).epsilon( 1.0e-10 ) );
             }
+        }
+
+        SECTION( "Sides that are never exactly zero" )
+        {
+            Crisp_Edge_Mesh tFinerMesh( 4 );
+            for ( uint iPosition = 0; iPosition < 8; iPosition++ )
+            {
+                CAPTURE( iPosition );
+                gBoxCenter[ 0 ] = 0.47 + 0.009 * iPosition;
+                gBoxCenter[ 1 ] = 0.52 - 0.007 * iPosition;
+                gBoxCenter[ 2 ] = 0.46 + 0.011 * iPosition;
+                auto tBox       = std::make_shared< gen::Combined_Fields >(
+                        Vector< std::shared_ptr< gen::Field > >{
+                                std::make_shared< gen::User_Defined_Field >( &box_side< 0 > ),
+                                std::make_shared< gen::User_Defined_Field >( &box_side< 1 > ),
+                                std::make_shared< gen::User_Defined_Field >( &box_side< 2 > ),
+                                std::make_shared< gen::User_Defined_Field >( &box_side< 3 > ),
+                                std::make_shared< gen::User_Defined_Field >( &box_side< 4 > ),
+                                std::make_shared< gen::User_Defined_Field >( &box_side< 5 > ) },
+                        false );
+                Case_Result tResult = decompose_case( tFinerMesh.mMesh.get(), { create_level_set( tBox, true ) } );
+                INFO( tResult.mMessage );
+                REQUIRE_FALSE( tResult.mThrew );
+                CHECK( tResult.mTotalVolume == Approx( 1.0 ) );
+                CHECK( tResult.mNumMixedSign == 0 );
+                // The surface of these sides is 1e-8 further inside
+                CHECK( tResult.mNegativeVolume( 0 ) == Approx( 0.31 * 0.43 * 0.36 ).epsilon( 1.0e-6 ) );
+            }
+        }
+
+        SECTION( "Box smaller than a cell, away from all corners of cells" )
+        {
+            Crisp_Edge_Mesh               tFinerMesh( 4 );
+            std::shared_ptr< gen::Field > tBox    = create_box( { { "center_x", 0.42 }, { "center_y", 0.54 }, { "center_z", 0.41 }, { "axis_x", 0.6 }, { "axis_y", -0.4 }, { "axis_z", 1.0 }, { "rotation", 0.7 }, { "size_x", 0.06 }, { "size_y", 0.08 }, { "size_z", 0.07 } } );
+            Case_Result                   tResult = decompose_case( tFinerMesh.mMesh.get(), { create_level_set( tBox, true ) } );
+            INFO( tResult.mMessage );
+            REQUIRE_FALSE( tResult.mThrew );
+            CHECK( tResult.mTotalVolume == Approx( 1.0 ) );
+            CHECK( tResult.mNumNonPositive == 0 );
+            CHECK( tResult.mNumMixedSign == 0 );
+            CHECK( tResult.mNegativeVolume( 0 ) == Approx( 0.06 * 0.08 * 0.07 ).epsilon( 1.0e-10 ) );
         }
 
         SECTION( "Small ridge in the middle of a cell" )

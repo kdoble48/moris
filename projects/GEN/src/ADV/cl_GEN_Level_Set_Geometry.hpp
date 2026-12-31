@@ -567,6 +567,7 @@ namespace moris::gen
          * Appends the faces of the surface inside a box, also those that only reach in between its corners.
          *
          * @param aField Field with faces, which is the one of this geometry or an input of it
+         * @param aFaces Faces that the field can follow in the box
          * @param aBoxCorners Coordinates of the corners of the box, one per row. The first direction changes fastest.
          * @param aIsocontour Field value of this geometry on the surface
          * @param aTolerance Largest field value difference of a point on the surface
@@ -574,6 +575,7 @@ namespace moris::gen
          */
         void append_surface_faces(
                 Field&                  aField,
+                const Vector< uint >&   aFaces,
                 const Matrix< DDRMat >& aBoxCorners,
                 real                    aIsocontour,
                 real                    aTolerance,
