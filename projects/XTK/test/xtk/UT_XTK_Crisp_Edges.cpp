@@ -319,6 +319,64 @@ namespace moris::xtk
             }
         }
 
+        SECTION( "Box with sides next to grid planes" )
+        {
+            Crisp_Edge_Mesh tFineMesh( 4 );
+            for ( real iOffset : { 0.0, 1.0e-15, -1.0e-15, 1.0e-9, -1.0e-9, 1.0e-6, -1.0e-6 } )
+            {
+                const real tSize = 0.5 + iOffset;
+                for ( const Vector< real >& iSizes : Vector< Vector< real > >{ { tSize, 0.38, 0.46 }, { 0.46, tSize, 0.38 }, { 0.38, 0.46, tSize }, { tSize, tSize, 0.38 } } )
+                {
+                    CAPTURE( iOffset, iSizes( 0 ), iSizes( 1 ), iSizes( 2 ) );
+                    const Vector< std::pair< std::string, real > > tBox = {
+                        { "center_x", 0.5 }, { "center_y", 0.5 }, { "center_z", 0.5 }, { "size_x", iSizes( 0 ) }, { "size_y", iSizes( 1 ) }, { "size_z", iSizes( 2 ) }
+                    };
+                    Case_Result tResult = decompose_case( tFineMesh.mMesh.get(), { create_level_set( create_box( tBox ), true ) } );
+                    INFO( tResult.mMessage );
+                    REQUIRE_FALSE( tResult.mThrew );
+                    CHECK( tResult.mTotalVolume == Approx( 1.0 ) );
+                    CHECK( tResult.mNumMixedSign == 0 );
+                    CHECK( tResult.mNegativeVolume( 0 ) == Approx( iSizes( 0 ) * iSizes( 1 ) * iSizes( 2 ) ).epsilon( 1.0e-10 ) );
+                }
+            }
+        }
+
+        SECTION( "Boxes at the edge of the grid" )
+        {
+            // From the lowest to the highest corner, in cells
+            auto tCreateBox = []( const Vector< real >& aLowest, const Vector< real >& aHighest ) {
+                Vector< std::pair< std::string, real > > tBox;
+                for ( uint iDimension = 0; iDimension < 3; iDimension++ )
+                {
+                    const std::string tDimension( 1, "xyz"[ iDimension ] );
+                    tBox.push_back( { "center_" + tDimension, 0.1 * ( aLowest( iDimension ) + aHighest( iDimension ) ) } );
+                    tBox.push_back( { "size_" + tDimension, 0.2 * ( aHighest( iDimension ) - aLowest( iDimension ) ) } );
+                }
+                return create_box( tBox );
+            };
+            auto tCheckVolume = []( const std::shared_ptr< gen::Field >& aField, real aVolume ) {
+                Crisp_Edge_Mesh tFineMesh( 5 );
+                Case_Result     tResult = decompose_case( tFineMesh.mMesh.get(), { create_level_set( aField, true ) } );
+                INFO( tResult.mMessage );
+                REQUIRE_FALSE( tResult.mThrew );
+                CHECK( tResult.mNumMixedSign == 0 );
+                CHECK( tResult.mNegativeVolume( 0 ) == Approx( aVolume / 125.0 ).epsilon( 1.0e-7 ) );
+            };
+
+            for ( real iOffset : { 0.0, 1.0e-12, -1.0e-12, 1.0e-10, -1.0e-10, 1.0e-8, -1.0e-8 } )
+            {
+                CAPTURE( iOffset );
+                tCheckVolume( tCreateBox( { 1.05, -iOffset, 1.0 }, { 2.506, 3.661, 4.0 } ), 1.456 * 3.661 * 3.0 );
+                tCheckVolume( tCreateBox( { 1.2, 1.3, 2.892 }, { 2.7, 2.6, 5.0 + iOffset } ), 1.5 * 1.3 * 2.108 );
+            }
+
+            // The upper side of the first box is on a grid plane, but not at a corner of a cell, because the second box is there
+            tCheckVolume( std::make_shared< gen::Combined_Fields >( Vector< std::shared_ptr< gen::Field > >{
+                                  tCreateBox( { 1.0, 1.468, 1.0 }, { 4.0, 3.419, 3.0 } ),
+                                  tCreateBox( { 0.566, 1.969, 0.68 }, { 2.038, 4.0, 3.005 } ) } ),
+                    3.0 * 1.951 * 2.0 + 1.472 * 2.031 * 2.325 - 1.038 * 1.45 * 2.0 );
+        }
+
         SECTION( "Search next to one of many boxes" )
         {
             // A corner of the first box is in this cell. The other boxes are far away.

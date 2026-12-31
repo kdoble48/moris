@@ -107,6 +107,9 @@ nodes on its sharp edges have no shape derivatives and the gradients would be wr
 - Shapes with flat faces have the exact volume (unit tests). This was also checked for 290 random shapes: tilted
   boxes and wedges, walls down to 0.15 cells, and plates with small ribs, pins and ridges. In 2D, 3000 triangles were checked.
   The cut surface has no gaps.
+- 400 upright boxes and 200 pairs of them, joined or cut from each other, had sides on grid planes, or 1e-3 to 1e-17 of the grid
+  size away from them. The volume is exact to 1e-7 of the grid. For 5 of the pairs, Moris stops with an error, because every vertex
+  of a background cell lies on the surface.
 - The derivatives of strain energy and volume match central finite differences to about 7 digits, for all variables of a
   crisp pocket and for control values of the free boundary that it cuts through.
 - MMA ran for 25 iterations with a crisp pocket and a free boundary. The pocket stayed round and sharp.

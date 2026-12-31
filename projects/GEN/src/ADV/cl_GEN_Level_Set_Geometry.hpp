@@ -584,6 +584,24 @@ namespace moris::gen
                 Vector< uint >&         aSurfaceFaces );
 
         /**
+         * Appends the faces of the surface inside a cell, after moving the surface a little.
+         *
+         * @param aCreasedFields Fields with faces, and factors from a change of their value to one of the value of this geometry
+         * @param aCorners Coordinates of the corners of the cell, one per row, numbered counterclockwise
+         * @param aShift Change of the field value of this geometry on the surface
+         * @param aTolerance Largest field value difference of a point on the surface
+         * @param aLargestChange Largest change of this geometry's value in the cell
+         * @param aSurfaceFaces Face indices of each creased field to append to, if they are not included yet
+         */
+        void append_surface_faces_in_cell(
+                const Vector< std::pair< Field*, real > >& aCreasedFields,
+                const Matrix< DDRMat >&                    aCorners,
+                real                                       aShift,
+                real                                       aTolerance,
+                real                                       aLargestChange,
+                Vector< Vector< uint > >&                  aSurfaceFaces );
+
+        /**
          * Determines the geometric region of a point based on a level set value
          *
          * @param aLevelSetValue Value of the level set function

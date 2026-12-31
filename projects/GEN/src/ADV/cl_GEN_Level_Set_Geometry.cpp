@@ -867,8 +867,9 @@ namespace moris::gen
                 tLastSide = 1;
             }
 
+            // Bisection after 50 steps: regula falsi needs too many where the field is almost flat on one side of the root
             tXi = ( tLower * tUpperResidual - tUpper * tLowerResidual ) / ( tUpperResidual - tLowerResidual );
-            if ( not( tXi > tLower and tXi < tUpper ) )
+            if ( iIteration >= 50 or not( tXi > tLower and tXi < tUpper ) )
             {
                 tXi = 0.5 * ( tLower + tUpper );
             }
@@ -1533,6 +1534,115 @@ namespace moris::gen
 
     //--------------------------------------------------------------------------------------------------------------
 
+    void Level_Set_Geometry::append_surface_faces_in_cell(
+            const Vector< std::pair< Field*, real > >& aCreasedFields,
+            const Matrix< DDRMat >&                    aCorners,
+            real                                       aShift,
+            real                                       aTolerance,
+            real                                       aLargestChange,
+            Vector< Vector< uint > >&                  aSurfaceFaces )
+    {
+        const real tIsocontour    = mParameters.mIsocontourThreshold + aShift;
+        const uint tNumDimensions = aCorners.n_cols();
+        const uint tNumCorners    = aCorners.n_rows();
+
+        // Go over the parts of the cell between the points of a lattice
+        const uint     tNumIntervals = tNumDimensions == 2 ? 8 : 4;
+        const uint     tNumSamples   = tNumIntervals + 1;
+        Vector< real > tDistances( tNumDimensions == 2 ? tNumSamples * tNumSamples : tNumSamples * tNumSamples * tNumSamples );
+        for ( uint iPoint = 0; iPoint < tDistances.size(); iPoint++ )
+        {
+            tDistances( iPoint ) = mField->get_field_value_at_point( get_lattice_point( aCorners, tNumIntervals, iPoint ) ) - tIsocontour;
+        }
+
+        // A field can only follow a face between points of the lattice if it is close to that face at one of them
+        Vector< real >                     tCloseDistances;
+        Vector< Vector< Vector< uint > > > tPointFaces( aCreasedFields.size() );
+        for ( const auto& [ iField, iFactor ] : aCreasedFields )
+        {
+            tCloseDistances.push_back( 0.0 );
+            for ( uint iFace = 0; iFace < iField->get_num_faces(); iFace++ )
+            {
+                auto [ tLowest, tHighest ] = get_face_range( *iField, iFace, aCorners );
+                tCloseDistances.back()     = std::max( tCloseDistances.back(), 2.0 * ( tHighest - tLowest ) / tNumIntervals );
+            }
+            tPointFaces( tCloseDistances.size() - 1 ).resize( tDistances.size() );
+        }
+
+        Vector< Matrix< DDRMat > >         tParts;
+        Vector< Vector< Vector< uint > > > tPartFaces( aCreasedFields.size() );
+        Vector< Vector< uint > >           tCellFaces( aCreasedFields.size() );
+        Vector< Vector< uint > >           tSurfaceFaces( aCreasedFields.size() );
+        for ( uint iFirstPoint = 0; iFirstPoint < tDistances.size(); iFirstPoint++ )
+        {
+            if ( iFirstPoint % tNumSamples == tNumIntervals
+                    or iFirstPoint / tNumSamples % tNumSamples == tNumIntervals
+                    or iFirstPoint / ( tNumSamples * tNumSamples ) == tNumIntervals )
+            {
+                continue;
+            }
+
+            Matrix< DDRMat > tPartCorners( tNumCorners, tNumDimensions );
+            Vector< uint >   tPartPoints;
+            real             tClosest = MORIS_REAL_MAX;
+            for ( uint iCorner = 0; iCorner < tNumCorners; iCorner++ )
+            {
+                uint tPoint = iFirstPoint + iCorner % 2 + iCorner / 2 % 2 * tNumSamples + iCorner / 4 * tNumSamples * tNumSamples;
+                tPartCorners.set_row( iCorner, get_lattice_point( aCorners, tNumIntervals, tPoint ) );
+                tPartPoints.push_back( tPoint );
+                tClosest = std::min( tClosest, std::abs( tDistances( tPoint ) ) );
+            }
+            if ( tClosest * tNumIntervals > aLargestChange )
+            {
+                continue;
+            }
+            tParts.push_back( tPartCorners );
+            for ( uint iField = 0; iField < aCreasedFields.size(); iField++ )
+            {
+                Vector< uint > tFaces = get_faces_in_part(
+                        *aCreasedFields( iField ).first,
+                        aCreasedFields( iField ).first == mField.get(),
+                        tPartCorners,
+                        tPartPoints,
+                        tDistances,
+                        tIsocontour,
+                        tCloseDistances( iField ),
+                        tPointFaces( iField ),
+                        tSurfaceFaces( iField ) );
+                tCellFaces( iField ).append( tFaces );
+                unique( tCellFaces( iField ) );
+                tPartFaces( iField ).push_back( tFaces );
+            }
+        }
+
+        // An edge needs two faces
+        if ( std::all_of( tCellFaces.begin(), tCellFaces.end(), []( const Vector< uint >& aFaces ) { return aFaces.size() < 2; } ) )
+        {
+            return;
+        }
+        for ( uint iField = 0; iField < aCreasedFields.size(); iField++ )
+        {
+            for ( uint iPart = 0; iPart < tParts.size(); iPart++ )
+            {
+                this->append_surface_faces(
+                        *aCreasedFields( iField ).first,
+                        aCreasedFields( iField ).second,
+                        tPartFaces( iField )( iPart ),
+                        tParts( iPart ),
+                        tIsocontour,
+                        aTolerance,
+                        tSurfaceFaces( iField ) );
+            }
+        }
+        for ( uint iField = 0; iField < aCreasedFields.size(); iField++ )
+        {
+            aSurfaceFaces( iField ).append( tSurfaceFaces( iField ) );
+            unique( aSurfaceFaces( iField ) );
+        }
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
     bool Level_Set_Geometry::find_creases(
             const Matrix< DDRMat >& aCorners,
             bool                    aIsIntersected,
@@ -1546,7 +1656,6 @@ namespace moris::gen
             return aIsIntersected;
         }
 
-        const uint tNumDimensions = aCorners.n_cols();
         const uint tNumCorners    = aCorners.n_rows();
         real       tLargestChange = 0.0;
         for ( const auto& [ iField, iFactor ] : tCreasedFields )
@@ -1573,95 +1682,28 @@ namespace moris::gen
         {
             return false;
         }
-        const real tIsocontour = mParameters.mIsocontourThreshold + ( tHighest > -tLowest ? -tTolerance : tTolerance );
+        const real               tShift = tHighest > -tLowest ? -tTolerance : tTolerance;
+        Vector< Vector< uint > > tSurfaceFaces( tCreasedFields.size() );
+        this->append_surface_faces_in_cell( tCreasedFields, aCorners, tShift, tTolerance, tLargestChange, tSurfaceFaces );
 
-        // Go over the parts of the cell between the points of a lattice
-        const uint     tNumIntervals = tNumDimensions == 2 ? 8 : 4;
-        const uint     tNumSamples   = tNumIntervals + 1;
-        Vector< real > tDistances( tNumDimensions == 2 ? tNumSamples * tNumSamples : tNumSamples * tNumSamples * tNumSamples );
-        for ( uint iPoint = 0; iPoint < tDistances.size(); iPoint++ )
+        // The shift can move a face that passes through a corner out of the cell. A cut cell needs this face too.
+        auto tPassesThroughCorner = [ & ]( Field* aField, real aFactor ) {
+            const real tIsocontour = aField == mField.get() ? mParameters.mIsocontourThreshold : 0.0;
+            for ( uint iFace = 0; iFace < aField->get_num_faces(); iFace++ )
+            {
+                for ( uint iCorner = 0; iCorner < tNumCorners; iCorner++ )
+                {
+                    if ( aFactor * std::abs( aField->get_face_value( iFace, aCorners.get_row( iCorner ) ) - tIsocontour ) <= tTolerance )
+                    {
+                        return true;
+                    }
+                }
+            }
+            return false;
+        };
+        if ( aIsIntersected and std::any_of( tCreasedFields.begin(), tCreasedFields.end(), [ & ]( const auto& aField ) { return tPassesThroughCorner( aField.first, aField.second ); } ) )
         {
-            tDistances( iPoint ) = mField->get_field_value_at_point( get_lattice_point( aCorners, tNumIntervals, iPoint ) ) - tIsocontour;
-        }
-
-        // A field can only follow a face between points of the lattice if it is close to that face at one of them
-        Vector< real >                     tCloseDistances;
-        Vector< Vector< Vector< uint > > > tPointFaces( tCreasedFields.size() );
-        for ( const auto& [ iField, iFactor ] : tCreasedFields )
-        {
-            tCloseDistances.push_back( 0.0 );
-            for ( uint iFace = 0; iFace < iField->get_num_faces(); iFace++ )
-            {
-                auto [ tLowest, tHighest ] = get_face_range( *iField, iFace, aCorners );
-                tCloseDistances.back()     = std::max( tCloseDistances.back(), 2.0 * ( tHighest - tLowest ) / tNumIntervals );
-            }
-            tPointFaces( tCloseDistances.size() - 1 ).resize( tDistances.size() );
-        }
-
-        Vector< Matrix< DDRMat > >         tParts;
-        Vector< Vector< Vector< uint > > > tPartFaces( tCreasedFields.size() );
-        Vector< Vector< uint > >           tCellFaces( tCreasedFields.size() );
-        Vector< Vector< uint > >           tSurfaceFaces( tCreasedFields.size() );
-        for ( uint iFirstPoint = 0; iFirstPoint < tDistances.size(); iFirstPoint++ )
-        {
-            if ( iFirstPoint % tNumSamples == tNumIntervals
-                    or iFirstPoint / tNumSamples % tNumSamples == tNumIntervals
-                    or iFirstPoint / ( tNumSamples * tNumSamples ) == tNumIntervals )
-            {
-                continue;
-            }
-
-            Matrix< DDRMat > tPartCorners( tNumCorners, tNumDimensions );
-            Vector< uint >   tPartPoints;
-            real             tClosest = MORIS_REAL_MAX;
-            for ( uint iCorner = 0; iCorner < tNumCorners; iCorner++ )
-            {
-                uint tPoint = iFirstPoint + iCorner % 2 + iCorner / 2 % 2 * tNumSamples + iCorner / 4 * tNumSamples * tNumSamples;
-                tPartCorners.set_row( iCorner, get_lattice_point( aCorners, tNumIntervals, tPoint ) );
-                tPartPoints.push_back( tPoint );
-                tClosest = std::min( tClosest, std::abs( tDistances( tPoint ) ) );
-            }
-            if ( tClosest * tNumIntervals > tLargestChange )
-            {
-                continue;
-            }
-            tParts.push_back( tPartCorners );
-            for ( uint iField = 0; iField < tCreasedFields.size(); iField++ )
-            {
-                Vector< uint > tFaces = get_faces_in_part(
-                        *tCreasedFields( iField ).first,
-                        tCreasedFields( iField ).first == mField.get(),
-                        tPartCorners,
-                        tPartPoints,
-                        tDistances,
-                        tIsocontour,
-                        tCloseDistances( iField ),
-                        tPointFaces( iField ),
-                        tSurfaceFaces( iField ) );
-                tCellFaces( iField ).append( tFaces );
-                unique( tCellFaces( iField ) );
-                tPartFaces( iField ).push_back( tFaces );
-            }
-        }
-
-        // An edge needs two faces
-        if ( std::all_of( tCellFaces.begin(), tCellFaces.end(), []( const Vector< uint >& aFaces ) { return aFaces.size() < 2; } ) )
-        {
-            return aIsIntersected;
-        }
-        for ( uint iField = 0; iField < tCreasedFields.size(); iField++ )
-        {
-            for ( uint iPart = 0; iPart < tParts.size(); iPart++ )
-            {
-                this->append_surface_faces(
-                        *tCreasedFields( iField ).first,
-                        tCreasedFields( iField ).second,
-                        tPartFaces( iField )( iPart ),
-                        tParts( iPart ),
-                        tIsocontour,
-                        tTolerance,
-                        tSurfaceFaces( iField ) );
-            }
+            this->append_surface_faces_in_cell( tCreasedFields, aCorners, -tShift, tTolerance, tLargestChange, tSurfaceFaces );
         }
 
         // Any two faces on the surface in this cell have to be kept apart, also if their edge is outside of it. Otherwise both can
