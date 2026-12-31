@@ -644,6 +644,9 @@ namespace moris::gen
             return tResult->second;
         };
 
+        // An edge on a grid plane belongs to the cells on both sides
+        const real tTolerance = 1e-8;
+
         bool tIsIntersected = aIsIntersected;
         for ( uint iCrease = 0; iCrease < mCreases.size(); iCrease++ )
         {
@@ -651,7 +654,7 @@ namespace moris::gen
             bool tIsClose  = false;
             for ( const Sharp_Edge& iEdge : mCreases( iCrease ) )
             {
-                tIsInside = tIsEdgeInside( iEdge, 0.0 );
+                tIsInside = tIsEdgeInside( iEdge, tTolerance );
                 tIsClose  = tIsClose or tIsInside or tIsEdgeInside( iEdge, 1.0 );
                 if ( tIsInside )
                 {
