@@ -21,6 +21,7 @@
 // MTK
 #include "cl_MTK_Enums.hpp"
 #include <unordered_map>
+#include <memory>
 #include <map>
 #include <array>
 
@@ -105,6 +106,9 @@ namespace moris::gen
         // PDVs
         PDV_Host_Manager                     mPDVHostManager;
         Intersection_Node* mQueuedIntersectionNode = nullptr;
+
+        // For each node of the mesh on the active interface, the best intersection to move with so far and the two values that rank it
+        std::unordered_map< uint, std::pair< std::pair< uint, real >, std::unique_ptr< Intersection_Node > > > mQueuedSurfaceNodes;
 
         // diagnostic information
         bool        mDiagnostics    = false;
@@ -496,6 +500,20 @@ namespace moris::gen
          * Admit the queued intersection as a unique, permanent node for sensitivity calculations.
          */
         void admit_queued_intersection();
+
+        /**
+         * Lets a node of the mesh that lies on the active interface move like the queued intersection, which is at the same place.
+         * Call this for all edges with only one end on the interface. The best one of each node is used after the decomposition by
+         * the active geometry is complete.
+         *
+         * @param aNodeIndex Index of the node, which is an end of the edge of the queued intersection
+         * @param aNodeId ID of the node
+         * @param aNodeOwner Owner of the node
+         */
+        void move_node_with_queued_intersection(
+                uint        aNodeIndex,
+                moris_id    aNodeId,
+                moris_index aNodeOwner );
 
         /**
          * Update the queued intersection node with its node ID and node owner.

@@ -36,6 +36,7 @@ set(TEST_SOURCES
     xtk/UT_XTK_Mesh_Cleanup.cpp
     xtk/UT_XTK_Model_2D.cpp
     xtk/UT_XTK_Model_Mesh_Clusters.cpp
+    xtk/UT_XTK_Vertices_On_Interface.cpp
     xtk/UT_XTK_Model.cpp
     #xtk/UT_XTK_Multigrid.cpp
     xtk/UT_XTK_Octree_Refinement.cpp

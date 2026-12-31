@@ -10,6 +10,8 @@
 
 #pragma once
 
+#include <unordered_map>
+
 #include "cl_Vector.hpp"
 #include "cl_GEN_Background_Node.hpp"
 #include "cl_GEN_Derived_Node.hpp"
@@ -31,6 +33,14 @@ namespace moris::gen
         Vector< Background_Node > mBackgroundNodes;
         Vector< Derived_Node* > mDerivedNodes;
 
+        // Nodes of the mesh on an interface that depends on ADVs, which move with it: all that were added, and the last one of each node
+        Vector< Derived_Node* >                   mSurfaceNodes;
+        std::unordered_map< uint, Derived_Node* > mSurfaceNodeMap;
+
+        // Corners of the box around all background nodes
+        Matrix< DDRMat > mLowerCorner;
+        Matrix< DDRMat > mUpperCorner;
+
       public:
         /**
          * Constructor with a given mesh
@@ -50,13 +60,6 @@ namespace moris::gen
          * @param aMesh Input mesh with background nodes
          */
         void reset_background_nodes( mtk::Mesh* aMesh );
-
-        /**
-         * Gets the number of background nodes stored by the node manager.
-         *
-         * @return Number of background nodes
-         */
-        uint get_number_of_background_nodes();
 
         /**
          * Gets the total number of nodes stored by the node manager.
@@ -110,7 +113,26 @@ namespace moris::gen
         void add_derived_node( Derived_Node* aDerivedNode );
 
         /**
-         * Gets a derived node from this manager (const version).
+         * Adds the movement of a background node or derived node that lies on an interface. From now on, this manager uses the
+         * given node in its place, except for the geometric region.
+         *
+         * @param aSurfaceNode Node with the index and the coordinates of the existing node, which moves with the interface
+         */
+        void add_surface_node( Derived_Node* aSurfaceNode );
+
+        /**
+         * Counts the sides of the box around all background nodes that contain the first point but not the second one.
+         *
+         * @param aFirstPoint Coordinates of the first point
+         * @param aSecondPoint Coordinates of the second point
+         * @return Number of sides that a node moves off on its way from the first to the second point
+         */
+        uint count_sides_moved_off(
+                const Matrix< DDRMat >& aFirstPoint,
+                const Matrix< DDRMat >& aSecondPoint ) const;
+
+        /**
+         * Gets a derived node from this manager (const version). For a background node, this is its surface node.
          *
          * @param aDerivedNodeIndex Node index (this must be the index of a derived node, or an error will be thrown)
          * @return Derived node

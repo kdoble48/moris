@@ -25,6 +25,7 @@
 #include "cl_GEN_BSpline_Field.hpp"
 #include "cl_GEN_Summed_Fields.hpp"
 #include "cl_GEN_Background_Node.hpp"
+#include "cl_GEN_Basis_Node.hpp"
 #include "cl_GEN_Parent_Node.hpp"
 
 // MTK
@@ -1040,6 +1041,61 @@ namespace moris::gen
 
     //--------------------------------------------------------------------------------------------------------------
 
+    void Geometry_Engine::move_node_with_queued_intersection(
+            uint        aNodeIndex,
+            moris_id    aNodeId,
+            moris_index aNodeOwner )
+    {
+        auto* tLevelSet = dynamic_cast< Level_Set_Geometry* >( &this->get_geometry_or_crease( this->get_active_geometry_index() ) );
+        if ( tLevelSet == nullptr or not mQueuedIntersectionNode->depends_on_advs() )
+        {
+            return;
+        }
+
+        // Get both ends of the edge
+        const Vector< Basis_Node >& tEnds     = mQueuedIntersectionNode->get_locator_nodes();
+        const Basis_Node&           tNode     = tEnds( 0 ).get_index() == aNodeIndex ? tEnds( 0 ) : tEnds( 1 );
+        const Basis_Node&           tOtherEnd = tEnds( 0 ).get_index() == aNodeIndex ? tEnds( 1 ) : tEnds( 0 );
+
+        // The surface has to cross the edge and not only touch it
+        real tSlope = tLevelSet->get_slope_along_edge( tNode, tOtherEnd );
+        if ( tSlope == 0.0 )
+        {
+            return;
+        }
+
+        // Count the sides of the mesh and the interfaces cut before that the node moves off if it moves along this edge
+        uint tNumMovedOff = mNodeManager.count_sides_moved_off( tNode.get_global_coordinates(), tOtherEnd.get_global_coordinates() );
+        for ( uint iStep = 0; iStep < mActiveDecompositionStep; iStep++ )
+        {
+            Geometry& tGeometry = this->get_geometry_or_crease( mDecompositionOrder( iStep ) );
+            if ( tGeometry.get_geometric_region( tNode.get_index(), tNode.get_global_coordinates() ) == Geometric_Region::INTERFACE
+                    and tGeometry.get_geometric_region( tOtherEnd.get_index(), tOtherEnd.get_global_coordinates() ) != Geometric_Region::INTERFACE )
+            {
+                // The node already moves with the surface of this shape. A crease only guides the cuts and can be left.
+                if ( mDecompositionOrder( iStep ) < mGeometries.size() and tGeometry.depends_on_advs() )
+                {
+                    return;
+                }
+                tNumMovedOff++;
+            }
+        }
+
+        // Of all edges at the node, use one that moves off the fewest, and of these the one with the largest slope of the field
+        std::pair< uint, real > tCost       = { tNumMovedOff, -tSlope };
+        auto                    tQueuedNode = mQueuedSurfaceNodes.find( aNodeIndex );
+        if ( tQueuedNode == mQueuedSurfaceNodes.end() or tCost < tQueuedNode->second.first )
+        {
+            mQueuedIntersectionNode->take_place_of( mNodeManager.get_node( aNodeIndex ) );
+            mQueuedIntersectionNode->set_id( aNodeId );
+            mQueuedIntersectionNode->set_owner( aNodeOwner );
+            mQueuedSurfaceNodes[ aNodeIndex ] = { tCost, std::unique_ptr< Intersection_Node >( mQueuedIntersectionNode ) };
+            mQueuedIntersectionNode           = nullptr;
+        }
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
     void
     Geometry_Engine::update_intersection_node(
             uint        aNodeIndex,
@@ -1350,6 +1406,13 @@ namespace moris::gen
         MORIS_ASSERT( mActiveDecompositionStep < mDecompositionOrder.size(),
                 "Trying to advance past the number of geometries in the geometry engine" );
         mActiveDecompositionStep += 1;
+
+        // All edges were checked: the nodes on this interface can move with it
+        for ( auto& [ iNodeIndex, iSurfaceNode ] : mQueuedSurfaceNodes )
+        {
+            mNodeManager.add_surface_node( iSurfaceNode.second.release() );
+        }
+        mQueuedSurfaceNodes.clear();
     }
 
     //--------------------------------------------------------------------------------------------------------------

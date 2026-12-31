@@ -267,6 +267,23 @@ namespace moris::gen
 
     //--------------------------------------------------------------------------------------------------------------
 
+    real Level_Set_Geometry::get_slope_along_edge(
+            const Basis_Node& aNode,
+            const Basis_Node& aOtherEnd )
+    {
+        Matrix< DDRMat > tEdge   = aOtherEnd.get_global_coordinates() - aNode.get_global_coordinates();
+        real             tLength = norm( tEdge );
+        real             tSlope  = ( this->get_field_value( aOtherEnd.get_index(), aOtherEnd.get_global_coordinates() ) - this->get_field_value( aNode.get_index(), aNode.get_global_coordinates() ) ) / tLength;
+        if ( mField->has_exact_derived_node_values() )
+        {
+            real tFaceSlope = dot( this->get_dfield_dcoordinates_at_point( aNode.get_global_coordinates(), 1e-6 * tLength ), tEdge ) / tLength;
+            return tFaceSlope / tSlope > 0.1 ? std::min( std::abs( tSlope ), std::abs( tFaceSlope ) ) : 0.0;
+        }
+        return std::abs( tSlope );
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
     void Level_Set_Geometry::set_node_manager( Node_Manager& aNodeManager )
     {
         mNodeManager = &aNodeManager;
