@@ -277,7 +277,7 @@ namespace moris::gen
         if ( mField->has_exact_derived_node_values() )
         {
             real tFaceSlope = dot( this->get_dfield_dcoordinates_at_point( aNode.get_global_coordinates(), 1e-6 * tLength ), tEdge ) / tLength;
-            return tSlope * tFaceSlope > 0.0 ? std::min( std::abs( tSlope ), std::abs( tFaceSlope ) ) : 0.0;
+            return tFaceSlope / tSlope > 0.1 ? std::min( std::abs( tSlope ), std::abs( tFaceSlope ) ) : 0.0;
         }
         return std::abs( tSlope );
     }

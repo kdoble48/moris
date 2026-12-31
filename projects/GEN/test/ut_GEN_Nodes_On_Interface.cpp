@@ -27,10 +27,12 @@ namespace moris::gen
      *
      * @param aMesh Background mesh
      * @param aLines For each line, the point and the normal
+     * @param aRadius Radius of a fixed circle that touches the line y = 0 from below at x = 0 and is cut last. No circle if zero.
      */
     static std::unique_ptr< Geometry_Engine_Test > create_lines(
             mtk::Interpolation_Mesh*        aMesh,
-            const Vector< Vector< real > >& aLines )
+            const Vector< Vector< real > >& aLines,
+            real                            aRadius = 0.0 )
     {
         Submodule_Parameter_Lists tParameterLists( "FIELDS" );
         for ( const Vector< real >& iLine : aLines )
@@ -40,6 +42,12 @@ namespace moris::gen
             tParameterLists.set( "center_y", -1.0, iLine( 1 ), 1.0 );
             tParameterLists.set( "normal_x", iLine( 2 ) );
             tParameterLists.set( "normal_y", iLine( 3 ) );
+        }
+        if ( aRadius > 0.0 )
+        {
+            tParameterLists.add_parameter_list( prm::create_level_set_geometry_parameter_list( gen::Field_Type::CIRCLE ) );
+            tParameterLists.set( "center_y", -aRadius );
+            tParameterLists.set( "radius", aRadius );
         }
 
         ADV_Manager                tADVManager;
@@ -53,15 +61,15 @@ namespace moris::gen
     //--------------------------------------------------------------------------------------------------------------
 
     /**
-     * Goes through all edges of the mesh like XTK. All lines have to run through nodes of the mesh.
+     * Goes through all edges of the mesh like XTK. The lines have to run through nodes of the mesh.
      */
     static void cut_mesh(
             Geometry_Engine_Test& aGeometryEngine,
             mtk::Mesh*            aMesh,
-            uint                  aNumLines )
+            uint                  aNumShapes )
     {
         const Vector< Matrix< DDRMat > > tCorners = { { { -1.0, -1.0 } }, { { 1.0, -1.0 } }, { { 1.0, 1.0 } }, { { -1.0, 1.0 } } };
-        for ( uint iLine = 0; iLine < aNumLines; iLine++ )
+        for ( uint iShape = 0; iShape < aNumShapes; iShape++ )
         {
             for ( uint iCell = 0; iCell < aMesh->get_num_elems(); iCell++ )
             {
@@ -157,6 +165,22 @@ namespace moris::gen
                 cut_mesh( *tGeometryEngine, tMesh.get(), 2 );
                 CHECK_EQUAL( get_node_movement( *tGeometryEngine, 0.0, 0.0, 4 ), Matrix< DDRMat >( { { 0.0, 0.4, 1.0, -0.4 }, { 0.0, 1.0, 0.0, 0.0 } } ), );
                 CHECK_EQUAL( get_node_movement( *tGeometryEngine, 1.0, 0.0, 4 ), Matrix< DDRMat >( { { 0.0, 0.0, 0.0, 0.0 }, { 0.0, 1.0, 0.0, 0.0 } } ), );
+            }
+
+            SECTION( "Two lines at the same place" )
+            {
+                // The nodes stay on the line that was cut first
+                auto tGeometryEngine = create_lines( tMesh.get(), { { 0.0, 0.0, 0.0, 1.0 }, { 0.0, 0.0, 0.0, 1.0 } } );
+                cut_mesh( *tGeometryEngine, tMesh.get(), 2 );
+                CHECK_EQUAL( get_node_movement( *tGeometryEngine, 0.0, 0.0, 4 ), Matrix< DDRMat >( { { 0.0, 0.0, 0.0, 0.0 }, { 0.0, 1.0, 0.0, 0.0 } } ), );
+            }
+
+            SECTION( "Circle that touches a line at a node" )
+            {
+                // The node follows the line and does not slide along it
+                auto tGeometryEngine = create_lines( tMesh.get(), { { 0.0, 0.0, 0.0, 1.0 } }, 0.6 );
+                cut_mesh( *tGeometryEngine, tMesh.get(), 2 );
+                CHECK_EQUAL( get_node_movement( *tGeometryEngine, 0.0, 0.0, 2 ), Matrix< DDRMat >( { { 0.0, 0.0 }, { 0.0, 1.0 } } ), );
             }
 
             SECTION( "Line that leaves the mesh at a node" )

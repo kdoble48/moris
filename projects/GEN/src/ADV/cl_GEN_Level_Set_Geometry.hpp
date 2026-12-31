@@ -163,7 +163,7 @@ namespace moris::gen
          *
          * @param aNode End on the interface
          * @param aOtherEnd Other end of the edge
-         * @return Absolute slope. Zero if the edge leads to another face of the shape than the one at aNode.
+         * @return Absolute slope. Zero if the interface only touches the edge, or if the edge leads to another face of the shape than the one at aNode.
          */
         real get_slope_along_edge(
                 const Basis_Node& aNode,

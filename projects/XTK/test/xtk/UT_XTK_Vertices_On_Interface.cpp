@@ -33,12 +33,27 @@ namespace moris::xtk
     {
         if ( par_size() == 1 )
         {
-            // Plane 0.2 x + z = 2 with the height of its center as only ADV. It contains two vertices of the mesh.
+            // The plane 0.2 x + z = 2 contains two vertices of the mesh, the plane 0.2 x + z = 2.3 contains none
+            real tHeight = GENERATE( 2.0, 2.3 );
+
+            // One plane with its height as only ADV, alone or with a fixed plane at the same place that is cut before or after it
+            Vector< bool > tIsFixed = GENERATE( Vector< bool >{ false }, Vector< bool >{ false, true }, Vector< bool >{ true, false } );
+
             Submodule_Parameter_Lists tParameterLists( "GEOMETRIES" );
-            tParameterLists.add_parameter_list( prm::create_level_set_geometry_parameter_list( gen::Field_Type::PLANE ) );
-            tParameterLists.set( "center_z", 0.0, 2.0, 4.0 );
-            tParameterLists.set( "normal_x", 0.2 );
-            tParameterLists.set( "normal_z", 1.0 );
+            for ( bool iIsFixed : tIsFixed )
+            {
+                tParameterLists.add_parameter_list( prm::create_level_set_geometry_parameter_list( gen::Field_Type::PLANE ) );
+                if ( iIsFixed )
+                {
+                    tParameterLists.set( "center_z", tHeight );
+                }
+                else
+                {
+                    tParameterLists.set( "center_z", 0.0, tHeight, 4.0 );
+                }
+                tParameterLists.set( "normal_x", 0.2 );
+                tParameterLists.set( "normal_z", 1.0 );
+            }
 
             std::unique_ptr< mtk::Interpolation_Mesh > tMesh( mtk::create_interpolation_mesh( mtk::MeshType::STK, "generated:1x1x4", nullptr ) );
 
@@ -60,7 +75,7 @@ namespace moris::xtk
             {
                 real tX         = tNodeManager.get_node_coordinate_value( iNode, 0 );
                 real tZ         = tNodeManager.get_node_coordinate_value( iNode, 2 );
-                bool tIsOnPlane = std::abs( 0.2 * tX + tZ - 2.0 ) < 1e-10;
+                bool tIsOnPlane = std::abs( 0.2 * tX + tZ - tHeight ) < 1e-10;
                 REQUIRE( tNodeManager.node_depends_on_advs( iNode ) == tIsOnPlane );
                 if ( tIsOnPlane )
                 {
@@ -82,7 +97,7 @@ namespace moris::xtk
                     tNumMeshVertices += iNode < tMesh->get_num_nodes();
                 }
             }
-            CHECK( tNumMeshVertices == 2 );
+            CHECK( tNumMeshVertices == ( tHeight == 2.0 ? 2 : 0 ) );
         }
     }
 }    // namespace moris::xtk

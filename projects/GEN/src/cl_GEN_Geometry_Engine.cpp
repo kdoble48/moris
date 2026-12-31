@@ -1057,17 +1057,32 @@ namespace moris::gen
         const Basis_Node&           tNode     = tEnds( 0 ).get_index() == aNodeIndex ? tEnds( 0 ) : tEnds( 1 );
         const Basis_Node&           tOtherEnd = tEnds( 0 ).get_index() == aNodeIndex ? tEnds( 1 ) : tEnds( 0 );
 
+        // The surface has to cross the edge and not only touch it
+        real tSlope = tLevelSet->get_slope_along_edge( tNode, tOtherEnd );
+        if ( tSlope == 0.0 )
+        {
+            return;
+        }
+
         // Count the sides of the mesh and the interfaces cut before that the node moves off if it moves along this edge
         uint tNumMovedOff = mNodeManager.count_sides_moved_off( tNode.get_global_coordinates(), tOtherEnd.get_global_coordinates() );
         for ( uint iStep = 0; iStep < mActiveDecompositionStep; iStep++ )
         {
             Geometry& tGeometry = this->get_geometry_or_crease( mDecompositionOrder( iStep ) );
-            tNumMovedOff += tGeometry.get_geometric_region( tNode.get_index(), tNode.get_global_coordinates() ) == Geometric_Region::INTERFACE
-                        and tGeometry.get_geometric_region( tOtherEnd.get_index(), tOtherEnd.get_global_coordinates() ) != Geometric_Region::INTERFACE;
+            if ( tGeometry.get_geometric_region( tNode.get_index(), tNode.get_global_coordinates() ) == Geometric_Region::INTERFACE
+                    and tGeometry.get_geometric_region( tOtherEnd.get_index(), tOtherEnd.get_global_coordinates() ) != Geometric_Region::INTERFACE )
+            {
+                // The node already moves with the surface of this shape. A crease only guides the cuts and can be left.
+                if ( mDecompositionOrder( iStep ) < mGeometries.size() and tGeometry.depends_on_advs() )
+                {
+                    return;
+                }
+                tNumMovedOff++;
+            }
         }
 
         // Of all edges at the node, use one that moves off the fewest, and of these the one with the largest slope of the field
-        std::pair< uint, real > tCost       = { tNumMovedOff, -tLevelSet->get_slope_along_edge( tNode, tOtherEnd ) };
+        std::pair< uint, real > tCost       = { tNumMovedOff, -tSlope };
         auto                    tQueuedNode = mQueuedSurfaceNodes.find( aNodeIndex );
         if ( tQueuedNode == mQueuedSurfaceNodes.end() or tCost < tQueuedNode->second.first )
         {
