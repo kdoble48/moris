@@ -422,11 +422,11 @@ namespace moris::gen
 
     //--------------------------------------------------------------------------------------------------------------
 
-    void Field::append_creased_fields( Vector< Field* >& aCreasedFields )
+    void Field::append_creased_fields( Vector< std::pair< Field*, real > >& aCreasedFields )
     {
         if ( this->get_num_faces() > 1 )
         {
-            aCreasedFields.push_back( this );
+            aCreasedFields.push_back( { this, 1.0 } );
         }
     }
 

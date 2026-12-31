@@ -584,17 +584,17 @@ namespace moris::gen
 
     //--------------------------------------------------------------------------------------------------------------
 
-    void Combined_Fields::append_creased_fields( Vector< Field* >& aCreasedFields )
+    void Combined_Fields::append_creased_fields( Vector< std::pair< Field*, real > >& aCreasedFields )
     {
         // The faces of input fields are faces of this field too, unless they are part of a blend. A blend of input fields with
         // sharp edges is only smooth between the creases of those fields, so they have to be resolved first.
         for ( const auto& iField : mFields )
         {
-            Vector< Field* > tInputFields;
+            Vector< std::pair< Field*, real > > tInputFields;
             iField->append_creased_fields( tInputFields );
-            for ( Field* iInputField : tInputFields )
+            for ( const auto& iInputField : tInputFields )
             {
-                if ( mBlendRadius > 0.0 or iInputField != iField.get() )
+                if ( mBlendRadius > 0.0 or iInputField.first != iField.get() )
                 {
                     aCreasedFields.push_back( iInputField );
                 }
@@ -602,7 +602,7 @@ namespace moris::gen
         }
         if ( this->get_num_faces() > 1 )
         {
-            aCreasedFields.push_back( this );
+            aCreasedFields.push_back( { this, 1.0 } );
         }
     }
 

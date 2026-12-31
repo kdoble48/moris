@@ -382,9 +382,9 @@ namespace moris::gen
          * to happen. This is the field itself if it has several faces, after any fields with sharp edges of their own which
          * it blends into one face.
          *
-         * @param aCreasedFields Fields to append to
+         * @param aCreasedFields Fields to append to, each with the factor from a change of its value to one of this field
          */
-        virtual void append_creased_fields( Vector< Field* >& aCreasedFields );
+        virtual void append_creased_fields( Vector< std::pair< Field*, real > >& aCreasedFields );
 
         /**
          * Gets an interpolated field value based on given basis nodes.

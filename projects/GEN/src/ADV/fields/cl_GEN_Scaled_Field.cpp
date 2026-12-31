@@ -263,14 +263,21 @@ namespace moris::gen
 
     //--------------------------------------------------------------------------------------------------------------
 
-    void Scaled_Field::append_creased_fields( Vector< Field* >& aCreasedFields )
+    void Scaled_Field::append_creased_fields( Vector< std::pair< Field*, real > >& aCreasedFields )
     {
         // This field has the same creases as the one it scales, so it takes its place
-        Vector< Field* > tCreasedFields;
+        Vector< std::pair< Field*, real > > tCreasedFields;
         mField->append_creased_fields( tCreasedFields );
-        for ( Field* iField : tCreasedFields )
+        for ( auto [ iField, iFactor ] : tCreasedFields )
         {
-            aCreasedFields.push_back( iField == mField.get() ? this : iField );
+            if ( iField == mField.get() )
+            {
+                aCreasedFields.push_back( { this, 1.0 } );
+            }
+            else
+            {
+                aCreasedFields.push_back( { iField, iFactor * std::abs( mADVHandler.get_variable( 0 ) ) } );
+            }
         }
     }
 

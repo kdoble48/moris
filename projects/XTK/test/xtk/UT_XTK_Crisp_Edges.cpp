@@ -11,6 +11,7 @@
  *
  */
 
+#include <algorithm>
 #include <cmath>
 #include <filesystem>
 #include <fstream>
@@ -19,6 +20,7 @@
 
 #include "cl_GEN_ADV_Manager.hpp"
 #include "cl_GEN_Combined_Fields.hpp"
+#include "cl_GEN_Scaled_Field.hpp"
 #include "cl_GEN_User_Defined_Field.hpp"
 #include "cl_GEN_Surface_Mesh_Geometry.hpp"
 #include "fn_GEN_create_field.hpp"
@@ -91,28 +93,57 @@ namespace moris::xtk
 
     // ----------------------------------------------------------------------------------
 
-    // Position of the box below
-    static real gBoxCenter[ 3 ];
+    // Number of times that a side of a box below was evaluated
+    static uint gNumSideEvaluations = 0;
 
     /**
      * Side of a tilted box of 0.31 x 0.43 x 0.36, as a user-defined function. Many inputs avoid the value zero like this.
+     *
+     * @param aCoordinates Point
+     * @param aVariables Coordinates of the center of the box, and factor on its size
+     * @return Distance
      */
     template< uint Side >
     static real
     box_side(
             const Matrix< DDRMat >& aCoordinates,
-            const Vector< real >& )
+            const Vector< real >&   aVariables )
     {
+        gNumSideEvaluations++;
         const real tDirections[ 3 ][ 3 ] = { { 0.36, 0.48, -0.8 }, { -0.8, 0.6, 0.0 }, { 0.48, 0.64, 0.6 } };
         const real tSizes[ 3 ]           = { 0.31, 0.43, 0.36 };
 
         real tDistance = 0.0;
         for ( uint iDimension = 0; iDimension < 3; iDimension++ )
         {
-            tDistance += tDirections[ Side / 2 ][ iDimension ] * ( aCoordinates( iDimension ) - gBoxCenter[ iDimension ] );
+            tDistance += tDirections[ Side / 2 ][ iDimension ] * ( aCoordinates( iDimension ) - aVariables( iDimension ) );
         }
-        tDistance = ( Side % 2 == 0 ? tDistance : -tDistance ) - 0.5 * tSizes[ Side / 2 ];
+        tDistance = ( Side % 2 == 0 ? tDistance : -tDistance ) - 0.5 * aVariables( 3 ) * tSizes[ Side / 2 ];
         return std::abs( tDistance ) < 1.0e-8 ? 1.0e-8 : tDistance;
+    }
+
+    /**
+     * Creates the box with the sides above.
+     *
+     * @param aCenter Coordinates of its center
+     * @param aFactor Factor on its size
+     * @return Field
+     */
+    static std::shared_ptr< gen::Field >
+    create_box_from_sides(
+            const Vector< real >& aCenter,
+            real                  aFactor )
+    {
+        const Vector< gen::ADV > tVariables = { gen::ADV( aCenter( 0 ) ), gen::ADV( aCenter( 1 ) ), gen::ADV( aCenter( 2 ) ), gen::ADV( aFactor ) };
+        return std::make_shared< gen::Combined_Fields >(
+                Vector< std::shared_ptr< gen::Field > >{
+                        std::make_shared< gen::User_Defined_Field >( &box_side< 0 >, tVariables ),
+                        std::make_shared< gen::User_Defined_Field >( &box_side< 1 >, tVariables ),
+                        std::make_shared< gen::User_Defined_Field >( &box_side< 2 >, tVariables ),
+                        std::make_shared< gen::User_Defined_Field >( &box_side< 3 >, tVariables ),
+                        std::make_shared< gen::User_Defined_Field >( &box_side< 4 >, tVariables ),
+                        std::make_shared< gen::User_Defined_Field >( &box_side< 5 >, tVariables ) },
+                false );
     }
 
     // ----------------------------------------------------------------------------------
@@ -209,18 +240,7 @@ namespace moris::xtk
             for ( uint iPosition = 0; iPosition < 8; iPosition++ )
             {
                 CAPTURE( iPosition );
-                gBoxCenter[ 0 ] = 0.47 + 0.009 * iPosition;
-                gBoxCenter[ 1 ] = 0.52 - 0.007 * iPosition;
-                gBoxCenter[ 2 ] = 0.46 + 0.011 * iPosition;
-                auto tBox       = std::make_shared< gen::Combined_Fields >(
-                        Vector< std::shared_ptr< gen::Field > >{
-                                std::make_shared< gen::User_Defined_Field >( &box_side< 0 > ),
-                                std::make_shared< gen::User_Defined_Field >( &box_side< 1 > ),
-                                std::make_shared< gen::User_Defined_Field >( &box_side< 2 > ),
-                                std::make_shared< gen::User_Defined_Field >( &box_side< 3 > ),
-                                std::make_shared< gen::User_Defined_Field >( &box_side< 4 > ),
-                                std::make_shared< gen::User_Defined_Field >( &box_side< 5 > ) },
-                        false );
+                auto        tBox    = create_box_from_sides( { 0.47 + 0.009 * iPosition, 0.52 - 0.007 * iPosition, 0.46 + 0.011 * iPosition }, 1.0 );
                 Case_Result tResult = decompose_case( tFinerMesh.mMesh.get(), { create_level_set( tBox, true ) } );
                 INFO( tResult.mMessage );
                 REQUIRE_FALSE( tResult.mThrew );
@@ -273,6 +293,55 @@ namespace moris::xtk
                 CHECK( tResult.mNumMixedSign == 0 );
                 CHECK( tResult.mNegativeVolume( 0 ) == Approx( 0.83 * 0.81 * ( tTop - 0.13 ) + tSlope * tHeight * tHeight * 0.3 ).epsilon( 1.0e-10 ) );
             }
+        }
+
+        SECTION( "Scaled smooth union of boxes" )
+        {
+            // The boxes are further apart than the blend radius, and scaling a field does not move its surface
+            Crisp_Edge_Mesh tFinerMesh( 5 );
+            auto            tUnion = std::make_shared< gen::Combined_Fields >(
+                    Vector< std::shared_ptr< gen::Field > >{
+                            create_box( { { "center_x", 0.28 }, { "center_y", 0.29 }, { "center_z", 0.27 }, { "axis_x", 0.6 }, { "axis_y", -0.4 }, { "axis_z", 1.0 }, { "rotation", 0.7 }, { "size_x", 0.21 }, { "size_y", 0.23 }, { "size_z", 0.16 } } ),
+                            create_box( { { "center_x", 0.71 }, { "center_y", 0.73 }, { "center_z", 0.72 }, { "axis_x", 0.6 }, { "axis_y", -0.4 }, { "axis_z", 1.0 }, { "rotation", 0.7 }, { "size_x", 0.21 }, { "size_y", 0.23 }, { "size_z", 0.16 } } ) },
+                    true,
+                    "",
+                    0.02 );
+            for ( real iFactor : { 0.001, 1000.0 } )
+            {
+                CAPTURE( iFactor );
+                auto        tScaled = std::make_shared< gen::Scaled_Field >( tUnion, gen::ADV( iFactor ), "" );
+                Case_Result tResult = decompose_case( tFinerMesh.mMesh.get(), { create_level_set( tScaled, true ) } );
+                INFO( tResult.mMessage );
+                REQUIRE_FALSE( tResult.mThrew );
+                CHECK( tResult.mTotalVolume == Approx( 1.0 ) );
+                CHECK( tResult.mNumMixedSign == 0 );
+                CHECK( tResult.mNegativeVolume( 0 ) == Approx( 2.0 * 0.21 * 0.23 * 0.16 ).epsilon( 1.0e-6 ) );
+            }
+        }
+
+        SECTION( "Search next to one of many boxes" )
+        {
+            // A corner of the first box is in this cell. The other boxes are far away.
+            Matrix< DDRMat > tCorners = { { 0.2, 0.0, 0.2 }, { 0.4, 0.0, 0.2 }, { 0.4, 0.2, 0.2 }, { 0.2, 0.2, 0.2 }, { 0.2, 0.0, 0.4 }, { 0.4, 0.0, 0.4 }, { 0.4, 0.2, 0.4 }, { 0.2, 0.2, 0.4 } };
+            Vector< uint >   tNumEvaluationsPerBox;
+            Vector< uint >   tNumNeeded;
+            for ( uint iNumBoxes : { 1, 8 } )
+            {
+                Vector< std::shared_ptr< gen::Field > > tBoxes;
+                for ( uint iBox = 0; iBox < iNumBoxes; iBox++ )
+                {
+                    tBoxes.push_back( create_box_from_sides( { 0.26 + 0.47 * ( iBox % 2 ), 0.27 + 0.47 * ( iBox / 2 % 2 ), 0.28 + 0.47 * ( iBox / 4 ) }, 0.6 ) );
+                }
+                std::shared_ptr< gen::Geometry > tGeometry = create_level_set( std::make_shared< gen::Combined_Fields >( tBoxes ), true );
+                Vector< bool >                   tIsNeeded( tGeometry->get_num_creases(), false );
+                gNumSideEvaluations = 0;
+                CHECK( tGeometry->find_creases( tCorners, true, tIsNeeded ) );
+                tNumEvaluationsPerBox.push_back( gNumSideEvaluations / iNumBoxes );
+                tNumNeeded.push_back( std::count( tIsNeeded.begin(), tIsNeeded.end(), true ) );
+            }
+            CHECK( tNumNeeded( 0 ) > 0 );
+            CHECK( tNumNeeded( 1 ) == tNumNeeded( 0 ) );
+            CHECK( tNumEvaluationsPerBox( 1 ) <= tNumEvaluationsPerBox( 0 ) );
         }
 
         SECTION( "Crisp geometry next to an interpolated geometry" )

@@ -324,9 +324,9 @@ namespace moris::gen
         /**
          * Appends every field whose creases have to be resolved to resolve the edges of this field.
          *
-         * @param aCreasedFields Fields to append to
+         * @param aCreasedFields Fields to append to, each with the factor from a change of its value to one of this field
          */
-        void append_creased_fields( Vector< Field* >& aCreasedFields ) override;
+        void append_creased_fields( Vector< std::pair< Field*, real > >& aCreasedFields ) override;
 
     };
 }    // namespace moris::gen

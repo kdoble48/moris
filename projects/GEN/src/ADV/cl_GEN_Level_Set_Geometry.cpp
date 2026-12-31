@@ -1386,10 +1386,10 @@ namespace moris::gen
     uint Level_Set_Geometry::get_num_creases()
     {
         // Every pair of faces in each creased field
-        Vector< Field* > tCreasedFields;
+        Vector< std::pair< Field*, real > > tCreasedFields;
         mField->append_creased_fields( tCreasedFields );
         uint tNumCreases = 0;
-        for ( Field* iField : tCreasedFields )
+        for ( const auto& [ iField, iFactor ] : tCreasedFields )
         {
             tNumCreases += iField->get_num_faces() * iField->get_num_faces();
         }
@@ -1436,94 +1436,28 @@ namespace moris::gen
     //--------------------------------------------------------------------------------------------------------------
 
     /**
-     * Gets the faces that a field follows at some points.
+     * Gets the lowest and the highest value of a face at the corners of a cell.
      *
      * @param aField Field with faces
-     * @param aCorners Coordinates of the points, one per row
-     * @return Face indices
+     * @param aFace Face index
+     * @param aCorners Coordinates of the corners of the cell, one per row
+     * @return Lowest and highest value
      */
-    static Vector< uint >
-    get_corner_faces(
+    static std::pair< real, real >
+    get_face_range(
             Field&                  aField,
+            uint                    aFace,
             const Matrix< DDRMat >& aCorners )
     {
-        Vector< uint > tFaces;
+        real tLowest  = MORIS_REAL_MAX;
+        real tHighest = -MORIS_REAL_MAX;
         for ( uint iCorner = 0; iCorner < aCorners.n_rows(); iCorner++ )
         {
-            tFaces.push_back( aField.get_active_face( aCorners.get_row( iCorner ) ) );
+            real tValue = aField.get_face_value( aFace, aCorners.get_row( iCorner ) );
+            tLowest     = std::min( tLowest, tValue );
+            tHighest    = std::max( tHighest, tValue );
         }
-        unique( tFaces );
-        return tFaces;
-    }
-
-    //--------------------------------------------------------------------------------------------------------------
-
-    /**
-     * Gets how much some fields can change inside a cell, from the faces that they follow at its corners.
-     *
-     * @param aFields Fields with faces
-     * @param aCorners Coordinates of the corners of the cell, one per row
-     * @return Largest change
-     */
-    static real
-    get_largest_change(
-            const Vector< Field* >& aFields,
-            const Matrix< DDRMat >& aCorners )
-    {
-        real tLargestChange = 0.0;
-        for ( Field* iField : aFields )
-        {
-            for ( uint iFace : get_corner_faces( *iField, aCorners ) )
-            {
-                Vector< real > tValues;
-                for ( uint iCorner = 0; iCorner < aCorners.n_rows(); iCorner++ )
-                {
-                    tValues.push_back( iField->get_face_value( iFace, aCorners.get_row( iCorner ) ) );
-                }
-                tLargestChange = std::max( tLargestChange, *std::max_element( tValues.begin(), tValues.end() ) - *std::min_element( tValues.begin(), tValues.end() ) );
-            }
-        }
-        return tLargestChange;
-    }
-
-    //--------------------------------------------------------------------------------------------------------------
-
-    /**
-     * Gets the faces that a field can follow in a box: those at its corners, and those behind a crease that passes through it.
-     *
-     * @param aField Field with faces
-     * @param aBoxCorners Coordinates of the corners of the box, one per row
-     * @param aCornerFaces Indices of the faces at the corners
-     * @return Face indices
-     */
-    static Vector< uint >
-    get_faces_in_box(
-            Field&                  aField,
-            const Matrix< DDRMat >& aBoxCorners,
-            const Vector< uint >&   aCornerFaces )
-    {
-        Vector< uint > tFaces = aCornerFaces;
-        for ( uint iFound = 0; iFound < tFaces.size(); iFound++ )
-        {
-            uint tFace = tFaces( iFound );
-            for ( uint iOtherFace = 0; iOtherFace < aField.get_num_faces(); iOtherFace++ )
-            {
-                if ( not aField.has_crease( tFace, iOtherFace ) or std::find( tFaces.begin(), tFaces.end(), iOtherFace ) != tFaces.end() )
-                {
-                    continue;
-                }
-                bool tIsFirstPositive = aField.get_crease_value( tFace, iOtherFace, aBoxCorners.get_row( 0 ) ) > 0.0;
-                for ( uint iCorner = 1; iCorner < aBoxCorners.n_rows(); iCorner++ )
-                {
-                    if ( ( aField.get_crease_value( tFace, iOtherFace, aBoxCorners.get_row( iCorner ) ) > 0.0 ) != tIsFirstPositive )
-                    {
-                        tFaces.push_back( iOtherFace );
-                        break;
-                    }
-                }
-            }
-        }
-        return tFaces;
+        return { tLowest, tHighest };
     }
 
     //--------------------------------------------------------------------------------------------------------------
@@ -1534,7 +1468,7 @@ namespace moris::gen
             Vector< bool >&         aIsNeeded )
     {
         // Get creased fields
-        Vector< Field* > tCreasedFields;
+        Vector< std::pair< Field*, real > > tCreasedFields;
         mField->append_creased_fields( tCreasedFields );
         if ( tCreasedFields.size() == 0 )
         {
@@ -1543,8 +1477,16 @@ namespace moris::gen
 
         const uint tNumDimensions = aCorners.n_cols();
         const uint tNumCorners    = aCorners.n_rows();
-        const real tLargestChange = get_largest_change( tCreasedFields, aCorners );
-        const real tTolerance     = 1e-5 * tLargestChange;
+        real       tLargestChange = 0.0;
+        for ( const auto& [ iField, iFactor ] : tCreasedFields )
+        {
+            for ( uint iCorner = 0; iCorner < tNumCorners; iCorner++ )
+            {
+                auto [ tLowest, tHighest ] = get_face_range( *iField, iField->get_active_face( aCorners.get_row( iCorner ) ), aCorners );
+                tLargestChange             = std::max( tLargestChange, iFactor * ( tHighest - tLowest ) );
+            }
+        }
+        const real tTolerance = 1e-5 * tLargestChange;
 
         // Look for a surface a little to one side, so that a cell that is only touched does not count. This also works for input
         // functions that are never exactly zero.
@@ -1570,6 +1512,21 @@ namespace moris::gen
         {
             tDistances( iPoint ) = mField->get_field_value_at_point( get_lattice_point( aCorners, tNumIntervals, iPoint ) ) - tIsocontour;
         }
+
+        // A field can only follow a face between points of the lattice if it is close to that face at one of them
+        Vector< real >                     tCloseDistances;
+        Vector< Vector< Vector< uint > > > tPointFaces( tCreasedFields.size() );
+        for ( const auto& [ iField, iFactor ] : tCreasedFields )
+        {
+            tCloseDistances.push_back( 0.0 );
+            for ( uint iFace = 0; iFace < iField->get_num_faces(); iFace++ )
+            {
+                auto [ tLowest, tHighest ] = get_face_range( *iField, iFace, aCorners );
+                tCloseDistances.back()     = std::max( tCloseDistances.back(), 2.0 * ( tHighest - tLowest ) / tNumIntervals );
+            }
+            tPointFaces( tCloseDistances.size() - 1 ).resize( tDistances.size() );
+        }
+
         Vector< Matrix< DDRMat > >         tParts;
         Vector< Vector< Vector< uint > > > tPartFaces( tCreasedFields.size() );
         Vector< Vector< uint > >           tCellFaces( tCreasedFields.size() );
@@ -1584,13 +1541,13 @@ namespace moris::gen
             }
 
             Matrix< DDRMat > tPartCorners( tNumCorners, tNumDimensions );
-            Vector< real >   tPartDistances;
+            Vector< uint >   tPartPoints;
             real             tClosest = MORIS_REAL_MAX;
             for ( uint iCorner = 0; iCorner < tNumCorners; iCorner++ )
             {
                 uint tPoint = iFirstPoint + iCorner % 2 + iCorner / 2 % 2 * tNumSamples + iCorner / 4 * tNumSamples * tNumSamples;
                 tPartCorners.set_row( iCorner, get_lattice_point( aCorners, tNumIntervals, tPoint ) );
-                tPartDistances.push_back( tDistances( tPoint ) );
+                tPartPoints.push_back( tPoint );
                 tClosest = std::min( tClosest, std::abs( tDistances( tPoint ) ) );
             }
             if ( tClosest * tNumIntervals > tLargestChange )
@@ -1601,23 +1558,46 @@ namespace moris::gen
             for ( uint iField = 0; iField < tCreasedFields.size(); iField++ )
             {
                 // A face is on the surface if the field follows it on both sides
+                Field&         tField = *tCreasedFields( iField ).first;
                 Vector< uint > tCornerFaces;
+                Vector< uint > tCloseFaces;
                 for ( uint iCorner = 0; iCorner < tNumCorners; iCorner++ )
                 {
-                    tCornerFaces.push_back( tCreasedFields( iField )->get_active_face( tPartCorners.get_row( iCorner ) ) );
+                    // The first face of each point is the one that the field follows there
+                    Vector< uint >& tNearFaces = tPointFaces( iField )( tPartPoints( iCorner ) );
+                    if ( tNearFaces.size() == 0 )
+                    {
+                        tNearFaces.push_back( tField.get_active_face( tPartCorners.get_row( iCorner ) ) );
+                        tNearFaces.append( tField.get_active_faces( tPartCorners.get_row( iCorner ), tCloseDistances( iField ) ) );
+                    }
+                    tCornerFaces.push_back( tNearFaces( 0 ) );
+                    tCloseFaces.append( tNearFaces );
                     for ( uint iOtherCorner = 0; iOtherCorner < iCorner; iOtherCorner++ )
                     {
-                        if ( tCornerFaces( iOtherCorner ) == tCornerFaces( iCorner ) and ( tPartDistances( iOtherCorner ) > 0.0 ) != ( tPartDistances( iCorner ) > 0.0 ) )
+                        if ( tCornerFaces( iOtherCorner ) == tCornerFaces( iCorner )
+                                and ( tDistances( tPartPoints( iOtherCorner ) ) > 0.0 ) != ( tDistances( tPartPoints( iCorner ) ) > 0.0 ) )
                         {
                             tSurfaceFaces( iField ).push_back( tCornerFaces( iCorner ) );
                         }
                     }
                 }
-                unique( tCornerFaces );
+                unique( tCloseFaces );
                 unique( tSurfaceFaces( iField ) );
-                tPartFaces( iField ).push_back( get_faces_in_box( *tCreasedFields( iField ), tPartCorners, tCornerFaces ) );
-                tCellFaces( iField ).append( tPartFaces( iField ).back() );
+
+                // On the surface, faces of the field of this geometry have the value of the isocontour. A curved face can go beyond
+                // its values at the corners.
+                Vector< uint > tFaces;
+                for ( uint iFace : tCloseFaces )
+                {
+                    auto [ tLowest, tHighest ] = get_face_range( tField, iFace, tPartCorners );
+                    if ( &tField != mField.get() or std::abs( tLowest + tHighest - 2.0 * tIsocontour ) <= 3.0 * ( tHighest - tLowest ) )
+                    {
+                        tFaces.push_back( iFace );
+                    }
+                }
+                tCellFaces( iField ).append( tFaces );
                 unique( tCellFaces( iField ) );
+                tPartFaces( iField ).push_back( tFaces );
             }
         }
 
@@ -1630,7 +1610,14 @@ namespace moris::gen
         {
             for ( uint iPart = 0; iPart < tParts.size(); iPart++ )
             {
-                this->append_surface_faces( *tCreasedFields( iField ), tPartFaces( iField )( iPart ), tParts( iPart ), tIsocontour, tTolerance, tSurfaceFaces( iField ) );
+                this->append_surface_faces(
+                        *tCreasedFields( iField ).first,
+                        tCreasedFields( iField ).second,
+                        tPartFaces( iField )( iPart ),
+                        tParts( iPart ),
+                        tIsocontour,
+                        tTolerance,
+                        tSurfaceFaces( iField ) );
             }
         }
 
@@ -1640,13 +1627,13 @@ namespace moris::gen
         uint tFirstCrease   = 0;
         for ( uint iField = 0; iField < tCreasedFields.size(); iField++ )
         {
-            uint tNumFaces = tCreasedFields( iField )->get_num_faces();
+            uint tNumFaces = tCreasedFields( iField ).first->get_num_faces();
             tIsIntersected = tIsIntersected or tSurfaceFaces( iField ).size() > 0;
             for ( uint iFace : tSurfaceFaces( iField ) )
             {
                 for ( uint iOtherFace : tSurfaceFaces( iField ) )
                 {
-                    if ( iFace < iOtherFace and tCreasedFields( iField )->has_crease( iFace, iOtherFace ) )
+                    if ( iFace < iOtherFace and tCreasedFields( iField ).first->has_crease( iFace, iOtherFace ) )
                     {
                         aIsNeeded( tFirstCrease + iFace * tNumFaces + iOtherFace ) = true;
                     }
@@ -1716,6 +1703,7 @@ namespace moris::gen
 
     void Level_Set_Geometry::append_surface_faces(
             Field&                  aField,
+            real                    aFactor,
             const Vector< uint >&   aFaces,
             const Matrix< DDRMat >& aBoxCorners,
             real                    aIsocontour,
@@ -1798,7 +1786,7 @@ namespace moris::gen
                 Matrix< DDRMat > tPoint = tCenter;
                 if ( move_to_root( tFunctions, tDirections, tPoint ) and std::abs( mField->get_field_value_at_point( tPoint ) - aIsocontour ) <= aTolerance )
                 {
-                    for ( uint iFace : aField.get_active_faces( tPoint, aTolerance ) )
+                    for ( uint iFace : aField.get_active_faces( tPoint, aTolerance / aFactor ) )
                     {
                         if ( not tIsOnSurface( iFace ) )
                         {
@@ -1818,14 +1806,14 @@ namespace moris::gen
             Node_Manager& aNodeManager )
     {
         // Find the creased field
-        Vector< Field* > tCreasedFields;
+        Vector< std::pair< Field*, real > > tCreasedFields;
         mField->append_creased_fields( tCreasedFields );
         uint tFieldIndex = 0;
-        uint tNumFaces   = tCreasedFields( 0 )->get_num_faces();
+        uint tNumFaces   = tCreasedFields( 0 ).first->get_num_faces();
         while ( aCreaseIndex >= tNumFaces * tNumFaces )
         {
             aCreaseIndex -= tNumFaces * tNumFaces;
-            tNumFaces = tCreasedFields( ++tFieldIndex )->get_num_faces();
+            tNumFaces = tCreasedFields( ++tFieldIndex ).first->get_num_faces();
         }
 
         // The interface of the new geometry is where the crease is exactly zero
@@ -1834,7 +1822,7 @@ namespace moris::gen
         tParameters.mIsocontourTolerance     = aTolerance;
         auto tCrease                         = std::make_shared< Crease_Field >(
                 mField,
-                tCreasedFields( tFieldIndex ),
+                tCreasedFields( tFieldIndex ).first,
                 aCreaseIndex / tNumFaces,
                 aCreaseIndex % tNumFaces,
                 this->get_name() + "_crease_" + std::to_string( aCreaseIndex ) );
