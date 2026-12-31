@@ -250,12 +250,15 @@ namespace moris::gen
         uint get_num_faces() const override;
 
         /**
-         * Gets the face that this field follows at a point.
+         * Gets the faces that this field follows at a point, within a tolerance.
          *
          * @param aCoordinates Point coordinates
-         * @return Face index
+         * @param aTolerance Largest difference between the values of the faces
+         * @return Face indices, starting with the one that the field follows if there is a tie
          */
-        uint get_active_face( const Matrix< DDRMat >& aCoordinates ) override;
+        Vector< uint > get_active_faces(
+                const Matrix< DDRMat >& aCoordinates,
+                real                    aTolerance ) override;
 
         /**
          * Evaluates one face, which continues smoothly beyond its edges.
@@ -351,9 +354,9 @@ namespace moris::gen
         /**
          * Appends every field whose creases have to be resolved to resolve the edges of this field.
          *
-         * @param aCreasedFields Fields to append to
+         * @param aCreasedFields Fields to append to, each with the factor from a change of its value to one of this field
          */
-        void append_creased_fields( Vector< Field* >& aCreasedFields ) override;
+        void append_creased_fields( Vector< std::pair< Field*, real > >& aCreasedFields ) override;
 
       private:
         /**

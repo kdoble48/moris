@@ -64,17 +64,17 @@ nodes on its sharp edges have no shape derivatives and the gradients would be wr
 - A crease is only cut in the background cells that its sharp edge passes through. For a surface mesh, these are also the
   cells within one cell size of the edge that both of its faces reach into. In the cells around them, only the edges they
   share with those cells are cut, so that the mesh stays conforming. This also works across processors.
+- For a level set, Moris computes the corners of every face of the surface inside a cell: where the surface meets the sides of
+  the cell, and where faces meet. So it also finds a tip that only just reaches into a cell. If two faces are on the surface
+  in the same cell, the crease between them is cut there.
 
 ## Limits
 
 - Curved faces and rims are still made of flat facets. Their error is proportional to the square of the cell size.
-- Edges are found by sampling each cell at a quarter of its size (an eighth in 2D). Two edges that are closer together than
-  that, such as a small step, can be missed in some cells.
-- Walls thinner than one cell are not exact: a plate of 0.1 in cells of 0.125 had a face that was 2 to 3.7% off at 7 of 18
-  grid positions.
-- Next to a corner, both faces of an edge can reach into a cell that the edge itself does not pass through. For a surface
-  mesh, the edge is also cut there: a tilted 1.2 × 0.4 × 0.3 bar in cells of 0.125 has the exact volume and surface at eight
-  of eight grid positions. For combined and box fields, such a cell can still lose or gain a small part of the corner.
+- For a level set, the corners of its faces are found with Newton's method, which starts in the middle of each quarter of a cell
+  (each eighth in 2D). This is exact for flat faces. A curved face that bends more than that inside a cell can be missed.
+- For a surface mesh, walls thinner than one cell are not exact: a plate of 0.1 in cells of 0.125 had a face that was 2 to 3.7%
+  off at 7 of 18 grid positions.
 - The tip of a cone from a surface mesh is not resolved.
 - A round border between two named faces on a flat side, such as a washer seat, turns by less than `crisp_edge_angle` at every
   point. It is one crease and is cut off a little in every cell. On a side of 1.0 × 0.4 with circles of 24 sides, the area is
@@ -104,7 +104,12 @@ nodes on its sharp edges have no shape derivatives and the gradients would be wr
 - Another 35 parts, mostly imported from OBJ files, are all within 0.17% of the exact volume.
 - 48 runs of five parts with shifted grids: no open facets and no inverted tetrahedra.
 - The cone and the bracket have the same volume on one and two processors.
-- Shapes with flat faces have the exact volume (unit tests).
+- Shapes with flat faces have the exact volume (unit tests). This was also checked for 290 random shapes: tilted
+  boxes and wedges, walls down to 0.15 cells, and plates with small ribs, pins and ridges. In 2D, 3000 triangles were checked.
+  The cut surface has no gaps.
+- 400 upright boxes and 200 pairs of them, joined or cut from each other, had sides on grid planes, or 1e-3 to 1e-17 of the grid
+  size away from them. The volume is exact to 1e-7 of the grid. For 5 of the pairs, Moris stops with an error, because every vertex
+  of a background cell lies on the surface.
 - The derivatives of strain energy and volume match central finite differences to about 7 digits, for all variables of a
   crisp pocket and for control values of the free boundary that it cuts through.
 - MMA ran for 25 iterations with a crisp pocket and a free boundary. The pocket stayed round and sharp.

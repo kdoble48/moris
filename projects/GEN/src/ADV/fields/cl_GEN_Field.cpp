@@ -333,7 +333,16 @@ namespace moris::gen
 
     uint Field::get_active_face( const Matrix< DDRMat >& aCoordinates )
     {
-        return 0;
+        return this->get_active_faces( aCoordinates, 0.0 )( 0 );
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    Vector< uint > Field::get_active_faces(
+            const Matrix< DDRMat >& aCoordinates,
+            real                    aTolerance )
+    {
+        return { 0 };
     }
 
     //--------------------------------------------------------------------------------------------------------------
@@ -413,11 +422,11 @@ namespace moris::gen
 
     //--------------------------------------------------------------------------------------------------------------
 
-    void Field::append_creased_fields( Vector< Field* >& aCreasedFields )
+    void Field::append_creased_fields( Vector< std::pair< Field*, real > >& aCreasedFields )
     {
         if ( this->get_num_faces() > 1 )
         {
-            aCreasedFields.push_back( this );
+            aCreasedFields.push_back( { this, 1.0 } );
         }
     }
 

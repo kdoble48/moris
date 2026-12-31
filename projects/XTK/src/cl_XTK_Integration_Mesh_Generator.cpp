@@ -1191,12 +1191,22 @@ namespace moris::xtk
         }
         tCutLevel = max_all( tCutLevel );
 
+        // if no cell is cut yet, sharp edges can only cut the cells on the finest level
+        if ( tCutLevel == -1 )
+        {
+            for ( uint iCell = 0; iCell < tNumCells; iCell++ )
+            {
+                tCutLevel = std::max( tCutLevel, (moris_index)aBackgroundMesh->get_mtk_cell( (moris_index)iCell ).get_level() );
+            }
+            tCutLevel = max_all( tCutLevel );
+        }
+
         // find the creases in each cell
         Vector< Vector< bool > >                  tIsNeeded( tNumGeometries );
         Vector< Vector< Vector< moris_index > > > tCellsOfCrease( tNumGeometries );    // cells which a sharp edge of each crease passes through
-        Vector< moris_index >    tAddedCells;
-        uint                     tNumCoarseCells = 0;
-        real                     tCellSize       = MORIS_REAL_MAX;
+        Vector< moris_index >                     tAddedCells;
+        uint                                      tNumCoarseCells = 0;
+        real                                      tCellSize       = MORIS_REAL_MAX;
         for ( uint iGeom = 0; iGeom < tNumGeometries; iGeom++ )
         {
             if ( not mGeometryEngine->has_crisp_edges( iGeom ) )
