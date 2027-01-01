@@ -406,8 +406,8 @@ namespace moris::gen
                 const uint       tSmallest = std::abs( tNormal( 0 ) ) < 0.6 ? 0 : 1;
                 Matrix< DDRMat > tFirst    = -tNormal( tSmallest ) * tNormal;
                 tFirst( tSmallest ) += 1.0;
-                tFirst                     = tFirst / norm( tFirst );
-                Matrix< DDRMat > tSecond   = get_cross_product( tNormal, tFirst );
+                tFirst                   = tFirst / norm( tFirst );
+                Matrix< DDRMat > tSecond = get_cross_product( tNormal, tFirst );
                 Vector< real >   tAngles;
                 for ( const Matrix< DDRMat >& iOtherNormal : tNormals )
                 {
