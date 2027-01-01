@@ -173,6 +173,13 @@ namespace moris
 
             //-----------------------------------------------------------------------------------------------------------
             /**
+             * @return indices of the vertices of the cells that the VIS mesh shows from a cluster
+             */
+            Matrix< IndexMat >
+            get_shown_vertices_in_cluster( const mtk::Cluster& aCluster ) const;
+
+            //-----------------------------------------------------------------------------------------------------------
+            /**
              * @brief Generate the vertices such that fields discontinuous between clusters can be computed
              */
             void

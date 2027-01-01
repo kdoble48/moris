@@ -438,6 +438,14 @@ namespace moris::vis
 
     //-----------------------------------------------------------------------------------------------------------
 
+    Matrix< IndexMat >
+    VIS_Factory::get_shown_vertices_in_cluster( const mtk::Cluster& aCluster ) const
+    {
+        return mOnlyPrimaryCells ? aCluster.get_primary_vertices_inds_in_cluster() : aCluster.get_vertex_indices_in_cluster();
+    }
+
+    //-----------------------------------------------------------------------------------------------------------
+
     void
     VIS_Factory::create_visualization_vertices_full_discontinuous()
     {
@@ -455,7 +463,7 @@ namespace moris::vis
             // disregarding FEM vertices which may be shared between clusters
             for ( mtk::Cluster const * iCluster : tClustersOnSet )
             {
-                tNumVerticesInProcLocalVisMesh += iCluster->get_num_vertices_in_cluster();
+                tNumVerticesInProcLocalVisMesh += this->get_shown_vertices_in_cluster( *iCluster ).numel();
             }
         }
 
@@ -523,13 +531,13 @@ namespace moris::vis
                 // construct VIS vertex objects
 
                 // get the FEM/MTK vertices on the current cluster
-                Vector< mtk::Vertex const * > tFemVerticesInCluster = iCluster->get_vertices_in_cluster();
+                Matrix< IndexMat > tFemVerticesInCluster = this->get_shown_vertices_in_cluster( *iCluster );
 
                 // create a VIS
-                for ( mtk::Vertex const * iFemVertexInCluster : tFemVerticesInCluster )
+                for ( uint iFemVertexInCluster = 0; iFemVertexInCluster < tFemVerticesInCluster.numel(); iFemVertexInCluster++ )
                 {
                     // get the index of the fem vertex on the current cluster
-                    moris_index tFemVertexIndex = iFemVertexInCluster->get_index();
+                    moris_index tFemVertexIndex = tFemVerticesInCluster( iFemVertexInCluster );
 
                     // create vis vertex and with id and index
                     mVisMesh->mVertices( tVisVertexIndexCounter ) = new Vertex_Visualization(

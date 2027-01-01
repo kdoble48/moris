@@ -142,7 +142,10 @@ namespace moris::vis
             tMeshManager->register_mesh_pair( &tEnrInterpMesh, &tEnrIntegMesh );
 
             // with and without the void side of the cut cells, every vertex in the output belongs to a cell
-            for ( VIS_Mesh_Type tMeshType : { VIS_Mesh_Type::STANDARD, VIS_Mesh_Type::STANDARD_WITH_OVERLAP } )
+            for ( VIS_Mesh_Type tMeshType : { VIS_Mesh_Type::STANDARD,
+                          VIS_Mesh_Type::STANDARD_WITH_OVERLAP,
+                          VIS_Mesh_Type::FULL_DISCONTINUOUS,
+                          VIS_Mesh_Type::FULL_DISCONTINUOUS_WITH_OVERLAP } )
             {
                 Output_Data tOutputData;
                 tOutputData.mMeshType = tMeshType;
