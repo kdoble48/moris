@@ -8,6 +8,8 @@
  *
  */
 
+#include <set>
+
 #include "catch.hpp"
 #include "moris_typedefs.hpp"
 #include "cl_Map.hpp"
@@ -40,6 +42,7 @@
 #include "cl_GEN_Line.hpp"
 
 #include "cl_VIS_Factory.hpp"
+#include "cl_VIS_Output_Manager.hpp"
 
 #include "cl_MTK_Writer_Exodus.hpp"
 #include "cl_MTK_Reader_Exodus.hpp"
@@ -138,36 +141,34 @@ namespace moris::vis
             std::shared_ptr< mtk::Mesh_Manager > tMeshManager = std::make_shared< mtk::Mesh_Manager >();
             tMeshManager->register_mesh_pair( &tEnrInterpMesh, &tEnrIntegMesh );
 
-            //----------------------------------------------------------------------------------------------
+            // with and without the void side of the cut cells, every vertex in the output belongs to a cell
+            for ( VIS_Mesh_Type tMeshType : { VIS_Mesh_Type::STANDARD, VIS_Mesh_Type::STANDARD_WITH_OVERLAP } )
+            {
+                Output_Data tOutputData;
+                tOutputData.mMeshType = tMeshType;
+                tOutputData.mSetNames = { "HMR_dummy_n_p0", "HMR_dummy_c_p0" };
 
-            //                mtk::Mesh* tMesh11 = new Visualization_Mesh( &tMeshManager, 0 );
+                VIS_Factory tVisFactory( tMeshManager, 0 );
+                mtk::Mesh*  tVisMesh = tVisFactory.create_visualization_mesh( tOutputData );
 
-            vis::VIS_Factory tVisFactory( tMeshManager, 0 );
+                std::set< moris_index > tVerticesOnCells;
+                for ( const std::string& tSetName : tOutputData.mSetNames )
+                {
+                    for ( const mtk::Cell* tCell : tVisMesh->get_set_cells( tSetName ) )
+                    {
+                        for ( const mtk::Vertex* tVertex : tCell->get_vertex_pointers() )
+                        {
+                            tVerticesOnCells.insert( tVertex->get_index() );
+                        }
+                    }
+                }
 
-            //                mtk::Mesh * tVisMesh = tVisFactory.create_visualization_mesh();
-            //
-            //                Writer_Exodus writer(tVisMesh);
-            //                std::string tPrefix = moris::get_base_moris_dir();
-            //                std::string tMeshFilePath = tPrefix + "build";
-            //                writer.write_mesh(tMeshFilePath, "Vis_Mesh_2.exo", tMeshFilePath, "temp.exo");
-            //
-            //                Vector<const moris::mtk::Cell*> tElementsInBlock = tVisMesh->get_set_cells("HMR_dummy_c_p0");
-            //
-            //                uint tNumElements = tElementsInBlock.size();
-            //                moris::Matrix<moris::DDRMat> tetField(tNumElements, 1, 4);
-            //                Vector<std::string> tElementalFieldNames(1);
-            //                tElementalFieldNames(0) = "pressure";
-            //
-            //                for(uint Ik = 0; Ik<tNumElements;Ik++)
-            //                {
-            //                	tetField( Ik ) = Ik;
-            //                }
-            //
-            //                writer.set_elemental_fields(tElementalFieldNames);
-            //                writer.set_time(0.0);
-            //                writer.write_elemental_field("HMR_dummy_c_p0", "pressure", tetField);
-            //
-            //                writer.close_file();
+                CHECK( tVisMesh->get_num_nodes() > 0 );
+                CHECK( tVisMesh->get_num_nodes() == tVerticesOnCells.size() );
+
+                delete tVisMesh;
+            }
+
             delete tInterpMesh;
         }
     }

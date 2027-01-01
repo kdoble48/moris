@@ -43,20 +43,19 @@ namespace moris::mtk
         void
         calculate_vertices_on_blocks( const bool aOnlyPrimary )
         {
-            uint tMaxNumVert = 0;
+            mOnlyPrimaryVertCheck = aOnlyPrimary;
+
+            Vector< moris::Matrix< moris::IndexMat > > tVerticesInClusters( mSetClusters.size() );
+            uint                                       tMaxNumVert = 0;
 
             for ( uint Ik = 0; Ik < mSetClusters.size(); Ik++ )
             {
-                tMaxNumVert += mSetClusters( Ik )->get_vertices_in_cluster().size();
+                // the cells on the void side of a cut cell have vertices that no primary cell uses
+                tVerticesInClusters( Ik ) = aOnlyPrimary
+                                                  ? mSetClusters( Ik )->get_primary_vertices_inds_in_cluster()
+                                                  : mSetClusters( Ik )->get_vertex_indices_in_cluster();
 
-                // if( !aOnlyPrimary )
-                // {
-                //     for( uint Ij = 0; Ij < mSetClusters( Ik )->get_void_cells_in_cluster().size(); Ij++)
-                //     {
-                //         tMaxNumVert +=  mSetClusters( Ik )->get_void_cells_in_cluster()( Ij )
-                //                                                       ->get_vertex_inds().numel();
-                //     }
-                // }
+                tMaxNumVert += tVerticesInClusters( Ik ).numel();
             }
 
             moris::Matrix< moris::IndexMat > tVerticesOnBlock( 1, tMaxNumVert, -1 );
@@ -64,8 +63,7 @@ namespace moris::mtk
 
             for ( uint Ik = 0; Ik < mSetClusters.size(); Ik++ )
             {
-                // get the vertex indices in cluster Ik
-                moris::Matrix< moris::IndexMat > tVerticesInCluster = mSetClusters( Ik )->get_vertex_indices_in_cluster();
+                const moris::Matrix< moris::IndexMat > &tVerticesInCluster = tVerticesInClusters( Ik );
 
                 for ( moris::uint iV = 0; iV < tVerticesInCluster.numel(); iV++ )
                 {

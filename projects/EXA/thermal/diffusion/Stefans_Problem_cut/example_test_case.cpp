@@ -138,7 +138,7 @@ check_linear_results_serial()
     else
     {
         REQUIRE( tNumDims == 2 );
-        REQUIRE( tNumNodes == 386 );
+        REQUIRE( tNumNodes == 258 );
         REQUIRE( tNumElems == 235 );
     }
     // check results
@@ -169,7 +169,7 @@ check_quadratic_results_serial()
     else
     {
         REQUIRE( tNumDims == 2 );
-        REQUIRE( tNumNodes == 479 );
+        REQUIRE( tNumNodes == 351 );
         REQUIRE( tNumElems == 235 );
     }
 

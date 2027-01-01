@@ -212,7 +212,7 @@ namespace exa_laplace_2d_cell_agglomeration
 
         // reference values: test case 0 linear, test case 1 quadratic
         Vector< uint > tReferenceNumDims     = { 2, 2 };
-        Vector< uint > tReferenceNumNodes    = { 354, 984 };
+        Vector< uint > tReferenceNumNodes    = { 313, 943 };
         Vector< uint > tReferenceNumElems    = { 280, 280 };
         Vector< uint > tReferenceNumUnknowns = { 231, 264 };
 
