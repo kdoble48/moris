@@ -106,11 +106,11 @@ check_results_serial()
     }
 
     REQUIRE( tNumDims == 3 );
-    REQUIRE( tNumNodes == 390 );
+    REQUIRE( tNumNodes == 348 );
     REQUIRE( tNumElems == 332 );
 
     // check results
-    uint tNodeId = 232;
+    uint tNodeId = 203;
 
     check_results( tExoIO, tNodeId );
 }

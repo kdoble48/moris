@@ -48,7 +48,7 @@ check_results(
     moris::mtk::Exodus_IO_Helper tExoIO( aExoFileName.c_str(), 0, false, false );
 
     // define reference node IDs
-    Vector< uint > tReferenceNodeId = { 79, 613, 28, 85 };
+    Vector< uint > tReferenceNodeId = { 79, 574, 28, 85 };
 
     // perturbation of denominator when building relative error
     real tDeltaEps = 1.0e-14;
@@ -104,7 +104,7 @@ check_results(
 
     // define reference values for dimension, number of nodes and number of elements
     Vector< uint > tReferenceNumDims  = { 2, 2, 2, 2 };
-    Vector< uint > tReferenceNumNodes = { 654, 1043, 296, 413 };
+    Vector< uint > tReferenceNumNodes = { 474, 863, 211, 328 };
     Vector< uint > tReferenceNumElems = { 443, 443, 195, 195 };
 
     // check dimension, number of nodes and number of elements

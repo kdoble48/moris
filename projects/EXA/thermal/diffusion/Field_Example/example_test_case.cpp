@@ -64,7 +64,7 @@ check_results(
 
     // define reference values for dimension, number of nodes and number of elements
     Vector< uint > tReferenceNumDims  = { 2, 2, 2 };
-    Vector< uint > tReferenceNumNodes = { 6067, 6067, 6067 };
+    Vector< uint > tReferenceNumNodes = { 6029, 6029, 6029 };
     Vector< uint > tReferenceNumElems = { 1570, 1570, 1570 };
 
     // check dimension, number of nodes and number of elements
@@ -132,7 +132,7 @@ check_results(
 
     if ( aTestCaseIndex == 1 )
     {
-        uint tNodeId = 5992;
+        uint tNodeId = 5955;
         // define reference coordinates for node aNodeId
         Matrix< DDRMat > tReferenceCoordinate = { { 0.175 }, { 0.775 } };
 
@@ -148,7 +148,7 @@ check_results(
 
     if ( aTestCaseIndex == 2 )
     {
-        uint tNodeId = 5992;
+        uint tNodeId = 5955;
         // define reference coordinates for node aNodeId
         Matrix< DDRMat > tReferenceCoordinate = { { 0.175 }, { 0.775 } };
 

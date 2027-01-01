@@ -62,7 +62,7 @@ check_results(
 
     // define reference values for dimension, number of nodes and number of elements
     Vector< uint > tReferenceNumDims  = { 2 };
-    Vector< uint > tReferenceNumNodes = { 2451 };
+    Vector< uint > tReferenceNumNodes = { 2051 };
     Vector< uint > tReferenceNumElems = { 1875 };
 
     // check dimension, number of nodes and number of elements

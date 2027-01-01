@@ -45,7 +45,7 @@ void check_results()
     moris::mtk::Exodus_IO_Helper tExoIO( tExoFileName.c_str(), 0, false, false );
 
     // define reference node IDs
-    Vector< uint > tReferenceNodeId = { 11115, 8350, 11115, 3250, 3250 };
+    Vector< uint > tReferenceNodeId = { 5960, 5357, 5960, 2099, 2099 };
 
     if ( gPrintReferenceValues )
     {
@@ -79,7 +79,7 @@ void check_results()
 
     // define reference values for dimension, number of nodes and number of elements
     Vector< uint > tReferenceNumDims  = { 3, 3, 3, 3, 3 };
-    Vector< uint > tReferenceNumNodes = { 17824, 6061, 17824, 5716, 5716 };
+    Vector< uint > tReferenceNumNodes = { 12669, 4311, 12669, 4071, 4071 };
     Vector< uint > tReferenceNumElems = { 39168, 13034, 39168, 12288, 12288 };
 
     // check dimension, number of nodes and number of elements

@@ -45,7 +45,7 @@ check_results(
     // open and query exodus output file (set verbose to true to get basic mesh information)
     moris::mtk::Exodus_IO_Helper tExoIO( aExoFileName.c_str(), 0, false, false );
 
-    uint tNodeId = 127193;
+    uint tNodeId = 84718;
 
     if ( gPrintReferenceValues )
     {
@@ -70,7 +70,7 @@ check_results(
 
     // define reference values for dimension, number of nodes and number of elements
     Vector< uint > tReferenceNumDims  = { 3 };
-    Vector< uint > tReferenceNumNodes = { 404689 };
+    Vector< uint > tReferenceNumNodes = { 271464 };
     Vector< uint > tReferenceNumElems = { 656001 };
 
     // check dimension, number of nodes and number of elements

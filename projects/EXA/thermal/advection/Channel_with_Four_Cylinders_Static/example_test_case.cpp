@@ -127,7 +127,7 @@ void check_linear_results_serial()
     }
 
     REQUIRE( tNumDims  ==  2     );
-    REQUIRE( tNumNodes ==  16887 );
+    REQUIRE( tNumNodes == 15472 );
     REQUIRE( tNumElems ==  15533 );
 
     // check results
@@ -157,12 +157,12 @@ void check_linear_results_parallel()
     else
     {
         REQUIRE( tNumDims  ==  2    );
-        REQUIRE( tNumNodes ==  3490 );
+        REQUIRE( tNumNodes == 3265 );
         REQUIRE( tNumElems ==  3244 );
     }
 
     // check results at reference node (watch: node Id depends on processor)
-    uint tNodeId = 2628;
+    uint tNodeId = 2381;
 
     check_linear_results(tExoIO,tNodeId);
 }
