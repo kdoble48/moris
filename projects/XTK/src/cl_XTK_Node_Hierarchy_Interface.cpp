@@ -14,7 +14,6 @@
 #include "cl_XTK_Cut_Integration_Mesh.hpp"
 #include "cl_MTK_Cell_Info_Factory.hpp"
 #include "cl_MTK_Cell_Info.hpp"
-#include "fn_Pairing.hpp"
 #include "cl_GEN_Geometry_Engine.hpp"
 #include <algorithm>    // std::sort, std::stable_sort
 #include <numeric>
@@ -268,7 +267,7 @@ namespace moris::xtk
                     moris_index tParentRank  = aIgEdgeAncestry->mEdgeParentEntityRank( iEdge );
 
                     // get unique edge id based on two end vertices of edge
-                    moris_index tSecondaryId = this->hash_edge( aEdgeConnectivity->mEdgeVertices( iEdge ) );
+                    const Secondary_Identifier tSecondaryId = Decomposition_Data::get_secondary_identifier( aEdgeConnectivity->mEdgeVertices( iEdge ) );
 
                     // initialize variable holding possible new node index
                     moris_index tNewNodeIndexInSubdivision = MORIS_INDEX_MAX;
@@ -393,20 +392,6 @@ namespace moris::xtk
 
         // return success if function is done
         return true;
-    }
-
-    moris_index
-    Node_Hierarchy_Interface::hash_edge( Vector< mtk::Vertex* > const & aEdgeVertices )
-    {
-        MORIS_ERROR( aEdgeVertices.size() == 2, "Edge is expected to have two vertices" );
-        moris_index tMinIdIndex = 0;
-        moris_index tMaxIdIndex = 1;
-        if ( aEdgeVertices( 1 )->get_id() < aEdgeVertices( 0 )->get_id() )
-        {
-            tMinIdIndex = 1;
-            tMaxIdIndex = 0;
-        }
-        return xtk::cantor_pairing( aEdgeVertices( tMinIdIndex )->get_id(), aEdgeVertices( tMaxIdIndex )->get_id() );
     }
 
     void

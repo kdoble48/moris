@@ -138,17 +138,6 @@ namespace moris::xtk
                 Vector< moris_index >                            &aIntersectedEdges,
                 Vector< moris::real >                            &aEdgeLocalCoordinate );
 
-        /**
-         * @brief Creates unique id for an edge based on the IDs of its two end vertices
-         * using the Cantor pairing function
-         *
-         * @param aEdgeVertices list of mtk::vertices on edge
-         * @return moris_index unique id for edge
-         */
-
-        moris_index
-        hash_edge( Vector< moris::mtk::Vertex * > const &aEdgeVertices );
-
         bool
         associate_new_vertices_with_cell_groups(
                 const std::shared_ptr< Edge_Based_Connectivity > &aEdgeConnectivity,

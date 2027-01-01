@@ -17,10 +17,18 @@
 #include "cl_MTK_Vertex.hpp"
 #include "enums.hpp"
 
+#include <algorithm>
+#include <array>
+
 using namespace moris;
 
 namespace moris::xtk
 {
+    /**
+     * Tells the new nodes on one parent entity apart. This is one number, or the sorted vertex IDs of the edge or face that the node is on.
+     */
+    using Secondary_Identifier = std::array< moris_id, 3 >;
+
     struct Decomposition_Data
     {
         // ----------------------------------------------------------------------------------
@@ -69,7 +77,7 @@ namespace moris::xtk
         Vector< moris_index > tNewNodeParentIndex;
 
         // Parent entity secondary identifier
-        Vector< moris_index > tSecondaryIdentifiers;
+        Vector< Secondary_Identifier > tSecondaryIdentifiers;
 
         // Parent entity rank
         Vector< mtk::EntityRank > tNewNodeParentRank;
@@ -83,7 +91,7 @@ namespace moris::xtk
         // map from elements to location in tNewNodeParentIndex
         std::unordered_map< moris_index, moris_index > tElementIndexToNodeLoc;
 
-        Vector< IndexMap > mElementIndexToSecondaryIdAndNewNodeLoc;
+        Vector< Mini_Map< Secondary_Identifier, moris_index > > mElementIndexToSecondaryIdAndNewNodeLoc;
 
         // map from face to location in tNewNodeParentIndex
         std::unordered_map< moris_index, moris_index > tFaceIndexToNodeLoc;
@@ -92,10 +100,10 @@ namespace moris::xtk
         // outer cell - Face index
         // inner map - iter->first  = secondary id
         //             iter->second = new node location
-        Vector< IndexMap > mFaceIndexToSecondaryIdAndNewNodeLoc;
+        Vector< Mini_Map< Secondary_Identifier, moris_index > > mFaceIndexToSecondaryIdAndNewNodeLoc;
 
         std::unordered_map< moris_index, moris_index > mEdgeIndexToNodeLoc;
-        Vector< IndexMap >                             mEdgeIndexToSecondaryIdAndNewNodeLoc;
+        Vector< Mini_Map< Secondary_Identifier, moris_index > > mEdgeIndexToSecondaryIdAndNewNodeLoc;
 
         // map from edge to location in tNewNodeParentIndex
         std::unordered_map< moris_index, moris_index > tEdgeIndexToNodeLoc;
@@ -126,6 +134,27 @@ namespace moris::xtk
             {
                 delete tNewNodeParentTopology( i );
             }
+        }
+
+        // ----------------------------------------------------------------------------------
+
+        /**
+         * Gets the secondary identifier of a new node on an edge or face.
+         *
+         * @param aVertices Vertices of the edge or corners of the face, in any order
+         * @return Identifier that no other edge or face has
+         */
+        static Secondary_Identifier
+        get_secondary_identifier( const Vector< mtk::Vertex* >& aVertices )
+        {
+            Secondary_Identifier tIdentifier = { 0, 0, 0 };
+            MORIS_ERROR( aVertices.size() <= tIdentifier.size(), "Expected the vertices of an edge or the corners of a triangle." );
+            for ( uint iVertex = 0; iVertex < aVertices.size(); iVertex++ )
+            {
+                tIdentifier[ iVertex ] = aVertices( iVertex )->get_id();
+            }
+            std::sort( tIdentifier.begin(), tIdentifier.begin() + aVertices.size() );
+            return tIdentifier;
         }
 
         // ----------------------------------------------------------------------------------
@@ -189,10 +218,10 @@ namespace moris::xtk
          */
         bool
         request_exists(
-                moris_index     aParentEntityIndex,
-                moris_index     aParentSecondaryIdentifier,
-                mtk::EntityRank aParentEntityRank,
-                moris_index&    aRequestLoc )
+                moris_index                 aParentEntityIndex,
+                const Secondary_Identifier& aParentSecondaryIdentifier,
+                mtk::EntityRank             aParentEntityRank,
+                moris_index&                aRequestLoc )
         {
             MORIS_ASSERT( mHasSecondaryIdentifier,
                     "request_exists with a secondary identifier argument should only be called when the decomposition does not need secondary identifiers" );
@@ -368,7 +397,7 @@ namespace moris::xtk
         moris_index
         register_new_request(
                 moris_index                                aParentEntityIndex,
-                moris_index                                aSecondaryIdentifier,
+                const Secondary_Identifier&                aSecondaryIdentifier,
                 moris_index                                aParentEntityOwner,
                 mtk::EntityRank                            aParentEntityRank,
                 Matrix< DDRMat > const &                   aNewNodeCoord,
@@ -409,7 +438,7 @@ namespace moris::xtk
                         // cell where this parent entity is going to
                         moris::moris_index tParentEntityLoc          = mElementIndexToSecondaryIdAndNewNodeLoc.size();
                         tElementIndexToNodeLoc[ aParentEntityIndex ] = tParentEntityLoc;
-                        mElementIndexToSecondaryIdAndNewNodeLoc.push_back( IndexMap() );
+                        mElementIndexToSecondaryIdAndNewNodeLoc.push_back( {} );
                     }
 
                     moris_index tParentEntityLoc = tElementIndexToNodeLoc[ aParentEntityIndex ];
@@ -433,7 +462,7 @@ namespace moris::xtk
 
                         tFaceIndexToNodeLoc[ aParentEntityIndex ] = tParentEntityLoc;
 
-                        mFaceIndexToSecondaryIdAndNewNodeLoc.push_back( IndexMap() );
+                        mFaceIndexToSecondaryIdAndNewNodeLoc.push_back( {} );
                     }
 
                     moris_index tParentEntityLoc = tFaceIndexToNodeLoc[ aParentEntityIndex ];
@@ -458,7 +487,7 @@ namespace moris::xtk
 
                         mEdgeIndexToNodeLoc[ aParentEntityIndex ] = tParentEntityLoc;
 
-                        mEdgeIndexToSecondaryIdAndNewNodeLoc.push_back( IndexMap() );
+                        mEdgeIndexToSecondaryIdAndNewNodeLoc.push_back( {} );
                     }
 
                     moris_index tParentEntityLoc = mEdgeIndexToNodeLoc[ aParentEntityIndex ];
@@ -510,7 +539,10 @@ namespace moris::xtk
                 oSS << i << ",";
                 oSS << par_rank() << ",";
                 oSS << aBackgroundMesh.get_glb_entity_id_from_entity_loc_index( tNewNodeParentIndex( i ), tNewNodeParentRank( i ) );
-                oSS << tSecondaryIdentifiers( i );
+                for ( moris_id iId : tSecondaryIdentifiers( i ) )
+                {
+                    oSS << iId << " ";
+                }
                 oSS << get_enum_str( tNewNodeParentRank( i ) );
                 for ( moris::uint j = 0; j < aBackgroundMesh.get_spatial_dim(); j++ )
                 {

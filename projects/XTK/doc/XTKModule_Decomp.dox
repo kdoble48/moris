@@ -199,9 +199,8 @@ namespace moris
     through the Decomposition_Data::register_new_request function. This function provides a request index back, which can be
     used later as a token for retrieving stored away vertex information again.
 
-    The identifiers are generally being computed by sorting the vertex indices of the parent and then applying a so
-    called cantor pairing function (see: https://en.wikipedia.org/wiki/Pairing_function, implemented in: xtk::cantor_pairing ) to it.
-    More on this below.
+    The identifier of a new vertex on an edge or face is the sorted list of the vertex IDs of that edge or face
+    (Decomposition_Data::get_secondary_identifier). More on this below.
 
 
     Since new vertices are created by looping over edges and faces connected to multiple cells, the last part to this step is to
@@ -221,9 +220,8 @@ namespace moris
     -# The code loops through the list of Edges in the Edge_Based_Connectivity. We arrive at the shared edge index.
     -# From the Edge_Based_Connectivity we get to know the Edge index is \f$ e = 5 \f$. Further, it gives us a list of
     vertices on that edge. Their indices are \f$ v_{e} = [12,3] \f$.
-    With this information, we create a unique identifier by first sorting the indides \f$ v_{sorted} = [3,12] \f$, and
-    them hashing them, using the cantor pair function (Elevate_Order_Interface::hash_edge): \f$ # = cantor_pair(3,12) = 119 \f$.
-    -# We check against the Decomposition_Data, if vertices for the entity \f$ EDGE, e = 5, # = 119 \f$ have already been requested.
+    With this information, we create a unique identifier by sorting their IDs, here equal to the indices: \f$ # = [3,12] \f$.
+    -# We check against the Decomposition_Data, if vertices for the entity \f$ EDGE, e = 5, # = [3,12] \f$ have already been requested.
     We get back a false.
     -# We go ahead, take the global coordinates from the two existing edge vertices,
     get the parametric edge coordinates of the two new vertices and compute their global positions using
