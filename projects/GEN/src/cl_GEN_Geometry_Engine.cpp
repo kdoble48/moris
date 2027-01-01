@@ -26,6 +26,7 @@
 #include "cl_GEN_Summed_Fields.hpp"
 #include "cl_GEN_Background_Node.hpp"
 #include "cl_GEN_Basis_Node.hpp"
+#include "cl_GEN_Intersection_Node_Analytic.hpp"
 #include "cl_GEN_Parent_Node.hpp"
 
 // MTK
@@ -1034,9 +1035,40 @@ namespace moris::gen
     {
         // Add new derived node to the node manager
         mNodeManager.add_derived_node( mQueuedIntersectionNode );
+        this->move_with_all_faces( *mQueuedIntersectionNode );
 
         // Set to nullptr to let the geometry engine know it was admitted
         mQueuedIntersectionNode = nullptr;
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    void Geometry_Engine::move_with_all_faces( Intersection_Node& aNode )
+    {
+        // Creases only guide the cuts
+        auto* tNode = dynamic_cast< Intersection_Node_Analytic* >( &aNode );
+        if ( tNode == nullptr or not tNode->depends_on_advs() or this->get_active_geometry_index() >= mGeometries.size() )
+        {
+            return;
+        }
+
+        const Matrix< DDRMat >&    tCoordinates = tNode->get_global_coordinates();
+        Vector< Matrix< DDRMat > > tNormals     = mNodeManager.get_side_normals( tCoordinates );
+        for ( uint iStep = 0; iStep < mActiveDecompositionStep; iStep++ )
+        {
+            const uint tGeometryIndex = mDecompositionOrder( iStep );
+            if ( tGeometryIndex < mGeometries.size()
+                    and mGeometries( tGeometryIndex )->get_geometric_region( tNode->get_index(), tCoordinates ) == Geometric_Region::INTERFACE )
+            {
+                auto* tLevelSet = dynamic_cast< Level_Set_Geometry* >( mGeometries( tGeometryIndex ).get() );
+                if ( tLevelSet == nullptr or not tLevelSet->can_change_region_inside_cell() )
+                {
+                    return;
+                }
+                tNormals.append( tLevelSet->get_surface_gradients_at_point( tCoordinates, tNode->get_cell_length() ) );
+            }
+        }
+        tNode->move_with_all_faces( tNormals );
     }
 
     //--------------------------------------------------------------------------------------------------------------
@@ -1046,8 +1078,10 @@ namespace moris::gen
             moris_id    aNodeId,
             moris_index aNodeOwner )
     {
-        auto* tLevelSet = dynamic_cast< Level_Set_Geometry* >( &this->get_geometry_or_crease( this->get_active_geometry_index() ) );
-        if ( tLevelSet == nullptr or not mQueuedIntersectionNode->depends_on_advs() )
+        // A node on a crease stays, because creases only guide the cuts
+        const uint tGeometryIndex = this->get_active_geometry_index();
+        auto*      tLevelSet      = dynamic_cast< Level_Set_Geometry* >( &this->get_geometry_or_crease( tGeometryIndex ) );
+        if ( tGeometryIndex >= mGeometries.size() or tLevelSet == nullptr or not mQueuedIntersectionNode->depends_on_advs() )
         {
             return;
         }
@@ -1068,9 +1102,13 @@ namespace moris::gen
         uint tNumMovedOff = mNodeManager.count_sides_moved_off( tNode.get_global_coordinates(), tOtherEnd.get_global_coordinates() );
         for ( uint iStep = 0; iStep < mActiveDecompositionStep; iStep++ )
         {
-            Geometry& tGeometry = this->get_geometry_or_crease( mDecompositionOrder( iStep ) );
+            Geometry&  tGeometry       = this->get_geometry_or_crease( mDecompositionOrder( iStep ) );
+            auto*      tLevelSetBefore = dynamic_cast< Level_Set_Geometry* >( &tGeometry );
+            const auto tOtherRegion    = tGeometry.get_geometric_region( tOtherEnd.get_index(), tOtherEnd.get_global_coordinates() );
             if ( tGeometry.get_geometric_region( tNode.get_index(), tNode.get_global_coordinates() ) == Geometric_Region::INTERFACE
-                    and tGeometry.get_geometric_region( tOtherEnd.get_index(), tOtherEnd.get_global_coordinates() ) != Geometric_Region::INTERFACE )
+                    and ( tOtherRegion != Geometric_Region::INTERFACE
+                            or ( tLevelSetBefore
+                                    and tLevelSetBefore->leaves_face_of_sharp_edge( tNode, tOtherEnd, mQueuedIntersectionNode->get_cell_length() ) ) ) )
             {
                 // The node already moves with the surface of this shape. A crease only guides the cuts and can be left.
                 if ( mDecompositionOrder( iStep ) < mGeometries.size() and tGeometry.depends_on_advs() )
@@ -1089,6 +1127,7 @@ namespace moris::gen
             mQueuedIntersectionNode->take_place_of( mNodeManager.get_node( aNodeIndex ) );
             mQueuedIntersectionNode->set_id( aNodeId );
             mQueuedIntersectionNode->set_owner( aNodeOwner );
+            this->move_with_all_faces( *mQueuedIntersectionNode );
             mQueuedSurfaceNodes[ aNodeIndex ] = { tCost, std::unique_ptr< Intersection_Node >( mQueuedIntersectionNode ) };
             mQueuedIntersectionNode           = nullptr;
         }

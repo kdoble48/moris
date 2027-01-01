@@ -257,7 +257,50 @@ namespace moris::gen
 
         // On a sharp edge, two faces are active and a difference across the edge would mix their gradients. The gradient has to be
         // taken from the same face as the derivatives with respect to the ADVs.
-        const uint       tFace    = mField->get_active_face( aCoordinates );
+        return this->get_face_gradient( mField->get_active_face( aCoordinates ), aCoordinates, aStep );
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    bool Level_Set_Geometry::leaves_face_of_sharp_edge(
+            const Basis_Node& aPoint,
+            const Basis_Node& aOtherPoint,
+            real              aLength )
+    {
+        if ( not this->can_change_region_inside_cell() )
+        {
+            return false;
+        }
+        const Matrix< DDRMat >& tPoint      = aPoint.get_global_coordinates();
+        const Matrix< DDRMat >& tOtherPoint = aOtherPoint.get_global_coordinates();
+        Vector< uint >          tFaces      = this->get_surface_faces_at_point( tPoint, aLength );
+        return tFaces.size() > 1 and std::any_of( tFaces.begin(), tFaces.end(), [ & ]( uint aFace ) {
+            const real tChange = mField->get_face_value( aFace, tOtherPoint ) - mField->get_face_value( aFace, tPoint );
+            return std::abs( tChange ) > 1e-8 * aLength * norm( this->get_face_gradient( aFace, tPoint, 1e-5 * aLength ) );
+        } );
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    Vector< Matrix< DDRMat > > Level_Set_Geometry::get_surface_gradients_at_point(
+            const Matrix< DDRMat >& aCoordinates,
+            real                    aLength ) const
+    {
+        Vector< Matrix< DDRMat > > tGradients;
+        for ( uint iFace : this->get_surface_faces_at_point( aCoordinates, aLength ) )
+        {
+            tGradients.push_back( this->get_face_gradient( iFace, aCoordinates, 1e-5 * aLength ) );
+        }
+        return tGradients;
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    Matrix< DDRMat > Level_Set_Geometry::get_face_gradient(
+            uint                    aFace,
+            const Matrix< DDRMat >& aCoordinates,
+            real                    aStep ) const
+    {
         uint             tNumDims = aCoordinates.numel();
         Matrix< DDRMat > tGradient( 1, tNumDims, 0.0 );
         for ( uint iDim = 0; iDim < tNumDims; ++iDim )
@@ -266,9 +309,132 @@ namespace moris::gen
             Matrix< DDRMat > tMinus = aCoordinates;
             tPlus( iDim ) += aStep;
             tMinus( iDim ) -= aStep;
-            tGradient( iDim ) = ( mField->get_face_value( tFace, tPlus ) - mField->get_face_value( tFace, tMinus ) ) / ( 2.0 * aStep );
+            tGradient( iDim ) = ( mField->get_face_value( aFace, tPlus ) - mField->get_face_value( aFace, tMinus ) ) / ( 2.0 * aStep );
         }
         return tGradient;
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    void Level_Set_Geometry::append_face_dfield_dadvs(
+            uint                    aFace,
+            const Matrix< DDRMat >& aCoordinates,
+            Matrix< DDRMat >&       aSensitivities ) const
+    {
+        mField->append_face_dfield_dadvs( aFace, aCoordinates, 1.0, aSensitivities );
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    void Level_Set_Geometry::append_face_adv_ids(
+            uint                    aFace,
+            const Matrix< DDRMat >& aCoordinates,
+            Vector< sint >&         aIDs ) const
+    {
+        mField->append_face_adv_ids( aFace, aCoordinates, aIDs );
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    /**
+     * Gets the cross product of two rows with three numbers.
+     */
+    static Matrix< DDRMat >
+    get_cross_product(
+            const Matrix< DDRMat >& aFirst,
+            const Matrix< DDRMat >& aSecond )
+    {
+        return { { aFirst( 1 ) * aSecond( 2 ) - aFirst( 2 ) * aSecond( 1 ),
+                aFirst( 2 ) * aSecond( 0 ) - aFirst( 0 ) * aSecond( 2 ),
+                aFirst( 0 ) * aSecond( 1 ) - aFirst( 1 ) * aSecond( 0 ) } };
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    Vector< uint > Level_Set_Geometry::get_surface_faces_at_point(
+            const Matrix< DDRMat >& aCoordinates,
+            real                    aLength ) const
+    {
+        const real tIsocontour = mParameters.mIsocontourThreshold;
+        const real tStep       = 1e-5 * aLength;
+        const real tFarSlope   = norm( this->get_dfield_dcoordinates_at_point( aCoordinates, tStep ) );
+
+        // Get all faces that pass through the point
+        Vector< uint >             tFaces;
+        Vector< Matrix< DDRMat > > tNormals;
+        Vector< real >             tSlopes;
+        for ( uint iFace : mField->get_active_faces( aCoordinates, 1e-4 * aLength * tFarSlope ) )
+        {
+            Matrix< DDRMat > tGradient = this->get_face_gradient( iFace, aCoordinates, tStep );
+            const real       tSlope    = norm( tGradient );
+            if ( std::abs( mField->get_face_value( iFace, aCoordinates ) - tIsocontour ) < 1e-11 * aLength * tSlope )
+            {
+                tFaces.push_back( iFace );
+                tNormals.push_back( tGradient / tSlope );
+                tSlopes.push_back( tSlope );
+            }
+        }
+        if ( tFaces.size() < 2 )
+        {
+            return tFaces;
+        }
+
+        // The other faces divide each face into sectors around the point. The surface follows the face if, in the middle of one of them,
+        // it is the active one on both sides of the surface.
+        auto tIsFollowed = [ & ]( uint aFaceIndex, const Matrix< DDRMat >& aDirection ) {
+            const uint              tFace   = tFaces( aFaceIndex );
+            const Matrix< DDRMat >& tNormal = tNormals( aFaceIndex );
+            Matrix< DDRMat >        tPoint  = aCoordinates + 1e-3 * aLength * aDirection;
+            tPoint                          = tPoint - ( mField->get_face_value( tFace, tPoint ) - tIsocontour ) / tSlopes( aFaceIndex ) * tNormal;
+            Matrix< DDRMat > tOutside       = tPoint + 1e-6 * aLength * tNormal;
+            Matrix< DDRMat > tInside        = tPoint - 1e-6 * aLength * tNormal;
+            return mField->get_active_face( tOutside ) == tFace and mField->get_active_face( tInside ) == tFace
+               and mField->get_field_value_at_point( tOutside ) > tIsocontour and mField->get_field_value_at_point( tInside ) < tIsocontour;
+        };
+        Vector< uint > tSurfaceFaces;
+        for ( uint iFace = 0; iFace < tFaces.size(); iFace++ )
+        {
+            const Matrix< DDRMat >&    tNormal = tNormals( iFace );
+            Vector< Matrix< DDRMat > > tDirections;
+            if ( aCoordinates.numel() == 2 )
+            {
+                tDirections = { { { -tNormal( 1 ), tNormal( 0 ) } }, { { tNormal( 1 ), -tNormal( 0 ) } } };
+            }
+            else
+            {
+                // Two directions in the face, and the angles from the first one to the lines where it meets other faces
+                const uint       tSmallest = std::abs( tNormal( 0 ) ) < 0.6 ? 0 : 1;
+                Matrix< DDRMat > tFirst    = -tNormal( tSmallest ) * tNormal;
+                tFirst( tSmallest ) += 1.0;
+                tFirst                     = tFirst / norm( tFirst );
+                Matrix< DDRMat > tSecond   = get_cross_product( tNormal, tFirst );
+                Vector< real >   tAngles;
+                for ( const Matrix< DDRMat >& iOtherNormal : tNormals )
+                {
+                    Matrix< DDRMat > tLine = get_cross_product( tNormal, iOtherNormal );
+                    if ( norm( tLine ) > 1e-6 )
+                    {
+                        const real tAngle = std::atan2( dot( tLine, tSecond ), dot( tLine, tFirst ) );
+                        tAngles.push_back( tAngle );
+                        tAngles.push_back( tAngle > 0.0 ? tAngle - M_PI : tAngle + M_PI );
+                    }
+                }
+                std::sort( tAngles.begin(), tAngles.end() );
+                tAngles.push_back( tAngles.size() > 0 ? tAngles( 0 ) + 2.0 * M_PI : 0.0 );
+                for ( uint iAngle = 0; iAngle + 1 < std::max< uint >( tAngles.size(), 2 ); iAngle++ )
+                {
+                    const real tMiddle = tAngles.size() > 1 ? 0.5 * ( tAngles( iAngle ) + tAngles( iAngle + 1 ) ) : 0.0;
+                    tDirections.push_back( std::cos( tMiddle ) * tFirst + std::sin( tMiddle ) * tSecond );
+                }
+            }
+            if ( std::any_of( tDirections.begin(), tDirections.end(), [ & ]( const Matrix< DDRMat >& aDirection ) {
+                     return tIsFollowed( iFace, aDirection );
+                 } ) )
+            {
+                tSurfaceFaces.push_back( tFaces( iFace ) );
+            }
+        }
+        return tSurfaceFaces;
     }
 
     //--------------------------------------------------------------------------------------------------------------

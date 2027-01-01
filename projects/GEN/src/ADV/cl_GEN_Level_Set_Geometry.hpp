@@ -159,6 +159,56 @@ namespace moris::gen
         Matrix< DDRMat > get_dfield_dcoordinates_at_point( const Matrix< DDRMat >& aCoordinates, real aStep ) const;
 
         /**
+         * Gets the faces of the shape that the surface follows next to a point on it. A face that only passes through the point does
+         * not count.
+         *
+         * @param aCoordinates Point on the surface
+         * @param aLength Size of the cells
+         * @return Face indices. More than one on a sharp edge.
+         */
+        Vector< uint > get_surface_faces_at_point( const Matrix< DDRMat >& aCoordinates, real aLength ) const;
+
+        /**
+         * Checks if the way from a point on a sharp edge to another point leaves one of the faces that meet there.
+         *
+         * @param aPoint Point on the surface
+         * @param aOtherPoint Other point
+         * @param aLength Size of the cells
+         * @return If the other point is not on all faces of the sharp edge. False if the first point is not on a sharp edge.
+         */
+        bool leaves_face_of_sharp_edge( const Basis_Node& aPoint, const Basis_Node& aOtherPoint, real aLength );
+
+        /**
+         * Gets the gradients of the faces that the surface follows next to a point on it.
+         *
+         * @param aCoordinates Point on the surface
+         * @param aLength Size of the cells
+         * @return Gradient of each face
+         */
+        Vector< Matrix< DDRMat > > get_surface_gradients_at_point( const Matrix< DDRMat >& aCoordinates, real aLength ) const;
+
+        /**
+         * Gets the gradient of a face.
+         *
+         * @param aFace Face index
+         * @param aCoordinates Point
+         * @param aStep Step of the central difference
+         * @return Gradient
+         */
+        Matrix< DDRMat > get_face_gradient( uint aFace, const Matrix< DDRMat >& aCoordinates, real aStep ) const;
+
+        /**
+         * Appends the derivatives of a face with respect to its ADVs, and the IDs of these ADVs.
+         *
+         * @param aFace Face index
+         * @param aCoordinates Point
+         * @param aSensitivities Row to append to
+         * @param aIDs IDs to append to
+         */
+        void append_face_dfield_dadvs( uint aFace, const Matrix< DDRMat >& aCoordinates, Matrix< DDRMat >& aSensitivities ) const;
+        void append_face_adv_ids( uint aFace, const Matrix< DDRMat >& aCoordinates, Vector< sint >& aIDs ) const;
+
+        /**
          * Gets the slope of the field along an edge that has its first end on the interface.
          *
          * @param aNode End on the interface

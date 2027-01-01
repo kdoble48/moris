@@ -54,8 +54,29 @@ namespace moris::gen
          */
         bool is_linear_fallback() const { return mLinearFallback; }
 
+        /**
+         * If this node is on a sharp edge of the shape, lets it move with all faces that meet there. Without this, it moves along its
+         * edge with one face only, and with its parents in the other directions.
+         *
+         * @param aNormals Vectors normal to the sides of the mesh and of the shapes cut before that the node lies on and has to stay on
+         */
+        void move_with_all_faces( const Vector< Matrix< DDRMat > >& aNormals );
+
       private:
         bool mLinearFallback;    // the analytic root fell back to the linear crossing on this edge
+
+        // On a sharp edge: the faces that the node follows, the movement (column) for each unit of a decrease of their value, and the
+        // matrix that takes the movement along the intersected edge to the part that they leave free
+        Vector< uint >             mFaces;
+        Vector< Matrix< DDRMat > > mFaceMovements;
+        Matrix< DDRMat >           mFreeMovement;
+
+        /**
+         * Appends the movement along the intersected edge and with its ends.
+         */
+        void append_movement_along_edge(
+                Matrix< DDRMat >&       aCoordinateSensitivities,
+                const Matrix< DDRMat >& aSensitivityFactor ) const;
 
         const Vector< Basis_Node >& get_field_basis_nodes() const override;
 

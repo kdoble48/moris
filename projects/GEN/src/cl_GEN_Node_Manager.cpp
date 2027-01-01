@@ -144,6 +144,26 @@ namespace moris::gen
 
     //--------------------------------------------------------------------------------------------------------------
 
+    Vector< Matrix< DDRMat > > Node_Manager::get_side_normals( const Matrix< DDRMat >& aPoint ) const
+    {
+        Vector< Matrix< DDRMat > > tNormals;
+        for ( uint iDimension = 0; iDimension < mLowerCorner.numel(); iDimension++ )
+        {
+            const real tTolerance = 1e-10 * ( mUpperCorner( iDimension ) - mLowerCorner( iDimension ) );
+            const real tFromLower = std::abs( aPoint( iDimension ) - mLowerCorner( iDimension ) );
+            const real tFromUpper = std::abs( aPoint( iDimension ) - mUpperCorner( iDimension ) );
+            if ( std::min( tFromLower, tFromUpper ) <= tTolerance )
+            {
+                Matrix< DDRMat > tNormal( 1, aPoint.numel(), 0.0 );
+                tNormal( iDimension ) = 1.0;
+                tNormals.push_back( tNormal );
+            }
+        }
+        return tNormals;
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
     uint Node_Manager::count_sides_moved_off(
             const Matrix< DDRMat >& aFirstPoint,
             const Matrix< DDRMat >& aSecondPoint ) const
