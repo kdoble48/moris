@@ -51,7 +51,12 @@ namespace moris::opt
 
         for ( uint tAlgorithmIndex = 0; tAlgorithmIndex < tNumAlgorithms; tAlgorithmIndex++ )
         {
-            mAlgorithms.push_back( create_algorithm( aAlgorithmParameterLists( tAlgorithmIndex ) ) );
+            // With trial designs, each one would get a limit of its own, and none would ever meet it
+            const Parameter_List& tParameters = aAlgorithmParameterLists( tAlgorithmIndex );
+            MORIS_ERROR( mProblem->get_constraint_step() == 0.0 or ( tParameters.get< std::string >( "algorithm" ) == "mma" and tParameters.get< sint >( "max_inner_its" ) == 0 ),
+                    "The parameter constraint_step needs an algorithm that evaluates one design in each step: MMA with max_inner_its = 0." );
+
+            mAlgorithms.push_back( create_algorithm( tParameters ) );
         }
     }
 

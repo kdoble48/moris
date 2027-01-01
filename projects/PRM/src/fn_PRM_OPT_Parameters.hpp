@@ -50,6 +50,10 @@ namespace moris::prm
         tParameterList.insert( "constraints", "" );                       // Constraints as formulas with <=, >= or ==, separated by semicolons:
                                                                           // "IQIVolume <= 0.5; IQIMass >= 1"
 
+        // Largest share of an amount that one design has to lose on the way to its limit, 0 = off. Needs constraints of the form
+        // amount / limit <= 1 and MMA with max_inner_its = 0, see the user guide.
+        tParameterList.insert( "constraint_step", 0.0 );
+
         // Consolidated end-of-run performance report (per-module wall time + memory).
         // Granularity level: 0 = run total only, 1 = top-level modules, 2 = modules +
         // nested sub-regions, 3 = full nested tracer tree. < 0 disables the report.

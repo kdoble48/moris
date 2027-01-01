@@ -79,7 +79,8 @@ The objective and the constraints are formulas of IQI names in the optimization 
 </OptimizationProblem>
 ```
 
-- A formula has names, numbers, `+ - * /` and parentheses. MORIS derives the gradients from it.
+- A formula has names, numbers, `+ - * /`, powers such as `IQIMaxStress ^ 0.125`, and parentheses. An exponent has to be a number.
+  MORIS derives the gradients from the formula.
 - `initial( … )` is the value in the first design of the run. It does not change afterwards.
 - Constraints are separated by semicolons and compare with `<=`, `>=` or `==`. XML needs `&lt;` for the character `<`.
 - MORIS fills in `IQI_types` with the names from the formulas. If the file has `IQI_types`, it must include all of them.

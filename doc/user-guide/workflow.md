@@ -121,6 +121,21 @@ After switching a setting on, repeat the sensitivity sweep of step 4 once.
 A run that oscillates usually needs a smaller `step_size`. A run that stays infeasible needs a
 larger `penalty`, or a design start closer to the constraint.
 
+## Coming down to a limit slowly
+
+A design that starts as a full block has to lose much of its material. If the optimizer takes it off in a few large steps, thin places
+pinch off before they can grow. The parameter `constraint_step` of the optimization problem sets how fast an amount has to come down:
+
+```cpp
+aParameterLists.set( "constraints", "IQIVolume / 0.5 <= 1" );
+aParameterLists.set( "constraint_step", 0.01 );    // 1% less volume from design to design
+```
+
+While the amount is far above its limit, each design is held against a limit that is this share below its own amount. From there on the
+full limit applies, and the log shows both. All inequality constraints need the form *amount / limit ≤ 1* for this. The default is 0, which
+asks for the full limit at once. Only `MMA` with `max_inner_its = 0` can use the parameter, because the other algorithms try several
+designs in each step. That includes the sweep, so set it to 0 to check the gradients.
+
 ## Stopping when the design has settled
 
 `MMA` can end a run before `max_its` once the design has stopped changing. Switch it on with

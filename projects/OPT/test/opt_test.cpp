@@ -10,12 +10,14 @@
 
 #include <catch.hpp>
 
+#include <algorithm>
 #include <cmath>
 #include <fstream>
 #include <string>
 #include <cstdio>
 #include <filesystem>
 #include <limits>
+#include <numeric>
 #include <cmath>
 
 #include "fn_PRM_OPT_Parameters.hpp"
@@ -2350,6 +2352,139 @@ namespace moris::opt
         {
             remove_state_files();
         }
+    }
+
+    //------------------------------------------------------------------------------------------------------------------
+
+    // The stiffness of four bars whose sum of areas has to come down from 2.0 to 0.8.
+    namespace slow_limit
+    {
+        const real tLimit = 0.8;
+
+        Matrix< DDRMat >
+        compute_objectives( const Vector< real >& aADVs, const Vector< real >& aCriteria )
+        {
+            real tSum = 0.0;
+            for ( uint iBar = 0; iBar < aCriteria.size(); iBar++ )
+            {
+                tSum += ( iBar + 1.0 ) / ( aCriteria( iBar ) + 0.1 );
+            }
+            return { { tSum } };
+        }
+
+        Matrix< DDRMat >
+        compute_dobjective_dcriteria( const Vector< real >& aADVs, const Vector< real >& aCriteria )
+        {
+            Matrix< DDRMat > tGradient( 1, aCriteria.size(), 0.0 );
+            for ( uint iBar = 0; iBar < aCriteria.size(); iBar++ )
+            {
+                tGradient( iBar ) = -( iBar + 1.0 ) / std::pow( aCriteria( iBar ) + 0.1, 2 );
+            }
+            return tGradient;
+        }
+
+        real
+        sum( const std::vector< real >& aValues )
+        {
+            return std::accumulate( aValues.begin(), aValues.end(), 0.0 );
+        }
+
+        Matrix< DDRMat >
+        compute_constraints( const Vector< real >& aADVs, const Vector< real >& aCriteria )
+        {
+            return { { sum( aCriteria.data() ) / tLimit - 1.0 } };
+        }
+
+        Matrix< DDRMat >
+        compute_dconstraint_dcriteria( const Vector< real >& aADVs, const Vector< real >& aCriteria )
+        {
+            return Matrix< DDRMat >( 1, aCriteria.size(), 1.0 / tLimit );
+        }
+    }    // namespace slow_limit
+
+    TEST_CASE( "A design comes down to its limit in small steps", "[optimization][constraint_step]" )
+    {
+        using namespace warm_restart;
+
+        std::vector< std::vector< std::vector< real > > > tDesigns;
+        for ( const real tStep : { 0.0, 0.05 } )
+        {
+            Parameter_List tParameters = moris::prm::create_opt_problem_parameter_list();
+            tParameters.set( "constraint_step", tStep );
+
+            std::shared_ptr< Interface_Forced_Restart > tInterface = std::make_shared< Interface_Forced_Restart >();
+            std::shared_ptr< Problem >                  tProblem   = std::make_shared< Problem_User_Defined >(
+                    tParameters,
+                    tInterface,
+                    &get_constraint_types,
+                    &slow_limit::compute_objectives,
+                    &slow_limit::compute_constraints,
+                    &zero_dadv,
+                    &slow_limit::compute_dobjective_dcriteria,
+                    &zero_dadv,
+                    &slow_limit::compute_dconstraint_dcriteria );
+            tProblem->initialize();
+
+            // an algorithm that tries several designs in each step would never meet the limit
+            Submodule_Parameter_Lists tMMA( "ALGORITHMS" );
+            tMMA.add_parameter_list( opt::Optimization_Algorithm_Type::MMA );
+            CHECK_NOTHROW( Manager( tMMA, tProblem ) );
+            if ( tStep > 0.0 )
+            {
+                tMMA.set( "max_inner_its", 5 );
+                CHECK_THROWS( Manager( tMMA, tProblem ) );
+
+                Submodule_Parameter_Lists tSweep( "ALGORITHMS" );
+                tSweep.add_parameter_list( opt::Optimization_Algorithm_Type::SWEEP );
+                CHECK_THROWS( Manager( tSweep, tProblem ) );
+            }
+
+            // near the limit, nothing changes
+            Vector< real > tADVs( tProblem->get_advs().size(), 0.205 );
+            tProblem->compute_design_criteria( tADVs );
+            tProblem->compute_design_criteria_gradients( tADVs );
+            if ( par_rank() == 0 )
+            {
+                CHECK( tProblem->get_constraints()( 0 ) == Approx( 0.025 ) );
+                CHECK( tProblem->get_constraint_gradients()( 0 ) == Approx( 1.25 ) );
+            }
+
+            // the design to start from has 2.5 times the limit
+            tADVs = Vector< real >( tADVs.size(), 0.5 );
+            tProblem->compute_design_criteria( tADVs );
+            tProblem->compute_design_criteria_gradients( tADVs );
+            if ( par_rank() == 0 )
+            {
+                const real tRelief = tStep > 0.0 ? 2.5 * 0.95 : 1.0;
+                CHECK( tProblem->get_constraints()( 0 ) == Approx( 2.5 / tRelief - 1.0 ) );
+                CHECK( tProblem->get_constraint_gradients()( 0 ) == Approx( 1.25 / tRelief ) );
+            }
+
+            tInterface->mEvaluated.clear();
+            Algorithm_MMA tAlgorithm( algorithm_parameters( false, 80 ) );
+            solve_with_restarts( tAlgorithm, tProblem );
+            tDesigns.push_back( tInterface->mEvaluated );
+        }
+
+        if ( par_rank() == 0 )
+        {
+            // the slow design takes at least the 18 steps that 5% each need, the other one is faster
+            const auto tReached = []( const std::vector< std::vector< real > >& aDesigns ) {
+                return std::find_if( aDesigns.begin(), aDesigns.end(), []( const std::vector< real >& aDesign ) { return slow_limit::sum( aDesign ) < 1.01 * slow_limit::tLimit; } ) - aDesigns.begin();
+            };
+            CHECK( tReached( tDesigns[ 0 ] ) < 15 );
+            CHECK( tReached( tDesigns[ 1 ] ) >= 17 );
+            CHECK( tReached( tDesigns[ 1 ] ) < 30 );
+
+            // both end at the same design
+            CHECK( slow_limit::sum( tDesigns[ 1 ].back() ) == Approx( slow_limit::tLimit ).epsilon( 1e-3 ) );
+            for ( uint iBar = 0; iBar < 4; iBar++ )
+            {
+                CHECK( tDesigns[ 1 ].back()[ iBar ] == Approx( tDesigns[ 0 ].back()[ iBar ] ).margin( 1e-2 ) );
+            }
+            remove_state_files();
+        }
+        barrier();
     }
 
     //------------------------------------------------------------------------------------------------------------------

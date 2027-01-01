@@ -116,16 +116,38 @@ namespace moris::deck
 
             //----------------------------------------------------------------------------------------------------------
 
+            /**
+             * Reads a value and its exponent, if it has one. The power comes before a minus sign, so -2 ^ 2 is -4.
+             */
             Expression
             read_factor()
             {
-                const char tNext = this->next();
-                if ( tNext == '+' or tNext == '-' )
+                if ( this->next() == '+' or this->next() == '-' )
                 {
-                    mPosition++;
-                    Expression tFactor = this->read_factor();
-                    return tNext == '-' ? -tFactor : tFactor;
+                    const bool tIsNegative = mText[ mPosition++ ] == '-';
+                    Expression tFactor     = this->read_factor();
+                    return tIsNegative ? -tFactor : tFactor;
                 }
+
+                Expression tValue = this->read_value();
+                if ( this->next() != '^' )
+                {
+                    return tValue;
+                }
+                mPosition++;
+                Expression            tExponent = this->read_factor();
+                Vector< std::string > tCriteria;
+                tExponent.collect_criteria( tCriteria );
+                MORIS_ERROR( tCriteria.size() == 0, "The exponent in the expression \"%s\" has to be a number.", mText.c_str() );
+                return pow( tValue, tExponent.evaluate( {}, {} ) );
+            }
+
+            //----------------------------------------------------------------------------------------------------------
+
+            Expression
+            read_value()
+            {
+                const char tNext = this->next();
                 if ( tNext == '(' )
                 {
                     return this->read_parentheses();
@@ -199,7 +221,10 @@ namespace moris::deck
             // An inequality constraint is met if its value is not above zero
             Expression tLeft  = read_expression( tText.substr( 0, tComparison ) );
             Expression tRight = read_expression( tText.substr( tComparison + 2 ) );
-            tConstraints.push_back( { tText[ tComparison ] == '>' ? tRight - tLeft : tLeft - tRight, tText[ tComparison ] == '=' ? 0 : 1 } );
+            Vector< std::string > tCriteria;
+            tRight.collect_criteria( tCriteria );
+            const bool tIsUpToOne = tText[ tComparison ] == '<' and tCriteria.size() == 0 and tRight.evaluate( {}, {} ) == 1.0;
+            tConstraints.push_back( { tText[ tComparison ] == '>' ? tRight - tLeft : tLeft - tRight, tText[ tComparison ] == '=' ? 0 : 1, tIsUpToOne } );
         }
         return tConstraints;
     }
