@@ -5,8 +5,7 @@ A 2D frictionless Hertzian-contact setup: an elastic indenter with a parabolic l
 bodies and the void gap between them are immersed in one background mesh, and contact is imposed
 on the nonconformal interface with the neutral unbiased Nitsche contact IWG. The deck sweeps
 three penetration depths against three uniform mesh sizes and writes the full 2D stress tensor of
-each body on a discontinuous output mesh, so that the interface normal traction can be compared
-with the Hertz pressure distribution in post-processing.
+each body on a discontinuous output mesh. The test compares the contact pressure with the Hertz solution.
 
 ```{exa-summary} projects/EXA/structure/contact/Struc_Hertz_Contact
 ```
@@ -39,9 +38,8 @@ To compare with the Hertz solution, recover the interface normal traction
 σ_nn = n_x² σ_xx + 2 n_x n_y σ_xy + n_y² σ_yy with the analytic parabola normal
 n = (2(x − 0.5), −1)/√(1 + 4(x − 0.5)²), and compare it to the Hertz distribution
 p(x) = p₀ √(1 − (x/a)²). The geometric relation a ≈ √(2Rδ) estimates
-a/R ≈ 0.10, 0.14 and 0.20 for the three penetrations. The ctest does not perform this comparison;
-the [verification section](#verification-against-the-hertz-closed-form) below reports it from the
-same deck's Exodus output.
+a/R ≈ 0.10, 0.14 and 0.20 for the three penetrations. On the flat body the normal is vertical, so there σ_nn = σ_yy. The test and the
+[verification section](#verification-against-the-hertz-closed-form) below use this side.
 
 ## Setup in MORIS
 
@@ -62,7 +60,7 @@ on.
 
 **Physics (FEM).** Phases `PhaseVoid`, `PhaseTop`, `PhaseBottom`, `PhaseAll`. Per body:
 `STRUC_LIN_ISO`, `STRUC_LINEAR_BULK`, a symmetric Nitsche support (`DIRICHLET_NITSCHE`, 100.0) on
-side ordinal 3 (top) or 1 (bottom), and `GHOST_NORMAL_FIELD` with `GHOST_DISPL` 0.05. Contact uses
+side ordinal 3 (top) or 1 (bottom), and `GHOST_NORMAL_FIELD` with `GHOST_DISPL` 0.0005. Contact uses
 two `STRUC_LINEAR_CONTACT_NORMAL_NEUTRAL_NITSCHE_UNBIASED` IWGs of element type
 `NONCONFORMAL_SIDESET`, one per leader body, with a `DIRICHLET_NITSCHE` parameter
 `"100.0;1.0"` (γ = `tContactGamma` = 100) in the `NitscheInterface` slot and a finite-difference
@@ -103,18 +101,15 @@ because ArborX supports one workflow per process.
 
 ## What the test checks
 
-Each case sets `gInterpolationOrder = 1` and `gCaseIndex`, runs the workflow once, and opens
-`Struc_Hertz_Contact_Case_<i>.e-s.0000`. The test needs a build with ArborX
-(`MORIS_HAVE_ARBORX`) and runs on one processor. It checks that the run completes and gives finite stresses:
+- **Force:** the pressure on the flat body, added up along the contact, must be the force that passes through the middle of
+  each body, y = 0.75 and y = 0.25, to 10⁻³.
+- **Pressure:** the relative $L_2$ error against the Hertz pressure for the same force, as defined below, must be smaller than a quarter
+  of a cell divided by the contact half-width $a_H$, because the mesh places the edge of the contact to about a quarter of a cell.
 
-- 2 dimensions, more than 0 nodes and elements;
-- σ_yy sampled from `STRESSNodalTopYY` at nodes with y > 0.563 and from `STRESSNodalBottomYY` at
-  nodes with y < 0.443 (excluding ±0.06 around y = 0.503); non-finite values on duplicated
-  vertices are skipped and counted;
-- at least one sample per body, and finite minimum and maximum of σ_yy in each body.
+Hertz gives the pressure for a force, not the force for a displacement, which also depends on the size of the two bodies. So the test
+cannot tell whether the force belongs to the penetration δ.
 
-Per-body mean, minimum and maximum σ_yy and a `HERTZ_SWEEP` summary line are logged but not
-compared to references.
+The test needs a build with ArborX (`MORIS_HAVE_ARBORX`) and runs on one processor, with one case per process.
 
 ## Verification against the Hertz closed form
 
@@ -122,8 +117,7 @@ Where the {doc}`contact patch test <Struc_Contact_Patch_Test>` shows that the im
 contact operator transmits a *constant* stress across a nonconformal interface, this benchmark
 asks whether the same operator reproduces a *non-constant, analytically known* field: the
 semi-elliptic Hertz pressure, its peak $p_0$ and its contact half-width $a$, with the error
-decreasing under mesh refinement. The results below come from the Exodus output of this deck. The
-automated tests do not repeat this comparison.
+decreasing under mesh refinement. The results below come from the Exodus output of this deck.
 
 **Closed form.** With $E = 1000$ and $\nu = 0$ for both bodies, $E^* = E/2 = 500$ and the
 plane-stress/plane-strain distinction does not arise. The line load $P$ is *measured* from the
@@ -137,10 +131,13 @@ p_H(x) = p_{0,H}\sqrt{1 - \left(\frac{x - x_c}{a_H}\right)^2}.
 $$
 
 The pressure is read as $p = -\sigma_{yy}$ on the flat bottom body, whose contact normal is
-vertical, so $\sigma_{nn} = \sigma_{yy}$ with no projection. In all cases, $a/R$ is at most 0.112, small enough for the Hertz solution.
+vertical, so $\sigma_{nn} = \sigma_{yy}$ with no projection. In all cases, $a/R$ is at most 0.115, small enough for the Hertz solution.
 
-**Pressure on three meshes** (δ = 0.005). The relative $L_2$ error over the Hertz contact width falls from 27 % to 7 % and 3 %, on average
-as $O(h^{1.6})$.
+**Pressure on three meshes** (δ = 0.005). The relative $L_2$ error inside the Hertz contact width is 5 %, 6 % and 3 %. Beside the
+contact, where the pressure should be zero, the surface is pulled with 16 %, 4 % and 2 % of the peak pressure.
+
+These errors are not a general accuracy. The contact is centered on a grid line, the best position for linear elements, and the error
+is larger where its center lies inside a cell. The 40 × 40 mesh also has only a few nodes in the contact.
 
 ```{figure} ../../../../projects/EXA/structure/contact/Struc_Hertz_Contact/doc/hertz_profile.png
 :alt: Contact pressure on meshes of 40, 80 and 160 cells per side against the Hertz half-ellipse for the same force.
@@ -153,22 +150,28 @@ Contact pressure on the flat body, against the Hertz solution for the same line 
 
 | case | mesh | δ | $a_\mathrm{fit}/a_H$ | $p_{0,\mathrm{fit}}/p_{0,H}$ | $a_\mathrm{fit}/R$ | rel. $L_2$ error |
 |---|---|---|--:|--:|--:|--:|
-| 1 | 80 × 80 | 0.0025 | 1.004 | 0.906 | 0.052 | 0.112 |
-| 3 | 40 × 40 | 0.005 | 1.168 | 0.712 | 0.092 | 0.267 |
-| 4 | 80 × 80 | 0.005 | 0.994 | 0.957 | 0.077 | 0.072 |
-| 5 | 160 × 160 | 0.005 | 0.990 | 0.998 | 0.076 | 0.028 |
-| 7 | 80 × 80 | 0.01 | 0.963 | 0.995 | 0.112 | 0.042 |
+| 0 | 40 × 40 | 0.0025 | 0.892 | 1.031 | 0.047 | 0.203 |
+| 1 | 80 × 80 | 0.0025 | 0.975 | 0.993 | 0.051 | 0.094 |
+| 2 | 160 × 160 | 0.0025 | 0.986 | 0.997 | 0.051 | 0.042 |
+| 3 | 40 × 40 | 0.005 | 0.990 | 0.973 | 0.079 | 0.047 |
+| 4 | 80 × 80 | 0.005 | 0.982 | 1.000 | 0.076 | 0.061 |
+| 5 | 160 × 160 | 0.005 | 0.988 | 1.002 | 0.076 | 0.029 |
+| 6 | 40 × 40 | 0.01 | 0.970 | 0.986 | 0.114 | 0.072 |
+| 7 | 80 × 80 | 0.01 | 0.988 | 1.004 | 0.115 | 0.014 |
+| 8 | 160 × 160 | 0.01 | 0.987 | 1.005 | 0.114 | 0.021 |
 
-On the same mesh, the error falls with the load, because the contact gets wider: from about two cells for $a$ in case 1 to four and
-a half in case 7. The 40 × 40 mesh is too coarse, with less than two cells for $a$.
+The error is largest in case 0, where $a$ is about one cell, and 1 to 3 % where $a$ is at least four and a half cells.
+
+**Ghost stabilization.** It has to be weak here. With 0.05 instead of 0.0005, it smooths the pressure over several cells, and the error
+of case 3 is 27 % instead of 5 %.
 
 ## Run it
 
 ```bash
-ctest -R Struc_Hertz_Contact_ --output-on-failure            # all nine cases
+ctest -R Struc_Hertz_Contact_ --output-on-failure            # all cases
 ctest -R Struc_Hertz_Contact_8-1-procs --output-on-failure   # one case
 ```
 
 in a build with `MORIS_USE_EXAMPLES=ON`. The ctest names are `Struc_Hertz_Contact_<i>-1-procs`
 for i = 0…8. Case 8 (δ = 0.01, 160 × 160), the longest, takes
-about 78 s.
+about 40 s.

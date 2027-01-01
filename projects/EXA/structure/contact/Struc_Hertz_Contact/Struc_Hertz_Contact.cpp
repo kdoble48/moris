@@ -98,6 +98,9 @@ namespace moris
     // Neutral-Nitsche interface penalty scaling (gamma).
     real tContactGamma = 100.0;
 
+    // Ghost stabilization of cut cells. 0.05 smooths the contact pressure on coarse meshes.
+    real tGhostStabilization = 0.0005;
+
     /* -------------------------------- Case decode (gCaseIndex) ------------------------------------ */
     uint tLoadIndex = gCaseIndex / 3;    // 0..2 : penetration level
     uint tMeshIndex = gCaseIndex % 3;    // 0..2 : mesh level
@@ -493,7 +496,7 @@ namespace moris
         pl = prm::create_stabilization_parameter_parameter_list();
         pl.set( "stabilization_name", "SPGPDisplTop" );
         pl.set( "stabilization_type", (uint)fem::Stabilization_Type::GHOST_DISPL );
-        pl.set( "function_parameters", "0.05" );
+        pl.set( "function_parameters", std::to_string( tGhostStabilization ) );
         pl.set( "leader_phase_name", "PhaseTop" );
         pl.set( "follower_phase_name", "PhaseTop" );
         pl.set( "leader_properties", "PropYoungsTop,Material" );
@@ -503,7 +506,7 @@ namespace moris
         pl = prm::create_stabilization_parameter_parameter_list();
         pl.set( "stabilization_name", "SPGPDisplBottom" );
         pl.set( "stabilization_type", (uint)fem::Stabilization_Type::GHOST_DISPL );
-        pl.set( "function_parameters", "0.05" );
+        pl.set( "function_parameters", std::to_string( tGhostStabilization ) );
         pl.set( "leader_phase_name", "PhaseBottom" );
         pl.set( "follower_phase_name", "PhaseBottom" );
         pl.set( "leader_properties", "PropYoungsBottom,Material" );
