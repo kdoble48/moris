@@ -976,8 +976,14 @@ int Eigen_Solver::solve_block_krylov_schur_amesos_system( Linear_Problem* aLinea
     // Create the Epetra_Operator for the spectral transformation using the Amesos direct solver
     Teuchos::RCP< Amesos_GenOp > Aop = Teuchos::rcp( new Amesos_GenOp( mAmesosSolver, mSPmassmat ) );
 
+    // Inner product of the Krylov space. A mass matrix is positive definite and serves as it is. A geometric
+    // stiffness matrix is indefinite as soon as the structure has both tension and compression, so the
+    // stiffness matrix takes its place: inv(K) * Kg is symmetric in the inner product of K.
+    const bool                      tIsBuckling   = aLinearSystem->get_rhs_matrix_type() == "GeomStiffMat";
+    Teuchos::RCP< Epetra_Operator > tInnerProduct = tIsBuckling ? mSPmat : mSPmassmat;
+
     // Create the eigen problem object
-    mMyEigProblem = Teuchos::rcp( new Anasazi::BasicEigenproblem< double, MV, OP >( Aop, mSPmassmat, mIvec ) );
+    mMyEigProblem = Teuchos::rcp( new Anasazi::BasicEigenproblem< double, MV, OP >( Aop, tInnerProduct, mIvec ) );
 
     bool tAssumeSymmetric = true;
     // Set whether AMat and BMat are Hermitian = symmetric
@@ -1088,9 +1094,10 @@ int Eigen_Solver::solve_block_krylov_schur_amesos_system( Linear_Problem* aLinea
         // Get current eigenvector
         tempEigVec = MVT::CloneView( *evecs, curind );
 
-        // Compute the norm of Eigvec * MassMat * Eigvec
+        // Compute the norm of Eigvec * MassMat * Eigvec. With a geometric stiffness matrix the product is
+        // negative for a mode that buckles under the reversed load, hence the absolute value
         MVT::MvDot( *tempEigVec, *tempMevec, massnormsqr );
-        mNormEvecsMassMatEvecs[ i ] = std::sqrt( massnormsqr[ 0 ] );
+        mNormEvecsMassMatEvecs[ i ] = std::sqrt( std::abs( massnormsqr[ 0 ] ) );
 
         // Increment counter
         i++;

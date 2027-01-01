@@ -308,5 +308,24 @@ Solver_Interface_Proxy::Solver_Interface_Proxy( const std::string& aProblem )
         mMyConstraintDofs = { { 0 }, { 1 } };
 
         mEleDofConectivity = { { 0 }, { 1 }, { 8 }, { 9 }, { 16 }, { 17 }, { 14 }, { 15 } };
+
+        if ( aProblem == "Buckling_Mixed_Sign" )
+        {
+            // Diagonal stiffness K and diagonal geometric stiffness Kg of mixed sign, as in a structure with
+            // tension and compression. The buckling factors of K x = factor * Kg x are the ratios of the
+            // diagonals: 2, -3, 8, -20, 60, -70, 160, -180
+            const Vector< real > tStiffness = { 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0 };
+            const Vector< real > tGeometric = { 1.0, -1.0, 0.5, -0.25, 0.1, -0.1, 0.05, -0.05 };
+
+            mElementMatrixValues.fill( 0.0 );
+            mElementMassMatrixValues.fill( 0.0 );
+            for ( uint iDof = 0; iDof < 8; iDof++ )
+            {
+                mElementMatrixValues( 9 * iDof )     = tStiffness( iDof );
+                mElementMassMatrixValues( 9 * iDof ) = tGeometric( iDof );
+            }
+
+            mMyConstraintDofs.set_size( 0, 0 );
+        }
     }
 }

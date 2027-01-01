@@ -529,5 +529,61 @@ namespace moris::dla
     }
 
 //----------------------------------------------------------------------------------------
-   
+
+    // Linear buckling, K x = factor * Kg x, with a geometric stiffness of mixed sign. The Krylov-Schur solver has to
+    // return the lowest factors for the load as applied (positive) and must not stop at the indefinite Kg.
+    TEST_CASE( "Eigen Solver Krylov Schur buckling", "[Eigen Solver Krylov Schur buckling],[Eigen Solver],[EigSolve]" )
+    {
+        if ( par_size() == 1 )
+        {
+            Solver_Interface_Proxy* tSolverInterface = new Solver_Interface_Proxy( "Buckling_Mixed_Sign" );
+
+            Solver_Factory     tSolFactory;
+            sol::SOL_Warehouse tSolverWarehouse( tSolverInterface );
+
+            const enum sol::MapType    tMapType = sol::MapType::Epetra;
+            sol::Matrix_Vector_Factory tMatFactory( tMapType );
+
+            sol::Dist_Map* tMap     = tMatFactory.create_map( tSolverInterface->get_my_local_global_map() );
+            sol::Dist_Map* tMapFull = tMatFactory.create_full_map(
+                    tSolverInterface->get_my_local_global_map(),
+                    tSolverInterface->get_my_local_global_overlapping_map() );
+
+            Linear_Problem* tEigProblem = tSolFactory.create_linear_system( tSolverInterface, &tSolverWarehouse, tMap, tMapFull, tMapType );
+
+            Parameter_List tParameterList = prm::create_eigen_algorithm_parameter_list();
+            tParameterList.set( "Eigen_Algorithm", std::string( "EIGALG_BLOCK_KRYLOV_SCHUR_AMESOS" ) );
+            tParameterList.set( "Amesos_Direct_Solver_Type", std::string( "Amesos_Klu" ) );
+            tParameterList.set( "Which", std::string( "LR" ) );    // largest 1 / factor: lowest positive factors
+            tParameterList.set( "Verbosity", false );
+            tParameterList.set( "Block_Size", 1 );
+            tParameterList.set( "Num_Blocks", 6 );
+            tParameterList.set( "Num_Eig_Vals", 2 );
+            tParameterList.set( "MaxSubSpaceDims", 8 );
+            tParameterList.set( "MaxRestarts", 20 );
+            tParameterList.set( "Convergence_Tolerance", 1e-10 );
+            tParameterList.set( "Relative_Convergence_Tolerance", true );
+            tParameterList.set( "Update_Flag", false );    // no eigenvector storage in the proxy
+
+            std::shared_ptr< Linear_Solver_Algorithm > tEigSolver = tSolFactory.create_solver( tParameterList );
+
+            tEigProblem->set_rhs_matrix_type( "GeomStiffMat" );
+            tEigProblem->assemble_jacobian();
+
+            tEigSolver->solve_linear_system( tEigProblem, 0 );
+
+            // the solver works on inv(K) * Kg and returns 1 / factor
+            std::vector< Anasazi::Value< double > > tSol = dynamic_cast< Eigen_Solver* >( tEigSolver.get() )->get_eigen_values();
+
+            REQUIRE( tSol.size() == 2 );
+            CHECK( std::abs( 1.0 / tSol[ 0 ].realpart - 2.0 ) < 1.0e-8 );
+            CHECK( std::abs( 1.0 / tSol[ 1 ].realpart - 8.0 ) < 1.0e-8 );
+
+            delete tSolverInterface;
+            delete tEigProblem;
+        }
+    }
+
+    //----------------------------------------------------------------------------------------
+
 }    // namespace moris::dla
