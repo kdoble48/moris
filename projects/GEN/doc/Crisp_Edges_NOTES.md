@@ -62,8 +62,9 @@ nodes on its sharp edges have no shape derivatives and the gradients would be wr
 - With `named_faces`, the border between two named faces on a flat or smooth side also gets a crease, perpendicular to the
   side. It is divided where the border turns by more than `crisp_edge_angle`, so the corners of a named face stay in the mesh.
 - A crease is only cut in the background cells that its sharp edge passes through. For a surface mesh, these are also the
-  cells within one cell size of the edge that both of its faces reach into. In the cells around them, only the edges they
-  share with those cells are cut, so that the mesh stays conforming. This also works across processors.
+  cells within one cell size of the edge that both of its faces reach into. An edge on a grid plane counts for the cells on
+  both sides. In the cells around them, only the edges they share with those cells are cut, so that the mesh stays conforming.
+  This also works across processors.
 - For a level set, Moris computes the corners of every face of the surface inside a cell: where the surface meets the sides of
   the cell, and where faces meet. So it also finds a tip that only just reaches into a cell. If two faces are on the surface
   in the same cell, the crease between them is cut there.
@@ -110,6 +111,7 @@ nodes on its sharp edges have no shape derivatives and the gradients would be wr
 - 400 upright boxes and 200 pairs of them, joined or cut from each other, had sides on grid planes, or 1e-3 to 1e-17 of the grid
   size away from them. The volume is exact to 1e-7 of the grid. For 5 of the pairs, Moris stops with an error, because every vertex
   of a background cell lies on the surface.
+- 48 upright boxes from OBJ files, with sides on grid planes or 1e-4 to 1e-16 of the grid size away from them, are exact to 1e-7.
 - The derivatives of strain energy and volume match central finite differences to about 7 digits, for all variables of a
   crisp pocket and for control values of the free boundary that it cuts through.
 - MMA ran for 25 iterations with a crisp pocket and a free boundary. The pocket stayed round and sharp.

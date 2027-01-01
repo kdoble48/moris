@@ -15,6 +15,7 @@
 #include <cmath>
 #include <filesystem>
 #include <fstream>
+#include <iomanip>
 
 #include "catch.hpp"
 
@@ -457,6 +458,40 @@ namespace moris::xtk
             CHECK_NOTHROW( gen::Surface_Mesh_Geometry( gen::Surface_Mesh_Parameters( tVariableParameterList ), tADVManager ) );
             tVariableParameterList.set( "crisp_edges", true );
             CHECK_THROWS( gen::Surface_Mesh_Geometry( gen::Surface_Mesh_Parameters( tVariableParameterList ), tADVManager ) );
+            std::filesystem::remove( tFileName );
+        }
+
+        SECTION( "Surface mesh with sides on grid planes" )
+        {
+            const std::string tFileName = "crisp_edges_box.obj";
+            Crisp_Edge_Mesh   tFineMesh( 4 );
+            for ( real iOffset : { 0.0, 1.0e-12, -1.0e-12, 1.0e-6, -1.0e-6 } )
+            {
+                for ( const Vector< real >& iHighest : Vector< Vector< real > >{ { 0.75, 0.75, 0.75 }, { 0.6, 0.7, 0.55 }, { 0.75, 0.6, 0.65 } } )
+                {
+                    CAPTURE( iOffset, iHighest( 0 ), iHighest( 1 ), iHighest( 2 ) );
+                    const real    tLowest = 0.25 + iOffset;
+                    std::ofstream tFile( tFileName );
+                    tFile << std::setprecision( 17 );
+                    for ( uint iVertex = 0; iVertex < 8; iVertex++ )
+                    {
+                        tFile << "v " << ( iVertex % 2 ? iHighest( 0 ) : tLowest ) << " " << ( iVertex / 2 % 2 ? iHighest( 1 ) : tLowest ) << " " << ( iVertex / 4 ? iHighest( 2 ) : tLowest ) << "\n";
+                    }
+                    tFile << "f 1 3 4\nf 1 4 2\nf 5 6 8\nf 5 8 7\nf 1 2 6\nf 1 6 5\nf 3 7 8\nf 3 8 4\nf 1 5 7\nf 1 7 3\nf 2 4 8\nf 2 8 6\n";
+                    tFile.close();
+
+                    Parameter_List tParameterList = prm::create_surface_mesh_geometry_parameter_list();
+                    tParameterList.set( "file_path", "./" + tFileName );
+                    tParameterList.set( "crisp_edges", true );
+                    gen::Surface_Mesh_Parameters tParameters( tParameterList );
+                    Case_Result                  tResult = decompose_case( tFineMesh.mMesh.get(), { std::make_shared< gen::Surface_Mesh_Geometry >( tParameters ) } );
+                    INFO( tResult.mMessage );
+                    REQUIRE_FALSE( tResult.mThrew );
+                    CHECK( tResult.mTotalVolume == Approx( 1.0 ) );
+                    CHECK( tResult.mNumMixedSign == 0 );
+                    CHECK( tResult.mNegativeVolume( 0 ) == Approx( ( iHighest( 0 ) - tLowest ) * ( iHighest( 1 ) - tLowest ) * ( iHighest( 2 ) - tLowest ) ).epsilon( 1.0e-7 ) );
+                }
+            }
             std::filesystem::remove( tFileName );
         }
 
