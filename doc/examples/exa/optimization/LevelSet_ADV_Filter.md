@@ -2,7 +2,7 @@
 
 How the linear filter of the level-set design variables (Kreissl and Maute 2012, Eq. 12) works, why
 level-set designs need it, and what it changes in an optimization. The level-set geometry
-parameter `adv_filter_radius` turns it on. Cases 0 and 1 check the filtered sensitivities
+parameter `adv_filter_radius` turns it on. A second filter, [](#helmholtz-filter), is an option. Cases 0 and 1 check the filtered sensitivities
 against finite differences on a plate with a hole. Cases 2 and 3 optimize a cantilever without
 and with the filter.
 
@@ -189,6 +189,42 @@ aParameterLists.set( "adv_filter_radius", 1.5 * h );            // physical unit
   ψ belong to the old basis); the workflow stops with an error in both cases.
 - Restart files hold the optimizer's variables ψ, so a warm restart continues the filtered run.
 
+(helmholtz-filter)=
+## The Helmholtz filter
+
+`adv_filter_type` chooses the filter: `"linear"` (default) is the one described above, `"helmholtz"` solves a small diffusion problem
+on the B-spline mesh of the design instead (Lazarov and Sigmund 2011):
+
+$$
+(\mathbf{M} + r^2\,\mathbf{K})\,\hat{\boldsymbol\phi} = \mathbf{M}\,\boldsymbol\psi,
+$$
+
+where $\mathbf{M}$ and $\mathbf{K}$ are the mass and the stiffness matrix of the B-splines and $r$ is `adv_filter_radius`. The influence of
+one variable then fades out smoothly instead of ending at the radius. A constant field stays constant here too.
+
+```cpp
+aParameterLists.set( "adv_filter_type", "helmholtz" );
+aParameterLists.set( "adv_filter_radius", 1.5 * h / 3.5 );      // smooths about as much as the linear filter with 1.5 h
+```
+
+The length $r$ is not the radius of the linear filter: $r = R / (2\sqrt{3}) \approx R / 3.5$ smooths about as much as the linear filter
+with radius $R$ (Lazarov and Sigmund 2011). Case 3 with both filters:
+
+| | Linear, $R = 1.5\,h$ | Helmholtz, $r = 1.5\,h / 3.5$ | Linear, $R = 2.5\,h$ | Helmholtz, $r = 2.5\,h / 3.5$ |
+|---|---|---|---|---|
+| Final volume (limit 1.0) | 1.0000 | 1.0000 | 0.9999 | 1.0000 |
+| Final strain energy | 32.20 | 31.71 | 32.19 | 32.19 |
+| Turning of the boundary (degrees per background cell of length) | 8.8 | 15.7 | 7.5 | 11.0 |
+
+The Helmholtz filter is no clear gain here. At the smaller length its design is slightly stiffer, at the larger length both are equally
+stiff, and its boundary is rougher in both comparisons. Start with the linear filter.
+
+- The design mesh must be uniform, without refinement, with B-splines up to order 3.
+- The filter matrix is dense. The run stops with an error above 20,000 coefficients, and setting up the filter needs about 14 GB of
+  memory at that number.
+- With quadratic B-splines and a small $r$ a few weights are slightly negative, so a filtered coefficient can exceed the optimizer's
+  bounds by a few percent.
+
 (choosing-the-radius)=
 ## Choosing the radius
 
@@ -241,7 +277,8 @@ small perimeter term (5 % of the initial objective) was added in the fine run on
 
 The filter itself is unit-tested by `GEN-test.exe "[adv_filter]"`: identity when off, constants
 preserved, linear fields reproduced away from the edges, $F^\mathsf{T}$ the exact adjoint of
-$F$, and the design field equal to an unfiltered field given $F\psi$.
+$F$, and the design field equal to an unfiltered field given $F\psi$. For the Helmholtz filter it also checks that a
+cosine wave with wave number $k$ is damped by $1 / (1 + r^2 k^2)$.
 
 ## Run it
 
@@ -259,6 +296,9 @@ cases 2 and 3 about 70 s each.
   311–326. [doi:10.1007/s00158-012-0782-8](https://doi.org/10.1007/s00158-012-0782-8).
   The filter is their Eq. (12), applied to nodal level-set values; they attribute the idea to
   Sigmund and Petersson (1998) and Daoud et al. (2005).
+- Lazarov, B. S. and Sigmund, O. (2011). Filters in topology optimization based on Helmholtz-type differential equations.
+  *International Journal for Numerical Methods in Engineering* 86(6), 765–781.
+  [doi:10.1002/nme.3072](https://doi.org/10.1002/nme.3072).
 - Barrera, J. L., Geiss, M. J. and Maute, K. (2022). Minimum feature size control in level set
   topology optimization via density fields. *Structural and Multidisciplinary Optimization*
   65(3), 94. [doi:10.1007/s00158-021-03096-7](https://doi.org/10.1007/s00158-021-03096-7).

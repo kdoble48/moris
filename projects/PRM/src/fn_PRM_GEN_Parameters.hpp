@@ -356,6 +356,7 @@ namespace moris::prm
         tLevelSetParameterList.insert( "isocontour_tolerance", 1e-12 );            // Interface tolerance based on geometry value
         tLevelSetParameterList.insert( "intersection_tolerance", 1e-12 );          // Interface tolerance based on intersection distance
         tLevelSetParameterList.insert( "adv_filter_radius", 0.0 );                 // Kreissl-Maute linear filter (SMO 46:311-326, Eq. 12) of the B-spline coefficients (ADVs), with discretization_mode "additive" those of the correction: radius in physical units, 0 = off
+        tLevelSetParameterList.insert( "adv_filter_type", "linear" );              // "linear" (Kreissl-Maute cone, radius R) or "helmholtz" (PDE filter (M + r^2 K)^-1 M, length r; same smoothing as the cone at about r = R / 3.5; unrefined B-spline meshes, up to 20000 coefficients)
 
         return tLevelSetParameterList;
     }

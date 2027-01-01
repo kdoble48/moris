@@ -519,6 +519,11 @@
          "name": "adv_filter_radius",
          "type": "real",
          "default": 0.0
+        },
+        {
+         "name": "adv_filter_type",
+         "type": "string",
+         "default": "linear"
         }
        ]
       },
@@ -704,6 +709,11 @@
          "name": "adv_filter_radius",
          "type": "real",
          "default": 0.0
+        },
+        {
+         "name": "adv_filter_type",
+         "type": "string",
+         "default": "linear"
         }
        ]
       },
@@ -886,6 +896,11 @@
          "name": "adv_filter_radius",
          "type": "real",
          "default": 0.0
+        },
+        {
+         "name": "adv_filter_type",
+         "type": "string",
+         "default": "linear"
         }
        ]
       },
@@ -1080,6 +1095,11 @@
          "name": "adv_filter_radius",
          "type": "real",
          "default": 0.0
+        },
+        {
+         "name": "adv_filter_type",
+         "type": "string",
+         "default": "linear"
         }
        ]
       },
@@ -1275,6 +1295,11 @@
          "name": "adv_filter_radius",
          "type": "real",
          "default": 0.0
+        },
+        {
+         "name": "adv_filter_type",
+         "type": "string",
+         "default": "linear"
         }
        ]
       },
@@ -1462,6 +1487,11 @@
          "name": "adv_filter_radius",
          "type": "real",
          "default": 0.0
+        },
+        {
+         "name": "adv_filter_type",
+         "type": "string",
+         "default": "linear"
         }
        ]
       },
@@ -1668,6 +1698,11 @@
          "name": "adv_filter_radius",
          "type": "real",
          "default": 0.0
+        },
+        {
+         "name": "adv_filter_type",
+         "type": "string",
+         "default": "linear"
         }
        ]
       },
@@ -1843,6 +1878,11 @@
          "name": "adv_filter_radius",
          "type": "real",
          "default": 0.0
+        },
+        {
+         "name": "adv_filter_type",
+         "type": "string",
+         "default": "linear"
         }
        ]
       },
@@ -2025,6 +2065,11 @@
          "name": "adv_filter_radius",
          "type": "real",
          "default": 0.0
+        },
+        {
+         "name": "adv_filter_type",
+         "type": "string",
+         "default": "linear"
         }
        ]
       },
@@ -2214,6 +2259,11 @@
          "name": "adv_filter_radius",
          "type": "real",
          "default": 0.0
+        },
+        {
+         "name": "adv_filter_type",
+         "type": "string",
+         "default": "linear"
         }
        ]
       },
@@ -2394,6 +2444,11 @@
          "name": "adv_filter_radius",
          "type": "real",
          "default": 0.0
+        },
+        {
+         "name": "adv_filter_type",
+         "type": "string",
+         "default": "linear"
         }
        ]
       },
@@ -2594,6 +2649,11 @@
          "name": "adv_filter_radius",
          "type": "real",
          "default": 0.0
+        },
+        {
+         "name": "adv_filter_type",
+         "type": "string",
+         "default": "linear"
         }
        ]
       },
@@ -2769,6 +2829,11 @@
          "name": "adv_filter_radius",
          "type": "real",
          "default": 0.0
+        },
+        {
+         "name": "adv_filter_type",
+         "type": "string",
+         "default": "linear"
         }
        ]
       },
@@ -2990,6 +3055,11 @@
          "name": "adv_filter_radius",
          "type": "real",
          "default": 0.0
+        },
+        {
+         "name": "adv_filter_type",
+         "type": "string",
+         "default": "linear"
         }
        ]
       },
@@ -3199,6 +3269,11 @@
          "name": "adv_filter_radius",
          "type": "real",
          "default": 0.0
+        },
+        {
+         "name": "adv_filter_type",
+         "type": "string",
+         "default": "linear"
         }
        ]
       },
@@ -3408,6 +3483,11 @@
          "name": "adv_filter_radius",
          "type": "real",
          "default": 0.0
+        },
+        {
+         "name": "adv_filter_type",
+         "type": "string",
+         "default": "linear"
         }
        ]
       },
@@ -3622,6 +3702,11 @@
          "name": "adv_filter_radius",
          "type": "real",
          "default": 0.0
+        },
+        {
+         "name": "adv_filter_type",
+         "type": "string",
+         "default": "linear"
         }
        ]
       },
@@ -3831,6 +3916,11 @@
          "name": "adv_filter_radius",
          "type": "real",
          "default": 0.0
+        },
+        {
+         "name": "adv_filter_type",
+         "type": "string",
+         "default": "linear"
         }
        ]
       },
@@ -4033,6 +4123,11 @@
          "name": "adv_filter_radius",
          "type": "real",
          "default": 0.0
+        },
+        {
+         "name": "adv_filter_type",
+         "type": "string",
+         "default": "linear"
         }
        ]
       },
@@ -4467,6 +4562,11 @@
          "default": 0.0
         },
         {
+         "name": "adv_filter_type",
+         "type": "string",
+         "default": "linear"
+        },
+        {
          "name": "lower_bound_x",
          "type": "real",
          "default": 0.0
@@ -4727,6 +4827,11 @@
          "name": "adv_filter_radius",
          "type": "real",
          "default": 0.0
+        },
+        {
+         "name": "adv_filter_type",
+         "type": "string",
+         "default": "linear"
         },
         {
          "name": "lower_bound_x",
@@ -5001,6 +5106,11 @@
          "name": "adv_filter_radius",
          "type": "real",
          "default": 0.0
+        },
+        {
+         "name": "adv_filter_type",
+         "type": "string",
+         "default": "linear"
         },
         {
          "name": "lower_bound_x",
@@ -5278,6 +5388,11 @@
          "default": 0.0
         },
         {
+         "name": "adv_filter_type",
+         "type": "string",
+         "default": "linear"
+        },
+        {
          "name": "lower_bound_x",
          "type": "real",
          "default": 0.0
@@ -5543,6 +5658,11 @@
          "name": "adv_filter_radius",
          "type": "real",
          "default": 0.0
+        },
+        {
+         "name": "adv_filter_type",
+         "type": "string",
+         "default": "linear"
         },
         {
          "name": "lower_bound_x",
@@ -5829,6 +5949,11 @@
          "name": "adv_filter_radius",
          "type": "real",
          "default": 0.0
+        },
+        {
+         "name": "adv_filter_type",
+         "type": "string",
+         "default": "linear"
         },
         {
          "name": "lower_bound_x",

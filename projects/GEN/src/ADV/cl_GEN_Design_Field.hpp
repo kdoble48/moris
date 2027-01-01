@@ -30,6 +30,7 @@ namespace moris::gen
         bool mUseCellOrderIntersection;       // Multilinear path, but on the background cell's own-order interpolant (no linear override)
         real mADVFilterRadius;                // Radius of the Kreissl-Maute linear filter of the B-spline coefficients (0 = off)
         std::string mDiscretizationMode;      // "replace" (B-spline field replaces the field) or "additive" (field + B-spline correction)
+        std::string mADVFilterType;           // "linear" (Kreissl-Maute) or "helmholtz" (PDE filter)
 
         /**
          * Constructor with a given parameter list

@@ -88,9 +88,13 @@ def design(folder, stem, cell):
 
 
 def levelset_adv_filter(runs):
-    """filter0 to filter3: the cases 0 to 3 as they are. part_3d/coarse and part_3d/fine: the two runs of the 3D part."""
+    """filter0 to filter3: the cases 0 to 3 as they are. part_3d/coarse and part_3d/fine: the two runs of the 3D part.
+    linear_2.5, helmholtz_1.5, helmholtz_2.5: case 3 with a filter radius R of 1.5 or 2.5 background cells, for the Helmholtz filter
+    with adv_filter_type = "helmholtz" and adv_filter_radius = R / 3.5."""
     results = {f"case_{case}": sweep(runs / f"filter{case}/levelset_adv_filter_{case}.hdf5") for case in (0, 1)}
     results |= {f"case_{case}": design(runs / f"filter{case}", f"levelset_adv_filter_{case}", 1 / 20) for case in (2, 3)}
+    for name in ("linear_2.5", "helmholtz_1.5", "helmholtz_2.5"):
+        results[name] = design(runs / name, "levelset_adv_filter_3", 1 / 20)
     results["reach"] = {f"radius_{radius}": reach(radius) for radius in (0, 1.5, 2)}
     for angle in (0, 15, 30, 45):
         results[f"ripple_{angle}_degrees"] = {f"radius_{radius}": ripple(angle, radius) for radius in (0, 1.5, 2.5)}
