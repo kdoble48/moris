@@ -21,6 +21,7 @@
 #include "cl_GEN_Geometry_Engine_Test.hpp"
 #include "fn_GEN_create_simple_mesh.hpp"
 #include "fn_check_equal.hpp"
+#include "paths.hpp"
 
 #include "cl_SOL_Matrix_Vector_Factory.hpp"
 
@@ -1090,6 +1091,52 @@ namespace moris::gen
         tBadParameterLists.set( "discretization_mode", "bogus" );
         ADV_Manager tBadADVManager;
         CHECK_THROWS( Design_Factory( tBadParameterLists, tBadADVManager ) );
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    TEST_CASE( "Combined Geometry Next To Surface Mesh", "[gen], [field], [surface mesh], [field dependencies]" )
+    {
+        // The surface mesh has no field, so it must be passed over when the dependencies of the others are updated
+        Submodule_Parameter_Lists tFieldParameterLists( "FIELDS" );
+        tFieldParameterLists.add_parameter_list( prm::create_surface_mesh_geometry_parameter_list() );
+        tFieldParameterLists.set( "file_path", get_base_moris_dir() + "projects/GEN/SDF/test/data/rhombus.obj" );
+        tFieldParameterLists.add_parameter_list( prm::create_level_set_geometry_parameter_list( gen::Field_Type::CIRCLE ) );
+        tFieldParameterLists.set( "name", "circle" );
+        tFieldParameterLists.set( "radius", 0.5 );
+        tFieldParameterLists.add_parameter_list( prm::create_level_set_geometry_parameter_list( gen::Field_Type::SCALED_FIELD ) );
+        tFieldParameterLists.set( "name", "scaled" );
+        tFieldParameterLists.set( "dependencies", "circle" );
+        tFieldParameterLists.set( "scaling_factor", 2.0 );
+        tFieldParameterLists.add_parameter_list( prm::create_level_set_geometry_parameter_list( gen::Field_Type::COMBINED_FIELDS ) );
+        tFieldParameterLists.set( "name", "combined" );
+        tFieldParameterLists.set( "dependencies", "circle" );
+
+        ADV_Manager    tADVManager;
+        Design_Factory tDesignFactory( tFieldParameterLists, tADVManager );
+
+        mtk::Interpolation_Mesh*   tMesh = create_simple_mesh( 4, 4, 1, 1, 0 );
+        Geometry_Engine_Parameters tGeometryEngineParameters;
+        tGeometryEngineParameters.mADVManager = tADVManager;
+        tGeometryEngineParameters.mGeometries = tDesignFactory.get_geometries();
+        Geometry_Engine_Test tGeometryEngine( tMesh, tGeometryEngineParameters );
+
+        uint tNumChecked = 0;
+        for ( uint iGeometryIndex = 0; iGeometryIndex < 4; iGeometryIndex++ )
+        {
+            auto tGeometry = std::dynamic_pointer_cast< Level_Set_Geometry >( tGeometryEngine.get_geometry( iGeometryIndex ) );
+            if ( not tGeometry ) continue;
+            real tFactor = tGeometry->get_name() == "scaled" ? 2.0 : 1.0;
+            for ( uint iNodeIndex = 0; iNodeIndex < tMesh->get_num_nodes(); iNodeIndex++ )
+            {
+                Matrix< DDRMat > tNodeCoordinates = tMesh->get_node_coordinate( iNodeIndex );
+                CHECK( tGeometry->get_field_value( iNodeIndex, tNodeCoordinates ) == Approx( tFactor * ( norm( tNodeCoordinates ) - 0.5 ) ).margin( 1e-12 ) );
+            }
+            tNumChecked++;
+        }
+        CHECK( tNumChecked == 3 );
+
+        delete tMesh;
     }
 
     //--------------------------------------------------------------------------------------------------------------

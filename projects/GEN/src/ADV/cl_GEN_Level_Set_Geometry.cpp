@@ -1381,11 +1381,14 @@ namespace moris::gen
 
     void Level_Set_Geometry::update_dependencies( const Vector< std::shared_ptr< Design > >& aAllUpdatedDesigns )
     {
-        // Get fields from designs
-        Vector< std::shared_ptr< Field > > tUpdatedFields( aAllUpdatedDesigns.size() );
-        for ( uint iFieldIndex = 0; iFieldIndex < tUpdatedFields.size(); iFieldIndex++ )
+        // Get fields from designs, a surface mesh has none
+        Vector< std::shared_ptr< Field > > tUpdatedFields;
+        for ( const auto& iDesign : aAllUpdatedDesigns )
         {
-            tUpdatedFields( iFieldIndex ) = aAllUpdatedDesigns( iFieldIndex )->get_field();
+            if ( std::shared_ptr< Field > tField = iDesign->get_field() )
+            {
+                tUpdatedFields.push_back( tField );
+            }
         }
 
         // Update fields
