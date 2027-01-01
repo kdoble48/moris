@@ -8,6 +8,8 @@
  *
  */
 
+#include <algorithm>
+#include <cmath>
 #include <memory>
 
 #include "catch.hpp"
@@ -1463,6 +1465,57 @@ namespace moris::gen
         Matrix< DDRMat > tCoordinates1 = { { 1.0, 1.0 } };
         CHECK( tCombinedField->get_field_value( 0, tCoordinates0 ) == Approx( 0.0 ) );
         CHECK( tCombinedField->get_field_value( 0, tCoordinates1 ) == Approx( sqrt( 2.0 ) - 2.0 ) );
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    TEST_CASE( "Field Array In Geometry Engine", "[gen], [field], [field array]" )
+    {
+        // Evaluate the field itself, or store its values at the nodes
+        for ( sint iDiscretizationIndex : { -2, -1 } )
+        {
+            // 3 x 2 circles with the same radius, which is an ADV
+            Submodule_Parameter_Lists tParameterLists( "FIELDS" );
+            tParameterLists.add_parameter_list( prm::create_field_array_parameter_list( gen::Field_Type::CIRCLE ) );
+            tParameterLists.set( "lower_bound_x", -0.5 );
+            tParameterLists.set( "upper_bound_x", 0.5 );
+            tParameterLists.set( "number_of_fields_x", 3 );
+            tParameterLists.set( "lower_bound_y", -0.4 );
+            tParameterLists.set( "upper_bound_y", 0.4 );
+            tParameterLists.set( "number_of_fields_y", 2 );
+            tParameterLists.set( "radius", 0.1, 0.1, 0.3 );
+            tParameterLists.set( "discretization_mesh_index", iDiscretizationIndex );
+
+            ADV_Manager                tADVManager;
+            Design_Factory             tDesignFactory( tParameterLists, tADVManager );
+            mtk::Interpolation_Mesh*   tMesh = create_simple_mesh( 10, 10, 1, 1, 0 );
+            Geometry_Engine_Parameters tGeometryEngineParameters;
+            tGeometryEngineParameters.mADVManager = tADVManager;
+            tGeometryEngineParameters.mGeometries = tDesignFactory.get_geometries();
+            Geometry_Engine_Test tGeometryEngine( tMesh, tGeometryEngineParameters );
+            auto                 tArray = std::dynamic_pointer_cast< Level_Set_Geometry >( tGeometryEngine.get_geometry( 0 ) );
+
+            for ( real iRadius : { 0.1, 0.2 } )
+            {
+                tGeometryEngine.set_advs( { iRadius } );
+                tGeometryEngine.reset_mesh_information( tMesh );
+                for ( uint iNodeIndex = 0; iNodeIndex < tMesh->get_num_nodes(); iNodeIndex++ )
+                {
+                    // Distance to the closest circle
+                    Matrix< DDRMat > tCoordinates = tMesh->get_node_coordinate( iNodeIndex );
+                    real             tDistance    = MORIS_REAL_MAX;
+                    for ( real iCenterX : { -0.5, 0.0, 0.5 } )
+                    {
+                        for ( real iCenterY : { -0.4, 0.4 } )
+                        {
+                            tDistance = std::min( tDistance, std::hypot( tCoordinates( 0 ) - iCenterX, tCoordinates( 1 ) - iCenterY ) - iRadius );
+                        }
+                    }
+                    CHECK( tArray->get_field_value( iNodeIndex, tCoordinates ) == Approx( tDistance ).margin( 1e-12 ) );
+                }
+            }
+            delete tMesh;
+        }
     }
 
     //--------------------------------------------------------------------------------------------------------------
