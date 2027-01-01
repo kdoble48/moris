@@ -28,6 +28,12 @@ namespace moris::gen
         moris_id mNodeID    = -1;
         moris_index mNodeOwner = -1;
 
+        // On a sharp edge: the faces that the node follows, the movement (column) for each unit of a decrease of their value, and the
+        // matrix that takes the movement along the intersected edge to the part that they leave free
+        Vector< uint >             mFaces;
+        Vector< Matrix< DDRMat > > mFaceMovements;
+        Matrix< DDRMat >           mFreeMovement;
+
       public:
         /**
          * Constructor
@@ -157,6 +163,21 @@ namespace moris::gen
          */
         moris_index get_owner() override;
 
+        /**
+         * Gets whether move_with_all_faces() can be used. Default: false.
+         *
+         * @return If this node can follow all faces of a sharp edge
+         */
+        virtual bool can_move_with_all_faces() const;
+
+        /**
+         * If this node is on a sharp edge of the shape, lets it move with all faces that meet there. Without this, it moves along its
+         * edge with one face only, and with its parents in the other directions.
+         *
+         * @param aNormals Vectors normal to the sides of the mesh and of the shapes cut before that the node lies on and has to stay on
+         */
+        void move_with_all_faces( const Vector< Matrix< DDRMat > >& aNormals );
+
       protected:
 
         /**
@@ -186,6 +207,32 @@ namespace moris::gen
          * @return Second parent node
          */
         const Basis_Node& get_second_parent_node() const;
+
+        /**
+         * Gets the part of a factor for the coordinates that applies to the movement along the intersected edge.
+         *
+         * @param aSensitivityFactor Factor for the coordinates of this node
+         * @return Factor for the movement along the edge. The same if this node does not follow several faces.
+         */
+        Matrix< DDRMat > get_factor_along_edge( const Matrix< DDRMat >& aSensitivityFactor ) const;
+
+        /**
+         * Appends the movement with the faces of a sharp edge, and the IDs of the ADVs of these faces.
+         *
+         * @param aCoordinateSensitivities Coordinate sensitivities to append to
+         * @param aSensitivityFactor Factor for the coordinates of this node
+         * @param aIDs IDs to append to
+         */
+        void append_movement_with_faces( Matrix< DDRMat >& aCoordinateSensitivities, const Matrix< DDRMat >& aSensitivityFactor ) const;
+        void append_face_adv_ids( Vector< sint >& aIDs ) const;
+
+        /**
+         * Appends the columns of a matrix to another one.
+         *
+         * @param aColumns Columns to append
+         * @param aMatrix Matrix to append to
+         */
+        static void append_columns( const Matrix< DDRMat >& aColumns, Matrix< DDRMat >& aMatrix );
 
         /**
          * Function for appending to the depending ADV IDs member variable, eliminating duplicate code

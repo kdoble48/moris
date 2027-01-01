@@ -22,6 +22,8 @@
 #include "cl_GEN_Derived_Node.hpp"
 #include "cl_GEN_Level_Set_Geometry.hpp"
 #include "fn_cross.hpp"
+#include "fn_dot.hpp"
+#include "fn_norm.hpp"
 
 namespace moris::gen
 {
@@ -249,7 +251,7 @@ namespace moris::gen
 
     //--------------------------------------------------------------------------------------------------------------
 
-    std::vector< real > Surface_Mesh_Geometry::get_shape_variables()
+    std::vector< real > Surface_Mesh_Geometry::get_shape_variables() const
     {
         std::vector< real > tVariables( mDeformation.get_num_variables() );
         for ( uint iVariable = 0; iVariable < tVariables.size(); iVariable++ )
@@ -302,7 +304,7 @@ namespace moris::gen
 
     //--------------------------------------------------------------------------------------------------------------
 
-    Vector< sint > Surface_Mesh_Geometry::get_determining_adv_ids()
+    Vector< sint > Surface_Mesh_Geometry::get_determining_adv_ids() const
     {
         Vector< sint > tAllIDs = mADVHandler.get_determining_adv_ids();
         Vector< sint > tADVIDs;
@@ -318,6 +320,39 @@ namespace moris::gen
 
     //--------------------------------------------------------------------------------------------------------------
 
+    /**
+     * Gets a point with three coordinates, where the third one is zero in 2D.
+     */
+    static Deformation_Point
+    get_deformation_point( const Matrix< DDRMat >& aCoordinates )
+    {
+        Deformation_Point tPoint = { 0.0, 0.0, 0.0 };
+        for ( uint iAxis = 0; iAxis < aCoordinates.numel(); iAxis++ )
+        {
+            tPoint[ iAxis ] = aCoordinates( iAxis );
+        }
+        return tPoint;
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    std::array< Deformation_Point, 3 > Surface_Mesh_Geometry::get_facet_points( uint aFacetIndex ) const
+    {
+        std::array< Deformation_Point, 3 > tPoints{};
+        Vector< mtk::Vertex* >             tVertices = this->get_facet( aFacetIndex ).get_vertex_pointers();
+        for ( uint iVertex = 0; iVertex < tVertices.size(); iVertex++ )
+        {
+            auto* tVertex = static_cast< sdf::Facet_Vertex* >( tVertices( iVertex ) );
+            for ( uint iAxis = 0; iAxis < tVertices.size(); iAxis++ )
+            {
+                tPoints[ iVertex ][ iAxis ] = tVertex->get_coord( iAxis );
+            }
+        }
+        return tPoints;
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
     Edge_Facet_Intersection Surface_Mesh_Geometry::find_intersected_facet(
             const Matrix< DDRMat >& aFirstParentCoordinates,
             const Matrix< DDRMat >& aSecondParentCoordinates,
@@ -327,41 +362,27 @@ namespace moris::gen
         uint tDimension = this->get_dimension();
 
         // Parent coordinates
-        Deformation_Point tFirstParent  = { 0.0, 0.0, 0.0 };
-        Deformation_Point tSecondParent = { 0.0, 0.0, 0.0 };
-        for ( uint iAxis = 0; iAxis < tDimension; iAxis++ )
-        {
-            tFirstParent[ iAxis ]  = aFirstParentCoordinates( iAxis );
-            tSecondParent[ iAxis ] = aSecondParentCoordinates( iAxis );
-        }
+        const Deformation_Point tFirstParent  = get_deformation_point( aFirstParentCoordinates );
+        const Deformation_Point tSecondParent = get_deformation_point( aSecondParentCoordinates );
 
         // Find the facet whose intersection with the parent edge is the given one: the local coordinate must match,
         // and the intersection must be inside of the facet. Both are measured by one score, so that round-off in the
         // given local coordinate or an intersection on a facet boundary still gives the best candidate.
         Edge_Facet_Intersection tBestIntersection( tDimension, tFirstParent, tFirstParent, {} );
         real                    tBestScore = MORIS_REAL_MAX;
+        real                    tBestSlope = 0.0;
         for ( uint iFacet = 0; iFacet < this->get_num_facets(); iFacet++ )
         {
-            // Facet vertices
-            std::array< Deformation_Point, 3 > tFacetVertices{};
-            Vector< mtk::Vertex* >             tVertices = this->get_facet( iFacet ).get_vertex_pointers();
-            for ( uint iVertex = 0; iVertex < tDimension; iVertex++ )
-            {
-                auto* tVertex = static_cast< sdf::Facet_Vertex* >( tVertices( iVertex ) );
-                for ( uint iAxis = 0; iAxis < tDimension; iAxis++ )
-                {
-                    tFacetVertices[ iVertex ][ iAxis ] = tVertex->get_coord( iAxis );
-                }
-            }
-
             // Intersection with this facet
-            Edge_Facet_Intersection tIntersection( tDimension, tFirstParent, tSecondParent, tFacetVertices );
+            Edge_Facet_Intersection tIntersection( tDimension, tFirstParent, tSecondParent, this->get_facet_points( iFacet ) );
             if ( tIntersection.mExists )
             {
                 real tScore = std::abs( tIntersection.mLocalCoordinate - aLocalCoordinate )
                             + std::max( 0.0, -tIntersection.get_min_barycentric( tDimension ) );
-                if ( tScore < tBestScore )
+                real tSlope = std::abs( tIntersection.mNormalDotEdge ) / std::sqrt( deformation_dot( tIntersection.mNormal, tIntersection.mNormal ) );
+                if ( tScore < tBestScore - 1e-9 or ( tScore < tBestScore + 1e-9 and tSlope > tBestSlope ) )
                 {
+                    tBestSlope        = tSlope;
                     tBestScore        = tScore;
                     tBestIntersection = tIntersection;
                     aFacetIndex       = iFacet;
@@ -381,7 +402,7 @@ namespace moris::gen
 
     Matrix< DDRMat > Surface_Mesh_Geometry::get_dlocal_coordinate_dadvs(
             uint                           aFacetIndex,
-            const Edge_Facet_Intersection& aIntersection )
+            const Edge_Facet_Intersection& aIntersection ) const
     {
         uint                tDimension = this->get_dimension();
         std::vector< real > tVariables = this->get_shape_variables();
@@ -417,6 +438,134 @@ namespace moris::gen
             }
         }
         return tSensitivities;
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    bool Surface_Mesh_Geometry::has_faces() const
+    {
+        return true;
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    Vector< uint > Surface_Mesh_Geometry::get_surface_faces_at_point(
+            const Matrix< DDRMat >& aCoordinates,
+            real                    aLength )
+    {
+        const real                 tMaxCosine = std::cos( mParameters.mCrispEdgeAngle * M_PI / 180.0 );
+        Vector< uint >             tFaces;
+        Vector< Matrix< DDRMat > > tNormals;
+        for ( uint iFacet : sdf::get_bvh( *this ).find_facets_at_point( get_deformation_point( aCoordinates ).data() ) )
+        {
+            Matrix< DDRMat > tNormal = this->get_face_gradient( iFacet, aCoordinates, 0.0 );
+            if ( std::all_of( tNormals.begin(), tNormals.end(), [ & ]( const Matrix< DDRMat >& aNormal ) { return dot( aNormal, tNormal ) < tMaxCosine; } ) )
+            {
+                tFaces.push_back( iFacet );
+                tNormals.push_back( tNormal );
+            }
+        }
+        return tFaces;
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    Matrix< DDRMat > Surface_Mesh_Geometry::get_face_gradient(
+            uint                    aFace,
+            const Matrix< DDRMat >& aCoordinates,
+            real                    aStep ) const
+    {
+        const std::array< Deformation_Point, 3 > tPoints = this->get_facet_points( aFace );
+        const Deformation_Point                  tSide   = deformation_subtract( tPoints[ 1 ], tPoints[ 0 ] );
+        Deformation_Point                        tNormal = { tSide[ 1 ], -tSide[ 0 ], 0.0 };
+        if ( aCoordinates.numel() == 3 )
+        {
+            tNormal = deformation_cross( tSide, deformation_subtract( tPoints[ 2 ], tPoints[ 0 ] ) );
+        }
+        Matrix< DDRMat > tGradient( 1, aCoordinates.numel() );
+        for ( uint iAxis = 0; iAxis < tGradient.numel(); iAxis++ )
+        {
+            tGradient( iAxis ) = tNormal[ iAxis ] / std::sqrt( deformation_dot( tNormal, tNormal ) );
+        }
+        return tGradient;
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    void Surface_Mesh_Geometry::append_face_dfield_dadvs(
+            uint                    aFace,
+            const Matrix< DDRMat >& aCoordinates,
+            Matrix< DDRMat >&       aSensitivities ) const
+    {
+        // The field is the distance from the facet. Use the intersection of the facet with an edge of length 2 along its normal, so that
+        // the local coordinate is a length too. The distance from a fixed point falls by as much as the facet moves.
+        const Matrix< DDRMat >  tNormal = this->get_face_gradient( aFace, aCoordinates, 0.0 );
+        Edge_Facet_Intersection tIntersection(
+                aCoordinates.numel(),
+                get_deformation_point( aCoordinates - tNormal ),
+                get_deformation_point( aCoordinates + tNormal ),
+                this->get_facet_points( aFace ) );
+        const Matrix< DDRMat > tMovement   = this->get_dlocal_coordinate_dadvs( aFace, tIntersection );
+        const uint             tNumColumns = aSensitivities.n_cols();
+        aSensitivities.resize( 1, tNumColumns + tMovement.numel() );
+        for ( uint iADV = 0; iADV < tMovement.numel(); iADV++ )
+        {
+            aSensitivities( tNumColumns + iADV ) = -tMovement( iADV );
+        }
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    void Surface_Mesh_Geometry::append_face_adv_ids(
+            uint                    aFace,
+            const Matrix< DDRMat >& aCoordinates,
+            Vector< sint >&         aIDs ) const
+    {
+        aIDs.append( this->get_determining_adv_ids() );
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    bool Surface_Mesh_Geometry::leaves_face_of_sharp_edge(
+            const Basis_Node& aPoint,
+            const Basis_Node& aOtherPoint,
+            real              aLength )
+    {
+        const Matrix< DDRMat >&    tPoint   = aPoint.get_global_coordinates();
+        const Matrix< DDRMat >     tEdge    = aOtherPoint.get_global_coordinates() - tPoint;
+        Vector< Matrix< DDRMat > > tNormals = this->get_surface_gradients_at_point( tPoint, aLength );
+        return tNormals.size() > 1 and std::any_of( tNormals.begin(), tNormals.end(), [ & ]( const Matrix< DDRMat >& aNormal ) {
+            return std::abs( dot( aNormal, tEdge ) ) > 1e-8 * aLength;
+        } );
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    real Surface_Mesh_Geometry::get_slope_along_edge(
+            const Basis_Node& aNode,
+            const Basis_Node& aOtherEnd )
+    {
+        // The edge has to leave the surface to the side where its other end is
+        const Matrix< DDRMat >& tPoint      = aNode.get_global_coordinates();
+        const Matrix< DDRMat >  tEdge       = aOtherEnd.get_global_coordinates() - tPoint;
+        const real              tLength     = norm( tEdge );
+        const Geometric_Region  tNextRegion = this->get_geometric_region_at_point( tPoint + 1e-3 * tEdge );
+        if ( tNextRegion != this->get_geometric_region( aOtherEnd.get_index(), aOtherEnd.get_global_coordinates() ) )
+        {
+            return 0.0;
+        }
+
+        // Compare the steepest facet with the distance of the other end, as for a level set
+        const sdf::BVH& tSearchTree = sdf::get_bvh( *this );
+        real            tFaceSlope  = 0.0;
+        for ( uint iFacet : tSearchTree.find_facets_at_point( get_deformation_point( tPoint ).data() ) )
+        {
+            tFaceSlope = std::max( tFaceSlope, std::abs( dot( this->get_face_gradient( iFacet, tPoint, 0.0 ), tEdge ) ) / tLength );
+        }
+        real tDistance = 0.0;
+        tSearchTree.find_closest_facet( get_deformation_point( aOtherEnd.get_global_coordinates() ).data(), &tDistance );
+        const real tSlope = tDistance / tLength;
+        return tFaceSlope > 0.1 * tSlope ? std::min( tSlope, tFaceSlope ) : 0.0;
     }
 
     //--------------------------------------------------------------------------------------------------------------
@@ -524,12 +673,7 @@ namespace moris::gen
         {
             return MORIS_UINT_MAX;
         }
-        real tPoint[ 3 ] = { 0.0, 0.0, 0.0 };
-        for ( uint iDimension = 0; iDimension < this->get_dimension(); iDimension++ )
-        {
-            tPoint[ iDimension ] = aCoordinates( iDimension );
-        }
-        return this->get_facet_group( sdf::get_bvh( *this ).find_closest_facet( tPoint ) );
+        return this->get_facet_group( sdf::get_bvh( *this ).find_closest_facet( get_deformation_point( aCoordinates ).data() ) );
     }
 
     //--------------------------------------------------------------------------------------------------------------
@@ -971,17 +1115,23 @@ namespace moris::gen
             tParentVector( iAxis ) = tSecondParentCoordinates( iAxis ) - tFirstParentCoordinates( iAxis );
         }
 
+        // A parent on the surface is the intersection itself
+        const Geometric_Region tFirstRegion  = this->get_geometric_region( aFirstParentNode.get_index(), tFirstParentCoordinates );
+        const Geometric_Region tSecondRegion = this->get_geometric_region( aSecondParentNode.get_index(), tSecondParentCoordinates );
+        if ( tFirstRegion == Geometric_Region::INTERFACE )
+        {
+            return -1.0;
+        }
+        if ( tSecondRegion == Geometric_Region::INTERFACE )
+        {
+            return 1.0;
+        }
+
         // With crisp edges, the mesh has nodes on creases, and the edges between them hit the sharp edges exactly, where two facets
         // meet. The number of intersections says nothing there, so the regions of the parents decide.
-        Geometric_Region tFirstRegion = Geometric_Region::INTERFACE;
-        if ( mParameters.mCrispEdges )
+        if ( mParameters.mCrispEdges and tFirstRegion == tSecondRegion )
         {
-            tFirstRegion                   = this->get_geometric_region( aFirstParentNode.get_index(), tFirstParentCoordinates );
-            Geometric_Region tSecondRegion = this->get_geometric_region( aSecondParentNode.get_index(), tSecondParentCoordinates );
-            if ( tFirstRegion == tSecondRegion or tFirstRegion == Geometric_Region::INTERFACE or tSecondRegion == Geometric_Region::INTERFACE )
-            {
-                return MORIS_REAL_MAX;
-            }
+            return MORIS_REAL_MAX;
         }
 
         // Ray parameters of the intersections: 0 at the first parent, 1 at the second parent.

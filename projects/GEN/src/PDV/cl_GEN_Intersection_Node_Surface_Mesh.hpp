@@ -42,6 +42,8 @@ namespace moris::gen
                 mtk::Interpolation_Order aBackgroundInterpolationOrder,
                 Surface_Mesh_Geometry&   aInterfaceGeometry );
 
+        bool can_move_with_all_faces() const override;
+
       protected:
 
         /**

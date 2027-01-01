@@ -261,18 +261,19 @@ namespace moris::gen
          *
          * @return Shape variable values
          */
-        std::vector< real > get_shape_variables();
+        std::vector< real > get_shape_variables() const;
 
         /**
          * Gets the IDs of the ADVs that the shape of this surface mesh depends on. Constant shape variables are left out.
          *
          * @return ADV IDs, in the same order as the columns of get_dlocal_coordinate_dadvs()
          */
-        Vector< sint > get_determining_adv_ids();
+        Vector< sint > get_determining_adv_ids() const;
 
         /**
          * Finds the facet that a parent edge intersects at a given local coordinate, and computes the intersection of
-         * the parent edge with that facet in global coordinates. All facets are checked.
+         * the parent edge with that facet in global coordinates. All facets are checked. Of facets that meet there, the one
+         * that is steepest to the edge is used.
          *
          * @param aFirstParentCoordinates Global coordinates of the first parent node
          * @param aSecondParentCoordinates Global coordinates of the second parent node
@@ -295,7 +296,16 @@ namespace moris::gen
          */
         Matrix< DDRMat > get_dlocal_coordinate_dadvs(
                 uint                           aFacetIndex,
-                const Edge_Facet_Intersection& aIntersection );
+                const Edge_Facet_Intersection& aIntersection ) const;
+
+        // The faces are facets. Neighbors with a smaller angle than crisp_edge_angle count as one face.
+        bool             has_faces() const override;
+        Vector< uint >   get_surface_faces_at_point( const Matrix< DDRMat >& aCoordinates, real aLength ) override;
+        Matrix< DDRMat > get_face_gradient( uint aFace, const Matrix< DDRMat >& aCoordinates, real aStep ) const override;
+        void             append_face_dfield_dadvs( uint aFace, const Matrix< DDRMat >& aCoordinates, Matrix< DDRMat >& aSensitivities ) const override;
+        void             append_face_adv_ids( uint aFace, const Matrix< DDRMat >& aCoordinates, Vector< sint >& aIDs ) const override;
+        bool             leaves_face_of_sharp_edge( const Basis_Node& aPoint, const Basis_Node& aOtherPoint, real aLength ) override;
+        real             get_slope_along_edge( const Basis_Node& aNode, const Basis_Node& aOtherEnd ) override;
 
         /**
          * Gets an MTK field, if this geometry uses one that needs to be remapped to a new mesh
@@ -459,6 +469,14 @@ namespace moris::gen
          * edges, if they have to be resolved.
          */
         void initialize_deformation();
+
+        /**
+         * Gets the current positions of the vertices of a facet.
+         *
+         * @param aFacetIndex Facet index
+         * @return Three points in 3D, two points and a zero in 2D
+         */
+        std::array< Deformation_Point, 3 > get_facet_points( uint aFacetIndex ) const;
 
         /**
          * Moves every vertex to its current position, based on the current values of the shape variables.

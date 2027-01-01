@@ -10,6 +10,8 @@
 
 #include "catch.hpp"
 #include "fn_eye.hpp"
+#include "fn_norm.hpp"
+#include "paths.hpp"
 
 #include "cl_XTK_Model.hpp"
 #include "cl_GEN_Design_Factory.hpp"
@@ -329,6 +331,89 @@ namespace moris::xtk
                 Vector< Side > tSecond = get_box_sides( { 1.6, 0.25, 0.3 }, { 2.7, 2.8, 2.6 } );
                 check_movement( { tFirst, tSecond }, { 7, 8, 9, 10, 11 } );
             }
+        }
+    }
+
+    // ----------------------------------------------------------------------------------
+
+    TEST_CASE( "Vertices on a surface mesh move with it", "[XTK] [XTK_VERTICES_ON_SURFACE_MESH]" )
+    {
+        if ( par_size() == 1 )
+        {
+            // A cube from 1 to 3 has all sides on faces of the mesh. Moved by 0.3 in x, two of its sides cut the cells.
+            const real tOffset = GENERATE( 1.0, 1.3 );
+
+            // The variables are the translation, the rotation about the z axis and the size
+            Submodule_Parameter_Lists tParameterLists( "GEOMETRIES" );
+            tParameterLists.add_parameter_list( prm::create_surface_mesh_geometry_parameter_list() );
+            tParameterLists.set( "file_path", moris::get_base_moris_dir() + "projects/GEN/SDF/test/data/cube_blender.obj" );
+            tParameterLists.set( "translation_x", 0.0, tOffset, 2.0 );
+            tParameterLists.set( "translation_y", 0.0, 1.0, 2.0 );
+            tParameterLists.set( "translation_z", 0.0, 1.0, 2.0 );
+            tParameterLists.set( "rotation_z", -1.0, 0.0, 1.0 );
+            tParameterLists.set( "uniform_scale", 1.0, 2.0, 3.0 );
+            const Vector< real > tLowest  = { tOffset, 1.0, 1.0 };
+            const Vector< real > tHighest = { tOffset + 2.0, 3.0, 3.0 };
+
+            std::unique_ptr< mtk::Interpolation_Mesh > tMesh( mtk::create_interpolation_mesh( mtk::MeshType::STK, "generated:4x4x4", nullptr ) );
+            gen::ADV_Manager                           tADVManager;
+            gen::Design_Factory                        tDesignFactory( tParameterLists, tADVManager );
+            gen::Geometry_Engine_Parameters            tParameters;
+            tParameters.mADVManager = tADVManager;
+            tParameters.mGeometries = tDesignFactory.get_geometries();
+            Geometry_Engine_With_Nodes        tGeometryEngine( tMesh.get(), tParameters );
+            Model                             tModel( 3, tMesh.get(), &tGeometryEngine );
+            Vector< enum Subdivision_Method > tMethods = { Subdivision_Method::NC_REGULAR_SUBDIVISION_HEX8, Subdivision_Method::C_HIERARCHY_TET4 };
+            tModel.decompose( tMethods );
+
+            // Every vertex on the cube moves with all sides that it lies on
+            gen::Node_Manager& tNodeManager = tGeometryEngine.get_node_manager();
+            uint               tNumCorners  = 0;
+            for ( uint iNode = 0; iNode < tNodeManager.get_total_number_of_nodes(); iNode++ )
+            {
+                Vector< real > tPoint( 3 );
+                Vector< uint > tSideAxes;
+                bool           tIsInBox = true;
+                for ( uint iAxis = 0; iAxis < 3; iAxis++ )
+                {
+                    tPoint( iAxis ) = tNodeManager.get_node_coordinate_value( iNode, iAxis );
+                    tIsInBox        = tIsInBox and tPoint( iAxis ) > tLowest( iAxis ) - 1e-10 and tPoint( iAxis ) < tHighest( iAxis ) + 1e-10;
+                    if ( std::abs( tPoint( iAxis ) - tLowest( iAxis ) ) < 1e-10 or std::abs( tPoint( iAxis ) - tHighest( iAxis ) ) < 1e-10 )
+                    {
+                        tSideAxes.push_back( iAxis );
+                    }
+                }
+                if ( not tIsInBox or tSideAxes.size() == 0 )
+                {
+                    continue;
+                }
+                tNumCorners += tSideAxes.size() == 3;
+
+                REQUIRE( tNodeManager.node_depends_on_advs( iNode ) );
+                Matrix< DDRMat > tColumns;
+                Matrix< DDRMat > tIdentity;
+                eye( 3, 3, tIdentity );
+                tNodeManager.append_dcoordinate_dadv_from_derived_node( iNode, tColumns, tIdentity );
+                Vector< sint >   tADVIds = tNodeManager.get_coordinate_determining_adv_ids_from_derived_node( iNode );
+                Matrix< DDRMat > tMovement( 3, 5, 0.0 );
+                for ( uint iColumn = 0; iColumn < tADVIds.size(); iColumn++ )
+                {
+                    for ( uint iAxis = 0; iAxis < 3; iAxis++ )
+                    {
+                        tMovement( iAxis, tADVIds( iColumn ) ) += tColumns( iAxis, iColumn );
+                    }
+                }
+
+                const real       tX                = tPoint( 0 ) - tLowest( 0 );
+                const real       tY                = tPoint( 1 ) - tLowest( 1 );
+                const real       tZ                = tPoint( 2 ) - tLowest( 2 );
+                Matrix< DDRMat > tExpectedMovement = { { 1.0, 0.0, 0.0, -tY, 0.5 * tX }, { 0.0, 1.0, 0.0, tX, 0.5 * tY }, { 0.0, 0.0, 1.0, 0.0, 0.5 * tZ } };
+                for ( uint iAxis : tSideAxes )
+                {
+                    CHECK( norm( tMovement.get_row( iAxis ) - tExpectedMovement.get_row( iAxis ) ) < 1e-8 );
+                }
+            }
+            CHECK( tNumCorners == ( tOffset == 1.0 ? 8 : 0 ) );
         }
     }
 }    // namespace moris::xtk

@@ -208,13 +208,27 @@ namespace moris::sdf
         //-------------------------------------------------------------------------------
 
         /**
+         * Finds all facets that a point lies on, within the surface tolerance.
+         *
+         * @param aPoint point to check, aDimension entries
+         * @return facet indices in ascending order
+         */
+        std::vector< uint >
+        find_facets_at_point( const real* aPoint ) const;
+
+        //-------------------------------------------------------------------------------
+
+        /**
          * Finds the facet that is closest to a point. Of facets at the same distance, the one with the lowest index.
          *
          * @param aPoint point to check, aDimension entries
+         * @param aDistance optional return variable, distance to this facet
          * @return facet index, MORIS_UINT_MAX if there are no facets
          */
         uint
-        find_closest_facet( const real* aPoint ) const;
+        find_closest_facet(
+                const real* aPoint,
+                real*       aDistance = nullptr ) const;
 
         //-------------------------------------------------------------------------------
 
@@ -234,6 +248,19 @@ namespace moris::sdf
         //-------------------------------------------------------------------------------
 
       private:
+        //-------------------------------------------------------------------------------
+
+        /**
+         * Passes each facet that a point lies on to a function, until the function returns true.
+         *
+         * @return if the function returned true
+         */
+        template< typename Function >
+        bool
+        visit_facets_at_point(
+                const real* aPoint,
+                Function    aFunction ) const;
+
         //-------------------------------------------------------------------------------
 
         struct Node

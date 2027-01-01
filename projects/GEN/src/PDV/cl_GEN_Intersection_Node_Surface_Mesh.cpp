@@ -56,6 +56,13 @@ namespace moris::gen
 
     //--------------------------------------------------------------------------------------------------------------
 
+    bool Intersection_Node_Surface_Mesh::can_move_with_all_faces() const
+    {
+        return true;
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
     void Intersection_Node_Surface_Mesh::append_dcoordinate_dadv( Matrix< DDRMat >& aCoordinateSensitivities, const Matrix< DDRMat >& aSensitivityFactor ) const
     {
         // Get parent nodes
@@ -77,26 +84,16 @@ namespace moris::gen
         MORIS_ERROR( tIntersection.mExists,
                 "Intersection_Node_Surface_Mesh - no facet of the surface mesh found at the intersection node, so its sensitivities cannot be computed." );
 
+        // On a sharp edge, the movement along the edge only adds what the faces leave free
+        const Matrix< DDRMat > tFactor = this->get_factor_along_edge( aSensitivityFactor );
+
         // Sensitivities from the surface mesh moving: dx/dadv = 1/2 * ( parent vector ) * dxi/dadv
         if ( mInterfaceGeometry.depends_on_advs() )
         {
             Matrix< DDRMat > tSensitivitiesToAdd =
-                    0.5 * aSensitivityFactor * tParentVector * mInterfaceGeometry.get_dlocal_coordinate_dadvs( tFacetIndex, tIntersection );
+                    0.5 * tFactor * tParentVector * mInterfaceGeometry.get_dlocal_coordinate_dadvs( tFacetIndex, tIntersection );
 
-            // Resize sensitivities
-            uint tJoinedSensitivityLength = aCoordinateSensitivities.n_cols();
-            aCoordinateSensitivities.resize( tSensitivitiesToAdd.n_rows(),
-                    tJoinedSensitivityLength + tSensitivitiesToAdd.n_cols() );
-
-            // Join sensitivities
-            for ( uint iCoordinateIndex = 0; iCoordinateIndex < tSensitivitiesToAdd.n_rows(); iCoordinateIndex++ )
-            {
-                for ( uint iAddedSensitivity = 0; iAddedSensitivity < tSensitivitiesToAdd.n_cols(); iAddedSensitivity++ )
-                {
-                    aCoordinateSensitivities( iCoordinateIndex, tJoinedSensitivityLength + iAddedSensitivity ) =
-                            tSensitivitiesToAdd( iCoordinateIndex, iAddedSensitivity );
-                }
-            }
+            append_columns( tSensitivitiesToAdd, aCoordinateSensitivities );
         }
 
         // Add first parent coordinate sensitivities
@@ -109,7 +106,7 @@ namespace moris::gen
                 tDxiDCoordinates( iAxis ) = tDxiDParent[ iAxis ];
             }
             Matrix< DDRMat > tLocCoord          = ( 1.0 - this->get_local_coordinate() ) * eye( tDimension, tDimension );
-            Matrix< DDRMat > tSensitivityFactor = 0.5 * aSensitivityFactor * ( tLocCoord + tParentVector * tDxiDCoordinates );
+            Matrix< DDRMat > tSensitivityFactor = 0.5 * tFactor * ( tLocCoord + tParentVector * tDxiDCoordinates );
             tFirstParentNode.append_dcoordinate_dadv( aCoordinateSensitivities, tSensitivityFactor );
         }
 
@@ -123,9 +120,11 @@ namespace moris::gen
                 tDxiDCoordinates( iAxis ) = tDxiDParent[ iAxis ];
             }
             Matrix< DDRMat > tLocCoord          = ( 1.0 + this->get_local_coordinate() ) * eye( tDimension, tDimension );
-            Matrix< DDRMat > tSensitivityFactor = 0.5 * aSensitivityFactor * ( tLocCoord + tParentVector * tDxiDCoordinates );
+            Matrix< DDRMat > tSensitivityFactor = 0.5 * tFactor * ( tLocCoord + tParentVector * tDxiDCoordinates );
             tSecondParentNode.append_dcoordinate_dadv( aCoordinateSensitivities, tSensitivityFactor );
         }
+
+        this->append_movement_with_faces( aCoordinateSensitivities, aSensitivityFactor );
     }
 
     //--------------------------------------------------------------------------------------------------------------
@@ -155,6 +154,8 @@ namespace moris::gen
         {
             Intersection_Node::join_adv_ids( tCoordinateDeterminingADVIDs, tSecondParentNode.get_coordinate_determining_adv_ids() );
         }
+
+        this->append_face_adv_ids( tCoordinateDeterminingADVIDs );
 
         // Return joined ADV IDs
         return tCoordinateDeterminingADVIDs;

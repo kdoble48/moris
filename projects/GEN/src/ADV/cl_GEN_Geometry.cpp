@@ -67,6 +67,68 @@ namespace moris::gen
 
     //--------------------------------------------------------------------------------------------------------------
 
+    bool Geometry::has_faces() const
+    {
+        return false;
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    Vector< uint > Geometry::get_surface_faces_at_point( const Matrix< DDRMat >& aCoordinates, real aLength )
+    {
+        return {};
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    Matrix< DDRMat > Geometry::get_face_gradient( uint aFace, const Matrix< DDRMat >& aCoordinates, real aStep ) const
+    {
+        MORIS_ERROR( false, "Geometry::get_face_gradient() - not supported by this geometry." );
+        return {};
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    Vector< Matrix< DDRMat > > Geometry::get_surface_gradients_at_point( const Matrix< DDRMat >& aCoordinates, real aLength )
+    {
+        Vector< Matrix< DDRMat > > tGradients;
+        for ( uint iFace : this->get_surface_faces_at_point( aCoordinates, aLength ) )
+        {
+            tGradients.push_back( this->get_face_gradient( iFace, aCoordinates, 1e-5 * aLength ) );
+        }
+        return tGradients;
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    void Geometry::append_face_dfield_dadvs( uint aFace, const Matrix< DDRMat >& aCoordinates, Matrix< DDRMat >& aSensitivities ) const
+    {
+        MORIS_ERROR( false, "Geometry::append_face_dfield_dadvs() - not supported by this geometry." );
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    void Geometry::append_face_adv_ids( uint aFace, const Matrix< DDRMat >& aCoordinates, Vector< sint >& aIDs ) const
+    {
+        MORIS_ERROR( false, "Geometry::append_face_adv_ids() - not supported by this geometry." );
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    bool Geometry::leaves_face_of_sharp_edge( const Basis_Node& aPoint, const Basis_Node& aOtherPoint, real aLength )
+    {
+        return false;
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    real Geometry::get_slope_along_edge( const Basis_Node& aNode, const Basis_Node& aOtherEnd )
+    {
+        return 0.0;
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
     bool Geometry::has_crisp_edges() const
     {
         return false;

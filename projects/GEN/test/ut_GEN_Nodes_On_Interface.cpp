@@ -11,6 +11,7 @@
 #include "catch.hpp"
 #include "fn_eye.hpp"
 #include "fn_check_equal.hpp"
+#include "paths.hpp"
 
 #include "cl_GEN_Design_Factory.hpp"
 #include "cl_GEN_Geometry_Engine_Test.hpp"
@@ -20,6 +21,23 @@
 
 namespace moris::gen
 {
+    //--------------------------------------------------------------------------------------------------------------
+
+    /**
+     * Creates a geometry engine with the geometries of a parameter list.
+     */
+    static std::unique_ptr< Geometry_Engine_Test > create_engine(
+            mtk::Interpolation_Mesh*         aMesh,
+            const Submodule_Parameter_Lists& aParameterLists )
+    {
+        ADV_Manager                tADVManager;
+        Design_Factory             tDesignFactory( aParameterLists, tADVManager );
+        Geometry_Engine_Parameters tParameters;
+        tParameters.mADVManager = tADVManager;
+        tParameters.mGeometries = tDesignFactory.get_geometries();
+        return std::make_unique< Geometry_Engine_Test >( aMesh, tParameters );
+    }
+
     //--------------------------------------------------------------------------------------------------------------
 
     /**
@@ -50,12 +68,7 @@ namespace moris::gen
             tParameterLists.set( "radius", aRadius );
         }
 
-        ADV_Manager                tADVManager;
-        Design_Factory             tDesignFactory( tParameterLists, tADVManager );
-        Geometry_Engine_Parameters tParameters;
-        tParameters.mADVManager = tADVManager;
-        tParameters.mGeometries = tDesignFactory.get_geometries();
-        return std::make_unique< Geometry_Engine_Test >( aMesh, tParameters );
+        return create_engine( aMesh, tParameterLists );
     }
 
     //--------------------------------------------------------------------------------------------------------------
@@ -189,6 +202,36 @@ namespace moris::gen
                 auto tGeometryEngine = create_lines( tMesh.get(), { { 0.0, 1.0, 1.0, 2.0 } } );
                 cut_mesh( *tGeometryEngine, tMesh.get(), 1 );
                 CHECK_EQUAL( get_node_movement( *tGeometryEngine, 0.0, 1.0, 2 ), Matrix< DDRMat >( { { 1.0, 2.0 }, { 0.0, 0.0 } } ), );
+            }
+        }
+
+        if ( par_size() == 1 )
+        {
+            SECTION( "Surface mesh" )
+            {
+                // The rhombus | x | + | y | = size / 2 has its corners or the middle of its sides at nodes. The variables are the
+                // translation in x and y, the rotation and the size.
+                const real                                 tSize = GENERATE( 1.0, 2.0 );
+                std::unique_ptr< mtk::Interpolation_Mesh > tFineMesh( create_simple_mesh( 4, 4 ) );
+                Submodule_Parameter_Lists                  tParameterLists( "FIELDS" );
+                tParameterLists.add_parameter_list( prm::create_surface_mesh_geometry_parameter_list() );
+                tParameterLists.set( "file_path", moris::get_base_moris_dir() + "projects/GEN/SDF/test/data/rhombus.obj" );
+                tParameterLists.set( "translation_x", -1.0, 0.0, 1.0 );
+                tParameterLists.set( "translation_y", -1.0, 0.0, 1.0 );
+                tParameterLists.set( "rotation_z", -1.0, 0.0, 1.0 );
+                tParameterLists.set( "uniform_scale", 0.5, tSize, 4.0 );
+                auto tGeometryEngine = create_engine( tFineMesh.get(), tParameterLists );
+                cut_mesh( *tGeometryEngine, tFineMesh.get(), 1 );
+                if ( tSize == 1.0 )
+                {
+                    CHECK_EQUAL( get_node_movement( *tGeometryEngine, 0.5, 0.0, 4 ), Matrix< DDRMat >( { { 1.0, 0.0, 0.0, 0.5 }, { 0.0, 1.0, 0.5, 0.0 } } ), );
+                    CHECK_EQUAL( get_node_movement( *tGeometryEngine, 0.0, -0.5, 4 ), Matrix< DDRMat >( { { 1.0, 0.0, 0.5, 0.0 }, { 0.0, 1.0, 0.0, -0.5 } } ), );
+                }
+                else
+                {
+                    Matrix< DDRMat > tMovement = get_node_movement( *tGeometryEngine, 0.5, 0.5, 4 );
+                    CHECK_EQUAL( Matrix< DDRMat >( tMovement.get_row( 0 ) + tMovement.get_row( 1 ) ), Matrix< DDRMat >( { { 1.0, 1.0, 0.0, 0.5 } } ), );
+                }
             }
         }
 

@@ -122,7 +122,7 @@ namespace moris::gen
 
     //--------------------------------------------------------------------------------------------------------------
 
-    real ADV_Handler::get_variable( uint aVariableIndex )
+    real ADV_Handler::get_variable( uint aVariableIndex ) const
     {
         return mADVs( aVariableIndex ).get_value();
     }
@@ -139,7 +139,7 @@ namespace moris::gen
 
     //--------------------------------------------------------------------------------------------------------------
 
-    Vector< sint > ADV_Handler::get_determining_adv_ids()
+    Vector< sint > ADV_Handler::get_determining_adv_ids() const
     {
         return mDeterminingADVIds;
     }

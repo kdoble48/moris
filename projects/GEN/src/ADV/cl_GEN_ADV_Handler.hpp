@@ -88,7 +88,7 @@ namespace moris::gen
          * @param aVariableIndex Index of the variable in this manager to reference
          * @return Design variable value
          */
-        real get_variable( uint aVariableIndex );
+        real get_variable( uint aVariableIndex ) const;
 
         /**
          * Imports the local ADVs required from the full owned ADV distributed vector.
@@ -102,7 +102,7 @@ namespace moris::gen
          *
          * @return Determining ADV IDs at this node
          */
-        Vector< sint > get_determining_adv_ids();
+        Vector< sint > get_determining_adv_ids() const;
 
         /**
          * Gets if this manager has ADVs (at least one non-constant parameter)

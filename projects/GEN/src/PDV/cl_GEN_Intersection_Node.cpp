@@ -13,6 +13,10 @@
 #include "cl_GEN_Basis_Node.hpp"
 #include "cl_GEN_Parent_Node.hpp"
 #include "cl_MTK_Enums.hpp"
+#include "fn_dot.hpp"
+#include "fn_eye.hpp"
+#include "fn_norm.hpp"
+#include "fn_trans.hpp"
 
 namespace moris::gen
 {
@@ -173,6 +177,114 @@ namespace moris::gen
     Intersection_Node::get_owner()
     {
         return mNodeOwner;
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    bool Intersection_Node::can_move_with_all_faces() const
+    {
+        return false;
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    void Intersection_Node::move_with_all_faces( const Vector< Matrix< DDRMat > >& aNormals )
+    {
+        Geometry&               tGeometry    = this->get_interface_geometry();
+        const Matrix< DDRMat >& tCoordinates = this->get_global_coordinates();
+        const real              tLength      = this->get_cell_length();
+        Vector< uint >          tFaces       = tGeometry.get_surface_faces_at_point( tCoordinates, tLength );
+        if ( tFaces.size() < 2 )
+        {
+            return;
+        }
+
+        // Add one face after another. Each one only corrects the movement in the direction that does not take the node off the ones before.
+        Vector< Matrix< DDRMat > > tDirections;
+        auto                       tGetFreeDirection = [ &tDirections ]( Matrix< DDRMat > aNormal ) {
+            for ( const Matrix< DDRMat >& iDirection : tDirections )
+            {
+                aNormal = aNormal - dot( aNormal, iDirection ) * iDirection;
+            }
+            return aNormal;
+        };
+        const real tSmallestPart = 1e-3;
+        for ( const Matrix< DDRMat >& iNormal : aNormals )
+        {
+            Matrix< DDRMat > tDirection = tGetFreeDirection( iNormal );
+            if ( norm( tDirection ) > tSmallestPart * norm( iNormal ) )
+            {
+                tDirections.push_back( tDirection / norm( tDirection ) );
+            }
+        }
+        eye( tCoordinates.numel(), tCoordinates.numel(), mFreeMovement );
+        for ( uint iFace : tFaces )
+        {
+            Matrix< DDRMat > tGradient  = tGeometry.get_face_gradient( iFace, tCoordinates, 1e-5 * tLength );
+            Matrix< DDRMat > tDirection = tGetFreeDirection( tGradient );
+            const real       tPart      = norm( tDirection );
+            if ( tPart > tSmallestPart * norm( tGradient ) )
+            {
+                tDirections.push_back( tDirection / tPart );
+                Matrix< DDRMat > tMovement   = trans( tDirection ) / ( tPart * tPart );
+                Matrix< DDRMat > tCorrection = tMovement * tGradient;
+                for ( Matrix< DDRMat >& iMovement : mFaceMovements )
+                {
+                    iMovement = iMovement - tCorrection * iMovement;
+                }
+                mFreeMovement = mFreeMovement - tCorrection * mFreeMovement;
+                mFaces.push_back( iFace );
+                mFaceMovements.push_back( tMovement );
+            }
+        }
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    Matrix< DDRMat > Intersection_Node::get_factor_along_edge( const Matrix< DDRMat >& aSensitivityFactor ) const
+    {
+        return mFaces.size() == 0 ? aSensitivityFactor : aSensitivityFactor * mFreeMovement;
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    void Intersection_Node::append_movement_with_faces(
+            Matrix< DDRMat >&       aCoordinateSensitivities,
+            const Matrix< DDRMat >& aSensitivityFactor ) const
+    {
+        for ( uint iFace = 0; iFace < mFaces.size(); iFace++ )
+        {
+            Matrix< DDRMat > tFaceSensitivities( 1, 0 );
+            this->get_interface_geometry().append_face_dfield_dadvs( mFaces( iFace ), this->get_global_coordinates(), tFaceSensitivities );
+            append_columns( -1.0 * aSensitivityFactor * mFaceMovements( iFace ) * tFaceSensitivities, aCoordinateSensitivities );
+        }
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    void Intersection_Node::append_face_adv_ids( Vector< sint >& aIDs ) const
+    {
+        for ( uint iFace : mFaces )
+        {
+            this->get_interface_geometry().append_face_adv_ids( iFace, this->get_global_coordinates(), aIDs );
+        }
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    void Intersection_Node::append_columns(
+            const Matrix< DDRMat >& aColumns,
+            Matrix< DDRMat >&       aMatrix )
+    {
+        uint tNumColumns = aMatrix.n_cols();
+        aMatrix.resize( aColumns.n_rows(), tNumColumns + aColumns.n_cols() );
+        for ( uint iRow = 0; iRow < aColumns.n_rows(); iRow++ )
+        {
+            for ( uint iColumn = 0; iColumn < aColumns.n_cols(); iColumn++ )
+            {
+                aMatrix( iRow, tNumColumns + iColumn ) = aColumns( iRow, iColumn );
+            }
+        }
     }
 
     //--------------------------------------------------------------------------------------------------------------

@@ -156,6 +156,12 @@ namespace moris::sdf
             return *mFacets( aFacetIndex );
         }
 
+        const Facet&
+        get_facet( uint aFacetIndex ) const
+        {
+            return *mFacets( aFacetIndex );
+        }
+
         //-------------------------------------------------------------------------------
 
         uint

@@ -624,8 +624,11 @@ namespace moris::sdf
 
     //-------------------------------------------------------------------------------
 
+    template< typename Function >
     bool
-    BVH::is_on_surface( const real* aPoint ) const
+    BVH::visit_facets_at_point(
+            const real* aPoint,
+            Function    aFunction ) const
     {
         if ( mNodes.empty() )
         {
@@ -658,7 +661,8 @@ namespace moris::sdf
             {
                 for ( uint iPosition = tNode.mFirst; iPosition < tNode.mFirst + tNode.mCount; ++iPosition )
                 {
-                    if ( this->compute_squared_distance_to_facet( aPoint, mFacetOrder[ iPosition ] ) <= tSquaredTolerance )
+                    if ( this->compute_squared_distance_to_facet( aPoint, mFacetOrder[ iPosition ] ) <= tSquaredTolerance
+                            and aFunction( mFacetOrder[ iPosition ] ) )
                     {
                         return true;
                     }
@@ -676,8 +680,32 @@ namespace moris::sdf
 
     //-------------------------------------------------------------------------------
 
+    bool
+    BVH::is_on_surface( const real* aPoint ) const
+    {
+        return this->visit_facets_at_point( aPoint, []( uint ) { return true; } );
+    }
+
+    //-------------------------------------------------------------------------------
+
+    std::vector< uint >
+    BVH::find_facets_at_point( const real* aPoint ) const
+    {
+        std::vector< uint > tFacets;
+        this->visit_facets_at_point( aPoint, [ & ]( uint aFacet ) {
+            tFacets.push_back( aFacet );
+            return false;
+        } );
+        std::sort( tFacets.begin(), tFacets.end() );
+        return tFacets;
+    }
+
+    //-------------------------------------------------------------------------------
+
     uint
-    BVH::find_closest_facet( const real* aPoint ) const
+    BVH::find_closest_facet(
+            const real* aPoint,
+            real*       aDistance ) const
     {
         uint tClosestFacet     = MORIS_UINT_MAX;
         real tSmallestDistance = MORIS_REAL_MAX;
@@ -736,6 +764,10 @@ namespace moris::sdf
                 tStack[ tStackSize++ ] = tSecond;
                 tStack[ tStackSize++ ] = tFirst;
             }
+        }
+        if ( aDistance )
+        {
+            *aDistance = std::sqrt( tSmallestDistance );
         }
         return tClosestFacet;
     }

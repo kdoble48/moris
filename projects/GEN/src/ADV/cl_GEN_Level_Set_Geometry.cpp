@@ -262,12 +262,19 @@ namespace moris::gen
 
     //--------------------------------------------------------------------------------------------------------------
 
+    bool Level_Set_Geometry::has_faces() const
+    {
+        return this->can_change_region_inside_cell();
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
     bool Level_Set_Geometry::leaves_face_of_sharp_edge(
             const Basis_Node& aPoint,
             const Basis_Node& aOtherPoint,
             real              aLength )
     {
-        if ( not this->can_change_region_inside_cell() )
+        if ( not this->has_faces() )
         {
             return false;
         }
@@ -278,20 +285,6 @@ namespace moris::gen
             const real tChange = mField->get_face_value( aFace, tOtherPoint ) - mField->get_face_value( aFace, tPoint );
             return std::abs( tChange ) > 1e-8 * aLength * norm( this->get_face_gradient( aFace, tPoint, 1e-5 * aLength ) );
         } );
-    }
-
-    //--------------------------------------------------------------------------------------------------------------
-
-    Vector< Matrix< DDRMat > > Level_Set_Geometry::get_surface_gradients_at_point(
-            const Matrix< DDRMat >& aCoordinates,
-            real                    aLength ) const
-    {
-        Vector< Matrix< DDRMat > > tGradients;
-        for ( uint iFace : this->get_surface_faces_at_point( aCoordinates, aLength ) )
-        {
-            tGradients.push_back( this->get_face_gradient( iFace, aCoordinates, 1e-5 * aLength ) );
-        }
-        return tGradients;
     }
 
     //--------------------------------------------------------------------------------------------------------------
@@ -353,7 +346,7 @@ namespace moris::gen
 
     Vector< uint > Level_Set_Geometry::get_surface_faces_at_point(
             const Matrix< DDRMat >& aCoordinates,
-            real                    aLength ) const
+            real                    aLength )
     {
         const real tIsocontour = mParameters.mIsocontourThreshold;
         const real tStep       = 1e-5 * aLength;
