@@ -16,7 +16,6 @@ from pathlib import Path
 import netCDF4
 import numpy as np
 from level_set_boundary import distance_to, roughness
-from level_set_filter import reach, ripple
 from scipy.optimize import least_squares
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -87,16 +86,29 @@ def design(folder, stem, cell):
     return {"iterations": int(file.name[-4:]) - 1, "strain_energy": values["StrainEnergy"], "volume": values["Volume"], **roughness(file, cell)}
 
 
+def level_set_change(runs, case):
+    """The mesh nodes and the change of the level set there, both in cells, when one design variable moves by one cell, and the nodes of each cell."""
+    start, step = (netCDF4.Dataset(runs / f"filter{case}_{run}/gen_levelset_adv_filter_{case}.exo") for run in ("start", "step"))
+    nodes = np.c_[start["coordx"][:], start["coordy"][:]] * 20
+    return nodes, np.ma.getdata(step["vals_nod_var1"][0] - start["vals_nod_var1"][0]) * 20, start["connect1"][:] - 1
+
+
 def levelset_adv_filter(runs):
-    """filter0 to filter3: the cases 0 to 3 as they are. part_3d/coarse and part_3d/fine: the two runs of the 3D part."""
+    """filter0 to filter3: the cases 0 to 3 as they are. part_3d/coarse and part_3d/fine: the two runs of the 3D part.
+    filter2_start, filter2_step, filter3_start, filter3_step: the starting design of the cases 2 and 3, by SWEEP without gradients
+    and restart_file = a copy of ADV_Alg_0_Iter_0.hdf5 from filter2. The step runs add 0.05 to entry 483 of its ADVs."""
     results = {f"case_{case}": sweep(runs / f"filter{case}/levelset_adv_filter_{case}.hdf5") for case in (0, 1)}
     results |= {f"case_{case}": design(runs / f"filter{case}", f"levelset_adv_filter_{case}", 1 / 20) for case in (2, 3)}
-    results["reach"] = {f"radius_{radius}": reach(radius) for radius in (0, 1.5, 2)}
-    for angle in (0, 15, 30, 45):
-        results[f"ripple_{angle}_degrees"] = {f"radius_{radius}": ripple(angle, radius) for radius in (0, 1.5, 2.5)}
+    for case in (2, 3):
+        _, change, cells = level_set_change(runs, case)
+        changed = (change[cells] > 1e-9).any(axis=1)
+        results[f"one_variable_case_{case}"] = {"largest_change_percent": float(100 * change.max()), "changed_cells": int(changed.sum())}
     for name, step in (("start", 1), ("end", 17)):
         values = global_values(runs / f"part_3d/fine/part3d.exo.e-s.{step:04}")
         results[f"part_3d_{name}"] = {"strain_energy": values["STRAIN_ENERGY"], "volume": values["VOLUME"]}
+    for run in ("coarse", "fine"):
+        step_size = re.search(r'"step_size", (\S+) ', (runs / f"part_3d/{run}/part3d.cpp").read_text())[1]
+        results[f"part_3d_{run}"] = {"step_size": float(step_size)}
     return results
 
 
