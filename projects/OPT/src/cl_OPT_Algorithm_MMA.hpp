@@ -18,6 +18,7 @@
 #ifndef MORIS_CL_OPT_ALGORITHM_MMA_HPP_
 #define MORIS_CL_OPT_ALGORITHM_MMA_HPP_
 
+#include <cmath>
 #include <string>
 #include <vector>
 
@@ -55,6 +56,7 @@ namespace moris::opt
         real f0valnew = 0.0;
         real f0app   = 0.0;
         real z = 0.0, zet = 0.0, zmma = 0.0, zetmma = 0.0;
+        real dz = 0.0, dzet = 0.0;
 
         // ---- 1D state, size numvar ----
         std::vector< double > xval, xold1, xold2, xmax, xmin;
@@ -77,6 +79,7 @@ namespace moris::opt
         // ---- dense Newton system (size min(numcon,numvar)+1) ----
         std::vector< double > AA;   ///< flat row-major k x k
         std::vector< double > bb;   ///< rhs, size k
+        std::vector< double > dlocal;    ///< solution, size k
 
         // ---- optional in-place reinitialization hook ----
         bool mReinitHook = false;   ///< if true, call Problem reinit on xval each outer iteration
@@ -358,6 +361,39 @@ namespace moris::opt
 
         /** primal-dual interior-point solve of the MMA subproblem (subsolve.cpp) */
         void subsolve();
+
+        /** the entries of an optimality residual, added one by one */
+        struct Residual
+        {
+            double mSumSquares = 0.0;
+            double mMax        = -1.0;    ///< largest absolute entry
+
+            void add( double aEntry )
+            {
+                mSumSquares += aEntry * aEntry;
+                mMax = mx( mMax, std::abs( aEntry ) );
+            }
+
+            double norm() const { return std::sqrt( mSumSquares ); }
+        };
+
+        /** residual of the subproblem's optimality conditions at the current point, relaxed by aEpsi */
+        Residual subproblem_residual( double aEpsi );
+
+        /** Newton direction (dx, dlam, dz, ...) for the relaxed optimality conditions */
+        void newton_direction( double aEpsi );
+
+        /** reduced Newton system with one row per constraint and one for z (fewer constraints than variables) */
+        void solve_for_multipliers( double aDelZ );
+
+        /** reduced Newton system with one row per variable and one for z */
+        void solve_for_variables( double aDelZ );
+
+        /** longest step along the direction, at most 1, that keeps x inside its bounds and the multipliers positive */
+        double largest_step() const;
+
+        /** moves along the direction, halving the step until the residual no longer grows */
+        Residual line_search( double aEpsi, const Residual& aResidual );
 
         /** KKT residual convergence test; returns 1 if converged (kktcheck.cpp) */
         int kktcheck( real& aKKTrefres );
