@@ -323,6 +323,30 @@ namespace moris::gen
 
     //--------------------------------------------------------------------------------------------------------------
 
+    TEST_CASE( "Scaling Factor As ADV", "[gen], [field], [scaled field], [combined field blend]" )
+    {
+        // Scaled circle, alone and blended with another circle. The scaling factor is the last ADV.
+        Vector< real > tADVs = get_circle_advs();
+        tADVs.push_back( -1.5 );
+        Vector< std::shared_ptr< Field > > tCircles = create_overlapping_circles( tADVs );
+        auto                               tScaled  = std::make_shared< Scaled_Field >( tCircles( 0 ), ADV( tADVs, 7 ), "" );
+        Combined_Fields                    tBlend( { tCircles( 1 ), tScaled }, false, "", 0.5 );
+
+        std::default_random_engine             tEngine( 5 );
+        std::uniform_real_distribution< real > tUniform( -1.5, 1.5 );
+        for ( uint iPoint = 0; iPoint < 200; iPoint++ )
+        {
+            Matrix< DDRMat > tCoordinates = { { tUniform( tEngine ), tUniform( tEngine ) } };
+            check_derivatives( *tScaled, tADVs, tCoordinates );
+            check_derivatives( tBlend, tADVs, tCoordinates );
+
+            // The derivative with respect to the factor is the value of the circle
+            CHECK( assemble_sensitivities( *tScaled, tCoordinates, tADVs.size() )( 7 ) == Approx( std::hypot( tCoordinates( 0 ) + 0.4, tCoordinates( 1 ) - 0.5 ) - 1.0 ) );
+        }
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
     TEST_CASE( "Combined Fields Distributed ADVs", "[gen], [field], [distributed advs], [combined field], [combined field blend]" )
     {
         // Create distributed ADVs with different values than the original ones
@@ -375,20 +399,11 @@ namespace moris::gen
     //--------------------------------------------------------------------------------------------------------------
 
     /**
-     * Cuts the bottom edge of a single element with two blended circles, using a geometry engine. Only the combined
-     * field is a geometry; the circles are fields which it depends on.
+     * Two blended circles. Only the combined field is a geometry; the circles are fields which it depends on.
      *
-     * @param aMesh Mesh with a single element
-     * @param aCircleParameters Center and radius of both circles to create the geometry engine with, these are the ADVs
-     * @param aNewADVs ADVs to set in the geometry engine before cutting
-     * @param aSensitivities Derivatives of the intersection coordinates with respect to all ADVs
-     * @return Coordinates of the intersection
+     * @param aCircleParameters Center and radius of both circles, these are the ADVs
      */
-    static Matrix< DDRMat > intersect_blended_circles(
-            mtk::Interpolation_Mesh* aMesh,
-            const Vector< real >&    aCircleParameters,
-            const Vector< real >&    aNewADVs,
-            Matrix< DDRMat >&        aSensitivities )
+    static Submodule_Parameter_Lists create_blended_circles( const Vector< real >& aCircleParameters )
     {
         // Two circles
         Submodule_Parameter_Lists tParameterLists( "FIELDS" );
@@ -408,10 +423,29 @@ namespace moris::gen
         tParameterLists.add_parameter_list( prm::create_level_set_geometry_parameter_list( Field_Type::COMBINED_FIELDS ) );
         tParameterLists( 2 ).set( "dependencies", "Circle 0", "Circle 1" );
         tParameterLists( 2 ).set( "blend_radius", 0.8 );
+        return tParameterLists;
+    }
 
+    //--------------------------------------------------------------------------------------------------------------
+
+    /**
+     * Cuts the bottom edge of a single element with a geometry, using a geometry engine.
+     *
+     * @param aMesh Mesh with a single element
+     * @param aParameterLists Fields and one geometry to create the geometry engine with
+     * @param aNewADVs ADVs to set in the geometry engine before cutting
+     * @param aSensitivities Derivatives of the intersection coordinates with respect to all ADVs
+     * @return Coordinates of the intersection
+     */
+    static Matrix< DDRMat > intersect_edge(
+            mtk::Interpolation_Mesh*         aMesh,
+            const Submodule_Parameter_Lists& aParameterLists,
+            const Vector< real >&            aNewADVs,
+            Matrix< DDRMat >&                aSensitivities )
+    {
         // Create geometry engine
         ADV_Manager                tADVManager;
-        Design_Factory             tDesignFactory( tParameterLists, tADVManager );
+        Design_Factory             tDesignFactory( aParameterLists, tADVManager );
         Geometry_Engine_Parameters tGeometryEngineParameters;
         tGeometryEngineParameters.mADVManager = tADVManager;
         tGeometryEngineParameters.mGeometries = tDesignFactory.get_geometries();
@@ -444,9 +478,7 @@ namespace moris::gen
         tNodeManager.append_dcoordinate_dadv_from_derived_node( 4, tSensitivities, tI );
         Vector< sint > tADVIDs = tNodeManager.get_coordinate_determining_adv_ids_from_derived_node( 4 );
 
-        // Both circles contribute at both nodes of the edge
-        REQUIRE( tADVIDs.size() == 12 );
-        REQUIRE( tSensitivities.n_cols() == 12 );
+        REQUIRE( tADVIDs.size() == tSensitivities.n_cols() );
         aSensitivities.set_size( 2, aNewADVs.size(), 0.0 );
         for ( uint iColumn = 0; iColumn < tADVIDs.size(); iColumn++ )
         {
@@ -460,35 +492,68 @@ namespace moris::gen
 
     //--------------------------------------------------------------------------------------------------------------
 
+    /**
+     * Checks the derivatives of an intersection against central finite differences.
+     */
+    static void check_intersection_derivatives(
+            const Submodule_Parameter_Lists& aParameterLists,
+            const Vector< real >&            aADVs )
+    {
+        mtk::Interpolation_Mesh* tMesh = create_simple_mesh( 1, 1 );
+        const real               tStep = 1e-6;
+
+        Matrix< DDRMat > tSensitivities;
+        Matrix< DDRMat > tUnused;
+        intersect_edge( tMesh, aParameterLists, aADVs, tSensitivities );
+
+        for ( uint iADV = 0; iADV < aADVs.size(); iADV++ )
+        {
+            Vector< real > tPlusADVs  = aADVs;
+            Vector< real > tMinusADVs = aADVs;
+            tPlusADVs( iADV ) += tStep;
+            tMinusADVs( iADV ) -= tStep;
+
+            // Change the ADVs of an existing geometry engine, like an optimization does
+            Matrix< DDRMat > tPlus             = intersect_edge( tMesh, aParameterLists, tPlusADVs, tUnused );
+            Matrix< DDRMat > tMinus            = intersect_edge( tMesh, aParameterLists, tMinusADVs, tUnused );
+            real             tFiniteDifference = ( tPlus( 0 ) - tMinus( 0 ) ) / ( 2.0 * tStep );
+            CHECK( std::abs( tFiniteDifference ) > 1e-4 );
+            CHECK( tSensitivities( 0, iADV ) == Approx( tFiniteDifference ).margin( 1e-6 ) );
+            CHECK( tSensitivities( 1, iADV ) == Approx( 0.0 ).margin( 1e-12 ) );
+        }
+
+        delete tMesh;
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
     TEST_CASE( "Combined Fields Blend Intersection", "[gen], [pdv], [intersection], [combined field], [combined field blend]" )
     {
         if ( par_size() == 1 )
         {
-            mtk::Interpolation_Mesh* tMesh = create_simple_mesh( 1, 1 );
-            const Vector< real >     tADVs = { -0.8, -0.9, 0.6, -0.6, -0.8, 0.5 };
-            const real               tStep = 1e-6;
+            const Vector< real > tADVs = { -0.8, -0.9, 0.6, -0.6, -0.8, 0.5 };
+            check_intersection_derivatives( create_blended_circles( tADVs ), tADVs );
+        }
+    }
 
-            Matrix< DDRMat > tSensitivities;
-            Matrix< DDRMat > tUnused;
-            intersect_blended_circles( tMesh, tADVs, tADVs, tSensitivities );
+    //--------------------------------------------------------------------------------------------------------------
 
-            for ( uint iADV = 0; iADV < tADVs.size(); iADV++ )
-            {
-                Vector< real > tPlusADVs  = tADVs;
-                Vector< real > tMinusADVs = tADVs;
-                tPlusADVs( iADV ) += tStep;
-                tMinusADVs( iADV ) -= tStep;
-
-                // Change the ADVs of an existing geometry engine, like an optimization does
-                Matrix< DDRMat > tPlus             = intersect_blended_circles( tMesh, tADVs, tPlusADVs, tUnused );
-                Matrix< DDRMat > tMinus            = intersect_blended_circles( tMesh, tADVs, tMinusADVs, tUnused );
-                real             tFiniteDifference = ( tPlus( 0 ) - tMinus( 0 ) ) / ( 2.0 * tStep );
-                CHECK( std::abs( tFiniteDifference ) > 1e-4 );
-                CHECK( tSensitivities( 0, iADV ) == Approx( tFiniteDifference ).margin( 1e-6 ) );
-                CHECK( tSensitivities( 1, iADV ) == Approx( 0.0 ).margin( 1e-12 ) );
-            }
-
-            delete tMesh;
+    TEST_CASE( "Scaling Factor Moves Intersection", "[gen], [pdv], [intersection], [scaled field]" )
+    {
+        if ( par_size() == 1 )
+        {
+            // The surface is where the circle times the factor has the value 0.1, so the factor moves it
+            Submodule_Parameter_Lists tParameterLists( "FIELDS" );
+            tParameterLists.add_parameter_list( prm::create_field_parameter_list( Field_Type::CIRCLE ) );
+            tParameterLists( 0 ).set( "center_x", -0.8, -0.8, -0.8 );
+            tParameterLists( 0 ).set( "center_y", -0.9, -0.9, -0.9 );
+            tParameterLists( 0 ).set( "radius", 0.6, 0.6, 0.6 );
+            tParameterLists( 0 ).set( "name", "Circle" );
+            tParameterLists.add_parameter_list( prm::create_level_set_geometry_parameter_list( Field_Type::SCALED_FIELD ) );
+            tParameterLists( 1 ).set( "dependencies", "Circle" );
+            tParameterLists( 1 ).set( "scaling_factor", 2.0, 2.0, 2.0 );
+            tParameterLists( 1 ).set( "isocontour_threshold", 0.1 );
+            check_intersection_derivatives( tParameterLists, { -0.8, -0.9, 0.6, 2.0 } );
         }
     }
 

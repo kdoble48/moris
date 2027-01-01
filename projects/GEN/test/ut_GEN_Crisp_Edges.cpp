@@ -147,7 +147,7 @@ namespace moris::gen
         SECTION( "Combined and scaled fields" )
         {
             std::shared_ptr< Field > tSphere   = create_test_field( Field_Type::SPHERE, { { "center_x", 0.3 }, { "center_y", 0.3 }, { "center_z", 0.1 }, { "radius", 0.5 } }, tADVManager );
-            std::shared_ptr< Field > tNegative = std::make_shared< Scaled_Field >( tCylinder, ADV( -1.0 ), "negative" );
+            std::shared_ptr< Field > tNegative = std::make_shared< Scaled_Field >( tCylinder, tADVManager.create_adv( Design_Variable( -1.5, -1.0, -0.5 ) ), "negative" );
             std::shared_ptr< Field > tDrilled  = std::make_shared< Combined_Fields >( Vector< std::shared_ptr< Field > >{ tSphere, tNegative }, false, "drilled" );
             CHECK( tDrilled->get_num_faces() == tCylinder->get_num_faces() + 1 );
             check_faces_and_creases( tDrilled, tADVManager );

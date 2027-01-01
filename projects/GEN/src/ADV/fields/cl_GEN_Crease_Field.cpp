@@ -115,7 +115,15 @@ namespace moris::gen
             const Matrix< DDRMat >& aCoordinates )
     {
         Vector< sint > tDeterminingADVIDs;
-        mField->append_crease_adv_ids( mFirstFace, mSecondFace, aCoordinates, tDeterminingADVIDs );
+        if ( mSlopeRatio == 1.0 )
+        {
+            mField->append_crease_adv_ids( mFirstFace, mSecondFace, aCoordinates, tDeterminingADVIDs );
+        }
+        else
+        {
+            mField->append_face_adv_ids( mFirstFace, aCoordinates, tDeterminingADVIDs );
+            mField->append_face_adv_ids( mSecondFace, aCoordinates, tDeterminingADVIDs );
+        }
         return tDeterminingADVIDs;
     }
 

@@ -83,6 +83,10 @@ namespace moris::gen
             const Matrix< DDRMat >& aCoordinates )
     {
         mSensitivities = mADVHandler.get_variable( 0 ) * mField->get_dfield_dadvs( aNodeIndex, aCoordinates );
+        if ( Field::has_advs() )
+        {
+            append_weighted_row( { { mField->get_field_value( aNodeIndex, aCoordinates ) } }, 1.0, mSensitivities );
+        }
         return mSensitivities;
     }
 
@@ -95,6 +99,10 @@ namespace moris::gen
     {
         mField->get_dfield_dadvs( aSensitivities, aDerivedNode, aNodeManager );
         aSensitivities = aSensitivities * mADVHandler.get_variable( 0 );
+        if ( Field::has_advs() )
+        {
+            append_weighted_row( { { mField->get_field_value( aDerivedNode, aNodeManager ) } }, 1.0, aSensitivities );
+        }
     }
 
     //--------------------------------------------------------------------------------------------------------------
@@ -103,7 +111,12 @@ namespace moris::gen
             uint                    aNodeIndex,
             const Matrix< DDRMat >& aCoordinates )
     {
-        return mField->get_determining_adv_ids( aNodeIndex, aCoordinates );
+        Vector< sint > tDeterminingADVIDs = mField->get_determining_adv_ids( aNodeIndex, aCoordinates );
+        if ( Field::has_advs() )
+        {
+            tDeterminingADVIDs.append( mADVHandler.get_determining_adv_ids() );
+        }
+        return tDeterminingADVIDs;
     }
 
     //--------------------------------------------------------------------------------------------------------------
@@ -113,7 +126,11 @@ namespace moris::gen
             const Derived_Node& aDerivedNode,
             const Node_Manager& aNodeManager )
     {
-        return mField->get_determining_adv_ids( aDeterminingADVIDs, aDerivedNode, aNodeManager );
+        mField->get_determining_adv_ids( aDeterminingADVIDs, aDerivedNode, aNodeManager );
+        if ( Field::has_advs() )
+        {
+            aDeterminingADVIDs.append( mADVHandler.get_determining_adv_ids() );
+        }
     }
 
     //--------------------------------------------------------------------------------------------------------------
@@ -206,6 +223,10 @@ namespace moris::gen
             Matrix< DDRMat >&       aSensitivities )
     {
         mField->append_face_dfield_dadvs( aFace, aCoordinates, aWeight * mADVHandler.get_variable( 0 ), aSensitivities );
+        if ( Field::has_advs() )
+        {
+            append_weighted_row( { { mField->get_face_value( aFace, aCoordinates ) } }, aWeight, aSensitivities );
+        }
     }
 
     //--------------------------------------------------------------------------------------------------------------
@@ -216,6 +237,10 @@ namespace moris::gen
             Vector< sint >&         aDeterminingADVIDs )
     {
         mField->append_face_adv_ids( aFace, aCoordinates, aDeterminingADVIDs );
+        if ( Field::has_advs() )
+        {
+            aDeterminingADVIDs.append( mADVHandler.get_determining_adv_ids() );
+        }
     }
 
     //--------------------------------------------------------------------------------------------------------------
