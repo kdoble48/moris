@@ -10,10 +10,12 @@
 
 #include <catch.hpp>
 #include <array>
+#include <cmath>
 #include <cstdint>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <sstream>
 #include <string>
 #include <unistd.h>
 
@@ -494,6 +496,107 @@ namespace moris::sdf
             CHECK( tSliver.get_import_report().mNumDegenerateFacets == 1 );
             CHECK( tSliver.get_import_report().is_watertight() );
         }
+    }
+
+    //-------------------------------------------------------------------------------
+
+    TEST_CASE( "SDF::Object import: overlapping bodies are reported", "[gen],[sdf],[object import]" )
+    {
+        // two boxes, given by their lowest and highest corners
+        auto tNumOverlappingFacets = []( const Vector< real >& aLow, const Vector< real >& aHigh, const Vector< real >& aOtherLow, const Vector< real >& aOtherHigh, bool aIsCavity = false ) {
+            std::ostringstream tVertices;
+            for ( const auto& [ tLow, tHigh ] : { std::make_pair( aLow, aHigh ), std::make_pair( aOtherLow, aOtherHigh ) } )
+            {
+                for ( real tZ : { tLow( 2 ), tHigh( 2 ) } )
+                {
+                    tVertices << "v " << tLow( 0 ) << " " << tLow( 1 ) << " " << tZ << "\nv " << tHigh( 0 ) << " " << tLow( 1 ) << " " << tZ << "\n"
+                              << "v " << tHigh( 0 ) << " " << tHigh( 1 ) << " " << tZ << "\nv " << tLow( 0 ) << " " << tHigh( 1 ) << " " << tZ << "\n";
+                }
+            }
+            std::istringstream tTriangles( cube_triangles( "", 8 ) );
+            std::string        tSecondBox;
+            std::string        tKey;
+            std::string        tA;
+            std::string        tB;
+            std::string        tC;
+            while ( tTriangles >> tKey >> tA >> tB >> tC )
+            {
+                tSecondBox += "f " + tA + " " + ( aIsCavity ? tC + " " + tB : tB + " " + tC ) + "\n";
+            }
+            Object tObject = load( "two_boxes.obj", tVertices.str() + cube_triangles() + tSecondBox );
+            REQUIRE( tObject.get_num_facets() == 24 );
+            REQUIRE( tObject.get_import_report().is_watertight() );
+            return tObject.get_import_report().mNumOverlappingFacets;
+        };
+
+        // corner in corner, a pin that sticks out, a pin flush with both sides, bars with the same section, bars that cross
+        CHECK( tNumOverlappingFacets( { 0, 0, 0 }, { 1, 1, 1 }, { 0.3, 0.4, 0.45 }, { 1.3, 1.4, 1.45 } ) > 0 );
+        CHECK( tNumOverlappingFacets( { 0, 0, 0 }, { 4, 3, 1 }, { 1.5, 1, 0.4 }, { 2.5, 2, 3 } ) > 0 );
+        CHECK( tNumOverlappingFacets( { 0, 0, 0 }, { 4, 3, 1 }, { 1.5, 1, 0 }, { 2.5, 2, 1 } ) > 0 );
+        CHECK( tNumOverlappingFacets( { 0, 0, 0 }, { 4, 3, 1 }, { 3, 0, 0 }, { 7, 3, 1 } ) > 0 );
+        CHECK( tNumOverlappingFacets( { 0, 0, 0 }, { 40, 1, 1 }, { 3, -2, 0.2 }, { 4, 30, 0.8 } ) > 0 );
+
+        // a body inside of another one, which is a cavity if its normals point inwards
+        CHECK( tNumOverlappingFacets( { 0, 0, 0 }, { 4, 3, 1 }, { 1, 1, 0.2 }, { 2, 2, 0.8 } ) == 12 );
+        CHECK( tNumOverlappingFacets( { 0, 0, 0 }, { 4, 3, 1 }, { 1, 1, 0.2 }, { 2, 2, 0.8 }, true ) == 0 );
+
+        // separate, touching, and touching with round-off
+        CHECK( tNumOverlappingFacets( { 0, 0, 0 }, { 4, 3, 1 }, { 1, 1, 1.2 }, { 2, 2, 2 } ) == 0 );
+        CHECK( tNumOverlappingFacets( { 0, 0, 0 }, { 4, 3, 1 }, { 1, 1, 1 }, { 2, 2, 2 } ) == 0 );
+        CHECK( tNumOverlappingFacets( { 0, 0, 0 }, { 4, 3, 1 }, { 1, 1, 1 - 1e-7 }, { 2, 2, 2 } ) == 0 );
+
+        // two wedges with an angle of 20 degrees, one along x and one along y, whose sharp edges pass each other by the given depth
+        auto tWedges = []( real aDepth ) {
+            std::ostringstream tContent;
+            for ( real tX : { -20.0, 20.0 } )
+            {
+                tContent << "v " << tX << " 0 " << -aDepth << "\nv " << tX << " -1.763 " << 10.0 - aDepth << "\nv " << tX << " 1.763 " << 10.0 - aDepth << "\n";
+            }
+            for ( real tY : { -20.0, 20.0 } )
+            {
+                tContent << "v 0 " << tY << " 0\nv 1.763 " << tY << " -10\nv -1.763 " << tY << " -10\n";
+            }
+            tContent << "f 1 2 3\nf 4 6 5\nf 1 4 5\nf 1 5 2\nf 2 5 6\nf 2 6 3\nf 3 6 4\nf 3 4 1\n"
+                     << "f 9 8 7\nf 11 12 10\nf 11 10 7\nf 8 11 7\nf 12 11 8\nf 9 12 8\nf 10 12 9\nf 7 10 9\n";
+            Object tObject = load( "wedges.obj", tContent.str() );
+            REQUIRE( tObject.get_import_report().is_watertight() );
+            return tObject.get_import_report().mNumOverlappingFacets;
+        };
+        CHECK( tWedges( 2.0 ) > 0 );
+        CHECK( tWedges( -0.1 ) == 0 );
+
+        // 2D: a square with a second one that overlaps it, and one that does not
+        const std::string tSquare = "v 0 0\nv 1 0\nv 1 1\nv 0 1\nf 1 2\nf 2 3\nf 3 4\nf 4 1\n";
+        const std::string tSecond = "f 5 6\nf 6 7\nf 7 8\nf 8 5\n";
+        CHECK( load( "squares.obj", tSquare + "v 0.5 0.4\nv 1.5 0.4\nv 1.5 1.4\nv 0.5 1.4\n" + tSecond ).get_import_report().mNumOverlappingFacets == 4 );
+        CHECK( load( "squares.obj", tSquare + "v 1.5 0.4\nv 2.5 0.4\nv 2.5 1.4\nv 1.5 1.4\n" + tSecond ).get_import_report().mNumOverlappingFacets == 0 );
+    }
+
+    //-------------------------------------------------------------------------------
+
+    TEST_CASE( "SDF::Object: thinnest wall or gap along a line", "[gen],[sdf],[object import]" )
+    {
+        Object tObject   = load( "cube.obj", gCubeVertices + cube_triangles() );
+        auto   tThinnest = [ &tObject ]( const Vector< real >& aStart, const Vector< real >& aEnd ) {
+            Matrix< DDRMat > tStart( 1, 3 );
+            Matrix< DDRMat > tEnd( 1, 3 );
+            for ( uint iAxis = 0; iAxis < 3; iAxis++ )
+            {
+                tStart( iAxis ) = aStart( iAxis );
+                tEnd( iAxis )   = aEnd( iAxis );
+            }
+            return find_thinnest_feature( tObject, tStart, tEnd );
+        };
+
+        // straight through the cube, and through two opposite sides at an angle
+        CHECK( tThinnest( { -0.5, 0.3, 0.4 }, { 2.0, 0.3, 0.4 } ) == Approx( 1.0 ) );
+        CHECK( tThinnest( { -0.5, 0.1, 0.4 }, { 1.5, 0.9, 0.4 } ) == Approx( std::hypot( 1.0, 0.4 ) ) );
+
+        // ends inside, passes the cube, cuts off a corner, and has both ends on the surface
+        CHECK( tThinnest( { -0.5, 0.3, 0.4 }, { 0.5, 0.3, 0.4 } ) == MORIS_REAL_MAX );
+        CHECK( tThinnest( { -0.5, 1.3, 0.4 }, { 2.0, 1.3, 0.4 } ) == MORIS_REAL_MAX );
+        CHECK( tThinnest( { -0.4, 0.5, 0.4 }, { 0.6, 1.5, 0.4 } ) == MORIS_REAL_MAX );
+        CHECK( tThinnest( { 0.0, 0.3, 0.4 }, { 1.0, 0.3, 0.4 } ) == MORIS_REAL_MAX );
     }
 
     //-------------------------------------------------------------------------------

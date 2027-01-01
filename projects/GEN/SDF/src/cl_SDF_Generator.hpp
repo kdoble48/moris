@@ -47,6 +47,12 @@ namespace moris::sdf
                 Vector< real >&           aObjectOffset,
                 const bool                aVerboseFlag = true );
 
+        /**
+         * Uses an object that is already loaded. The copy shares its facets and its search tree.
+         */
+        explicit SDF_Generator( const Object& aObject,
+                const bool                    aVerboseFlag = true );
+
         //-------------------------------------------------------------------------------
 
         /**

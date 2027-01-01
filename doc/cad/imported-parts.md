@@ -92,7 +92,10 @@ crossings the ray is inside the part, after an even number outside. All crossing
 thin walls are handled like simple ones. A ray that only touches a sharp edge hits two facets at the same point without
 entering the part, and MORIS does not count it as a crossing.
 
-This only works for a closed surface. A gap or a missing facet lets the ray leave the part unnoticed.
+This only works for a closed surface. A gap or a missing facet lets the ray leave the part unnoticed. Bodies that overlap in one
+file are closed, but a ray inside both of them crosses an even number of facets, so the overlap becomes a hole. MORIS warns about
+both when it reads the file. A body completely inside another one becomes a hole as well. There is no warning if its normals point
+inwards, because then it is meant as a cavity.
 
 ## Use your own part
 
@@ -143,10 +146,11 @@ In `foreground_mesh.exo`, the blocks whose names end in `_p0` are the part, and 
 space around it.
 
 1. **Export a closed mesh.** Every edge must belong to exactly two triangles.
-2. **Pick a cell size** that puts at least two or three cells across the thinnest wall. A wall thinner
-   than one cell can vanish without a message.
-3. **Shift the grid** by a fraction of a cell, so that no grid plane lies on a flat face of the part.
-4. **Compare the volume** with your CAD program before you trust the mesh.
+2. **Join bodies that overlap** into one before you export them.
+3. **Pick a cell size** that puts at least two or three cells across the thinnest wall. A wall or gap between two
+   neighboring grid points is missing in the mesh. MORIS warns and gives the thickness of the thinnest one.
+4. **Shift the grid** by a fraction of a cell, so that no grid plane lies on a flat face of the part.
+5. **Compare the volume** with your CAD program before you trust the mesh.
 
 ### Refine only at the surface
 
@@ -181,6 +185,8 @@ pictures on this page.
 ## Limits
 
 - Round faces are made of flat facets, both in the imported file and in the mesh.
+- A wall or gap that no cell edge passes through, such as a thin pin between the grid lines, disappears without a warning. With
+  `SdfShift`, there is no warning about thin walls at all.
 - Two sharp edges closer together than a quarter of a cell can be missed.
 - `SdfShift`, which moves the surface outwards or inwards, cannot be combined with `CrispEdges`.
 - In an optimization, an imported surface can be moved, turned, scaled or bent with a lattice of control points

@@ -20,6 +20,7 @@
 #include <cstring>
 #include <fstream>
 #include <iterator>
+#include <limits>
 #include <map>
 #include <unordered_map>
 #include <utility>
@@ -151,6 +152,18 @@ namespace moris::sdf
         dot_product( const Point& aA, const Point& aB )
         {
             return aA[ 0 ] * aB[ 0 ] + aA[ 1 ] * aB[ 1 ] + aA[ 2 ] * aB[ 2 ];
+        }
+
+        // the third coordinate is zero in 2D
+        Point
+        to_point( const Matrix< DDRMat >& aCoordinates )
+        {
+            Point tPoint = {};
+            for ( uint iAxis = 0; iAxis < aCoordinates.numel(); iAxis++ )
+            {
+                tPoint[ iAxis ] = aCoordinates( iAxis );
+            }
+            return tPoint;
         }
 
         //-------------------------------------------------------------------------------
@@ -866,6 +879,8 @@ namespace moris::sdf
                 tVolume += dot_product( tCorners[ 2 ], cross_product( tCorners[ 0 ], tCorners[ 1 ] ) );
             }
             mImportReport.mIsInverted = tVolume < 0.0;
+
+            this->check_overlap( aFilePath );
         }
 
         // report
@@ -887,6 +902,93 @@ namespace moris::sdf
         if ( mImportReport.mIsInverted )
         {
             MORIS_LOG_WARNING( "%s: normals point inwards.", aFilePath.c_str() );
+        }
+    }
+
+    //-------------------------------------------------------------------------------
+
+    void
+    Object::check_overlap( const std::string& aFilePath )
+    {
+        // in 2D, get_normal() points into a body with counter-clockwise lines
+        const real tOutwards = mImportReport.mIsInverted == ( mDimension == 2 ) ? 1.0 : -1.0;
+
+        const BVH&             tTree = get_bvh( *this );
+        std::vector< BVH_Hit > tHits;
+
+        // The number of bodies around a point is the number of facets where a ray leaves a body, minus that where it enters one.
+        // Any direction works, but few facets are parallel to this one.
+        const Point tRayDirection = { 0.5377, 0.2715, 0.7983 };
+        auto        tIsInOverlap  = [ & ]( const Point& aPoint ) {
+            tTree.intersect_line( aPoint.data(), tRayDirection.data(), 0.0, std::numeric_limits< real >::infinity(), tHits );
+            sint tNumBodies = 0;
+            for ( const BVH_Hit& iHit : tHits )
+            {
+                tNumBodies += tOutwards * dot_product( to_point( mFacets( iHit.mFacet )->get_normal() ), tRayDirection ) > 0.0 ? 1 : -1;
+            }
+            return tNumBodies >= 2 and tNumBodies % 2 == 0;
+        };
+
+        // the points are moved into the body by this distance, so that bodies which only touch do not overlap by round-off
+        const real tDepth = 1e-6 * tTree.get_diagonal();
+
+        Vector< Point >        tPoints;
+        std::vector< BVH_Hit > tEdgeHits;
+        Point                  tLocation = {};
+        for ( const std::shared_ptr< Facet >& iFacet : mFacets )
+        {
+            // the center of the facet, and the middle of each piece of an edge that passes through other facets
+            const Point tCenter = to_point( iFacet->get_center() );
+            tPoints.clear();
+            tPoints.push_back( tCenter );
+            Matrix< DDRMat > tCoordinates = iFacet->get_vertex_coords();
+            for ( uint iEdge = 0; iEdge < ( mDimension == 2 ? 1 : 3 ); iEdge++ )
+            {
+                const Point tStart = to_point( tCoordinates.get_row( iEdge ) );
+                const Point tEdge  = to_point( tCoordinates.get_row( ( iEdge + 1 ) % mDimension ) ) - tStart;
+                tTree.intersect_line( tStart.data(), tEdge.data(), 1e-6, 1.0 - 1e-6, tEdgeHits );
+                real tPieceStart = 0.0;
+                for ( uint iPiece = 0; iPiece <= tEdgeHits.size() and tEdgeHits.size() > 0; iPiece++ )
+                {
+                    real tPieceEnd = iPiece < tEdgeHits.size() ? tEdgeHits[ iPiece ].mParameter : 1.0;
+                    real tMiddle   = 0.5 * ( tPieceStart + tPieceEnd );
+                    tPoints.push_back( { tStart[ 0 ] + tMiddle * tEdge[ 0 ], tStart[ 1 ] + tMiddle * tEdge[ 1 ], tStart[ 2 ] + tMiddle * tEdge[ 2 ] } );
+                    tPieceStart = tPieceEnd;
+                }
+            }
+
+            // move each point into the body, and much farther away from the edge, so that it does not leave the body through the
+            // other facet of a sharp edge
+            const Point tNormal = to_point( iFacet->get_normal() );
+            for ( const Point& iPoint : tPoints )
+            {
+                Point tInwards  = tCenter - iPoint;
+                real  tDistance = std::sqrt( dot_product( tInwards, tInwards ) );
+                real  tFraction = std::min( 0.5, 100.0 * tDepth / std::max( tDistance, tDepth ) );
+                Point tInside   = {};
+                for ( uint iAxis = 0; iAxis < mDimension; iAxis++ )
+                {
+                    tInside[ iAxis ] = iPoint[ iAxis ] + tFraction * tInwards[ iAxis ] - tDepth * tOutwards * tNormal[ iAxis ];
+                }
+                if ( tIsInOverlap( tInside ) )
+                {
+                    mImportReport.mNumOverlappingFacets++;
+                    tLocation = tInside;
+                    break;
+                }
+            }
+        }
+
+        if ( mImportReport.mNumOverlappingFacets > 0 )
+        {
+            MORIS_LOG_WARNING(
+                    "%s: bodies overlap, for example at ( %g, %g, %g ), and %u facets are partly or completely inside of another body. "
+                    "The overlap becomes a hole. Join the bodies into one before exporting them.",
+                    aFilePath.c_str(),
+                    tLocation[ 0 ],
+                    tLocation[ 1 ],
+                    tLocation[ 2 ],
+                    mImportReport.mNumOverlappingFacets );
         }
     }
 

@@ -1284,6 +1284,17 @@ namespace moris::gen
 
     //--------------------------------------------------------------------------------------------------------------
 
+    real
+    Geometry_Engine::get_thinnest_feature(
+            uint                    aGeometryIndex,
+            const Matrix< DDRMat >& aStart,
+            const Matrix< DDRMat >& aEnd )
+    {
+        return mGeometries( aGeometryIndex )->get_thinnest_feature( aStart, aEnd );
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
     bool
     Geometry_Engine::has_crisp_edges() const
     {

@@ -41,6 +41,16 @@ namespace moris::sdf
 
     //-------------------------------------------------------------------------------
 
+    SDF_Generator::SDF_Generator(
+            const Object& aObject,
+            const bool    aVerboseFlag )
+            : mObject( aObject )
+            , mVerboseFlag( aVerboseFlag )
+    {
+    }
+
+    //-------------------------------------------------------------------------------
+
     void
     SDF_Generator::raycast(
             mtk::Mesh*          aMesh,

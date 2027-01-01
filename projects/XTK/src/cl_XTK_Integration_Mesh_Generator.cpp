@@ -145,6 +145,8 @@ namespace moris::xtk
         // figure out which background cells are intersected and by which geometry they are intersected
         this->determine_intersected_background_cells( tGenerationData, tCutIntegrationMesh.get(), tBackgroundMesh );
 
+        this->check_thin_features( tCutIntegrationMesh.get(), tBackgroundMesh );
+
         // verify levels of intersected background cells
         this->check_intersected_background_cell_levels( tGenerationData, tCutIntegrationMesh.get(), tBackgroundMesh );
 
@@ -1167,6 +1169,69 @@ namespace moris::xtk
         }
 
         return true;
+    }
+
+    // ----------------------------------------------------------------------------------
+
+    void
+    Integration_Mesh_Generator::check_thin_features(
+            Cut_Integration_Mesh* aCutIntegrationMesh,
+            mtk::Mesh*            aBackgroundMesh )
+    {
+        uint                                     tNumGeometries = mGeometryEngine->get_number_of_geometries();
+        uint                                     tNumDims       = aBackgroundMesh->get_spatial_dim();
+        const Vector< std::pair< uint, uint > >& tCellEdges     = gen::cell_feature_edges( tNumDims );
+
+        // edges as pairs of global vertex ids, so that an edge between several cells or processors counts once
+        Vector< std::set< std::pair< moris_id, moris_id > > > tThinEdges( tNumGeometries );
+        Vector< real >                                        tThinnest( tNumGeometries, MORIS_REAL_MAX );
+        Matrix< DDRMat >                                      tStart( 1, tNumDims );
+        Matrix< DDRMat >                                      tEnd( 1, tNumDims );
+        for ( uint iCell = 0; iCell < aBackgroundMesh->get_num_elems(); iCell++ )
+        {
+            const mtk::Cell& tCell = aBackgroundMesh->get_mtk_cell( (moris_index)iCell );
+            if ( tCell.get_owner() != (moris_id)par_rank() )
+            {
+                continue;
+            }
+            Matrix< DDRMat > tCoordinates = tCell.get_vertex_coords();
+            Matrix< IdMat >  tVertexIds   = tCell.get_vertex_ids();
+            for ( const auto& [ tFirst, tSecond ] : tCellEdges )
+            {
+                for ( uint iDim = 0; iDim < tNumDims; iDim++ )
+                {
+                    tStart( iDim ) = tCoordinates( tFirst, iDim );
+                    tEnd( iDim )   = tCoordinates( tSecond, iDim );
+                }
+                for ( uint iGeom = 0; iGeom < tNumGeometries; iGeom++ )
+                {
+                    real tThickness = mGeometryEngine->get_thinnest_feature( iGeom, tStart, tEnd );
+                    if ( tThickness < MORIS_REAL_MAX )
+                    {
+                        tThinEdges( iGeom ).insert( std::minmax( tVertexIds( tFirst ), tVertexIds( tSecond ) ) );
+                        tThinnest( iGeom ) = std::min( tThinnest( iGeom ), tThickness );
+                    }
+                }
+            }
+        }
+
+        aCutIntegrationMesh->mThinFeatureEdges.resize( tNumGeometries, 0 );
+        for ( uint iGeom = 0; iGeom < tNumGeometries; iGeom++ )
+        {
+            uint tNumEdges = count_global_hidden_edges( tThinEdges( iGeom ) );
+            real tMinimum  = min_all( tThinnest( iGeom ) );
+
+            aCutIntegrationMesh->mThinFeatureEdges( iGeom ) = tNumEdges;
+            if ( tNumEdges > 0 )
+            {
+                MORIS_LOG_WARNING(
+                        "XTK - Geometry %u has walls or gaps thinner than a cell: %u cell edges pass through one completely, and the "
+                        "thinnest is %g along the edge. They can be missing in the mesh, wholly or in part. Use smaller cells there.",
+                        iGeom,
+                        tNumEdges,
+                        tMinimum );
+            }
+        }
     }
 
     // ----------------------------------------------------------------------------------

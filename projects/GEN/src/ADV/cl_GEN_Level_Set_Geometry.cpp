@@ -1394,6 +1394,15 @@ namespace moris::gen
 
     //--------------------------------------------------------------------------------------------------------------
 
+    real Level_Set_Geometry::get_thinnest_feature(
+            const Matrix< DDRMat >& aStart,
+            const Matrix< DDRMat >& aEnd )
+    {
+        return mField->get_thinnest_feature( aStart, aEnd );
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
     bool Level_Set_Geometry::has_crisp_edges() const
     {
         return mParameters.mCrispEdges;

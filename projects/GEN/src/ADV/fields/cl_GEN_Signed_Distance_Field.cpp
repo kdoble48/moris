@@ -10,6 +10,7 @@
 
 #include "cl_GEN_Signed_Distance_Field.hpp"
 #include "cl_SDF_Generator.hpp"
+#include "fn_SDF_Raycast.hpp"
 #include "cl_MTK_Interpolation_Mesh.hpp"
 #include "cl_SOL_Matrix_Vector_Factory.hpp"
 
@@ -58,11 +59,29 @@ namespace moris::gen
             return this->get_field_value( aNodeIndex );
         }
 
+        return this->get_object().compute_signed_distance( aCoordinates ) + mShift;
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    real
+    Signed_Distance_Field::get_thinnest_feature(
+            const Matrix< DDRMat >& aStart,
+            const Matrix< DDRMat >& aEnd )
+    {
+        return mShift == 0.0 ? sdf::find_thinnest_feature( this->get_object(), aStart, aEnd ) : MORIS_REAL_MAX;
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    sdf::Object&
+    Signed_Distance_Field::get_object()
+    {
         if ( not mObject )
         {
             mObject = std::make_unique< sdf::Object >( mObjectPath, mObjectOffset );
         }
-        return mObject->compute_signed_distance( aCoordinates ) + mShift;
+        return *mObject;
     }
 
     //--------------------------------------------------------------------------------------------------------------
@@ -80,12 +99,9 @@ namespace moris::gen
     {
         mtk::Mesh* tMesh = mMeshPair.get_interpolation_mesh();
 
-        sdf::SDF_Generator tSDFGenerator( mObjectPath, mObjectOffset, true );
+        sdf::SDF_Generator tSDFGenerator( this->get_object(), true );
 
         tSDFGenerator.calculate_sdf( tMesh, mValues );
-
-        // from now on, the nodal values are used
-        mObject.reset();
 
         for ( uint Ik = 0; Ik < mValues.numel(); Ik++ )
         {

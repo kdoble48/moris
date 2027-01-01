@@ -1005,6 +1005,18 @@ namespace moris::xtk
         compute_ig_cell_bulk_phase( Cut_Integration_Mesh* aCutIntegrationMesh );
 
         /**
+         * Logs a warning for each geometry with walls or gaps between two neighboring nodes of the background mesh. The cut
+         * needs a node on each side of a surface, so it can miss them.
+         *
+         * @param aCutIntegrationMesh Stores the number of background edges with such a wall or gap, one entry per geometry
+         * @param aBackgroundMesh Background mesh
+         */
+        void
+        check_thin_features(
+                Cut_Integration_Mesh* aCutIntegrationMesh,
+                mtk::Mesh*            aBackgroundMesh );
+
+        /**
          * Geometry-aware query points (GEN feature_query_points / feature_query_function, feature_query_check > 0):
          * for every point, the integration cell holding it and the side of the geometry that cell represents,
          * against the expected side. Logs each mismatch and a summary per geometry; errors on a mismatch with

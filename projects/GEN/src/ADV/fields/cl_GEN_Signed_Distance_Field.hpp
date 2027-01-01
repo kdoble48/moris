@@ -30,7 +30,7 @@ namespace moris::gen
 
         Matrix< DDRMat > mValues;
 
-        // Object for evaluating the field before there are nodal values, only loaded if needed
+        // loaded when it is needed for the first time
         std::unique_ptr< sdf::Object > mObject;
 
       public:
@@ -64,6 +64,14 @@ namespace moris::gen
                 uint                    aNodeIndex,
                 const Matrix< DDRMat >& aCoordinates ) override;
 
+        /**
+         * Looks at the object itself, because the nodal values do not show what is between two nodes. A shifted surface is not
+         * that of the object, and nothing is found.
+         */
+        real get_thinnest_feature(
+                const Matrix< DDRMat >& aStart,
+                const Matrix< DDRMat >& aEnd ) override;
+
         void evaluate_nodal_values();
 
         /**
@@ -77,6 +85,8 @@ namespace moris::gen
         get_dfield_dadvs( uint aNodeIndex ) override;
 
       private:
+        sdf::Object& get_object();
+
         /**
          * Given a node index, evaluates the sensitivity of the field with respect to all of the
          * field variables. This is currently not implemented for a signed distance field.
