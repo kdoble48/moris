@@ -1801,7 +1801,8 @@ namespace moris::gen
         Vector< Vector< uint > > tSurfaceFaces( tCreasedFields.size() );
         this->append_surface_faces_in_cell( tCreasedFields, aCorners, tShift, tTolerance, tLargestChange, tSurfaceFaces );
 
-        // The shift can move a face that passes through a corner out of the cell. A cut cell needs this face too.
+        // The shift can move a face that passes through a corner out of the cell. A cut cell needs this face too. If the face lies on
+        // the side of a cell, the cells on both sides are cut, or the surface between them has no facets.
         auto tPassesThroughCorner = [ & ]( Field* aField, real aFactor ) {
             const real tIsocontour = aField == mField.get() ? mParameters.mIsocontourThreshold : 0.0;
             for ( uint iFace = 0; iFace < aField->get_num_faces(); iFace++ )
@@ -1816,7 +1817,7 @@ namespace moris::gen
             }
             return false;
         };
-        if ( aIsIntersected and std::any_of( tCreasedFields.begin(), tCreasedFields.end(), [ & ]( const auto& aField ) { return tPassesThroughCorner( aField.first, aField.second ); } ) )
+        if ( std::any_of( tCreasedFields.begin(), tCreasedFields.end(), [ & ]( const auto& aField ) { return tPassesThroughCorner( aField.first, aField.second ); } ) )
         {
             this->append_surface_faces_in_cell( tCreasedFields, aCorners, -tShift, tTolerance, tLargestChange, tSurfaceFaces );
         }

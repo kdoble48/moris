@@ -353,6 +353,22 @@ namespace moris::xtk
             }
         }
 
+        SECTION( "Side on a grid plane, away from all corners of cells" )
+        {
+            // The surface has facets on this side only if the cells next to it are cut too
+            Crisp_Edge_Mesh tFineMesh( 4 );
+            for ( real iHighest : { 1.6, 1.95, 2.0, 2.5, 3.4, 3.0034165010436742 } )
+            {
+                CAPTURE( iHighest );
+                const Vector< real > tSizes  = { 0.25 / 4.0, 0.6 / 4.0, ( iHighest - 1.0 ) / 4.0 };
+                Case_Result          tResult = decompose_case( tFineMesh.mMesh.get(), { create_level_set( create_box( { { "center_x", 2.825 / 4.0 }, { "center_y", 1.5 / 4.0 }, { "center_z", 0.5 * ( 1.0 + iHighest ) / 4.0 }, { "size_x", tSizes( 0 ) }, { "size_y", tSizes( 1 ) }, { "size_z", tSizes( 2 ) } } ), true ) } );
+                INFO( tResult.mMessage );
+                REQUIRE_FALSE( tResult.mThrew );
+                CHECK( tResult.mNegativeVolume( 0 ) == Approx( tSizes( 0 ) * tSizes( 1 ) * tSizes( 2 ) ).epsilon( 1.0e-10 ) );
+                CHECK( tResult.mInterfaceArea == Approx( 2.0 * ( tSizes( 0 ) * tSizes( 1 ) + tSizes( 1 ) * tSizes( 2 ) + tSizes( 2 ) * tSizes( 0 ) ) ).epsilon( 1.0e-10 ) );
+            }
+        }
+
         SECTION( "Boxes at the edge of the grid" )
         {
             // From the lowest to the highest corner, in cells

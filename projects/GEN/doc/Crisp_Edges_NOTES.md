@@ -115,6 +115,7 @@ nodes on its sharp edges have no shape derivatives and the gradients would be wr
   size away from them. The volume is exact to 1e-7 of the grid. For 5 of the pairs, Moris stops with an error, because every vertex
   of a background cell lies on the surface.
 - 48 upright boxes from OBJ files, with sides on grid planes or 1e-4 to 1e-16 of the grid size away from them, are exact to 1e-7.
+- 26 boxes with a small side on a grid plane, away from all corners of cells, have the exact surface area.
 - The derivatives of strain energy and volume match central finite differences to about 7 digits, for all variables of a
   crisp pocket and for control values of the free boundary that it cuts through.
 - MMA ran for 25 iterations with a crisp pocket and a free boundary. The pocket stayed round and sharp.
