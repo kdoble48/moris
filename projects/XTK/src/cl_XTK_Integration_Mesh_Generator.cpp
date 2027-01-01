@@ -1202,7 +1202,7 @@ namespace moris::xtk
         }
 
         // find the creases in each cell
-        Vector< Vector< bool > >                  tIsNeeded( tNumGeometries );
+        Vector< Vector< real > >                  tSlopeRatios( tNumGeometries );      // 0 for creases that are not needed
         Vector< Vector< Vector< moris_index > > > tCellsOfCrease( tNumGeometries );    // cells which a sharp edge of each crease passes through
         Vector< moris_index >                     tAddedCells;
         uint                                      tNumCoarseCells = 0;
@@ -1214,7 +1214,7 @@ namespace moris::xtk
                 continue;
             }
             uint tNumCandidates = mGeometryEngine->get_num_creases( iGeom );
-            tIsNeeded( iGeom ).resize( tNumCandidates, false );
+            tSlopeRatios( iGeom ).resize( tNumCandidates, 0.0 );
             tCellsOfCrease( iGeom ).resize( tNumCandidates );
 
             // the cells intersected by this geometry
@@ -1238,8 +1238,8 @@ namespace moris::xtk
                 }
                 tCellSize = std::min( tCellSize, norm( tCorners.get_row( 1 ) - tCorners.get_row( 0 ) ) );
 
-                Vector< bool > tIsInCell( tNumCandidates, false );
-                bool           tHasSharpEdge = mGeometryEngine->find_creases( iGeom, tCorners, tIsIntersected( iCell ), tIsInCell );
+                Vector< real > tRatiosInCell( tNumCandidates, 0.0 );
+                bool           tHasSharpEdge = mGeometryEngine->find_creases( iGeom, tCorners, tIsIntersected( iCell ), tRatiosInCell );
 
                 // cells on coarser levels cannot be cut, so a sharp edge that only just reaches into one is left out there
                 if ( not tIsIntersected( iCell ) and (moris_index)tCell.get_level() != tCutLevel )
@@ -1255,19 +1255,19 @@ namespace moris::xtk
                 }
                 for ( uint iCrease = 0; iCrease < tNumCandidates; iCrease++ )
                 {
-                    if ( tIsInCell( iCrease ) )
+                    if ( tRatiosInCell( iCrease ) > 0.0 )
                     {
-                        tIsNeeded( iGeom )( iCrease ) = true;
+                        tSlopeRatios( iGeom )( iCrease ) = std::max( tSlopeRatios( iGeom )( iCrease ), tRatiosInCell( iCrease ) );
                         tCellsOfCrease( iGeom )( iCrease ).push_back( (moris_index)iCell );
                     }
                 }
             }
 
             // every processor has to cut the same creases in the same order
-            Matrix< DDUMat > tFlags( tIsNeeded( iGeom ).size(), 1, 0 );
+            Matrix< DDUMat > tFlags( tSlopeRatios( iGeom ).size(), 1, 0 );
             for ( uint iCrease = 0; iCrease < tFlags.numel(); iCrease++ )
             {
-                tFlags( iCrease ) = tIsNeeded( iGeom )( iCrease );
+                tFlags( iCrease ) = tSlopeRatios( iGeom )( iCrease ) > 0.0;
             }
             if ( par_size() > 1 and tFlags.numel() > 0 )
             {
@@ -1276,9 +1276,9 @@ namespace moris::xtk
             uint tNumCreases = 0;
             for ( uint iCrease = 0; iCrease < tFlags.numel(); iCrease++ )
             {
-                tIsNeeded( iGeom )( iCrease ) = tFlags( iCrease ) > 0;
-                if ( tIsNeeded( iGeom )( iCrease ) )
+                if ( tFlags( iCrease ) > 0 )
                 {
+                    tSlopeRatios( iGeom )( iCrease ) = max_all( tSlopeRatios( iGeom )( iCrease ) );
                     aMeshGenerationData.mSharpEdgeBackgroundCellInds.push_back( tCellsOfCrease( iGeom )( iCrease ) );
                     tNumCreases++;
                 }
@@ -1299,7 +1299,7 @@ namespace moris::xtk
         // Create the creases. The cells to cut are selected right before each cut. A node closer to a crease than the tolerance is
         // used as it is.
         const real tRelativeTolerance = 1e-8;
-        mGeometryEngine->create_creases( tIsNeeded, tRelativeTolerance * min_all( tCellSize ) );
+        mGeometryEngine->create_creases( tSlopeRatios, tRelativeTolerance * min_all( tCellSize ) );
         aMeshGenerationData.mIntersectedBackgroundCellIndex.resize( mGeometryEngine->get_num_decomposition_steps() );
     }
 

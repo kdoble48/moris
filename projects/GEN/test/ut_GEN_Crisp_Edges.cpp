@@ -49,7 +49,7 @@ namespace moris::gen
      * Checks the faces and creases of a field at random points in the cube from -1 to 1:
      * - the active face has the same sign as the field, and is not further away than the surface (the field can be the distance to an
      *   edge or corner, where the faces are closer),
-     * - the derivatives of the creases match finite differences.
+     * - the derivatives of the creases match finite differences, also if the faces are scaled to the same slope.
      */
     static void
     check_faces_and_creases(
@@ -83,31 +83,34 @@ namespace moris::gen
                         continue;
                     }
 
-                    Crease_Field tCrease( aField, aField.get(), iFirstFace, iSecondFace, "crease" );
-                    CHECK( tCrease.has_exact_derived_node_values() );
-                    CHECK( tCrease.get_field_value( 0, tPoint ) == tCrease.get_field_value_at_point( tPoint ) );
-
-                    // Sum up the derivatives for each ADV, since IDs can repeat
-                    Matrix< DDRMat > tSensitivities = tCrease.get_dfield_dadvs( 0, tPoint );
-                    Vector< sint >   tADVIDs        = tCrease.get_determining_adv_ids( 0, tPoint );
-                    REQUIRE( tSensitivities.numel() == tADVIDs.size() );
-                    Vector< real > tDerivatives( aADVManager.mADVs.size(), 0.0 );
-                    for ( uint iSensitivity = 0; iSensitivity < tADVIDs.size(); iSensitivity++ )
+                    for ( real iSlopeRatio : { 1.0, 8.0, 0.25 } )
                     {
-                        tDerivatives( tADVIDs( iSensitivity ) ) += tSensitivities( iSensitivity );
-                    }
+                        Crease_Field tCrease( aField, aField.get(), iFirstFace, iSecondFace, iSlopeRatio, 0.1, "crease" );
+                        CHECK( tCrease.has_exact_derived_node_values() );
+                        CHECK( tCrease.get_field_value( 0, tPoint ) == tCrease.get_field_value_at_point( tPoint ) );
 
-                    // Compare with finite differences
-                    for ( uint iADV = 0; iADV < aADVManager.mADVs.size(); iADV++ )
-                    {
-                        const real tEpsilon  = 1.0e-6;
-                        real       tOriginal = aADVManager.mADVs( iADV );
-                        aADVManager.mADVs( iADV ) = tOriginal + tEpsilon;
-                        real tPlus                = tCrease.get_field_value( 0, tPoint );
-                        aADVManager.mADVs( iADV ) = tOriginal - tEpsilon;
-                        real tMinus               = tCrease.get_field_value( 0, tPoint );
-                        aADVManager.mADVs( iADV ) = tOriginal;
-                        CHECK( tDerivatives( iADV ) == Approx( ( tPlus - tMinus ) / ( 2.0 * tEpsilon ) ).margin( 1.0e-6 ) );
+                        // Sum up the derivatives for each ADV, since IDs can repeat
+                        Matrix< DDRMat > tSensitivities = tCrease.get_dfield_dadvs( 0, tPoint );
+                        Vector< sint >   tADVIDs        = tCrease.get_determining_adv_ids( 0, tPoint );
+                        REQUIRE( tSensitivities.numel() == tADVIDs.size() );
+                        Vector< real > tDerivatives( aADVManager.mADVs.size(), 0.0 );
+                        for ( uint iSensitivity = 0; iSensitivity < tADVIDs.size(); iSensitivity++ )
+                        {
+                            tDerivatives( tADVIDs( iSensitivity ) ) += tSensitivities( iSensitivity );
+                        }
+
+                        // Compare with finite differences
+                        for ( uint iADV = 0; iADV < aADVManager.mADVs.size(); iADV++ )
+                        {
+                            const real tEpsilon       = 1.0e-6;
+                            real       tOriginal      = aADVManager.mADVs( iADV );
+                            aADVManager.mADVs( iADV ) = tOriginal + tEpsilon;
+                            real tPlus                = tCrease.get_field_value( 0, tPoint );
+                            aADVManager.mADVs( iADV ) = tOriginal - tEpsilon;
+                            real tMinus               = tCrease.get_field_value( 0, tPoint );
+                            aADVManager.mADVs( iADV ) = tOriginal;
+                            CHECK( tDerivatives( iADV ) == Approx( ( tPlus - tMinus ) / ( 2.0 * tEpsilon ) ).margin( 1.0e-6 ) );
+                        }
                     }
                     tNumChecked++;
                 }

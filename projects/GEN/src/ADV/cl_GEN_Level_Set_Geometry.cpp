@@ -1481,6 +1481,101 @@ namespace moris::gen
     //--------------------------------------------------------------------------------------------------------------
 
     /**
+     * Rounds the ratio of two slopes, so that results for faces with about the same slope do not depend on round-off.
+     *
+     * @param aRatio Positive number
+     * @return Nearest power of two
+     */
+    static real round_to_power_of_two( real aRatio )
+    {
+        return std::exp2( std::round( std::log2( aRatio ) ) );
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    /**
+     * Gets how fast the value of a face changes in a cell.
+     *
+     * @param aField Field with the face
+     * @param aFace Face index
+     * @param aCorners Coordinates of the corners of the cell, one per row
+     * @return Largest length of the gradient at the corners. A single corner can be where a face has no slope, like the axis of a cylinder.
+     */
+    static real get_face_slope(
+            Field&                  aField,
+            uint                    aFace,
+            const Matrix< DDRMat >& aCorners )
+    {
+        const real tPerturbation = 1e-4 * norm( aCorners.get_row( 1 ) - aCorners.get_row( 0 ) );
+        real       tLargestSlope = 0.0;
+        for ( uint iCorner = 0; iCorner < aCorners.n_rows(); iCorner++ )
+        {
+            Matrix< DDRMat > tPoint = aCorners.get_row( iCorner );
+            real             tSlope = 0.0;
+            for ( uint iDimension = 0; iDimension < tPoint.numel(); iDimension++ )
+            {
+                const real tCoordinate = tPoint( iDimension );
+                tPoint( iDimension )   = tCoordinate + tPerturbation;
+                const real tPlus       = aField.get_face_value( aFace, tPoint );
+                tPoint( iDimension )   = tCoordinate - tPerturbation;
+                const real tMinus      = aField.get_face_value( aFace, tPoint );
+                tPoint( iDimension )   = tCoordinate;
+                tSlope                 = std::hypot( tSlope, 0.5 * ( tPlus - tMinus ) / tPerturbation );
+            }
+            tLargestSlope = std::max( tLargestSlope, tSlope );
+        }
+        return tLargestSlope;
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    /**
+     * Compares the slopes of all faces in a cell.
+     *
+     * @param aFields Fields with faces, and factors from a change of their value to one of the value of the geometry
+     * @param aCorners Coordinates of the corners of the cell, one per row
+     * @return Smallest slope divided by the largest one, rounded to a power of two and at least 0.001
+     */
+    static real get_smallest_slope_ratio(
+            const Vector< std::pair< Field*, real > >& aFields,
+            const Matrix< DDRMat >&                    aCorners )
+    {
+        real tSmallestSlope = MORIS_REAL_MAX;
+        real tLargestSlope  = 0.0;
+        for ( const auto& [ iField, iFactor ] : aFields )
+        {
+            for ( uint iFace = 0; iFace < iField->get_num_faces(); iFace++ )
+            {
+                const real tSlope = iFactor * get_face_slope( *iField, iFace, aCorners );
+                tSmallestSlope    = std::min( tSmallestSlope, tSlope );
+                tLargestSlope     = std::max( tLargestSlope, tSlope );
+            }
+        }
+        return tLargestSlope > 0.0 ? round_to_power_of_two( std::max( tSmallestSlope / tLargestSlope, 1e-3 ) ) : 1.0;
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    real Level_Set_Geometry::get_slope_ratio(
+            Field&                  aField,
+            uint                    aFirstFace,
+            uint                    aSecondFace,
+            const Matrix< DDRMat >& aCorners )
+    {
+        // An edge that is not on the isocontour is only where both faces are equal
+        if ( &aField != mField.get() )
+        {
+            return 1.0;
+        }
+
+        const real tFirstSlope  = get_face_slope( aField, aFirstFace, aCorners );
+        const real tSecondSlope = get_face_slope( aField, aSecondFace, aCorners );
+        return tFirstSlope > 0.0 and tSecondSlope > 0.0 ? round_to_power_of_two( tSecondSlope / tFirstSlope ) : 1.0;
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    /**
      * Gets the faces that can be on the surface in a part of a cell.
      *
      * @param aField Field with faces
@@ -1663,7 +1758,7 @@ namespace moris::gen
     bool Level_Set_Geometry::find_creases(
             const Matrix< DDRMat >& aCorners,
             bool                    aIsIntersected,
-            Vector< bool >&         aIsNeeded )
+            Vector< real >&         aSlopeRatios )
     {
         // Get creased fields
         Vector< std::pair< Field*, real > > tCreasedFields;
@@ -1677,16 +1772,13 @@ namespace moris::gen
         real       tLargestChange = 0.0;
         for ( const auto& [ iField, iFactor ] : tCreasedFields )
         {
-            for ( uint iCorner = 0; iCorner < tNumCorners; iCorner++ )
+            for ( uint iFace = 0; iFace < iField->get_num_faces(); iFace++ )
             {
-                auto [ tLowest, tHighest ] = get_face_range( *iField, iField->get_active_face( aCorners.get_row( iCorner ) ), aCorners );
+                auto [ tLowest, tHighest ] = get_face_range( *iField, iFace, aCorners );
                 tLargestChange             = std::max( tLargestChange, iFactor * ( tHighest - tLowest ) );
             }
         }
-        const real tTolerance = 1e-5 * tLargestChange;
 
-        // Look for a surface a little to one side, so that a cell that is only touched does not count. This also works for input
-        // functions that are never exactly zero.
         real tLowest  = MORIS_REAL_MAX;
         real tHighest = -MORIS_REAL_MAX;
         for ( uint iCorner = 0; iCorner < tNumCorners; iCorner++ )
@@ -1699,6 +1791,12 @@ namespace moris::gen
         {
             return false;
         }
+
+        // The tolerance has to be a small distance for the flattest face too
+        const real tTolerance = 1e-5 * tLargestChange * get_smallest_slope_ratio( tCreasedFields, aCorners );
+
+        // Look for a surface a little to one side, so that a cell that is only touched does not count. This also works for input
+        // functions that are never exactly zero.
         const real               tShift = tHighest > -tLowest ? -tTolerance : tTolerance;
         Vector< Vector< uint > > tSurfaceFaces( tCreasedFields.size() );
         this->append_surface_faces_in_cell( tCreasedFields, aCorners, tShift, tTolerance, tLargestChange, tSurfaceFaces );
@@ -1737,7 +1835,7 @@ namespace moris::gen
                 {
                     if ( iFace < iOtherFace and tCreasedFields( iField ).first->has_crease( iFace, iOtherFace ) )
                     {
-                        aIsNeeded( tFirstCrease + iFace * tNumFaces + iOtherFace ) = true;
+                        aSlopeRatios( tFirstCrease + iFace * tNumFaces + iOtherFace ) = this->get_slope_ratio( *tCreasedFields( iField ).first, iFace, iOtherFace, aCorners );
                     }
                 }
             }
@@ -1904,6 +2002,7 @@ namespace moris::gen
 
     std::shared_ptr< Geometry > Level_Set_Geometry::create_crease_geometry(
             uint          aCreaseIndex,
+            real          aSlopeRatio,
             real          aTolerance,
             Node_Manager& aNodeManager )
     {
@@ -1927,6 +2026,8 @@ namespace moris::gen
                 tCreasedFields( tFieldIndex ).first,
                 aCreaseIndex / tNumFaces,
                 aCreaseIndex % tNumFaces,
+                aSlopeRatio,
+                mParameters.mIsocontourThreshold,
                 this->get_name() + "_crease_" + std::to_string( aCreaseIndex ) );
         return std::make_shared< Level_Set_Geometry >( tCrease, tParameters, aNodeManager );
     }

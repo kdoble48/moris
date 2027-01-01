@@ -169,24 +169,27 @@ namespace moris::gen
          *
          * @param aCorners Corner coordinates of a QUAD4 or HEX8 cell, one row per corner in exodus order
          * @param aIsIntersected If this geometry is already known to intersect the cell
-         * @param aIsNeeded For each crease, set to true if it is found in this cell. Other entries are not changed.
+         * @param aSlopeRatios For each crease found in this cell, the slope of its second face divided by the one of its first face.
+         * Other entries are not changed.
          * @return If the surface of this geometry passes through the cell
          */
         bool find_creases(
                 const Matrix< DDRMat >& aCorners,
                 bool                    aIsIntersected,
-                Vector< bool >&         aIsNeeded ) override;
+                Vector< real >&         aSlopeRatios ) override;
 
         /**
          * Creates a geometry whose interface is one of the creases.
          *
          * @param aCreaseIndex Crease index
+         * @param aSlopeRatio Slope of the second face divided by the one of the first face
          * @param aTolerance Distance from the crease below which a node is on it
          * @param aNodeManager Node manager
          * @return Crease geometry
          */
         std::shared_ptr< Geometry > create_crease_geometry(
                 uint          aCreaseIndex,
+                real          aSlopeRatio,
                 real          aTolerance,
                 Node_Manager& aNodeManager ) override;
 

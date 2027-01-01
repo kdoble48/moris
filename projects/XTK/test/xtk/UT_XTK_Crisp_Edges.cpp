@@ -16,6 +16,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iomanip>
+#include <numeric>
 
 #include "catch.hpp"
 
@@ -61,15 +62,25 @@ namespace moris::xtk
     // ----------------------------------------------------------------------------------
 
     static std::shared_ptr< gen::Field >
-    create_box( const Vector< std::pair< std::string, real > >& aValues )
+    create_shape(
+            gen::Field_Type                                 aType,
+            const Vector< std::pair< std::string, real > >& aValues )
     {
         gen::ADV_Manager tADVManager( 0 );
-        Parameter_List   tParameterList = prm::create_field_parameter_list( gen::Field_Type::BOX );
+        Parameter_List   tParameterList = prm::create_field_parameter_list( aType );
         for ( const auto& iValue : aValues )
         {
             tParameterList.set( iValue.first, iValue.second );
         }
         return create_field( tParameterList, tADVManager );
+    }
+
+    // ----------------------------------------------------------------------------------
+
+    static std::shared_ptr< gen::Field >
+    create_box( const Vector< std::pair< std::string, real > >& aValues )
+    {
+        return create_shape( gen::Field_Type::BOX, aValues );
     }
 
     // ----------------------------------------------------------------------------------
@@ -378,6 +389,51 @@ namespace moris::xtk
                     3.0 * 1.951 * 2.0 + 1.472 * 2.031 * 2.325 - 1.038 * 1.45 * 2.0 );
         }
 
+        SECTION( "Pocket whose field is much steeper or flatter than the one of the box" )
+        {
+            // The pocket is open on the upper side of the box. Each row has the factor of its field, the rotation and center of both,
+            // the size of the box, and the two sizes and the depth of the pocket.
+            Crisp_Edge_Mesh        tFineMesh( 8 );
+            const Matrix< DDRMat > tValues = {
+                { 50.0, 2.7822, 0.4484, 0.4445, 0.5748, 0.3577, 0.4594, 0.3091, 0.1057, 0.0705, 0.0613 },
+                { 0.001, 2.8735, 0.5486, 0.4567, 0.5607, 0.4066, 0.4415, 0.3064, 0.1952, 0.1362, 0.0977 }
+            };
+            for ( uint iRow = 0; iRow < tValues.n_rows(); iRow++ )
+            {
+                CAPTURE( iRow );
+                auto tValue = [ & ]( uint aColumn ) { return tValues( iRow, aColumn ); };
+                auto tBox   = create_box( { { "rotation", tValue( 1 ) }, { "center_x", tValue( 2 ) }, { "center_y", tValue( 3 ) }, { "center_z", tValue( 4 ) }, { "size_x", tValue( 5 ) }, { "size_y", tValue( 6 ) }, { "size_z", tValue( 7 ) } } );
+                auto tHole  = create_box( { { "rotation", tValue( 1 ) }, { "center_x", tValue( 2 ) }, { "center_y", tValue( 3 ) }, { "center_z", tValue( 4 ) + tValue( 7 ) - tValue( 10 ) }, { "size_x", tValue( 8 ) }, { "size_y", tValue( 9 ) }, { "size_z", tValue( 7 ) } } );
+                auto tShape = std::make_shared< gen::Combined_Fields >( Vector< std::shared_ptr< gen::Field > >{ tBox, std::make_shared< gen::Scaled_Field >( tHole, gen::ADV( -tValue( 0 ) ), "" ) }, false );
+
+                Case_Result tResult = decompose_case( tFineMesh.mMesh.get(), { create_level_set( tShape, true ) } );
+                INFO( tResult.mMessage );
+                REQUIRE_FALSE( tResult.mThrew );
+                CHECK( tResult.mTotalVolume == Approx( 1.0 ) );
+                CHECK( tResult.mNumMixedSign == 0 );
+                CHECK( tResult.mNegativeVolume( 0 ) == Approx( tValue( 5 ) * tValue( 6 ) * tValue( 7 ) - tValue( 8 ) * tValue( 9 ) * tValue( 10 ) ).epsilon( 1.0e-10 ) );
+            }
+        }
+
+        SECTION( "Cylinder with its axis on a grid line" )
+        {
+            // The side and the end of a cylinder have the same slope, also in the cells around the axis, where the side has none
+            std::shared_ptr< gen::Geometry > tGeometry = create_level_set(
+                    create_shape( gen::Field_Type::CYLINDER, { { "center_x", 0.5 }, { "center_y", 0.5 }, { "center_z", 0.5 }, { "radius", 0.25 }, { "height", 0.51 } } ),
+                    true );
+            for ( uint iCell = 0; iCell < 4; iCell++ )
+            {
+                CAPTURE( iCell );
+                const real       tX       = 0.25 + 0.25 * ( iCell % 2 );
+                const real       tY       = 0.25 + 0.25 * ( iCell / 2 );
+                Matrix< DDRMat > tCorners = { { tX, tY, 0.0 }, { tX + 0.25, tY, 0.0 }, { tX + 0.25, tY + 0.25, 0.0 }, { tX, tY + 0.25, 0.0 }, { tX, tY, 0.25 }, { tX + 0.25, tY, 0.25 }, { tX + 0.25, tY + 0.25, 0.25 }, { tX, tY + 0.25, 0.25 } };
+                Vector< real >   tSlopeRatios( tGeometry->get_num_creases(), 0.0 );
+                CHECK( tGeometry->find_creases( tCorners, true, tSlopeRatios ) );
+                CHECK( std::count( tSlopeRatios.begin(), tSlopeRatios.end(), 1.0 ) == 1 );
+                CHECK( std::accumulate( tSlopeRatios.begin(), tSlopeRatios.end(), 0.0 ) == 1.0 );
+            }
+        }
+
         SECTION( "Search next to one of many boxes" )
         {
             // A corner of the first box is in this cell. The other boxes are far away.
@@ -392,11 +448,11 @@ namespace moris::xtk
                     tBoxes.push_back( create_box_from_sides( { 0.26 + 0.47 * ( iBox % 2 ), 0.27 + 0.47 * ( iBox / 2 % 2 ), 0.28 + 0.47 * ( iBox / 4 ) }, 0.6 ) );
                 }
                 std::shared_ptr< gen::Geometry > tGeometry = create_level_set( std::make_shared< gen::Combined_Fields >( tBoxes ), true );
-                Vector< bool >                   tIsNeeded( tGeometry->get_num_creases(), false );
+                Vector< real >                   tSlopeRatios( tGeometry->get_num_creases(), 0.0 );
                 gNumSideEvaluations = 0;
-                CHECK( tGeometry->find_creases( tCorners, true, tIsNeeded ) );
+                CHECK( tGeometry->find_creases( tCorners, true, tSlopeRatios ) );
                 tNumEvaluationsPerBox.push_back( gNumSideEvaluations / iNumBoxes );
-                tNumNeeded.push_back( std::count( tIsNeeded.begin(), tIsNeeded.end(), true ) );
+                tNumNeeded.push_back( std::count( tSlopeRatios.begin(), tSlopeRatios.end(), 1.0 ) );
             }
             CHECK( tNumNeeded( 0 ) > 0 );
             CHECK( tNumNeeded( 1 ) == tNumNeeded( 0 ) );
