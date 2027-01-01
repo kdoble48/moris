@@ -25,6 +25,7 @@
 #include "cl_WRK_Run_Reporter.hpp"
 #include "fn_WRK_Geometry_Check.hpp"
 #include "fn_WRK_Parameter_Schema.hpp"
+#include "fn_WRK_Narrowest_Neck.hpp"
 #include "fn_WRK_Wall_Thickness.hpp"
 #include "paths.hpp"
 
@@ -206,6 +207,11 @@ namespace moris::wrk
             CHECK( tWalls( 1 ).mSurface == Approx( ( 7.0 + std::sqrt( 5.0 ) ) * par_size() ) );
             CHECK( describe_thin_walls( tWalls( 1 ), 2, 2.0 ).find( "is 1.5 cells (1.5) thick at (0.5, 1.5)" ) != std::string::npos );
 
+            // a share of the surface may be thinner
+            const real tShare = tWalls( 1 ).mThinSurface / tWalls( 1 ).mSurface;
+            CHECK( describe_thin_walls( tWalls( 1 ), 2, 2.0, 1.01 * tShare ).empty() );
+            CHECK_FALSE( describe_thin_walls( tWalls( 1 ), 2, 2.0, 0.99 * tShare ).empty() );
+
             // the other strip counts with a higher minimum
             CHECK( find_thin_walls( tFacets, { 1 }, 2, 3.0 )( 0 ).mThinSurface == Approx( 4.0 * par_size() ) );
         }
@@ -230,6 +236,170 @@ namespace moris::wrk
             CHECK( tWalls.mCells == Approx( 0.8 ) );
             CHECK( tWalls.mSurface == Approx( 2.0 * par_size() ) );
             CHECK( tWalls.mThinSurface == Approx( 2.0 * par_size() ) );
+        }
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    TEST_CASE( "WRK narrowest neck", "[wrk][machine_readable]" )
+    {
+        using Point = std::array< real, 3 >;
+
+        const uint tDimensions = GENERATE( 2, 3 );
+
+        // Boxes of phase 1, given by two corners, with cells of the length 1. Every processor has a part of them. The boxes only touch at
+        // sides across x, so all of their other sides are surface, and those across x where nothing touches them.
+        Vector< Wall_Facet >    tFacets;
+        Vector< Material_Cell > tCells;
+        uint                    tNumFacets = 0;
+        const auto              tAddFacet  = [ & ]( const Vector< Point >& aCorners, const Point& aNormal ) {
+            for ( uint iPiece = 0; iPiece + tDimensions <= aCorners.size(); iPiece++ )
+            {
+                if ( (sint)( tNumFacets++ ) % par_size() == par_rank() )
+                {
+                    tFacets.push_back( { 1, { aCorners( 0 ), aCorners( iPiece + 1 ), tDimensions == 3 ? aCorners( iPiece + 2 ) : Point{} }, aNormal, 1.0, 0 } );
+                }
+            }
+        };
+
+        // one side across x, from y = aLow to y = aHigh and with the depth 3 along z
+        const auto tAddEnd = [ & ]( real aX, real aLow, real aHigh, real aSign ) {
+            const Vector< Point > tCorners = { { aX, aLow, 0.0 }, { aX, aHigh, 0.0 }, { aX, aHigh, 3.0 }, { aX, aLow, 3.0 } };
+            tAddFacet( tDimensions == 2 ? Vector< Point >{ tCorners( 0 ), tCorners( 1 ) } : tCorners, { aSign, 0.0, 0.0 } );
+        };
+        const auto tAddBox = [ & ]( real aStart, real aEnd, real aLow, real aHigh ) {
+            for ( const real iY : { aLow, aHigh } )
+            {
+                const Vector< Point > tCorners = { { aStart, iY, 0.0 }, { aEnd, iY, 0.0 }, { aEnd, iY, 3.0 }, { aStart, iY, 3.0 } };
+                tAddFacet( tDimensions == 2 ? Vector< Point >{ tCorners( 0 ), tCorners( 1 ) } : tCorners, { 0.0, iY == aLow ? -1.0 : 1.0, 0.0 } );
+            }
+            if ( tDimensions == 3 )
+            {
+                for ( const real iZ : { 0.0, 3.0 } )
+                {
+                    tAddFacet( { { aStart, aLow, iZ }, { aEnd, aLow, iZ }, { aEnd, aHigh, iZ }, { aStart, aHigh, iZ } }, { 0.0, 0.0, iZ == 0.0 ? -1.0 : 1.0 } );
+                }
+            }
+            if ( par_rank() == par_size() - 1 )
+            {
+                Material_Cell tCell{ 1, {} };
+                for ( const real iX : { aStart, aEnd } )
+                {
+                    for ( const real iY : { aLow, aHigh } )
+                    {
+                        for ( const real iZ : { 0.0, 3.0 } )
+                        {
+                            if ( tDimensions == 3 or iZ == 0.0 )
+                            {
+                                tCell.mCorners.push_back( { iX, iY, iZ } );
+                            }
+                        }
+                    }
+                }
+                tCells.push_back( tCell );
+            }
+        };
+
+        // two blocks
+        tAddEnd( 0.0, 0.0, 3.0, -1.0 );
+        tAddBox( 0.0, 3.0, 0.0, 3.0 );
+        tAddBox( 5.0, 8.0, 0.0, 3.0 );
+        tAddEnd( 8.0, 0.0, 3.0, 1.0 );
+
+        SECTION( "Joined by a neck" )
+        {
+            const real tWidth = GENERATE( 0.75, 1.0, 1.6 );
+            const real tLow   = 1.4;
+            tAddBox( 3.0, 5.0, tLow, tLow + tWidth );
+            for ( const real iX : { 3.0, 5.0 } )
+            {
+                tAddEnd( iX, 0.0, tLow, iX == 3.0 ? 1.0 : -1.0 );
+                tAddEnd( iX, tLow + tWidth, 3.0, iX == 3.0 ? 1.0 : -1.0 );
+            }
+
+            const Narrowest_Neck tNeck = find_narrowest_necks( tFacets, tCells, { 1 }, tDimensions, 2.0 )( 0 );
+            CHECK( tNeck.mPhase == 1 );
+            CHECK( tNeck.mPieces == 1 );
+            CHECK( tNeck.mCells <= tWidth + 1e-6 );
+            CHECK( tNeck.mCells > tWidth - 0.35 );
+            CHECK( tNeck.mWidth == Approx( tNeck.mCells ) );
+            CHECK( tNeck.mPosition[ 0 ] > 2.9 );
+            CHECK( tNeck.mPosition[ 0 ] < 5.1 );
+            CHECK( tNeck.mPosition[ 1 ] == Approx( tLow + 0.5 * tWidth ).margin( 0.2 ) );
+            CHECK( describe_neck( tNeck, tDimensions, 2.0 ).find( "Phase 1 hangs together by a neck that is only" ) == 0 );
+            CHECK( describe_neck( tNeck, tDimensions, 0.4 ).empty() );
+
+            // half of it, if the lower side of the neck is a side of the domain
+            CHECK( not tNeck.mIsAtSide );
+            for ( Wall_Facet& iFacet : tFacets )
+            {
+                if ( iFacet.mCorners[ 0 ][ 1 ] == tLow and iFacet.mCorners[ 1 ][ 1 ] == tLow )
+                {
+                    iFacet.mNeighbor = MORIS_UINT_MAX;
+                }
+            }
+            const Narrowest_Neck tHalf = find_narrowest_necks( tFacets, tCells, { 1 }, tDimensions, 2.0 )( 0 );
+            CHECK( tHalf.mCells == tNeck.mCells );
+            CHECK( tHalf.mIsAtSide );
+            CHECK( describe_neck( tHalf, tDimensions, 2.0 ).find( "symmetry plane" ) != std::string::npos );
+
+            // wider necks than asked for are not found
+            CHECK( find_narrowest_necks( tFacets, tCells, { 1 }, tDimensions, 0.4 )( 0 ).mCells == MORIS_REAL_MAX );
+        }
+
+        SECTION( "Too large" )
+        {
+            // two small cells far from each other
+            Vector< Wall_Facet >    tFar;
+            Vector< Material_Cell > tFarCells;
+            for ( const real iX : { 0.0, 1.0e8 } )
+            {
+                tFar.push_back( { 1, { { { iX, 0.0, 0.0 }, { iX, 1.0, 0.0 }, { iX, 0.0, 1.0 } } }, { -1.0, 0.0, 0.0 }, 1.0, 0 } );
+                tFarCells.push_back( { 1, { { iX, 0.0, 0.0 }, { iX + 1.0, 0.0, 0.0 }, { iX, 1.0, 0.0 }, { iX, 0.0, 1.0 } } } );
+            }
+            const Narrowest_Neck tNeck = find_narrowest_necks( tFar, tFarCells, { 1 }, tDimensions, 2.0 )( 0 );
+            CHECK( tNeck.mSamples > 1.0e8 );
+            CHECK( describe_neck( tNeck, tDimensions, 2.0 ).find( "Phase 1 is too large" ) == 0 );
+        }
+
+        SECTION( "Joined almost as wide as they are" )
+        {
+            tAddBox( 3.0, 5.0, 0.1, 3.0 );
+            for ( const real iX : { 3.0, 5.0 } )
+            {
+                tAddEnd( iX, 0.0, 0.1, iX == 3.0 ? 1.0 : -1.0 );
+            }
+            const Narrowest_Neck tNeck = find_narrowest_necks( tFacets, tCells, { 1 }, tDimensions, 4.0 )( 0 );
+            CHECK( tNeck.mPieces == 1 );
+            CHECK( tNeck.mCells == MORIS_REAL_MAX );
+        }
+
+        SECTION( "Loose" )
+        {
+            tAddEnd( 3.0, 0.0, 3.0, 1.0 );
+            tAddEnd( 5.0, 0.0, 3.0, -1.0 );
+            const Vector< Narrowest_Neck > tNecks = find_narrowest_necks( tFacets, tCells, { 1, 2 }, tDimensions, 2.0 );
+            CHECK( tNecks( 0 ).mPieces == 2 );
+            CHECK( tNecks( 0 ).mCells == MORIS_REAL_MAX );
+            CHECK( describe_neck( tNecks( 0 ), tDimensions, 2.0 ) == "Phase 1 is in 2 loose pieces." );
+
+            // a phase without material
+            CHECK( tNecks( 1 ).mPieces == 0 );
+            CHECK( describe_neck( tNecks( 1 ), tDimensions, 2.0 ).empty() );
+        }
+
+        SECTION( "Material in simplices" )
+        {
+            // a triangle or a tetrahedron, which holds together
+            Vector< Material_Cell > tSimplex = { { 3, { { 0.0, 0.0, 0.0 }, { 4.0, 0.0, 0.0 }, { 0.0, 4.0, 0.0 } } } };
+            if ( tDimensions == 3 )
+            {
+                tSimplex( 0 ).mCorners.push_back( { 0.0, 0.0, 4.0 } );
+            }
+            const Vector< Wall_Facet > tSide = { { 3, { { { 0.0, 0.0, 0.0 }, { 4.0, 0.0, 0.0 }, { 0.0, 0.0, 4.0 } } }, { 0.0, -1.0, 0.0 }, 1.0 } };
+            const Narrowest_Neck       tNeck = find_narrowest_necks( tSide, tSimplex, { 3 }, tDimensions, 2.0 )( 0 );
+            CHECK( tNeck.mPieces == 1 );
+            CHECK( tNeck.mCells == MORIS_REAL_MAX );
         }
     }
 

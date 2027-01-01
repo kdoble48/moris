@@ -48,6 +48,13 @@ namespace moris::prm
         // By default, only --check-geometry reports them, with 2 cells, or with 4 cells for linear elements.
         tGENParameterList.insert( "minimum_wall_cells", 0.0, 0.0, 100.0 );
 
+        // Share of the surface of a phase that may have thinner walls, before they are reported.
+        tGENParameterList.insert( "thin_wall_share", 0.0, 0.0, 1.0 );
+
+        // Number of background cells that the narrowest neck needs that holds a phase together. If it is set, narrower necks and loose
+        // pieces of every design are reported.
+        tGENParameterList.insert( "minimum_neck_cells", 0.0, 0.0, 100.0 );
+
         // diagnostics
         tGENParameterList.insert( "diagnostics", false );
         tGENParameterList.insert( "diagnostics_id", "" );

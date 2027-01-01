@@ -9,6 +9,7 @@
  */
 
 #include <boost/property_tree/json_parser.hpp>
+#include <boost/property_tree/xml_parser.hpp>
 #include <catch.hpp>
 
 #include <cmath>
@@ -65,6 +66,38 @@ namespace exa_cantilever_from_xml
             CHECK( tHole + tPlate == Approx( 3.0 ) );
             CHECK( tEnd == Approx( 1.0 ) );
             CHECK( tResult.get_child( "geometry.findings" ).empty() );
+        }
+
+        // The hole leaves 0.28 above and 0.32 below. The plate only falls apart when the wider strip is cut too, so that is the neck.
+        for ( const real tShare : { 0.0, 0.99 } )
+        {
+            boost::property_tree::ptree tInput;
+            boost::property_tree::read_xml( "Cantilever_From_XML.xml", tInput );
+            boost::property_tree::ptree& tGeneral = tInput.put_child( "ParameterLists.GEN.GENERAL.General", {} );
+            tGeneral.put( "minimum_neck_cells", 8 );
+            tGeneral.put( "minimum_wall_cells", 8 );
+            tGeneral.put( "thin_wall_share", tShare );
+            boost::property_tree::write_xml( "Cantilever_Necks.xml", tInput );
+
+            char  tOption[] = "--check-geometry";
+            char  tFile[]   = "Cantilever_Necks.xml";
+            char* argv[ 3 ] = { tString1, tOption, tFile };
+            REQUIRE( fn_WRK_Workflow_Main_Interface( 3, argv ) == 0 );
+
+            boost::property_tree::ptree tResult;
+            boost::property_tree::read_json( "run.json", tResult );
+            const boost::property_tree::ptree& tNeck = tResult.get_child( "necks.phases" ).front().second;
+            const boost::property_tree::ptree& tWall = tResult.get_child( "walls.phases" ).front().second;
+
+            // Cells of 0.05. The width can come out up to half a cell too small.
+            CHECK( tNeck.get< uint >( "phase" ) == 1 );
+            CHECK( tNeck.get< uint >( "pieces" ) == 1 );
+            CHECK( tNeck.get< real >( "narrowest" ) > 0.32 - 0.025 );
+            CHECK( tNeck.get< real >( "narrowest" ) < 0.32 + 1e-3 );
+            CHECK( tNeck.get< std::string >( "finding" ).find( "Phase 1 hangs together by a neck" ) == 0 );
+
+            // the strips are walls of fewer than 8 cells, but not 99% of the surface
+            CHECK( tWall.count( "finding" ) == ( tShare == 0.0 ? 1 : 0 ) );
         }
 
         char* argv[ 2 ] = { tString1, tString2 };

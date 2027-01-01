@@ -49,6 +49,7 @@
 #include "cl_WRK_Command_Line.hpp"
 #include "cl_WRK_Run_Reporter.hpp"
 #include "fn_WRK_Geometry_Check.hpp"
+#include "fn_WRK_Narrowest_Neck.hpp"
 #include "fn_WRK_Parameter_Schema.hpp"
 #include "fn_WRK_Wall_Thickness.hpp"
 #include "cl_OPT_Manager.hpp"
@@ -328,31 +329,45 @@ int fn_WRK_Workflow_Main_Interface( int argc, char *argv[] )
         // get which workflow is to be used
         std::string tWRKFlowStr = tOPTParameterList( 0 )( 0 ).get< std::string >( "workflow" );
 
-        // number of cells that a wall needs, 0 if it is not set
+        // number of cells that a wall and a neck need, 0 if it is not set
         Module_Parameter_Lists tWallGENParameterList = tLibrary->get_parameters_for_module( Module_Type::GEN );
         real                   tMinimumWallCells     = 0.0;
+        real                   tThinWallShare        = 0.0;
+        real                   tMinimumNeckCells     = 0.0;
         if ( tWallGENParameterList.size() > 0 && tWallGENParameterList( 0 ).size() > 0 )
         {
             tMinimumWallCells = tWallGENParameterList( 0 )( 0 ).get< real >( "minimum_wall_cells" );
+            tThinWallShare    = tWallGENParameterList( 0 )( 0 ).get< real >( "thin_wall_share" );
+            tMinimumNeckCells = tWallGENParameterList( 0 )( 0 ).get< real >( "minimum_neck_cells" );
         }
 
-        // measure the thin walls of a design, and give one sentence for each phase that has some
-        auto tFindThinWalls = [ &tReporter, &tLibrary ]( const mtk::Integration_Mesh& aMesh, const wrk::Geometry_Summary& aSummary, real aMinimumCells ) {
+        // measure the thin walls and the narrowest necks of a design, as far as a number of cells is given, and describe those that are too thin
+        auto tFindThinPlaces = [ &tReporter, &tLibrary, tThinWallShare, tMinimumNeckCells ]( const mtk::Integration_Mesh& aMesh, const wrk::Geometry_Summary& aSummary, real aMinimumCells ) {
             Module_Parameter_Lists tFEMParameterList = tLibrary->get_parameters_for_module( Module_Type::FEM );
             const Vector< uint >   tPhases           = wrk::get_material_phases( aSummary, tFEMParameterList );
             const uint             tDimensions       = aSummary.mNumberOfDimensions;
 
-            const Vector< wrk::Thin_Walls > tWalls = wrk::find_thin_walls( wrk::get_wall_facets( aMesh, tPhases ), tPhases, tDimensions, aMinimumCells );
-            tReporter.set_walls( tWalls, tDimensions, aMinimumCells );
-
-            Vector< std::string > tDescriptions;
-            for ( const wrk::Thin_Walls& iWalls : tWalls )
+            const Vector< wrk::Wall_Facet > tFacets = wrk::get_wall_facets( aMesh, tPhases );
+            Vector< std::string >           tDescriptions;
+            if ( aMinimumCells > 0.0 )
             {
-                if ( iWalls.mThinSurface > 0.0 )
+                const Vector< wrk::Thin_Walls > tWalls = wrk::find_thin_walls( tFacets, tPhases, tDimensions, aMinimumCells );
+                tReporter.set_walls( tWalls, tDimensions, aMinimumCells, tThinWallShare );
+                for ( const wrk::Thin_Walls& iWalls : tWalls )
                 {
-                    tDescriptions.push_back( wrk::describe_thin_walls( iWalls, tDimensions, aMinimumCells ) );
+                    tDescriptions.push_back( wrk::describe_thin_walls( iWalls, tDimensions, aMinimumCells, tThinWallShare ) );
                 }
             }
+            if ( tMinimumNeckCells > 0.0 )
+            {
+                const Vector< wrk::Narrowest_Neck > tNecks = wrk::find_narrowest_necks( tFacets, wrk::get_material_cells( aMesh, tPhases ), tPhases, tDimensions, tMinimumNeckCells );
+                tReporter.set_necks( tNecks, tDimensions, tMinimumNeckCells );
+                for ( const wrk::Narrowest_Neck& iNeck : tNecks )
+                {
+                    tDescriptions.push_back( wrk::describe_neck( iNeck, tDimensions, tMinimumNeckCells ) );
+                }
+            }
+            tDescriptions.remove( "" );
             return tDescriptions;
         };
 
@@ -360,12 +375,12 @@ int fn_WRK_Workflow_Main_Interface( int argc, char *argv[] )
         bool tIsGeometryChecked = false;
         if ( tOptions.mCheckGeometry )
         {
-            tPerformerManager.set_geometry_check( [ &tReporter, &tLibrary, &tIsGeometryChecked, &tFindThinWalls, &tPerformerManager, tMinimumWallCells ]( const mtk::Integration_Mesh& aMesh ) {
+            tPerformerManager.set_geometry_check( [ &tReporter, &tLibrary, &tIsGeometryChecked, &tFindThinPlaces, &tPerformerManager, tMinimumWallCells ]( const mtk::Integration_Mesh& aMesh ) {
                 Module_Parameter_Lists tFEMParameterList = tLibrary->get_parameters_for_module( Module_Type::FEM );
 
                 wrk::Geometry_Summary tSummary = wrk::summarize_geometry( aMesh );
                 tSummary.mFindings             = wrk::find_empty_regions( tSummary, tFEMParameterList );
-                tSummary.mFindings.append( tFindThinWalls(
+                tSummary.mFindings.append( tFindThinPlaces(
                         aMesh,
                         tSummary,
                         tMinimumWallCells > 0.0 ? tMinimumWallCells : wrk::get_default_minimum_wall_cells( get_highest_spline_order( *tLibrary ) ) ) );
@@ -383,10 +398,10 @@ int fn_WRK_Workflow_Main_Interface( int argc, char *argv[] )
                 tIsGeometryChecked = true;
             } );
         }
-        else if ( tMinimumWallCells > 0.0 )
+        else if ( tMinimumWallCells > 0.0 or tMinimumNeckCells > 0.0 )
         {
-            tPerformerManager.set_cut_mesh_observer( [ &tFindThinWalls, tMinimumWallCells ]( const mtk::Integration_Mesh& aMesh ) {
-                for ( const std::string& iDescription : tFindThinWalls( aMesh, wrk::summarize_geometry( aMesh ), tMinimumWallCells ) )
+            tPerformerManager.set_cut_mesh_observer( [ &tFindThinPlaces, tMinimumWallCells ]( const mtk::Integration_Mesh& aMesh ) {
+                for ( const std::string& iDescription : tFindThinPlaces( aMesh, wrk::summarize_geometry( aMesh ), tMinimumWallCells ) )
                 {
                     MORIS_LOG_INFO( "%s", iDescription.c_str() );
                 }
