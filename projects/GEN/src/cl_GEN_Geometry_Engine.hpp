@@ -684,6 +684,14 @@ namespace moris::gen
          */
         size_t get_active_geometry_index();
 
+        /**
+         * If a new node is on a sharp edge of the active shape, lets it move with all faces that meet there. It stays on the sides of
+         * the mesh and on the shapes cut before.
+         *
+         * @param aNode Node on the active interface
+         */
+        void move_with_all_faces( Intersection_Node& aNode );
+
         //-------------------------------------------------------------------------------
 
         /**

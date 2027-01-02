@@ -138,5 +138,12 @@ those of the compliance by up to 6%. They now match finite differences to 1e-4 o
 difference, because the mesh topology changes on the other side of the step). A tilted box with 10 dimensions was off by up to 18% in
 strain energy and is now within 5e-5 of the largest derivative.
 
+A vertex on a sharp edge moves with all faces that the surface follows there, not only with the two between which its edge was cut.
+This matters where two sharp edges run through one cell. In a box with a pocket and walls of the same thickness, the planes between
+the sides of the box are also the planes between the sides of the pocket. A vertex on the edge of the box then moved with the pocket,
+and the derivatives of the surface area were off by 4.2% on 5 cells per side and by 2.6% on 7. They are now exact. The same holds for
+a box whose edges lie on grid lines: the derivatives of its volume were off by 17%. A vertex cannot follow more than three faces. It
+first stays on the sides of the mesh, then on the geometries that were cut before.
+
 One case is not solved: a shape made of six sloped planes still had errors of up to 0.4% in volume and 0.85% in strain energy at some
 positions of the grid, and none at others. The cause is not known.

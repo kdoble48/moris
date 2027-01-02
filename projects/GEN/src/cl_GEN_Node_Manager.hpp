@@ -132,6 +132,14 @@ namespace moris::gen
                 const Matrix< DDRMat >& aSecondPoint ) const;
 
         /**
+         * Gets the normals of the sides of the box around all background nodes that contain a point.
+         *
+         * @param aPoint Coordinates
+         * @return Unit vectors
+         */
+        Vector< Matrix< DDRMat > > get_side_normals( const Matrix< DDRMat >& aPoint ) const;
+
+        /**
          * Gets a derived node from this manager (const version). For a background node, this is its surface node.
          *
          * @param aDerivedNodeIndex Node index (this must be the index of a derived node, or an error will be thrown)

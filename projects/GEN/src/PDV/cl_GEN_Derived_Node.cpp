@@ -14,6 +14,7 @@
 #include "cl_MTK_Interpolation_Function_Factory.hpp"
 #include "cl_MTK_Interpolation_Function.hpp"
 #include "cl_Communication_Tools.hpp"
+#include "fn_norm.hpp"
 
 namespace moris::gen
 {
@@ -97,6 +98,13 @@ namespace moris::gen
     const Vector< Basis_Node >& Derived_Node::get_background_nodes() const
     {
         return mBackgroundNodes;
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    real Derived_Node::get_cell_length() const
+    {
+        return norm( mBackgroundNodes( 1 ).get_global_coordinates() - mBackgroundNodes( 0 ).get_global_coordinates() );
     }
 
     //--------------------------------------------------------------------------------------------------------------

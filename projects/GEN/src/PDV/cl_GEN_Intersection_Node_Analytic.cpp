@@ -151,6 +151,27 @@ namespace moris::gen
 
     //--------------------------------------------------------------------------------------------------------------
 
+    /**
+     * Appends the columns of a matrix to another one.
+     */
+    static void
+    append_columns(
+            const Matrix< DDRMat >& aColumns,
+            Matrix< DDRMat >&       aMatrix )
+    {
+        uint tNumColumns = aMatrix.n_cols();
+        aMatrix.resize( aColumns.n_rows(), tNumColumns + aColumns.n_cols() );
+        for ( uint iRow = 0; iRow < aColumns.n_rows(); iRow++ )
+        {
+            for ( uint iColumn = 0; iColumn < aColumns.n_cols(); iColumn++ )
+            {
+                aMatrix( iRow, tNumColumns + iColumn ) = aColumns( iRow, iColumn );
+            }
+        }
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
     void Intersection_Node_Analytic::append_dcoordinate_dadv(
             Matrix< DDRMat >&       aCoordinateSensitivities,
             const Matrix< DDRMat >& aSensitivityFactor ) const
@@ -162,7 +183,83 @@ namespace moris::gen
             Intersection_Node_Level_Set::append_dcoordinate_dadv( aCoordinateSensitivities, aSensitivityFactor );
             return;
         }
+        if ( mFaces.size() == 0 )
+        {
+            this->append_movement_along_edge( aCoordinateSensitivities, aSensitivityFactor );
+            return;
+        }
 
+        this->append_movement_along_edge( aCoordinateSensitivities, aSensitivityFactor * mFreeMovement );
+        for ( uint iFace = 0; iFace < mFaces.size(); iFace++ )
+        {
+            Matrix< DDRMat > tFaceSensitivities( 1, 0 );
+            mInterfaceGeometry.append_face_dfield_dadvs( mFaces( iFace ), this->get_global_coordinates(), tFaceSensitivities );
+            append_columns( -1.0 * aSensitivityFactor * mFaceMovements( iFace ) * tFaceSensitivities, aCoordinateSensitivities );
+        }
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    void Intersection_Node_Analytic::move_with_all_faces( const Vector< Matrix< DDRMat > >& aNormals )
+    {
+        if ( mLinearFallback )
+        {
+            return;
+        }
+        const Matrix< DDRMat >& tCoordinates = this->get_global_coordinates();
+        const real              tLength      = this->get_cell_length();
+        Vector< uint >          tFaces       = mInterfaceGeometry.get_surface_faces_at_point( tCoordinates, tLength );
+        if ( tFaces.size() < 2 )
+        {
+            return;
+        }
+
+        // Add one face after another. Each one only corrects the movement in the direction that does not take the node off the ones before.
+        Vector< Matrix< DDRMat > > tDirections;
+        auto                       tGetFreeDirection = [ &tDirections ]( Matrix< DDRMat > aNormal ) {
+            for ( const Matrix< DDRMat >& iDirection : tDirections )
+            {
+                aNormal = aNormal - dot( aNormal, iDirection ) * iDirection;
+            }
+            return aNormal;
+        };
+        const real tSmallestPart = 1e-3;
+        for ( const Matrix< DDRMat >& iNormal : aNormals )
+        {
+            Matrix< DDRMat > tDirection = tGetFreeDirection( iNormal );
+            if ( norm( tDirection ) > tSmallestPart * norm( iNormal ) )
+            {
+                tDirections.push_back( tDirection / norm( tDirection ) );
+            }
+        }
+        eye( tCoordinates.numel(), tCoordinates.numel(), mFreeMovement );
+        for ( uint iFace : tFaces )
+        {
+            Matrix< DDRMat > tGradient  = mInterfaceGeometry.get_face_gradient( iFace, tCoordinates, 1e-5 * tLength );
+            Matrix< DDRMat > tDirection = tGetFreeDirection( tGradient );
+            const real       tPart      = norm( tDirection );
+            if ( tPart > tSmallestPart * norm( tGradient ) )
+            {
+                tDirections.push_back( tDirection / tPart );
+                Matrix< DDRMat > tMovement   = trans( tDirection ) / ( tPart * tPart );
+                Matrix< DDRMat > tCorrection = tMovement * tGradient;
+                for ( Matrix< DDRMat >& iMovement : mFaceMovements )
+                {
+                    iMovement = iMovement - tCorrection * iMovement;
+                }
+                mFreeMovement = mFreeMovement - tCorrection * mFreeMovement;
+                mFaces.push_back( iFace );
+                mFaceMovements.push_back( tMovement );
+            }
+        }
+    }
+
+    //--------------------------------------------------------------------------------------------------------------
+
+    void Intersection_Node_Analytic::append_movement_along_edge(
+            Matrix< DDRMat >&       aCoordinateSensitivities,
+            const Matrix< DDRMat >& aSensitivityFactor ) const
+    {
         const Basis_Node& tFirstParentNode  = this->get_first_parent_node();
         const Basis_Node& tSecondParentNode = this->get_second_parent_node();
         real              tXi               = this->get_local_coordinate();
@@ -178,16 +275,7 @@ namespace moris::gen
         Matrix< DDRMat > tFieldSensitivities = mInterfaceGeometry.get_dfield_dadvs_at_point( this->get_global_coordinates() );
         Matrix< DDRMat > tSensitivitiesToAdd = ( -0.5 / tDrDxi ) * aSensitivityFactor * tParentVector * tFieldSensitivities;
 
-        // join
-        uint tJoinedSensitivityLength = aCoordinateSensitivities.n_cols();
-        aCoordinateSensitivities.resize( tSensitivitiesToAdd.n_rows(), tJoinedSensitivityLength + tSensitivitiesToAdd.n_cols() );
-        for ( uint iCoordinate = 0; iCoordinate < tSensitivitiesToAdd.n_rows(); iCoordinate++ )
-        {
-            for ( uint iAdded = 0; iAdded < tSensitivitiesToAdd.n_cols(); iAdded++ )
-            {
-                aCoordinateSensitivities( iCoordinate, tJoinedSensitivityLength + iAdded ) = tSensitivitiesToAdd( iCoordinate, iAdded );
-            }
-        }
+        append_columns( tSensitivitiesToAdd, aCoordinateSensitivities );
 
         // parent coordinate sensitivities, chain factor A * J as in Intersection_Node_Level_Set (MB-022), with
         // d xi* / d x_1 = - 0.5 ( 1 - xi* ) grad phi( x* ) / ( d r / d xi ),  d xi* / d x_2 = - 0.5 ( 1 + xi* ) grad phi( x* ) / ( d r / d xi )
@@ -228,6 +316,10 @@ namespace moris::gen
         if ( tSecondParentNode.depends_on_advs() )
         {
             Intersection_Node::join_adv_ids( tIDs, tSecondParentNode.get_coordinate_determining_adv_ids() );
+        }
+        for ( uint iFace : mFaces )
+        {
+            mInterfaceGeometry.append_face_adv_ids( iFace, this->get_global_coordinates(), tIDs );
         }
         return tIDs;
     }

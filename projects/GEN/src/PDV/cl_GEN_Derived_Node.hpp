@@ -87,6 +87,13 @@ namespace moris::gen
         const Vector< Basis_Node >& get_background_nodes() const;
 
         /**
+         * Gets the length of the first edge of the background cell.
+         *
+         * @return Length
+         */
+        real get_cell_length() const;
+
+        /**
          * Gets the locator nodes of this derived node.
          * Locator nodes are the most derived basis nodes that can determine the location of this node.
          * For derived nodes, these are the background nodes, and for intersection nodes these are its parents.
