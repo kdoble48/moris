@@ -62,9 +62,9 @@ namespace moris::gen
             const Vector< real >& aNewConstants )
             : mADVHandler( aCopy.mADVHandler, aReplaceVariables, aNewConstants )
             , mSensitivities( aCopy.mSensitivities )
-            , mName( aCopy.mName )
+            , mName( aCopy.mName + " copy" )
     {
-        // Do not verify name, as we are making a copy
+        // Dependencies are found by name, so a copy must not have the name of the array that it is a part of
     }
 
     //--------------------------------------------------------------------------------------------------------------
